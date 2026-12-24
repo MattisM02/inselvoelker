@@ -58,8 +58,18 @@ var people: BPeople
 var sites: BSites
 var hud: BHud
 var bots := {}
-## Platz des Menschen (-1: nur Computer, Zuschauen).
+## Platz des Menschen, dessen Hand gerade geladen ist (-1: nur Computer, Zuschauen).
 var me := 0
+## Menschen an diesem Gerät, jeder mit eigenem Cursor, Bauring und Handel: [{seat, device, cursor_kind, …}].
+## cursor_kind, cursor_id, spots, _setup_vertex und _setup_sent dieses Bildschirms sowie ring_* und trade_* der
+## Oberfläche gehören immer der gerade geladenen Hand (_use). Bei einem einzigen Menschen ist das stets dieselbe.
+var hands: Array = []
+var _hand := -1
+## Teilen sich mehrere Plätze ein Gerät: welche Hand es gerade führt (Gerät -> Index in hands; RT wechselt).
+var _lead := {}
+const HAND_SCREEN: Array[String] = ["cursor_kind", "cursor_id", "spots", "_setup_vertex", "_setup_sent"]
+const HAND_HUD: Array[String] = ["ring_open", "ring_at", "ring_sel", "ring_items", "trade_open", "trade_row", "trade_give",
+	"trade_get", "device_kind"]
 ## "setup" (Startplätze), "play", "over".
 var mode := "setup"
 var cursor_kind := ""
@@ -99,10 +109,10 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 			bots[p] = BBot.new(game, p, str(seats[p].get("level", "medium")))
 		elif bool(seats[p].get("net", false)):
 			pass  # Gast: spielt an seinem Rechner
-		elif me < 0:
-			me = p
 		else:
-			bots[p] = BBot.new(game, p, "medium")  # Vorschau: ein Mensch; weitere Plätze spielt der Computer
+			_add_hand(p, int(seats[p].get("device", InputRouter.KEYBOARD)))
+	if not hands.is_empty():
+		me = int(hands[0].seat)
 	if net_host != null:
 		kit = NetAufbau.new(game, preset)
 	_begin()
@@ -115,6 +125,7 @@ func start_net(seat_list: Array, opts: Dictionary, client) -> void:
 	net_client = client
 	game = client.game
 	me = int(client.seat)
+	_add_hand(me, int(seats[me].get("device", InputRouter.KEYBOARD)) if me >= 0 and me < seats.size() else InputRouter.KEYBOARD)
 	mode = "setup" if game.phase == "setup" else "play"
 	_begin()
 	client.inbox_changed.connect(_drain_inbox)
@@ -128,11 +139,121 @@ func online() -> bool:
 	return net_host != null or net_client != null
 
 
+# --- Hände (Menschen an diesem Gerät) ----------------------------------------------
+
+func _add_hand(seat: int, device: int) -> void:
+	hands.append({"seat": seat, "device": device, "idle": false, "cursor_kind": "", "cursor_id": -1, "spots": [],
+		"_setup_vertex": -1, "_setup_sent": false, "ring_open": false, "ring_at": -1, "ring_sel": 0, "ring_items": [],
+		"trade_open": false, "trade_row": 0, "trade_give": 0, "trade_get": 1,
+		"device_kind": "keyboard" if device == InputRouter.KEYBOARD else "pad"})
+
+
+func is_local(p: int) -> bool:
+	return _hand_of(p) >= 0
+
+
+func _hand_of(seat: int) -> int:
+	for i in hands.size():
+		if int(hands[i].seat) == seat:
+			return i
+	return -1
+
+
+## Hand, die dieses Gerät führt (-1: keine). Ein einziger Mensch wird von jedem Gerät geführt.
+func _hand_for(device: int) -> int:
+	if hands.size() <= 1:
+		return hands.size() - 1
+	# Startplätze: Wer dran ist, führt sein Gerät, auch wenn es sich mehrere teilen.
+	if mode == "setup" and game != null and game.phase == "setup":
+		var sp := _hand_of(game.setup_player())
+		if sp >= 0 and int(hands[sp].device) == device:
+			return sp
+	if _lead.has(device):
+		return int(_lead[device])
+	for i in hands.size():
+		if int(hands[i].device) == device:
+			return i
+	return -1
+
+
+## Mehrere Plätze an einem Gerät: Die erste Hand führt es, die übrigen ruhen (blasser Cursor), RT wechselt weiter.
+func _mark_leads() -> void:
+	for i in hands.size():
+		var d := int(hands[i].device)
+		if not _lead.has(d):
+			_lead[d] = i
+		hands[i].idle = int(_lead[d]) != i
+
+
+func _next_on_device(device: int) -> bool:
+	var mine: Array = range(hands.size()).filter(func(i): return int(hands[i].device) == device)
+	if mine.size() < 2:
+		return false
+	_lead[device] = mine[(mine.find(_hand_for(device)) + 1) % mine.size()]
+	for i in mine:
+		hands[i].idle = int(_lead[device]) != i
+	return true
+
+
+## Stand der Hand i (für Tests und Bildwerkzeuge): der Eintrag aus hands, auf dem Laufenden.
+func hand_state(i: int) -> Dictionary:
+	_store()
+	return hands[i]
+
+
+func _store() -> void:
+	if _hand < 0 or hud == null:
+		return
+	var h: Dictionary = hands[_hand]
+	for k in HAND_SCREEN:
+		h[k] = get(k)
+	for k in HAND_HUD:
+		h[k] = hud.get(k)
+
+
+## Hand i laden: Ab jetzt meinen me, der Cursor, der Bauring und der Handel diesen Platz.
+func _use(i: int) -> void:
+	if i == _hand or i < 0 or i >= hands.size():
+		return
+	_store()
+	_hand = i
+	var h: Dictionary = hands[i]
+	me = int(h.seat)
+	hud.me = me
+	for k in HAND_SCREEN:
+		set(k, h[k])
+	for k in HAND_HUD:
+		hud.set(k, h[k])
+
+
+## f für jede Hand ausführen (ohne Menschen: einmal), danach ist wieder die bisherige geladen.
+func _all(f: Callable) -> void:
+	if hands.is_empty():
+		f.call()
+		return
+	var keep := _hand
+	for i in hands.size():
+		_use(i)
+		f.call()
+	_use(keep)
+
+
+func _close_panels() -> void:
+	hud.ring_open = false
+	hud.trade_open = false
+
+
+func _reset_cursor() -> void:
+	cursor_kind = ""
+	cursor_id = -1
+
+
 func _begin() -> void:
 	Tempo.catch_up = false
 	Settings.apply_speed({"bot_speed": settings.get("bot_speed", options.get("speed", "normal"))})
 	view = BoardView.new()
-	view.fit_margins = [262, 52, 20, 76]
+	# Mehrere Menschen am Gerät: rechts bleibt eine Spalte für ihre Fähigkeiten frei.
+	view.fit_margins = [262, 52, 20 if hands.size() <= 1 else 128, 76]
 	view.piece_symbols = bool(settings.get("piece_symbols", false))
 	add_child(view)
 	view.build(game)
@@ -166,6 +287,12 @@ func _begin() -> void:
 	elif not bool(options.get("test", false)):
 		hud.over_rows = ["Revanche", "Lobby"]
 	hud.menu_only = online()
+	hud.hands = hands
+	hud.locals = hands.map(func(h): return int(h.seat))
+	if not hands.is_empty():
+		_hand = 0
+		hud.device_kind = str(hands[0].device_kind)
+		_mark_leads()
 	_canvas.add_child(hud)
 	game.event.connect(_on_game_event)
 	InputRouter.pressed.connect(_on_pressed)
@@ -237,13 +364,17 @@ func _process(delta: float) -> void:
 		_view_dirty = false
 		view.sync(game)
 	if _spots_dirty:
-		_refresh_spots()
+		_spots_dirty = false
+		_all(_refresh_spots)
 	people.update(_acc / STEP, delta, running)
 	sites.sync()
 	_daylight()
-	hud.cursor_kind = cursor_kind
-	hud.cursor_id = cursor_id
-	hud.spots = spots if mode == "play" else []
+	hud.show_spots = mode == "play"
+	if hands.is_empty():
+		hud.cursor_kind = cursor_kind
+		hud.cursor_id = cursor_id
+		hud.spots = spots
+	_store()
 
 
 ## Tageslicht wandert warm über die Insel: morgens hell, abends golden, nie dunkel.
@@ -261,22 +392,30 @@ func _daylight() -> void:
 func _setup_targets() -> void:
 	if game.phase != "setup":
 		return
-	if game.setup_player() != me or _setup_sent:
+	var keep := _hand
+	var shown := false
+	for i in maxi(hands.size(), 1):
+		_use(i)
+		if game.setup_player() != me or _setup_sent:
+			spots = []
+			cursor_kind = ""
+			cursor_id = -1
+			continue
+		shown = true
+		hud.hint = i
+		if _setup_vertex < 0:
+			var ids: Array = game.setup_spots()
+			view.set_targets("vertex", ids, _color())
+			spots = ids.map(func(v): return ["vertex", int(v)])
+		else:
+			var ids: Array = game.setup_roads(_setup_vertex)
+			view.set_targets("edge", ids, _color())
+			spots = ids.map(func(e): return ["edge", int(e)])
+		_spots_dirty = false
+		_snap_cursor()
+	if not shown:
 		view.set_targets("", [], _color())
-		spots = []
-		cursor_kind = ""
-		cursor_id = -1
-		return
-	if _setup_vertex < 0:
-		var ids: Array = game.setup_spots()
-		view.set_targets("vertex", ids, _color())
-		spots = ids.map(func(v): return ["vertex", int(v)])
-	else:
-		var ids: Array = game.setup_roads(_setup_vertex)
-		view.set_targets("edge", ids, _color())
-		spots = ids.map(func(e): return ["edge", int(e)])
-	_spots_dirty = false
-	_snap_cursor()
+	_use(keep)
 
 
 func _setup_tick(delta: float) -> void:
@@ -284,7 +423,7 @@ func _setup_tick(delta: float) -> void:
 		_start_play()
 		return
 	var p := game.setup_player()
-	if p == me or net_client != null:
+	if is_local(p) or net_client != null:
 		return
 	var bot = bots.get(p)
 	if bot == null:
@@ -315,8 +454,7 @@ func _start_play() -> void:
 	view.set_targets("", [], _color())
 	_view_dirty = true
 	_spots_dirty = true
-	cursor_kind = ""
-	cursor_id = -1
+	_all(_reset_cursor)
 
 
 # --- Cursor ---------------------------------------------------------------------
@@ -403,6 +541,10 @@ func _step(dir: Vector2) -> bool:
 func _on_pointer(pos: Vector2) -> void:
 	if hud == null or game == null:
 		return
+	# Die Maus gehört zur Tastatur: Sie führt deren Hand (sitzt dort niemand, bleibt ihr nur Menü und Siegtafel).
+	var hi := _hand_for(InputRouter.KEYBOARD)
+	_use(hi)
+	hud.mouse_hand = hi >= 0 or hands.is_empty()
 	var h: Dictionary = hud.hit(pos)
 	if not h.is_empty():
 		match str(h.what):
@@ -430,7 +572,7 @@ func _on_pointer(pos: Vector2) -> void:
 			_:
 				InputRouter.claim_pointer(&"b_none")
 		return
-	if is_paused() or mode == "over" or hud.ring_open or hud.trade_open or me < 0:
+	if is_paused() or mode == "over" or hud.ring_open or hud.trade_open or hi < 0:
 		return
 	var best: Array = []
 	var best_d := POINTER_REACH
@@ -472,7 +614,6 @@ static func _dir(cmd: StringName) -> Vector2:
 func _on_pressed(device: int, cmd: StringName) -> void:
 	if game == null or hud == null:
 		return
-	hud.device_kind = "keyboard" if device == InputRouter.KEYBOARD else "pad"
 	var dir := _dir(cmd)
 	if mode == "over":
 		if dir.x != 0.0:
@@ -505,9 +646,16 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	if cmd == &"start":
 		_pause()
 		return
-	if me < 0:
-		if cmd == &"back":
+	var hi := _hand_for(device)
+	if hi < 0:
+		if cmd == &"back" and hands.is_empty():
 			_pause()
+		return
+	_use(hi)
+	hud.hint = hi
+	hud.device_kind = "keyboard" if device == InputRouter.KEYBOARD else "pad"
+	if cmd == &"rt" and _next_on_device(device):
+		Audio.play("ui_move")
 		return
 	if hud.trade_open:
 		_trade_input(cmd, dir)
@@ -550,8 +698,7 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 func _pause() -> void:
 	hud.paused = true
 	hud.pause_sel = 0
-	hud.ring_open = false
-	hud.trade_open = false
+	_all(_close_panels)
 	Audio.play("pause")
 
 
@@ -592,7 +739,7 @@ func _act() -> void:
 		"edge":
 			var cost: Array = game.cost_of(me, "road", cursor_id)
 			if not _cmd("order", ["road", cursor_id]):
-				hud.deny(view.screen_pos("edge", cursor_id), cost)
+				hud.deny(view.screen_pos("edge", cursor_id), cost, me)
 		"hex":
 			_cmd("assign", [cursor_id])
 		"vertex":
@@ -701,7 +848,7 @@ func _on_game_event(kind: String, d: Dictionary) -> void:
 	match kind:
 		"harvest":
 			hud.fly(view.screen_pos("vertex", int(d.home)), int(d.player), int(d.res))
-			if int(d.player) == me:
+			if is_local(int(d.player)):
 				Audio.play("res_%s" % Res.KEYS[int(d.res)], -10.0)
 		"fish":
 			hud.fly(view.screen_pos("vertex", int(d.at)), int(d.player), int(d.res))
@@ -710,9 +857,11 @@ func _on_game_event(kind: String, d: Dictionary) -> void:
 			_spots_dirty = true
 			if bool(d.get("setup", false)):
 				_setup_sent = false
+				for h in hands:
+					h["_setup_sent"] = false
 				_setup_dirty = true
 			Audio.play({"road": "build_road", "settlement": "build_settlement", "city": "build_city"}.get(str(d.kind), "bonus"),
-				0.0 if int(d.player) == me else -8.0)
+				0.0 if is_local(int(d.player)) else -8.0)
 		"site", "grown", "guard", "assigned", "recalled":
 			_spots_dirty = true
 		"storm":
@@ -720,24 +869,23 @@ func _on_game_event(kind: String, d: Dictionary) -> void:
 			Audio.play_storm_sting()
 		"ability":
 			Audio.play_ability(str(d.id))
-			if int(d.player) == me:
-				hud.pulse("ability")
+			if is_local(int(d.player)):
+				hud.pulse("ability%d" % int(d.player))
 			if d.has("from"):
 				hud.fly_between(int(d.from), int(d.player), int(d.res))
 		"trade":
-			if int(d.player) == me:
+			if is_local(int(d.player)):
 				Audio.play_trade()
 		"longest_road", "guard_title":
 			if int(d.player) >= 0:
-				Audio.play("bonus", 0.0 if int(d.player) == me else -8.0)
+				Audio.play("bonus", 0.0 if is_local(int(d.player)) else -8.0)
 		"win":
 			mode = "over"
 			hud.over = true
 			hud.over_sel = 0
-			hud.ring_open = false
-			hud.trade_open = false
+			_all(_close_panels)
 			_view_dirty = true
-			Audio.play("win" if int(d.player) == me else "notify")
+			Audio.play("win" if is_local(int(d.player)) else "notify")
 
 
 # --- Online -----------------------------------------------------------------------
@@ -784,6 +932,8 @@ func _on_rejected(_id: int, _err: String) -> void:
 	Audio.play("not_allowed")
 	if _setup_sent:
 		_setup_sent = false
+		for h in hands:
+			h["_setup_sent"] = false
 		_setup_dirty = true
 	_spots_dirty = true
 

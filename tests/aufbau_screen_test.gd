@@ -1,6 +1,7 @@
 extends Node
 ## Aufbau (Vorschau): Test am echten Bildschirm (b_screen.gd), ohne Fenster.
 ## Startplätze über den Cursor, Bauring, Einteilen, Handel, Fähigkeit, Pause, Esc, Maus, Ende mit Revanche.
+## Sofa: mehrere Menschen an einem Gerät, jeder mit eigenem Cursor (Tastatur mit Maus und Controller gemischt).
 ## Aufruf: godot --headless --audio-driver Dummy --path . res://tests/aufbau_screen_test.tscn
 
 const BScreen = preload("res://scripts/aufbau/b_screen.gd")
@@ -95,6 +96,8 @@ func _ready() -> void:
 	await test_end()
 	await test_watch()
 	await test_menu()
+	await test_sofa()
+	await test_sofa_shared()
 	print("aufbau_screen_test: %d Prüfungen, %d Fehler" % [_checks, _fails])
 	scr.queue_free()
 	await frames(2)
@@ -395,3 +398,296 @@ func test_menu() -> void:
 	await frames(2)
 	scr = Node.new()
 	add_child(scr)
+
+
+# --- Sofa: mehrere Menschen an einem Gerät -----------------------------------------
+
+## devices: Gerät je Mensch (KB = Tastatur mit Maus, 0, 1 … = Controller); die übrigen Plätze spielen Computer.
+func open_sofa(devices: Array, seed_value := 7) -> void:
+	if scr != null:
+		scr.queue_free()
+		await frames(2)
+	scr = BScreen.new()
+	scr.settings = {"bot_speed": "very_fast", "reduce_motion": false}
+	add_child(scr)
+	var seats: Array = []
+	var ids := ["bergvolk", "handelsliga", "waldlaeufer", "seefahrerbund"]
+	for i in 4:
+		var bot := i >= devices.size()
+		seats.append({"device": -10 if bot else int(devices[i]), "people": ids[i], "bot": bot, "name": "" if bot else ["Anna", "Ben", "Cleo", "Dora"][i]})
+	scr.start(seats, {"board": "standard"}, seed_value)
+	await frames(3)
+
+
+func press_on(device: int, cmd: StringName) -> void:
+	InputRouter.pressed.emit(device, cmd)
+
+
+## Alle Menschen setzen ihre Startplätze, jeder mit seinem Gerät.
+func sofa_setup() -> void:
+	var g = scr.game
+	for n in 4000:
+		if g.phase != "setup":
+			break
+		var hi: int = scr._hand_of(g.setup_player())
+		if hi >= 0:
+			var dev := int(scr.hands[hi].device)
+			press_on(dev, &"accept")
+			press_on(dev, &"accept")
+		await get_tree().process_frame
+	eq(g.phase, "run", "Startplätze gesetzt")
+	await frames(3)
+
+
+func own_of(p: int) -> int:
+	for v in scr.game.buildings:
+		if int(scr.game.buildings[v].player) == p:
+			return int(v)
+	return -1
+
+
+func put(hi: int, kind: String, id: int) -> void:
+	scr._use(hi)
+	scr.cursor_kind = kind
+	scr.cursor_id = id
+
+
+func test_sofa() -> void:
+	await open_sofa([KB, 0])
+	var g = scr.game
+	eq(scr.hands.size(), 2, "zwei Menschen am Gerät")
+	eq(scr.bots.size(), 2, "zwei Computer")
+	eq(scr.hud.locals, [0, 1], "beide Tafeln gehören Menschen")
+	check(scr.hud.tile_rect(0).position.x == scr.hud.tile_rect(1).position.x and scr.hud.tile_rect(2).position.x < scr.hud.tile_rect(0).position.x,
+		"beide eigenen Tafeln sind hervorgehoben")
+	# Startplätze: Nur wer dran ist, hat Ziele; das Gerät des anderen bewegt und setzt nichts.
+	var seen := {}
+	for n in 4000:
+		if g.phase != "setup" or seen.size() == 2:
+			break
+		var hi: int = scr._hand_of(g.setup_player())
+		if hi >= 0 and not seen.has(hi):
+			await frames(2)
+			seen[hi] = true
+			var mine_h: Dictionary = scr.hand_state(hi)
+			var other_h: Dictionary = scr.hand_state(1 - hi)
+			check(int(mine_h.cursor_id) >= 0 and not (mine_h.spots as Array).is_empty(), "wer dran ist, hat Startplätze zur Wahl (Hand %d)" % hi)
+			check(int(other_h.cursor_id) < 0 and (other_h.spots as Array).is_empty(), "der andere hat gerade keine")
+			var step: int = g.setup_step
+			var at: int = int(mine_h.cursor_id)
+			press_on(int(other_h.device), &"right")
+			press_on(int(other_h.device), &"accept")
+			press_on(int(other_h.device), &"accept")
+			eq(g.setup_step, step, "das Gerät des anderen setzt nicht für ihn")
+			eq(int(scr.hand_state(hi).cursor_id), at, "und bewegt seinen Cursor nicht")
+			eq(int(scr.hand_state(hi)._setup_vertex), -1, "und wählt keine Ecke für ihn")
+			press_on(int(mine_h.device), &"accept")
+			press_on(int(mine_h.device), &"accept")
+			eq(g.setup_step, step + 1, "das eigene Gerät setzt")
+		elif hi >= 0:
+			press_on(int(scr.hands[hi].device), &"accept")
+			press_on(int(scr.hands[hi].device), &"accept")
+		await get_tree().process_frame
+	eq(seen.size(), 2, "beide Menschen haben selbst gesetzt")
+	await sofa_setup()
+	eq(scr.mode, "play", "Partie läuft")
+	for p in 2:
+		var own_n := 0
+		for v in g.buildings:
+			if int(g.buildings[v].player) == p:
+				own_n += 1
+		eq(own_n, 2, "zwei Siedlungen für Platz %d" % p)
+	await frames(3)
+	# Jeder hat seinen eigenen Cursor und nur seine eigenen Plätze.
+	for hi in 2:
+		var h: Dictionary = scr.hand_state(hi)
+		check(int(h.cursor_id) >= 0, "Hand %d hat einen Cursor" % hi)
+		var foreign := false
+		for sp in h.spots:
+			if sp[0] == "vertex" and g.buildings.has(int(sp[1])) and int(g.buildings[int(sp[1])].player) != hi:
+				foreign = true
+			if sp[0] == "hex" and g.slots(hi, int(sp[1])) <= 0:
+				foreign = true
+		check(not foreign, "Hand %d rastet nur an eigenen Plätzen" % hi)
+	# Bewegen: Jedes Gerät führt nur seinen Cursor.
+	var a0 := [str(scr.hand_state(0).cursor_kind), int(scr.hand_state(0).cursor_id)]
+	var b0 := [str(scr.hand_state(1).cursor_kind), int(scr.hand_state(1).cursor_id)]
+	var moved := false
+	for cmd in [&"right", &"down", &"left", &"up", &"down"]:
+		press_on(0, cmd)
+		var b1 := [str(scr.hand_state(1).cursor_kind), int(scr.hand_state(1).cursor_id)]
+		moved = moved or b1 != b0
+	check(moved, "der Controller bewegt seinen Cursor")
+	eq([str(scr.hand_state(0).cursor_kind), int(scr.hand_state(0).cursor_id)], a0, "der Cursor der Tastatur bleibt stehen")
+	moved = false
+	b0 = [str(scr.hand_state(1).cursor_kind), int(scr.hand_state(1).cursor_id)]
+	for cmd in [&"right", &"down", &"left", &"up", &"down"]:
+		press(cmd)
+		var a1 := [str(scr.hand_state(0).cursor_kind), int(scr.hand_state(0).cursor_id)]
+		moved = moved or a1 != a0
+	check(moved, "die Tastatur bewegt ihren Cursor")
+	eq([str(scr.hand_state(1).cursor_kind), int(scr.hand_state(1).cursor_id)], b0, "der Cursor des Controllers bleibt stehen")
+	# Beide Bauringe zugleich offen, jeder an seiner Siedlung.
+	for p in 2:
+		for r in Res.COUNT:
+			g.players[p].res[r] = 12
+	put(0, "vertex", own_of(0))
+	press(&"accept")
+	put(1, "vertex", own_of(1))
+	press_on(0, &"accept")
+	check(bool(scr.hand_state(0).ring_open) and bool(scr.hand_state(1).ring_open), "beide Bauringe sind zugleich offen")
+	eq(int(scr.hand_state(0).ring_at), own_of(0), "Ring der Tastatur an ihrer Siedlung")
+	eq(int(scr.hand_state(1).ring_at), own_of(1), "Ring des Controllers an seiner Siedlung")
+	await frames(3)
+	check(bool(scr.hand_state(0).ring_open) and bool(scr.hand_state(1).ring_open), "sie bleiben über Bilder hinweg offen")
+	# Der Controller baut eine Stadt, der Ring der Tastatur bleibt unberührt.
+	scr._use(1)
+	scr.hud.ring_sel = 1
+	press_on(0, &"accept")
+	check(not bool(scr.hand_state(1).ring_open), "nach der Wahl schließt nur der Ring des Controllers")
+	check(bool(scr.hand_state(0).ring_open), "der Ring der Tastatur bleibt offen")
+	eq(g.sites.filter(func(st): return int(st.player) == 1 and str(st.kind) == "city").size(), 1, "Stadt für Platz 2 in Auftrag")
+	eq(g.sites.filter(func(st): return int(st.player) == 0).size(), 0, "nichts für Platz 1")
+	press(&"back")
+	check(not bool(scr.hand_state(0).ring_open), "Esc schließt den Ring der Tastatur")
+	check(not scr.is_paused(), "und öffnet keine Pause")
+	# Beide bestellen gleichzeitig einen Weg.
+	put(0, "edge", int(g.valid_spots(0, "road")[0]))
+	put(1, "edge", int(g.valid_spots(1, "road")[0]))
+	press(&"accept")
+	press_on(0, &"accept")
+	eq(g.sites.filter(func(st): return int(st.player) == 0 and str(st.kind) == "road").size(), 1, "Weg für Platz 1")
+	eq(g.sites.filter(func(st): return int(st.player) == 1 and str(st.kind) == "road").size(), 1, "Weg für Platz 2")
+	# Handel: zwei Tafeln zugleich, jede an ihrer festen Stelle; Knöpfe bewegen sich nie.
+	press(&"lt")
+	press_on(0, &"lt")
+	check(bool(scr.hand_state(0).trade_open) and bool(scr.hand_state(1).trade_open), "beide Handelstafeln sind zugleich offen")
+	scr._use(0)
+	var t0: Rect2 = scr.hud.trade_panel()
+	var ab0: Rect2 = scr.hud.ability_rect()
+	scr._use(1)
+	var t1: Rect2 = scr.hud.trade_panel()
+	var ab1: Rect2 = scr.hud.ability_rect()
+	check(not t0.intersects(t1), "die Handelstafeln überdecken sich nicht")
+	check(not ab0.intersects(ab1) and not ab0.intersects(scr.hud.trade_rect()) and not ab1.intersects(scr.hud.trade_rect()), "je Mensch ein eigener Knopf für die Fähigkeit")
+	for r in [t0, t1, ab0, ab1]:
+		check(Rect2(Vector2.ZERO, scr.hud.size).encloses(r), "alles liegt im Bild (%s)" % str(r))
+	for k in 4:
+		check(not scr.hud.tile_rect(k).intersects(t0) and not scr.hud.tile_rect(k).intersects(t1), "die Tafeln der Spieler bleiben frei")
+	# Der Controller tauscht 4 Holz gegen 1 Erz, während die Tafel der Tastatur offen bleibt.
+	g.players[1].res[Res.WOOD] = 8
+	var ore: int = g.players[1].res[Res.ORE]
+	var wood0: int = g.players[0].res[Res.WOOD]
+	scr._use(1)
+	scr.hud.trade_give = Res.WOOD
+	scr.hud.trade_get = Res.ORE
+	scr.hud.trade_row = 1
+	press_on(0, &"accept")
+	eq(int(g.players[1].res[Res.ORE]), ore + 1, "der Controller hat getauscht")
+	eq(int(g.players[0].res[Res.WOOD]), wood0, "der Vorrat der Tastatur bleibt")
+	await frames(2)
+	scr._use(0)
+	eq(scr.hud.trade_panel(), t0, "Handelstafel der Tastatur steht fest")
+	eq(scr.hud.ability_rect(), ab0, "Knopf der Tastatur steht fest")
+	scr._use(1)
+	eq(scr.hud.trade_panel(), t1, "Handelstafel des Controllers steht fest")
+	eq(scr.hud.ability_rect(), ab1, "Knopf des Controllers steht fest")
+	press(&"back")
+	press_on(0, &"back")
+	check(not bool(scr.hand_state(0).trade_open) and not bool(scr.hand_state(1).trade_open), "beide Tafeln wieder zu")
+	check(not scr.is_paused(), "ohne Pause")
+	# Maus: Sie gehört zur Tastatur und führt nur deren Cursor.
+	scr._spots_dirty = true
+	await frames(2)
+	var target: Array = []
+	for sp in scr.hand_state(0).spots:
+		if sp[0] != scr.hand_state(0).cursor_kind or int(sp[1]) != int(scr.hand_state(0).cursor_id):
+			target = sp
+			break
+	b0 = [str(scr.hand_state(1).cursor_kind), int(scr.hand_state(1).cursor_id)]
+	InputRouter.pointer_moved.emit(scr.view.screen_pos(str(target[0]), int(target[1])))
+	eq([str(scr.hand_state(0).cursor_kind), int(scr.hand_state(0).cursor_id)], [str(target[0]), int(target[1])], "die Maus setzt den Cursor der Tastatur")
+	eq([str(scr.hand_state(1).cursor_kind), int(scr.hand_state(1).cursor_id)], b0, "der Cursor des Controllers bleibt")
+	a0 = [str(scr.hand_state(0).cursor_kind), int(scr.hand_state(0).cursor_id)]
+	InputRouter.pointer_moved.emit(scr.view.screen_pos("vertex", own_of(1)))
+	eq([str(scr.hand_state(0).cursor_kind), int(scr.hand_state(0).cursor_id)], a0, "auf fremden Plätzen rastet die Maus nicht")
+	# Fähigkeit: Y gilt dem eigenen Platz.
+	g.px[0].charge = g.cooldown(0)
+	g.px[1].charge = g.cooldown(1)
+	press_on(0, &"y")
+	check(int(g.px[1].charge) < g.cooldown(1) or g.ability_block(1) != "", "Y am Controller nutzt die Fähigkeit von Platz 2")
+	eq(int(g.px[0].charge), g.cooldown(0), "die Ladung von Platz 1 bleibt")
+	# Pause von jedem Gerät; sie schließt alles Offene.
+	put(0, "vertex", own_of(0))
+	press(&"accept")
+	press_on(0, &"lt")
+	press_on(0, &"start")
+	check(scr.is_paused(), "Start am Controller öffnet die Pause")
+	check(not bool(scr.hand_state(0).ring_open) and not bool(scr.hand_state(1).trade_open), "die Pause schließt Bauring und Handel aller")
+	var t: int = g.tick
+	await frames(20)
+	eq(g.tick, t, "die Uhr steht")
+	press(&"accept")
+	check(not scr.is_paused(), "die Tastatur schließt die Pause")
+	# Ein Gerät ohne Platz (zweiter Controller) bewegt nichts, öffnet aber die Pause.
+	a0 = [str(scr.hand_state(0).cursor_kind), int(scr.hand_state(0).cursor_id)]
+	b0 = [str(scr.hand_state(1).cursor_kind), int(scr.hand_state(1).cursor_id)]
+	for cmd in [&"right", &"accept", &"y", &"lt", &"back"]:
+		press_on(3, cmd)
+	eq([str(scr.hand_state(0).cursor_kind), int(scr.hand_state(0).cursor_id)], a0, "fremdes Gerät: Cursor 1 bleibt")
+	eq([str(scr.hand_state(1).cursor_kind), int(scr.hand_state(1).cursor_id)], b0, "fremdes Gerät: Cursor 2 bleibt")
+	check(not scr.is_paused() and not bool(scr.hand_state(0).ring_open) and not bool(scr.hand_state(0).trade_open), "fremdes Gerät öffnet nichts")
+	# Ende: Bei mehreren Menschen nennt die Tafel den Sieger beim Namen.
+	g.players[1].res[Res.WOOD] = 0
+	g.cfg["win_points"] = g.vp(1)
+	for n in 600:
+		if scr.mode == "over":
+			break
+		await get_tree().process_frame
+	eq(scr.mode, "over", "Partie endet")
+	check(g.winner >= 0, "es gibt einen Sieger")
+	await frames(3)
+	check(not bool(scr.hand_state(0).ring_open) and not bool(scr.hand_state(1).ring_open), "am Ende ist nichts mehr offen")
+	press_on(0, &"accept")
+	await frames(2)
+
+
+## Zwei Menschen teilen sich die Tastatur: RT (Taste N) wechselt, wer sie führt; bei den Startplätzen führt, wer dran ist.
+func test_sofa_shared() -> void:
+	await open_sofa([KB, KB, 0])
+	var g = scr.game
+	eq(scr.hands.size(), 3, "drei Menschen, zwei davon an der Tastatur")
+	check(not bool(scr.hands[0].idle) and bool(scr.hands[1].idle) and not bool(scr.hands[2].idle), "zuerst führt Platz 1 die Tastatur")
+	await sofa_setup()
+	for p in 3:
+		var own_n := 0
+		for v in g.buildings:
+			if int(g.buildings[v].player) == p:
+				own_n += 1
+		eq(own_n, 2, "zwei Siedlungen für Platz %d (geteiltes Gerät)" % p)
+	await frames(3)
+	var a0 := int(scr.hand_state(0).cursor_id)
+	var b0 := int(scr.hand_state(1).cursor_id)
+	var a_kind := str(scr.hand_state(0).cursor_kind)
+	var moved := false
+	for cmd in [&"right", &"down", &"left", &"up", &"down"]:
+		press(cmd)
+		moved = moved or int(scr.hand_state(0).cursor_id) != a0 or str(scr.hand_state(0).cursor_kind) != a_kind
+	check(moved, "die Tastatur bewegt den Cursor von Platz 1")
+	eq(int(scr.hand_state(1).cursor_id), b0, "der von Platz 2 ruht")
+	press(&"rt")
+	check(bool(scr.hands[0].idle) and not bool(scr.hands[1].idle), "RT übergibt die Tastatur an Platz 2")
+	a0 = int(scr.hand_state(0).cursor_id)
+	a_kind = str(scr.hand_state(0).cursor_kind)
+	for r in Res.COUNT:
+		g.players[1].res[r] = 12
+	put(1, "edge", int(g.valid_spots(1, "road")[0]))
+	press(&"accept")
+	eq(g.sites.filter(func(st): return int(st.player) == 1).size(), 1, "jetzt baut die Tastatur für Platz 2")
+	eq(g.sites.filter(func(st): return int(st.player) == 0).size(), 0, "nicht für Platz 1")
+	eq([str(scr.hand_state(0).cursor_kind), int(scr.hand_state(0).cursor_id)], [a_kind, a0], "der Cursor von Platz 1 bleibt, wo er war")
+	press(&"rt")
+	check(not bool(scr.hands[0].idle) and bool(scr.hands[1].idle), "RT gibt sie zurück")
+	press_on(0, &"rt")
+	check(not bool(scr.hands[2].idle), "RT am Controller eines Einzelnen ändert nichts")
+	await frames(3)
