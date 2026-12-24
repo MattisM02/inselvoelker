@@ -272,6 +272,7 @@ func _run() -> void:
 	await _military()
 	await _living_world()
 	await _decor()
+	await _music()
 	scr.queue_free()
 	scr = null
 	await frames(2)
@@ -479,6 +480,35 @@ func _living_world() -> void:
 	w.update(1.0, 0.05, true)
 	check(w.leben.ruhig and w.wetter.blitz_hell == 0.0, "Bewegung reduzieren: ruhige Tiere, kein Aufblitzen")
 	w.reduced = false
+
+
+## Musik im Dorf: die freigegebenen Aufbau-Stücke, passend zum Stand des Dorfs.
+func _music() -> void:
+	await open(7)
+	var g: DGame = scr.game
+	var A = Audio.get_script()
+	for mood in ["dorf", "dorf_markt", "dorf_wehr"]:
+		var pool: Array = A.playlist_paths(mood)
+		check(pool.size() >= 2, "Anlass %s hat mindestens zwei Stücke" % mood)
+		for path in pool:
+			var nr := int(str(path).get_file().split("_")[0])
+			check(nr in [10, 11, 12, 14], "nur freigegebene Aufbau-Stücke (%s)" % str(path).get_file())
+		check(A.PAUSE.has(mood), "Pause für %s" % mood)
+	check(str(A.playlist_paths("dorf")[0]).contains("10_morgennebel"), "das Dorf beginnt mit dem Morgennebel")
+	check(str(A.playlist_paths("dorf_wehr")[0]).contains("14_wettstreit"), "die Wehr mit dem Wettstreit")
+	eq(scr.music_mood(), "dorf", "frisches Dorf: ruhige Musik")
+	eq(Audio.music_mood, "dorf", "und sie ist eingestellt")
+	for k in scr.MARKET_BUILDINGS:
+		g._add_building("huette", 0, 500.0 + k * 9.0, 500.0, 0, true)
+	eq(scr.music_mood(), "dorf_markt", "belebtes Dorf: Markttag")
+	g.event.emit("built", {"b": 0, "p": 0})
+	eq(Audio.music_mood, "dorf_markt", "der Wechsel kommt mit dem fertigen Gebäude")
+	check(A.gentle_step("dorf", "dorf_markt") and A.gentle_step("dorf_markt", "dorf"), "Dorf und Markt wechseln ohne Schnitt")
+	check(not A.gentle_step("dorf_markt", "dorf_wehr"), "der erste Wächter blendet über")
+	check(A.gentle_step("dorf_wehr", "dorf_markt"), "zurück geht es sanft")
+	check(not A.gentle_step("dorf", "menu") and not A.gentle_step("game", "dorf"), "andere Wechsel bleiben wie bisher")
+	g.islanders[0].task = "guard"
+	eq(scr.music_mood(), "dorf_wehr", "mit Wächtern: Wettstreit der Völker")
 
 
 func free_spot_in(g: DGame, type: String) -> Vector2:

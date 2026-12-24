@@ -54,6 +54,10 @@ const PLAYLIST := {
 	"midgame": [["3_bluehende_insel", "bluehende_insel"], ["8_felder_im_wind", "felder_im_wind"], ["2_erste_siedler", "erste_siedler", "game"], ["12_markttag"], ["13_regen_auf_dem_strohdach"]],
 	"endgame": [["4_um_die_krone", "um_die_krone", "endgame"], ["14_wettstreit_der_voelker"]],
 	"victory": [["6_sieg", "sieg", "victory"]],
+	# Aufbau (Dorf): ruhiger Anfang, belebtes Dorf, Dorf mit Wächtern.
+	"dorf": [["10_morgennebel"], ["11_fischerboote"]],
+	"dorf_markt": [["12_markttag"], ["11_fischerboote"], ["10_morgennebel"]],
+	"dorf_wehr": [["14_wettstreit_der_voelker"], ["12_markttag"], ["11_fischerboote"]],
 }
 ## Nach dem Siegstück geht es mit den ruhigen Stücken dieses Anlasses weiter.
 const AFTER_VICTORY := "lobby"
@@ -63,6 +67,7 @@ const HISTORY := 3
 const PAUSE := {
 	"menu": Vector2(12.0, 30.0), "lobby": Vector2(12.0, 30.0), "game": Vector2(20.0, 60.0),
 	"midgame": Vector2(20.0, 50.0), "endgame": Vector2(10.0, 25.0), "victory": Vector2(15.0, 30.0),
+	"dorf": Vector2(25.0, 60.0), "dorf_markt": Vector2(20.0, 50.0), "dorf_wehr": Vector2(20.0, 45.0),
 }
 ## Einblenden eines Stücks nach einer Pause und Ausklingen vor seinem Ende (Sekunden).
 const FADE_IN := 3.0
@@ -549,7 +554,10 @@ func pick_piece(mood: String) -> String:
 ## Spiel und Mittelspiel gehen sanft ineinander über: Das laufende Stück spielt zu Ende (bzw. die
 ## Pause läuft weiter), erst das nächste kommt aus der neuen Auswahl.
 static func gentle_step(from: String, to: String) -> bool:
-	return (from == "game" and to == "midgame") or (from == "midgame" and to == "game")
+	if (from == "game" and to == "midgame") or (from == "midgame" and to == "game"):
+		return true
+	# Im Dorf unterbricht nur der erste Wächter (Übergang zur Wehr) das laufende Stück.
+	return from.begins_with("dorf") and to.begins_with("dorf") and to != "dorf_wehr"
 
 
 ## Wechselt die Musik zum Anlass. Gleicher Anlass: nichts tun. Läuft ein Stück, das auch zum neuen
