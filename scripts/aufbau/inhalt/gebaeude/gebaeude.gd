@@ -1,0 +1,227 @@
+extends RefCounted
+## Aufbau-Inhalt: die Gebäude-Bibliothek. Low Poly aus dem Code, Farben an den Ecken, EIN Material für alle
+## Gebäude (MultiMesh-tauglich). 1 Einheit = etwa 1 m, Ursprung am Boden in der Mitte, Eingang nach +Z.
+##
+## Schnittstelle für den Aufbau:
+##   Gebaeude.mesh(typ, volksfarbe) -> Mesh           fertiges Gebäude; die Volksfarbe färbt Dach und Akzente
+##   Gebaeude.material_schnitt()                      Material mit Uniform „cut“ (Höhe, darüber unsichtbar):
+##                                                    cut = fortschritt * Gebaeude.hoehe(typ, volksfarbe)
+##   Gebaeude.material()                              dasselbe Aussehen ohne Schnitt
+##   Gebaeude.radius(typ)                             Platzbedarf am Boden
+## Zusätzlich gebaute Bau-Zustände: Gebaeude.mesh_stufe(typ, volksfarbe, stufe) mit 0 Grundriss, 1 halbfertig,
+## 2 fertig (Schnüre und Baustoff, dann Gerüst und Sparren).
+
+const Kit = preload("res://scripts/aufbau/inhalt/gebaeude/g_kit.gd")
+const Zivil = preload("res://scripts/aufbau/inhalt/gebaeude/g_zivil.gd")
+const Militaer = preload("res://scripts/aufbau/inhalt/gebaeude/g_militaer.gd")
+const Wahrzeichen = preload("res://scripts/aufbau/inhalt/gebaeude/g_wahrzeichen.gd")
+
+const GRUNDRISS := 0
+const HALBFERTIG := 1
+const FERTIG := 2
+const STUFEN: Array[String] = ["Grundriss", "Halbfertig", "Fertig"]  # i18n: aus
+
+## Typ -> Name, Radius am Boden, Gruppe. Die ersten neun Namen sind die Typnamen des Aufbaus (d_game.gd).
+const ARTEN := {
+	"dorfplatz": {"name": "Dorfplatz", "r": 3.4, "gruppe": "dorf"},  # i18n: aus
+	"huette": {"name": "Wohnhaus (klein)", "r": 2.0, "gruppe": "dorf"},  # i18n: aus
+	"lager": {"name": "Lagerhaus", "r": 2.1, "gruppe": "dorf"},  # i18n: aus
+	"acker": {"name": "Kornspeicher mit Mühle", "r": 2.8, "gruppe": "arbeit"},  # i18n: aus
+	"pferch": {"name": "Schafstall", "r": 2.8, "gruppe": "arbeit"},  # i18n: aus
+	"schmiede": {"name": "Schmiede", "r": 2.2, "gruppe": "militaer"},  # i18n: aus
+	"kaserne": {"name": "Kaserne", "r": 2.6, "gruppe": "militaer"},  # i18n: aus
+	"wachturm": {"name": "Wachturm", "r": 1.6, "gruppe": "militaer"},  # i18n: aus
+	"wahrzeichen": {"name": "Wahrzeichen", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus
+	"wohnhaus_mittel": {"name": "Wohnhaus (mittel)", "r": 2.5, "gruppe": "dorf"},  # i18n: aus
+	"wohnhaus_gross": {"name": "Wohnhaus (groß)", "r": 3.0, "gruppe": "dorf"},  # i18n: aus
+	"holzfaeller": {"name": "Holzfällerhütte", "r": 2.5, "gruppe": "arbeit"},  # i18n: aus
+	"bergwerk": {"name": "Bergwerkshaus", "r": 2.9, "gruppe": "arbeit"},  # i18n: aus
+	"lehmhuette": {"name": "Lehmhütte", "r": 2.5, "gruppe": "arbeit"},  # i18n: aus
+	"palisade": {"name": "Palisade", "r": 2.0, "gruppe": "militaer"},  # i18n: aus
+	"palisadentor": {"name": "Palisadentor", "r": 2.0, "gruppe": "militaer"},  # i18n: aus
+	"wahrzeichen_handelsliga": {"name": "Kontor der Handelsliga", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus
+	"wahrzeichen_bergvolk": {"name": "Bergfried des Bergvolks", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus
+	"wahrzeichen_waldlaeufer": {"name": "Hüterbaum der Waldläufer", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus
+	"wahrzeichen_seefahrerbund": {"name": "Leuchtfeuer des Seefahrerbunds", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus
+}
+
+## Farben der vier Völker (Stand data/balance.json); nur für die Zuordnung Farbe -> Volk und die Demo.
+const VOELKER := {
+	"handelsliga": Color("#E07A2E"),
+	"bergvolk": Color("#76132F"),
+	"waldlaeufer": Color("#FFAEC9"),
+	"seefahrerbund": Color("#2F62AE"),
+}
+
+## Holz, Putz, Stein und Bretter je Volk: leicht verschieden, damit ein Dorf stimmig und doch eigen wirkt.
+const BAUART := {
+	"handelsliga": {"holz": Color("#6b4d34"), "putz": Color("#efe2c0"), "stein": Color("#cfc6b4"), "planke": Color("#b08a5e")},
+	"bergvolk": {"holz": Color("#54402f"), "putz": Color("#dbd4c6"), "stein": Color("#bdb5a8"), "planke": Color("#9a7654")},
+	"waldlaeufer": {"holz": Color("#7a5a3a"), "putz": Color("#e6dfc0"), "stein": Color("#cdc7b0"), "planke": Color("#b89468")},
+	"seefahrerbund": {"holz": Color("#5e5048"), "putz": Color("#f1ebe0"), "stein": Color("#c9c6bd"), "planke": Color("#a89274")},
+}
+
+const SCHNITT_SHADER := """
+shader_type spatial;
+// Beide Seiten zeichnen: Am Schnitt blickt man ins Innere, das Gebäude soll nicht hohl wirken.
+render_mode cull_disabled, diffuse_lambert, specular_disabled;
+// Höhe über dem Boden des Gebäudes, ab der nichts mehr gezeichnet wird (Bau wächst aus dem Boden).
+uniform float cut = 1000.0;
+varying vec3 tint;
+varying float hoehe;
+void vertex() {
+	hoehe = VERTEX.y;
+	vec3 c = COLOR.rgb;
+	tint = mix(pow((c + vec3(0.055)) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045)));
+}
+void fragment() {
+	if (hoehe > cut) {
+		discard;
+	}
+	if (!FRONT_FACING) {
+		NORMAL = -NORMAL;
+	}
+	ALBEDO = FRONT_FACING ? tint : tint * 0.8;
+	ROUGHNESS = 1.0;
+}
+"""
+
+static var _cache := {}
+static var _mat: StandardMaterial3D
+static var _shader: Shader
+
+
+## Welches Volk trägt diese Farbe (das nächstliegende)?
+static func volk_von(farbe: Color) -> String:
+	var best := ""
+	var best_d := INF
+	for id in VOELKER:
+		var c: Color = VOELKER[id]
+		var d := Vector3(c.r - farbe.r, c.g - farbe.g, c.b - farbe.b).length_squared()
+		if d < best_d:
+			best_d = d
+			best = id
+	return best
+
+
+## Stil eines Volks: Dach und Akzent aus der Volksfarbe (gedeckt und in der Helligkeit angeglichen), dazu seine Bauart.
+static func stil(farbe: Color, volk := "") -> Dictionary:
+	if volk == "":
+		volk = volk_von(farbe)
+	var out: Dictionary = (BAUART[volk] as Dictionary).duplicate()
+	var dach := farbe
+	dach.s *= 0.74
+	dach.v = lerpf(dach.v, 0.74, 0.5)
+	out["dach"] = dach
+	out["dach2"] = dach.darkened(0.14)
+	out["akzent"] = farbe.lerp(Color("#efe4c8"), 0.12)
+	out["volk"] = volk
+	return out
+
+
+static func _bauen(typ: String, farbe: Color, stufe: int) -> Dictionary:
+	var key := "%s|%s|%d" % [typ, farbe.to_html(), stufe]
+	if _cache.has(key):
+		return _cache[key]
+	var b := Kit.new(stil(farbe), stufe)
+	match typ:
+		"dorfplatz":
+			Zivil.dorfplatz(b)
+		"huette", "wohnhaus_klein":
+			Zivil.wohnhaus_klein(b)
+		"wohnhaus_mittel":
+			Zivil.wohnhaus_mittel(b)
+		"wohnhaus_gross":
+			Zivil.wohnhaus_gross(b)
+		"lager":
+			Zivil.lagerhaus(b)
+		"holzfaeller":
+			Zivil.holzfaeller(b)
+		"bergwerk":
+			Zivil.bergwerk(b)
+		"lehmhuette":
+			Zivil.lehmhuette(b)
+		"acker":
+			Zivil.kornmuehle(b)
+		"pferch":
+			Zivil.schafstall(b)
+		"schmiede":
+			Militaer.schmiede(b)
+		"kaserne":
+			Militaer.kaserne(b)
+		"wachturm":
+			Militaer.wachturm(b)
+		"palisade":
+			Militaer.palisade(b)
+		"palisadentor":
+			Militaer.palisadentor(b)
+		"wahrzeichen":
+			Wahrzeichen.bauen(b, b.s.volk)
+		_:
+			if typ.begins_with("wahrzeichen_"):
+				Wahrzeichen.bauen(b, typ.trim_prefix("wahrzeichen_"))
+			else:
+				push_error("Gebaeude: unbekannter Typ „%s“" % typ)  # i18n: aus
+				Zivil.wohnhaus_klein(b)
+	var m := b.mesh()
+	var out := {"mesh": m, "hoehe": m.get_aabb().end.y, "flaeche": b.fl, "dreiecke": b.dreiecke}
+	_cache[key] = out
+	return out
+
+
+## Fertiges Gebäude. Ein Mesh mit einer Fläche; je Typ und Farbe nur einmal gebaut.
+static func mesh(typ: String, volksfarbe: Color) -> Mesh:
+	return _bauen(typ, volksfarbe, FERTIG).mesh
+
+
+## Gebäude in einem Bau-Zustand: 0 Grundriss, 1 halbfertig, 2 fertig.
+static func mesh_stufe(typ: String, volksfarbe: Color, stufe: int) -> Mesh:
+	return _bauen(typ, volksfarbe, clampi(stufe, GRUNDRISS, FERTIG)).mesh
+
+
+## Höhe des fertigen Gebäudes (für den Schnitt: cut = fortschritt * hoehe).
+static func hoehe(typ: String, volksfarbe: Color) -> float:
+	return _bauen(typ, volksfarbe, FERTIG).hoehe
+
+
+## Grundfläche (X, Z) des Bauplatzes.
+static func flaeche(typ: String) -> Vector2:
+	return _bauen(typ, VOELKER.handelsliga, FERTIG).flaeche
+
+
+static func radius(typ: String) -> float:
+	return float((ARTEN.get(typ, {}) as Dictionary).get("r", 2.5))
+
+
+static func name_von(typ: String) -> String:
+	return str((ARTEN.get(typ, {}) as Dictionary).get("name", typ))
+
+
+## Das eine Material aller Gebäude: Die Farben stehen an den Ecken.
+static func material() -> StandardMaterial3D:
+	if _mat == null:
+		_mat = StandardMaterial3D.new()
+		_mat.vertex_color_use_as_albedo = true
+		_mat.vertex_color_is_srgb = true
+		_mat.roughness = 1.0
+		_mat.metallic_specular = 0.0
+	return _mat
+
+
+## Eigenes Material je Baustelle: Uniform „cut“ = Höhe, über der das Gebäude noch unsichtbar ist.
+static func material_schnitt(cut := 1000.0) -> ShaderMaterial:
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = SCHNITT_SHADER
+	var m := ShaderMaterial.new()
+	m.shader = _shader
+	m.set_shader_parameter("cut", cut)
+	return m
+
+
+## Fertiger Knoten für Demo und Vorschau.
+static func knoten(typ: String, volksfarbe: Color, stufe := FERTIG) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh_stufe(typ, volksfarbe, stufe)
+	mi.material_override = material()
+	return mi
