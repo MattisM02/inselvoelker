@@ -21,5 +21,11 @@
 		"waldlaeufer": {"cooldown_days": 3, "storm_harvest_half": true},
 		"seefahrerbund": {"cooldown_days": 5, "fish": 1, "fish_every_days": 4}
 	},
-	"bot": {"think_seconds": {"easy": 9.0, "medium": 4.0, "hard": 2.0}}
+	"bot": {
+		"think_seconds": {"easy": 9.0, "medium": 4.0, "hard": 2.0},
+		"actions": {"easy": 1, "medium": 1, "hard": 3},
+		"trade_gap": {"easy": 200.0, "medium": 60.0, "hard": 0.0},
+		"trade_finish": {"easy": 0, "medium": 0, "hard": 1},
+		"storm_guards": {"easy": 0, "medium": 3, "hard": 0}
+	}
 }

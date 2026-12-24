@@ -1,8 +1,13 @@
 extends RefCounted
 ## Aufbau: Computergegner. Ein einfacher Plan auf dem Regelkern (b_game.gd): wachsen, Stadt, Siedlung, Weg zum
-## besten freien Platz, Wahrzeichen; was fehlt, tauscht er aus dem Überschuss. Die Stufe bestimmt, wie oft er
-## nachdenkt (aufbau.json bot.think_seconds). Leicht tauscht selten und stellt keine Wächter; Schwer teilt seine
-## Insulaner selbst ein, weicht dem Sturm aus und holt im Endspurt die Stärkste Wache (siehe think).
+## besten freien Platz, Wahrzeichen; was fehlt, tauscht er aus dem Überschuss.
+## Die drei Stufen unterscheiden sich in Werten aus aufbau.json (bot.<Wert>.<Stufe>), gemessen mit
+## tests/aufbau_sim.gd -- stufen und geprüft in tests/aufbau_stufen_test.gd:
+##   think_seconds  wie oft er nachdenkt
+##   actions        wie viel er je Nachdenken baut
+##   trade_gap      Wartezeit zwischen zwei Tauschen (Leicht lässt seine Rohstoffe lange liegen)
+##   trade_finish   tauscht erst, wenn das Ziel damit bezahlt ist, dann alles auf einmal (Schwer)
+##   storm_guards   so viele Wächter stellt er gegen den Sturm (Mittel; bringt die Stärkste Wache)
 
 const BGame = preload("res://scripts/aufbau/b_game.gd")
 const Res = preload("res://scripts/core/res.gd")
@@ -12,8 +17,6 @@ var player := 0
 var level := "medium"
 var _next := 0
 var _trade_next := 0
-## Kosten des Ziels, auf das er gerade spart (für die Einteilung der Insulaner).
-var _need: Array = [0, 0, 0, 0, 0]
 ## Online am Gast (Tests): (Befehl, Angaben) geht als Wunsch an den Host statt direkt in die Partie.
 var act := Callable()
 
@@ -191,80 +194,15 @@ func _storm_threat() -> int:
 	return -1
 
 
-## Insulaner nach Bedarf einteilen: Ein Feld zählt mehr, wenn sein Rohstoff fürs nächste Ziel fehlt, und weniger,
-## wenn schon viel davon da ist; unter dem Sturm zählt es nichts. Wer deutlich besser stehen könnte, wechselt
-## (höchstens einer je Nachdenken). true = bewegt.
-func _manage_workers() -> bool:
-	var half := bool(game.amod(player, "storm_harvest_half", false))
-	for isl in game.islanders:
-		if int(isl.player) != player or isl.job == "guard":
-			continue
-		var home := int(isl.home)
-		var cur := int(isl.hex) if isl.job == "harvest" else -1
-		var value := _field_value(cur, half) if cur >= 0 else 0.0
-		var best := -1
-		var best_value := value * 1.5 + 0.1
-		for hi in game.board.vertices[home].hexes:
-			if hi == cur or not game._home_free(home, hi):
-				continue
-			var v := _field_value(hi, half)
-			if v > best_value:
-				best_value = v
-				best = hi
-		if best >= 0 and _do("assign", [best]):
-			return true
-	return false
-
-
-func _field_value(hi: int, half: bool) -> float:
-	var r := game.hex_res(hi)
-	if r < 0:
-		return 0.0
-	var v := float(game.pips(hi))
-	if hi == game.storm_hex:
-		v *= 0.5 if half else 0.0
-	var have := int(game.players[player].res[r])
-	if int(_need[r]) > have:
-		v *= 1.6
-	elif have >= 5:
-		v *= 0.5
-	return v
-
-
-## Schwer, im Endspurt: die Stärkste Wache holen, wenn ihre 2 Punkte in Reichweite sind. Ecke für den nächsten
-## Wächter oder -1.
-func _guard_for_title() -> int:
-	if game.guard_holder == player or game.win_points() - game.vp(player) > 3:
-		return -1
-	var top := 0
-	for p in game.players.size():
-		if p != player:
-			top = maxi(top, game.guards_of(p))
-	var mine := game.guards_of(player)
-	var want := maxi(int(game.cfg.get("largest_army_min", 3)), top + 1)
-	if want - mine > 2 or game.islanders_of(player).size() - mine < 5:
-		return -1
-	for v in _own(-1):
-		if game.can_guard(player, v) in ["", "cost"]:
-			return int(v)
-	return -1
-
-
 func _buy(goal: Array) -> bool:
-	if str(goal[0]) == "guard":
-		return int(goal[1]) >= 0 and _do("make_guard", [int(goal[1])])
 	return _try(str(goal[0]), int(goal[1]))
 
 
 func _goal_cost(goal: Array) -> Array:
-	if str(goal[0]) == "guard":
-		return game.cost_of(player, "guard")
 	return game.cost_of(player, str(goal[0]), int(goal[1]))
 
 
-## Nachdenken, wenn es wieder so weit ist. Leicht und Mittel: höchstens eine Handlung je Nachdenken (plus Tausch und
-## Fähigkeit). Schwer: bis zu drei, dazu teilt er seine Insulaner selbst ein, weicht dem Sturm aus, tauscht zweimal
-## und holt im Endspurt die Stärkste Wache.
+## Nachdenken, wenn es wieder so weit ist: die Fähigkeit, dann so viele Handlungen, wie die Stufe erlaubt.
 func think() -> void:
 	if game.phase != "run" or game.tick < _next:
 		return
@@ -278,8 +216,6 @@ func think() -> void:
 				_try("road", _road_choice())
 		elif id != "market_day" or pl.card_count() >= 5:
 			_do("use_ability", [])
-	if _opt("workers", 0.0) > 0.0:
-		_manage_workers()
 	for n in int(_opt("actions", 1.0)):
 		if not _turn():
 			break
@@ -303,8 +239,6 @@ func _turn() -> bool:
 	var spots: Array = game.valid_spots(player, "settlement")
 	# Ziele in der Reihenfolge, in der er sie bezahlt; das erste, das er sich nicht leisten kann, ist das Sparziel.
 	var goals: Array = []
-	if _opt("title_guard", 0.0) > 0.0 and _guard_for_title() >= 0:
-		goals.append(["guard", _guard_for_title()])
 	if not spots.is_empty() and pl.settlements_left > 0:
 		goals.append(["settlement", _best(spots)])
 	if not villages.is_empty() and pl.cities_left > 0:
@@ -335,10 +269,8 @@ func _turn() -> bool:
 			least = miss
 			goal = g
 	if goal.is_empty():
-		_need = [0, 0, 0, 0, 0]
 		return false
 	var cost := _goal_cost(goal)
-	_need = cost
 	if _opt("trade_finish", 0.0) > 0.0:
 		# Nur tauschen, wenn das Ziel damit bezahlt ist: erst rechnen, dann alles auf einmal.
 		if not _can_finish(cost):

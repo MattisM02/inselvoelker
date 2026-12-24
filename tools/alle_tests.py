@@ -129,6 +129,8 @@ REIHEN = [
      "Aufbau: Bildschirm und Bedienung"),
     ("aufbau_netz", ["-s", "res://tests/aufbau_net_test.gd"], 600, True, 1, False,
      "Aufbau-Regelkern über die Leitung: Mitschrift, Abbild, Abbruch, Neuabgleich"),
+    ("aufbau_stufen", ["-s", "res://tests/aufbau_stufen_test.gd"], 900, True, 1, False,
+     "Aufbau: drei Stufen des Computers, nachweislich verschieden stark (je Paarung 48 Partien)"),
     ("aufbau_speichern", ["-s", "res://tests/aufbau_save_test.gd"], 600, True, 1, False,
      "Aufbau: Spielstand – derselbe Stand, spielt gleich weiter, atomar, verformte Dateien"),
     ("aufbau_online", ["res://tests/aufbau_online_test.tscn"], 900, False, 2, False,
