@@ -31,6 +31,9 @@ signal window_mode_changed(mode: String)
 ## Ein Finger hat getippt (on) bzw. Taste, Maus oder Controller wurden wieder benutzt: Die Hinweise des
 ## Tastatur-Geräts wechseln zwischen Tastenbildern und antippbaren Knöpfen (ControllerType.eff).
 signal touch_mode_changed(on: bool)
+## Zwei Finger auf dem Brett: Mitte von from_center nach to_center verschoben, Abstand mal scale (> 1 = gespreizt,
+## heranzoomen), Verbindungslinie um angle gedreht (Bogenmaß, im Bild im Uhrzeigersinn positiv).
+signal touch_gesture(from_center: Vector2, to_center: Vector2, scale: float, angle: float)
 
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 
@@ -233,6 +236,8 @@ func set_touch_mode(on: bool) -> void:
 		return
 	touch_mode = on
 	ControllerType.touch = on
+	if not on:
+		touch_mark = ""
 	if is_inside_tree():
 		load("res://scripts/ui/key_hints.gd").refresh_all(get_tree())
 	touch_mode_changed.emit(on)
@@ -340,9 +345,18 @@ func nav_vector(device: int, cmd: StringName = &"") -> Vector2:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventScreenTouch or event is InputEventScreenDrag:
-		# Tippen selbst kommt (Finger 0) über Godots Maus-Emulation als Klick an; hier nur die Geräteart.
-		set_touch_mode(true)
+	if event is InputEventScreenTouch:
+		_touch(event)
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventScreenDrag:
+		_touch_drag(event)
+		get_viewport().set_input_as_handled()
+		return
+	if (event is InputEventMouseMotion or event is InputEventMouseButton) and is_emulated(event):
+		# Godots Maus aus Finger 0: Finger wertet _touch selbst aus (Tippen, Ziehen, zwei Finger), nicht doppelt.
+		if is_inside_tree():
+			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventJoypadButton:
 		var d: int = event.device
@@ -462,6 +476,7 @@ func _input(event: InputEvent) -> void:
 		mouse_active = true
 		mouse_pos = event.position
 		_refresh_left = POINTER_REFRESH
+		touch_mark = ""
 		_pointer_cmd = &""
 		_pointer_alt = &""
 		pointer_moved.emit(event.position)
@@ -546,6 +561,209 @@ func _drag_motion(pos: Vector2) -> void:
 			pointer_drag.emit(b, rel, pos)
 
 
+# ---------------------------------------------------------------- Finger (Touch)
+# Godots Maus-Emulation wird nicht benutzt: Ein Finger auf einem Knopf drückt ihn sofort (wie ein Mausklick,
+# auch zum Halten); auf dem Brett zählt erst das Loslassen ohne Ziehen als Tippen. Brettziele (claim_board)
+# markiert das erste Tippen, erst ein zweites Tippen auf dasselbe Ziel löst aus. Ein Finger ziehen verschiebt
+# das Brett (pointer_drag links), zwei Finger zoomen, drehen und verschieben (touch_gesture), Doppeltippen
+# zeigt die Gesamtansicht (camera_home) und baut nie.
+
+## Ab so vielen Bildpunkten Bewegung ist ein Finger kein Tippen mehr, sondern ein Ziehen (Finger zittern mehr als Mäuse).
+const TAP_MOVE_PX := 14.0
+## Zwei Tipps in dieser Zeit und Nähe (freie Fläche oder Brett): Gesamtansicht.
+const DOUBLE_TAP_MS := 350
+const DOUBLE_TAP_PX := 48.0
+## Wirksame Mindestgröße eines Brettziels für den Finger (CSS-/Geräte-Pixel, Richtwert 44 pt).
+const TOUCH_TARGET_PX := 44.0
+## Schlüssel in _held für den Finger-Befehl.
+const TOUCH_HELD_KEY := -100
+
+## Finger-Index -> Lage (Viewport) der aufliegenden Finger.
+var _touches := {}
+## Einzelner Finger: {start, last, moved, cmd}; cmd = sofort gedrückter Befehl (Knopf), leer = Tippen/Ziehen.
+var _finger := {}
+## In diesem Kontakt lagen schon zwei Finger auf: bis alle gehoben sind, kein Tippen und kein Ziehen.
+var _gesture := false
+## Die laufende pointer_moved-Meldung kommt von einem Finger (Bildschirme rufen dann claim_board statt zu markieren).
+var touch_pointer := false
+## Finger setzt gerade auf: nur prüfen, was darunter liegt; Markierungen auf dem Brett erst beim Tippen.
+var touch_probe := false
+## Brettziel unter dem Finger (claim_board) und zuletzt per Tippen markiertes Ziel.
+var _board_claim := ""
+var touch_mark := ""
+## Letztes Tippen aufs Brett bzw. freie Fläche {t, pos} (Doppeltippen).
+var _last_tap := {}
+
+
+## Brettziel unter dem Zeiger (Ecke, Kante, Feld, Bauplatz) anmelden, key eindeutig je Ziel (z. B. „vertex:12“).
+## Maus: wie claim_pointer(cmd). Finger: erst das zweite Tippen auf dasselbe Ziel löst cmd aus, das erste markiert.
+## Liefert, ob der Bildschirm Markierung und Vorschau jetzt auf das Ziel setzen soll (beim Aufsetzen nicht).
+func claim_board(key: String, cmd: StringName = &"accept") -> bool:
+	_pointer_cmd = cmd
+	_pointer_alt = &""
+	if touch_pointer:
+		_board_claim = key
+		return not touch_probe
+	return true
+
+
+## Trefferradius für Brettziele in Bildpunkten des Spiels: bei einem Finger die halbe Mindestgröße, sonst 0.
+func touch_radius() -> float:
+	if not touch_pointer or not is_inside_tree():
+		return 0.0
+	var k := get_viewport().get_final_transform().get_scale().x
+	return TOUCH_TARGET_PX * 0.5 * DisplayServer.screen_get_scale() / maxf(k, 0.01)
+
+
+func _touch(event: InputEventScreenTouch) -> void:
+	set_touch_mode(true)
+	var i := event.index
+	if event.pressed:
+		_touches[i] = event.position
+		if _touches.size() == 1:
+			_gesture = false
+			_finger_down(event.position)
+		else:
+			_begin_gesture()
+		return
+	_touches.erase(i)
+	if not _gesture and not _finger.is_empty():
+		_finger_up(event.position, event.canceled)
+	if _touches.is_empty():
+		_gesture = false
+		_finger = {}
+		mouse_active = false
+
+
+func _touch_drag(event: InputEventScreenDrag) -> void:
+	set_touch_mode(true)
+	var i := event.index
+	var old: Vector2 = _touches.get(i, event.position - event.relative)
+	_touches[i] = event.position
+	if not _gesture:
+		if _touches.size() == 1:
+			_finger_move(event.position)
+		return
+	var ids: Array = _touches.keys()
+	ids.sort()
+	if ids.size() < 2 or not i in [ids[0], ids[1]]:
+		return
+	var other: Vector2 = _touches[ids[1] if i == ids[0] else ids[0]]
+	var d0 := old.distance_to(other)
+	var d1 := event.position.distance_to(other)
+	if d0 < 1.0 or d1 < 1.0:
+		return
+	# Gedreht wird die Linie vom anderen Finger zu diesem (Richtung egal, die Änderung zählt).
+	var angle := wrapf((event.position - other).angle() - (old - other).angle(), -PI, PI)
+	touch_gesture.emit((old + other) * 0.5, (event.position + other) * 0.5, d1 / d0, angle)
+
+
+func _finger_down(pos: Vector2) -> void:
+	mouse_active = true
+	mouse_pos = pos
+	last_key = KEY_NONE
+	_finger = {"start": pos, "last": pos, "moved": false, "cmd": &""}
+	var hit := _probe(pos, true)
+	if hit.cmd != &"" and hit.board == "":
+		# Knopf (Menü, Leiste, Würfel …): sofort drücken wie ein Mausklick, beim Heben loslassen.
+		touch_mark = ""
+		_last_tap = {}
+		_finger.cmd = hit.cmd
+		_pulse(pos)
+		_held.get_or_add(KEYBOARD, {})[TOUCH_HELD_KEY] = hit.cmd
+		pressed.emit(KEYBOARD, hit.cmd)
+
+
+func _finger_move(pos: Vector2) -> void:
+	if _finger.is_empty():
+		return
+	mouse_pos = pos
+	if not _finger.moved:
+		if pos.distance_to(_finger.start) < TAP_MOVE_PX:
+			return
+		_finger.moved = true
+	if _finger.cmd != &"":
+		# Gehaltener Knopf: Zeiger folgt (wie die Maus beim Halten), kein Ziehen des Bretts.
+		touch_pointer = true
+		pointer_moved.emit(pos)
+		touch_pointer = false
+		_pointer_cmd = &""
+		_pointer_alt = &""
+		return
+	var rel: Vector2 = pos - _finger.last
+	_finger.last = pos
+	if rel != Vector2.ZERO:
+		pointer_drag.emit(MOUSE_BUTTON_LEFT, rel, pos)
+
+
+func _finger_up(pos: Vector2, canceled := false) -> void:
+	var f := _finger
+	_finger = {}
+	if f.cmd != &"":
+		_unhold(KEYBOARD, TOUCH_HELD_KEY)
+		released.emit(KEYBOARD, f.cmd)
+		return
+	if f.moved or canceled:
+		return
+	# Doppeltippen (auch auf dem Brett): Gesamtansicht. Das baut nie – gebaut wird erst mit einem zweiten,
+	# bewussten Tippen auf den markierten Platz.
+	var now := Time.get_ticks_msec()
+	if not _last_tap.is_empty() and now - int(_last_tap.t) <= DOUBLE_TAP_MS and pos.distance_to(_last_tap.pos) <= DOUBLE_TAP_PX:
+		_last_tap = {}
+		camera_home.emit(KEYBOARD)
+		return
+	_last_tap = {"t": now, "pos": pos}
+	# Tippen: jetzt markieren (Vorschau wie beim Überfahren mit der Maus) bzw. auslösen.
+	var hit := _probe(pos, false)
+	if hit.board != "":
+		if hit.board == touch_mark:
+			touch_mark = ""
+			_fire(hit.cmd, pos)
+		else:
+			touch_mark = hit.board
+		return
+	touch_mark = ""
+	if hit.cmd != &"":
+		_last_tap = {}
+		_fire(hit.cmd, pos)
+
+
+## Was liegt unter dem Finger? {cmd, board}; probe = nur nachsehen (Finger setzt auf), nichts markieren.
+func _probe(pos: Vector2, probe: bool) -> Dictionary:
+	touch_pointer = true
+	touch_probe = probe
+	_pointer_cmd = &""
+	_pointer_alt = &""
+	_board_claim = ""
+	pointer_moved.emit(pos)
+	var out := {"cmd": _pointer_cmd, "board": _board_claim}
+	touch_pointer = false
+	touch_probe = false
+	_pointer_cmd = &""
+	_pointer_alt = &""
+	_board_claim = ""
+	return out
+
+
+## Zweiter Finger: Tippen und Ziehen des ersten enden, ein gehaltener Knopf wird losgelassen.
+func _begin_gesture() -> void:
+	if _gesture:
+		return
+	_gesture = true
+	_last_tap = {}
+	var f := _finger
+	_finger = {}
+	if not f.is_empty() and f.cmd != &"":
+		_unhold(KEYBOARD, TOUCH_HELD_KEY)
+		released.emit(KEYBOARD, f.cmd)
+
+
+func _fire(cmd: StringName, pos: Vector2) -> void:
+	_pulse(pos)
+	pressed.emit(KEYBOARD, cmd)
+	released.emit(KEYBOARD, cmd)
+
+
 ## Klick-Impuls (Ring am Zeiger) für jeden Linksklick, der etwas trifft; headless ohne Zeichnung.
 var click_pulse: Control
 
@@ -624,7 +842,7 @@ func _process(delta: float) -> void:
 			var cmd: StringName = keys.get(code, &"")
 			if cmd != &"":
 				pressed.emit(KEYBOARD, cmd)
-	if pointer_refresh and mouse_active and _mouse_held.is_empty() and _drag.is_empty():
+	if pointer_refresh and mouse_active and _mouse_held.is_empty() and _drag.is_empty() and _touches.is_empty():
 		_refresh_left -= delta
 		if _refresh_left <= 0.0:
 			_refresh_left = POINTER_REFRESH
@@ -688,6 +906,9 @@ func _release_all(device: int) -> void:
 	if device == KEYBOARD:
 		_mouse_held.clear()
 		_drag.clear()
+		_touches.clear()
+		_finger = {}
+		_gesture = false
 		_key_repeat.clear()
 		mouse_active = false
 	if _held.has(device):

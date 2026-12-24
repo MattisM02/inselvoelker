@@ -11,8 +11,11 @@ const NetMeet = preload("res://scripts/net/net_meet.gd")
 const NetLink = preload("res://scripts/net/net_link.gd")
 const OnlineSession = preload("res://scripts/net/online_session.gd")
 
-const BOARD_PORT := 24851
-const STUN_PORT := 24861
+## Erste Wahl der Ports; belegt (andere Reihe zugleich, etwa net_lag_test.gd ab 24860), geht es in Hunderter-
+## schritten weiter. BOARD_PORT + 5 bleibt frei: dort antwortet absichtlich niemand.
+const PORT_BASE := 24851
+var BOARD_PORT := PORT_BASE
+var STUN_PORT := PORT_BASE + 10
 
 var passed := 0
 var failed := 0
@@ -28,8 +31,18 @@ func _initialize() -> void:
 	ErrorGuard.install()
 	OnlineSession.bind_address = "127.0.0.1"
 	OnlineSession.upnp_enabled = false
-	check(board.start(BOARD_PORT), "nachgebauter Vermittlungsdienst läuft")
-	check(stun.start(STUN_PORT), "nachgebauter STUN-Server läuft")
+	var up := false
+	for k in 40:
+		BOARD_PORT = PORT_BASE + 100 * k
+		STUN_PORT = BOARD_PORT + 10
+		if not _free_tcp(BOARD_PORT + 5):
+			continue
+		if board.start(BOARD_PORT):
+			if stun.start(STUN_PORT):
+				up = true
+				break
+			board.stop()
+	check(up, "nachgebauter Vermittlungsdienst und STUN-Server laufen (Port %d/%d)" % [BOARD_PORT, STUN_PORT])
 	for t in ["test_board", "test_lan", "test_spare_server", "test_long_code", "test_wrong_code", "test_board_down"]:
 		var before := failed
 		await call(t)
@@ -42,6 +55,14 @@ func _initialize() -> void:
 	stun.stop()
 	print("MEET_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	quit(ErrorGuard.code(failed == 0))
+
+
+## Hört dort niemand? (Gegenprobe mit einem eigenen Server, der sofort wieder schließt.)
+func _free_tcp(port: int) -> bool:
+	var probe := TCPServer.new()
+	var ok := probe.listen(port, "127.0.0.1") == OK
+	probe.stop()
+	return ok
 
 
 func check(cond: bool, msg: String) -> bool:

@@ -66,3 +66,21 @@ Messen: `node tools/web/start_messen.mjs --sekunden=40` startet ein frisches Chr
 - Nichts wird veröffentlicht, und es gibt kein Artefakt mit Spieldateien: Der Build bleibt auf dem Läufer und verschwindet mit ihm.
 - Die CI hat keine Grafikkarte: Chrome rechnet die Bilder selbst (kleines Bild 480×270), und es gibt keinen Shader-Vorrat (die Seite startet dann ohne Vorwärmen).
 - Die Zusammenfassung des Laufs nennt die Größe des ersten Downloads (roh und gzip).
+## Leistung am Handy
+
+Gemessen mit `node tools/web/bild_messen.mjs` (Chrome, Rechenzeit des Spiels je Bild im Hauptfaden, Menü und laufende Partie; `--drossel=4` bremst den Prozessor auf etwa ein Mittelklasse-Handy):
+
+| Fall | Rechenzeit je Bild (Median / 95 %) |
+| --- | --- |
+| PC 1280 × 720, Partie | 5,6 ms / 7,2 ms |
+| Handy 844 × 390 ×3, Partie, Bremse 4× | 14,5 ms / 17,2 ms |
+| Tablet 1180 × 820 ×2, Partie, Bremse 4× | 19 ms / 33 ms |
+| Menü, Bremse 4× | 8–10 ms |
+
+Der Prozessor reicht also auch gebremst für 50–60 Bilder je Sekunde am Handy und rund 45 am Tablet. Die Grafikkarte dieses Rechners sagt über ein Handy nichts aus; dafür gibt es eine feste Grenze:
+
+- Mit Finger (Handy, Tablet) rechnet der Browser die 3D-Welt mit höchstens 1600 × 900 Bildpunkten (`WebEnv.cap_3d`, nie unter der halben Auflösung). Ein Handy meldet sonst 2532 × 1170 Bildpunkte, gut doppelt so viele. Texte und Tafeln bleiben scharf, sie liegen über der 3D-Welt. Am PC ändert sich nichts.
+- Beim ersten Start mit Finger ist die Grafikstufe „Mittel“ (wie auf dem Steam Deck); in den Optionen änderbar.
+- Texturen: Keine einzige Textur nutzt ein Grafikkarten-Format (alle verlustfrei oder als WebP im Paket), es gibt also kein Format, das einem Handy fehlen könnte. Die Einstellung „für Mobilgeräte“ im Export spielt deshalb keine Rolle.
+
+Offen bis zum Test auf einem echten Handy (noch nicht freigegeben): Bildrate und Wärme der Grafikeinheit, Speicher beim Laden (32 MB Programm, 17 MB Daten, Musik kommt nach).

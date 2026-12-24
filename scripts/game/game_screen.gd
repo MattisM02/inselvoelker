@@ -405,6 +405,7 @@ func _begin() -> void:
 	InputRouter.pointer_drag.connect(_on_drag)
 	InputRouter.camera_home.connect(_on_camera_home)
 	InputRouter.touch_mode_changed.connect(_on_touch_mode)
+	InputRouter.touch_gesture.connect(_on_touch_gesture)
 	InputRouter.focus_changed.connect(_on_focus_changed)
 	InputRouter.woke.connect(_on_woke)
 	if fly_in and not bool(settings.get("reduce_motion", false)):
@@ -474,6 +475,7 @@ func _exit_tree() -> void:
 		InputRouter.camera_home.disconnect(_on_camera_home)
 		if InputRouter.touch_mode_changed.is_connected(_on_touch_mode):
 			InputRouter.touch_mode_changed.disconnect(_on_touch_mode)
+			InputRouter.touch_gesture.disconnect(_on_touch_gesture)
 		InputRouter.focus_changed.disconnect(_on_focus_changed)
 		InputRouter.woke.disconnect(_on_woke)
 	Engine.time_scale = 1.0
@@ -3349,13 +3351,13 @@ func _on_pointer(pos: Vector2) -> void:
 		"board":
 			if not _device_owns(mode_player, kb):
 				return
-			var id: int = view.target_at(pos)
+			var id: int = view.target_at(pos, InputRouter.touch_radius())
 			if id < 0:
 				return
-			if id != _board_sel:
+			# Finger: erstes Tippen markiert (Vorschau), zweites Tippen auf denselben Platz baut (claim_board).
+			if InputRouter.claim_board("%s:%d:%d" % [view.target_kind(), id, int(game.phase)]) and id != _board_sel:
 				_board_sel = id
 				view.set_selected(id, false)
-			InputRouter.claim_pointer()
 		"widget":
 			if _device_owns(mode_player, kb) and _widget and _widget.has_method("hover"):
 				_claim_widget(_widget, pos)
@@ -3400,6 +3402,12 @@ func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
 		view.rotate_by(-rel.x * BoardView.YAW_PER_PX)
 	else:
 		view.pan_screen(pos - rel, pos)
+
+
+## Zwei Finger: zoomen, drehen, verschieben (wie Mausrad und Ziehen; nicht in der Pause).
+func _on_touch_gesture(from_center: Vector2, to_center: Vector2, scale: float, angle: float) -> void:
+	if _mouse_camera():
+		view.touch_gesture(from_center, to_center, scale, angle)
 
 
 ## Gesamtansicht (LB halten, Pos1, Doppelklick Mitte): überall, wo LB/RB zoomen; im Handel wechseln sie den Partner.

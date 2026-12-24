@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        reihe: [logik, testpartie, speichern, ui_fuzz]
+        reihe: [logik, testpartie, speichern, ui_fuzz, aufbau]
     steps:
       - uses: actions/checkout@v4
 
@@ -41,6 +41,7 @@ jobs:
             testpartie) "$GODOT" --headless --audio-driver Dummy --path . res://tests/testpartie_test.tscn ;;
             speichern)  "$GODOT" --headless --audio-driver Dummy --path . res://tests/save_test.tscn ;;
             ui_fuzz)    "$GODOT" --headless --audio-driver Dummy --path . res://tests/ui_fuzz.tscn ;;
+            aufbau)     "$GODOT" --headless --audio-driver Dummy --path . -s res://tests/aufbau_tests.gd && "$GODOT" --headless --audio-driver Dummy --path . res://tests/aufbau_screen_test.tscn ;;
           esac
 
   tests:

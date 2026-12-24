@@ -111,7 +111,7 @@ func _run_all(t0: int) -> void:
 				failed += int(line.get_slice(" ", 2))
 				got = true
 			elif line.begins_with("PASS") or line.begins_with("FAIL") or line.begins_with("  - ") or line.begins_with("    ") \
-					or line.begins_with("SCRIPT ERROR") or line.begins_with("FEHLER"):
+					or line.begins_with("SCRIPT ERROR") or line.begins_with("ERROR") or line.begins_with("FEHLER"):
 				print(line)
 		if not got or int(job.code) != 0:
 			check(got and int(job.code) == 0, "%s: Prozess endet sauber (Exit %d)" % [CASES[ci].name, job.code])
