@@ -23,6 +23,10 @@ const WIESE := Color("#a9bf7c")
 const DUNKEL := Color("#3d3029")
 
 static var _formen := {}
+## Helligkeit am Fuß eines Baus (sRGB-Faktor) und Höhe, ab der er voll hell ist; Streuung je Bauteil (±).
+const FUSS := 0.84
+const FUSS_HOEHE := 1.8
+const TON := 0.035
 
 ## Stil des Volks: dach, dach2, akzent, holz, putz, stein, planke (siehe gebaeude.gd, stil()).
 var s: Dictionary
@@ -97,9 +101,14 @@ func _put(key: String, xf: Transform3D, col: Color) -> void:
 			return
 	var verts := _form(key)
 	_st.set_smooth_group(-1)
-	_st.set_color(col)
+	# Jedes Bauteil eine Spur heller oder dunkler (kein gedrechseltes Einheitsbraun), und zum Boden hin dunkler:
+	# Das Haus steht so sichtbar auf dem Grund (wie ein weicher Kontaktschatten an der Wand).
+	var ton := 1.0 + (fposmod(sin(t.origin.dot(Vector3(12.9898, 78.233, 37.719))) * 43758.5453, 1.0) - 0.5) * 2.0 * TON
 	for v in verts:
-		_st.add_vertex(t * v)
+		var p := t * v
+		var f := ton * lerpf(FUSS, 1.0, clampf(p.y / FUSS_HOEHE, 0.0, 1.0))
+		_st.set_color(Color(clampf(col.r * f, 0.0, 1.0), clampf(col.g * f, 0.0, 1.0), clampf(col.b * f, 0.0, 1.0), col.a))
+		_st.add_vertex(p)
 	dreiecke += verts.size() / 3
 
 
