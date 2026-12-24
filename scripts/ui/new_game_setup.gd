@@ -62,6 +62,7 @@ var rows: Array = ROWS_LOCAL
 var _boards: Array = []
 var _list: VBoxContainer
 var _note: Label
+var _note_slot: Control
 const NOTE_H := 56.0
 var _title: Label
 
@@ -84,7 +85,8 @@ func _init() -> void:
 	_note.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
 	_note.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	# Fester Platz für zwei Zeilen: wechselnder Text verschiebt nichts.
-	box.add_child(UITheme.fixed_slot(_note, NOTE_H))
+	_note_slot = UITheme.fixed_slot(_note, NOTE_H)
+	box.add_child(_note_slot)
 	_note.resized.connect(_fit_note)
 
 
@@ -329,6 +331,28 @@ func note_text() -> String:
 
 
 ## Zeilenhöhe: mit Finger auf kleinem Bild so hoch, dass jede Zeile mindestens 44 Punkte trifft (am PC ROW_H).
+## Platz der Tafel (Hauptmenü): Mit Finger auf kleinem Bild fällt der Hinweis unter der Liste weg, wenn die Tafel
+## sonst verkleinert würde (die Zeilen blieben unter 44 Punkten). Am PC unverändert.
+func fit_room(room: Vector2) -> void:
+	_room = room
+	_fit_note_room.call_deferred()
+
+
+var _room := Vector2.ZERO
+
+
+## Nach jedem Aufbau der Zeilen (deren Höhe hängt am Finger) und bei neuem Platz.
+func _fit_note_room() -> void:
+	if _note_slot == null:
+		return
+	if not TouchScale.finger() or _room.y <= 0.0:
+		_note_slot.visible = true
+		return
+	var sep := float((_note_slot.get_parent() as BoxContainer).get_theme_constant("separation"))
+	var need := get_combined_minimum_size().y + (0.0 if _note_slot.visible else NOTE_H + sep)
+	_note_slot.visible = need <= _room.y
+
+
 func row_h() -> float:
 	var px: float = TouchScale.pitch_px((Engine.get_main_loop() as SceneTree).root)
 	return maxf(ROW_H, px - float(_list.get_theme_constant("separation")))
@@ -360,6 +384,7 @@ func _render() -> void:
 		_list.add_child(row)
 	_note.text = note_text()
 	_fit_note()
+	_fit_note_room.call_deferred()
 
 
 ## Hinweis in seinen festen Platz einpassen: Schrift kleiner (nie unter UITheme.MIN_FONT), bis er in die

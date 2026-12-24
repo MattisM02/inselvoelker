@@ -117,6 +117,7 @@ func _init() -> void:
 	_center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(_center)
 	var hint_row := CenterContainer.new()
+	_hint_row = hint_row
 	# Mit Finger auf kleinem Bild 44 Punkte hoch (Tippen auf „Weiter“ / „Zurück“), am PC wie bisher.
 	hint_row.custom_minimum_size.y = maxf(UITheme.KEY_GLYPH_LARGE + 4.0, load("res://scripts/ui/touch_scale.gd").pitch_px((Engine.get_main_loop() as SceneTree).root))
 	root.add_child(hint_row)
@@ -183,6 +184,10 @@ func _set_hints(pairs: Array) -> void:
 	KeyHints.fill_pairs(_hints, kind, pairs)
 
 
+## Tastenzeile unter der Tafel (mit Finger 44 Punkte hoch).
+var _hint_row: Control
+
+
 func _set_widget(w: Control) -> void:
 	if is_instance_valid(_fit):
 		_fit.queue_free()
@@ -202,6 +207,9 @@ func _set_widget(w: Control) -> void:
 		_set_hints([[&"accept", "Ändern"], [&"back", "Speichern und zurück"]])
 	else:
 		_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
+	# Mit Finger ist die Zeile auf der Hauptseite doppelt („Weiter“ ist die erste Zeile der Liste, ausgewählt wird
+	# durch Tippen): Sie fällt weg, damit alle Zeilen ohne Verkleinern 44 Punkte hoch bleiben. Am PC unverändert.
+	_hint_row.visible = not (page == "main" and load("res://scripts/ui/touch_scale.gd").finger())
 	_fit_margins()
 
 
