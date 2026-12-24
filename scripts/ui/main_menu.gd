@@ -45,6 +45,8 @@ const LateLoad = preload("res://scripts/core/late_load.gd")
 const CodeEntry = preload("res://scripts/ui/code_entry.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
 const KtArt = preload("res://scripts/ui/kt_art.gd")
+## Browser: kein „Spiel beenden“, Online noch nicht, Hinweis bei privatem Fenster.
+const WebEnv = preload("res://scripts/platform/web_env.gd")
 
 ## Alle Einträge; „Fortsetzen“ (Mattis 24.12.2026: lädt die jüngste Partie direkt) und „Spiel laden“ nur mit Spielständen, „Testpartie“ nur mit --dev (items()).
 ## Einträge mit "pair" stehen nebeneinander in der letzten Zeile.
@@ -88,6 +90,7 @@ var _main_box: VBoxContainer
 var _main_fit: Container
 var _widget: Control
 var _hints: HBoxContainer
+var _storage_note: Label
 ## Geräteart des zuletzt benutzten Geräts: bestimmt die Tastenbilder.
 var _kind := "keyboard"
 var _page_tween: Tween
@@ -124,6 +127,8 @@ static func items() -> Array:
 			return has_saves
 		if it.id == "online":
 			return online_enabled or "--online" in OS.get_cmdline_user_args()
+		if it.id == "quit":
+			return not WebEnv.is_web()  # im Browser schließt man den Tab
 		return true)
 
 
@@ -224,6 +229,16 @@ func _build_ui() -> void:
 	ver.offset_bottom = -22
 	ver.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(ver)
+	# Browser, privates Fenster: Hinweis klein unten links (außerhalb des Layouts wie die Versionsnummer).
+	_storage_note = UITheme.label(WebEnv.storage_note(), "body", UITheme.PARCHMENT_DIM)
+	_storage_note.name = "Speicherhinweis"  # i18n: aus
+	_storage_note.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
+	_storage_note.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_storage_note.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_storage_note.offset_left = 48
+	_storage_note.offset_bottom = -22
+	_storage_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_storage_note)
 	_hints = HBoxContainer.new()
 	_hints.add_theme_constant_override("separation", UITheme.GAP_L)
 	hint_row.add_child(_hints)
@@ -301,6 +316,12 @@ func _place_column() -> void:
 
 
 ## Neue Tafel: blendet in T_STD ein (wie die Pause, UITheme.fade_in). Lage und Größe bleiben fest; Eingaben gehen sofort.
+## Der Browser hat gemeldet, dass Spielstände hier nicht bleiben (main.gd reicht das Signal von WebEnv durch).
+func refresh_storage_note() -> void:
+	if is_instance_valid(_storage_note):
+		_storage_note.text = WebEnv.storage_note()
+
+
 func _animate_in(w: Control) -> void:
 	if _page_tween != null and _page_tween.is_valid():
 		_page_tween.kill()
@@ -318,7 +339,12 @@ func _show_main(select := "") -> void:
 	_focus(sel)
 	_set_widget(_main_box)
 	_title_box.modulate.a = 1.0
-	_set_hints([[&"accept", "Auswählen"], [&"back", "Beenden"]])
+	_set_hints([[&"accept", "Auswählen"]] + ([[&"back", "Beenden"]] if _can_quit() else []))
+
+
+## „Spiel beenden“ steht im Menü (nicht im Browser).
+func _can_quit() -> bool:
+	return _items.any(func(it): return it.id == "quit")
 
 
 func _on_main_choice(id: String) -> void:
@@ -414,11 +440,13 @@ func _rebuild_main(select := "") -> void:
 func _fill_buttons() -> void:
 	_items = items()
 	var pair_row: HBoxContainer = null
+	# Ein einzelner Eintrag der Paarzeile (Browser: „Optionen“ ohne „Spiel beenden“) bekommt die ganze Breite.
+	var pairs := _items.filter(func(it): return it.get("pair", false)).size()
 	for it in _items:
 		var b = WoodButton.new()
 		b.setup(it.id, it.text)
 		_buttons.append(b)
-		if it.get("pair", false):
+		if it.get("pair", false) and pairs > 1:
 			if pair_row == null:
 				pair_row = HBoxContainer.new()
 				pair_row.name = "pair_row"
@@ -474,6 +502,15 @@ func _keep_last_game(setup_panel) -> void:
 func _show_online(select := "") -> void:
 	page = "online"
 	var m = MenuList.dialog()
+	if WebEnv.is_web():
+		# Im Browser gibt es die heutige Verbindung (UDP, Fäden) nicht: klar sagen statt still zurückzufallen.
+		m.setup("Online spielen", [{"id": "back", "text": "Zurück",
+			"hint": "Online geht im Browser noch nicht. In der Windows-Version kannst du schon online spielen."}])
+		m.confirmed.connect(func(_id): _show_main("online"))
+		m.cancelled.connect(func(): _show_main("online"))
+		_set_widget(m)
+		_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
+		return
 	# Zurück wie in jeder Tafel über B/Esc/Rechtsklick oder die Fußzeile (keine eigene Zeile).
 	var entries: Array = [{"id": "host", "text": "Online hosten"}]
 	if not resumable().is_empty():
@@ -765,4 +802,5 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 		&"back":
 			# Zurück geht überall eine Seite zurück; auf der ersten Seite fragt es, ob das Spiel enden soll
 			# („Nein“ ist gewählt, ein zweites Zurück schließt die Frage wieder).
-			_show_quit(_buttons[_index].id)
+			if _can_quit():
+				_show_quit(_buttons[_index].id)
