@@ -276,6 +276,9 @@ func _run() -> void:
 	var s := home()
 	var w = scr.world
 	game.players[0].res = [30, 20, 8, 8, 4]
+	# Der Tag bleibt hell, bis der Film die Tageszeit eigens zeigt.
+	w.day_speed = 0.25
+	w._weather_left = 9999.0
 	await wait(0.5)
 
 	# Kamera und Weite.
@@ -354,6 +357,10 @@ func _run() -> void:
 	game.players[0].res = [120, 90, 30, 30, 40]
 	await glide(s, 1.6, 46.0, 52.0)
 	await wait(1.8)
+	cap("stapel")
+	await glide(s + Vector2(0, -3), 1.6, 20.0, 44.0, 0.0)
+	await wait(3.0)
+	await glide(s, 1.4, 46.0, 52.0, 0.6)
 	cap("leiste")
 	press(&"y")
 	await wait(0.6)
@@ -404,6 +411,27 @@ func _run() -> void:
 	Engine.time_scale = 3.0
 	await wait(6.0)
 	Engine.time_scale = 1.0
+
+	# Pfade, Hoftiere, Wild.
+	cap("pfade")
+	await glide(s + Vector2(0, 5), 2.0, 40.0, 62.0)
+	await wait(3.0)
+	cap("hof")
+	await glide(Vector2(farm.x, farm.z), 1.6, 17.0, 40.0)
+	await wait(3.5)
+	await glide(Vector2(pen.x, pen.z), 1.8, 18.0, 40.0)
+	await wait(2.5)
+	cap("wild")
+	for kinds in [["reh", "hirsch", "rehbock"], ["ziege"]]:
+		var best := -1
+		for id in w.leben.ids():
+			if w.leben.art_von(id) in kinds and (best < 0 or _flat(w.leben.ort(id)).distance_to(s) < _flat(w.leben.ort(best)).distance_to(s)):
+				best = id
+		if best >= 0:
+			await glide(_flat(w.leben.ort(best)), 2.4, 22.0, 40.0)
+			await wait(1.0)
+			await glide(_flat(w.leben.ort(best)), 1.5, 19.0, 38.0)
+			await wait(2.5)
 
 	# Sauber auf dem Boden.
 	cap("boden")
@@ -465,6 +493,29 @@ func _run() -> void:
 	await wait(7.0)
 	Engine.time_scale = 1.0
 
+	# Tageszeit und Wetter.
+	cap("abend")
+	await glide(s, 2.0, 50.0, 46.0, 0.6)
+	w.day_speed = 45.0
+	await until(func(): return w.hour >= 20.2, 30.0)
+	w.day_speed = 0.0
+	await wait(2.5)
+	cap("nacht")
+	w.day_speed = 4.0
+	await until(func(): return w.hour >= 22.8 or w.hour < 5.0, 30.0)
+	w.day_speed = 0.0
+	await glide(s, 2.0, 34.0, 44.0)
+	await wait(3.5)
+	w.day_speed = 12.0
+	await until(func(): return w.hour >= 8.0 and w.hour < 20.0, 40.0)
+	w.day_speed = 0.25
+	cap("regen")
+	await glide(s, 1.5, 50.0, 48.0)
+	w.wetter.setze("regen", 0.85, 3.0)
+	await wait(8.0)
+	w.wetter.setze("klar", 1.0, 3.0)
+	await wait(4.0)
+
 	# Pause, Speichern, Fortsetzen.
 	cap("pause")
 	await glide(s, 1.5, 52.0, 52.0)
@@ -487,6 +538,10 @@ func _run() -> void:
 	await glide(home(), 6.0, 150.0, 60.0, scr.world.cam_yaw + 1.6)
 	await wait(2.0)
 	_finish()
+
+
+func _flat(v: Vector3) -> Vector2:
+	return Vector2(v.x, v.z)
 
 
 func patch_r(kind: String) -> float:
