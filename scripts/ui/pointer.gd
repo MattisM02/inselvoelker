@@ -45,8 +45,47 @@ static func index_at(container: Control, pos: Vector2) -> int:
 	return -1
 
 
+## Wie index_at, aber für eine Reihe nebeneinander: die waagrecht nächste Zelle (Lücken zählen zur näheren).
+## -1, wenn pos nicht auf der Höhe der Reihe liegt.
+static func nearest_in_row(container: Control, pos: Vector2) -> int:
+	if container == null or not container.is_visible_in_tree():
+		return -1
+	if not container.get_global_rect().has_point(pos):
+		return -1
+	var all: Array = []
+	var live := 0
+	for c in container.get_children():
+		if c is Control:
+			all.append(c)
+			if not c.is_queued_for_deletion():
+				live += 1
+	var rows := all.slice(0, live) if live > 0 and all.size() % live == 0 else all.slice(all.size() - live)
+	var best := -1
+	var dist := INF
+	for i in rows.size():
+		var r: Rect2 = (rows[i] as Control).get_global_rect()
+		var d := absf(pos.x - clampf(pos.x, r.position.x, r.end.x))
+		if d < dist:
+			dist = d
+			best = i
+	return best
+
+
 ## Zeile „Name … ⯇ Wert ⯈“ (Optionen, Testpartie): Klick auf die linke Hälfte des Werts heißt „links“
 ## (verringern), sonst „accept“ (wie A: erhöhen, umschalten, auslösen).
+## Finger: Der Wert (mit Pfeilen) trifft über die ganze Zeilenhöhe, nicht nur über seinen Text (Zeilen sind mit
+## Finger 44 Punkte hoch, der Wert darin kleiner). Mit Maus nie.
+static func _over_column(val: Control, row: Control, pos: Vector2) -> bool:
+	if not row.is_inside_tree():
+		return false
+	var router := row.get_tree().root.get_node_or_null("InputRouter")
+	if router == null or not bool(router.touch_pointer):
+		return false
+	var v := val.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, val.size)
+	var r := row.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, row.size)
+	return pos.x >= v.position.x and pos.x <= v.end.x and pos.y >= r.position.y and pos.y <= r.end.y
+
+
 static func value_row_cmd(row: Control, pos: Vector2) -> StringName:
 	if row == null or row.get_child_count() == 0:
 		return &"accept"
@@ -59,7 +98,7 @@ static func value_row_cmd(row: Control, pos: Vector2) -> StringName:
 	var val: Control = line.get_child(1)
 	# Wert mit Pfeilen in festem Feld (ValueCell) oder schlichter Text.
 	var has_value: bool = val.get_meta("value_arrows", false) or (val is Label and val.text != "")
-	if not has_value or not over(val, pos):
+	if not has_value or not (over(val, pos) or _over_column(val, row, pos)):
 		return &"accept"
 	var mid := val.get_global_transform_with_canvas() * Vector2(val.size.x * 0.5, 0)
 	return &"left" if pos.x < mid.x else &"accept"

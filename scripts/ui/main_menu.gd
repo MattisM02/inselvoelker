@@ -164,6 +164,8 @@ func _ready() -> void:
 	if not pads.is_empty():
 		_kind = InputRouter.device_kind(int(pads[0]))
 	_build_ui()
+	if is_inside_tree() and not get_viewport().size_changed.is_connected(_refit):
+		get_viewport().size_changed.connect(_refit, CONNECT_DEFERRED)
 	if settings_path != "" and not settings.get("welcomed", true):
 		_show_welcome()
 	else:
@@ -192,8 +194,8 @@ func _build_ui() -> void:
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin.add_theme_constant_override("margin_left", 64)
 	margin.add_theme_constant_override("margin_right", 64)
-	margin.add_theme_constant_override("margin_top", 40)
-	margin.add_theme_constant_override("margin_bottom", 36)
+	margin.add_theme_constant_override("margin_top", int(margin_top()))
+	margin.add_theme_constant_override("margin_bottom", int(margin_bottom()))
 	add_child(margin)
 	_margin = margin
 	var root := VBoxContainer.new()
@@ -270,7 +272,30 @@ func _draw_title_art(title: Label) -> void:
 	KtArt.draw(title, div, Rect2(cx - dw * 0.5, bottom + 12.0, dw, 13.33))
 
 
+## Rand und Tastenhinweise nach Finger (mit Finger auf kleinem Bild schmaler Rand, 44 Punkte hohe Hinweise).
+func _apply_frame() -> void:
+	if _hints != null:
+		_hints.custom_minimum_size.y = TouchScale.pitch_px(get_tree().root if is_inside_tree() else null) if TouchScale.finger() else 0.0
+	if _margin != null:
+		_margin.add_theme_constant_override("margin_top", int(margin_top()))
+		_margin.add_theme_constant_override("margin_bottom", int(margin_bottom()))
+
+
+## Neue Bildgröße (Fenster, Handy gedreht): die offene Tafel neu auf den Platz einpassen, wie beim Öffnen.
+func _refit() -> void:
+	if not is_inside_tree() or not is_instance_valid(_widget):
+		return
+	_apply_frame()
+	var room := page_room()
+	if _widget.has_method("fit_room"):
+		_widget.fit_room(room)
+	var p := _widget.get_parent()
+	if p != null and p.has_method("factor"):
+		p.max_size = room
+
+
 func _set_widget(w: Control) -> void:
+	_apply_frame()
 	# Die Optionen sind die höchste Tafel (eigene Überschrift „Optionen“): dort entfällt der Titelblock,
 	# damit Tafel und Fußzeile auch bei 1280×720 ganz im Bild bleiben.
 	if _title_box != null:
@@ -308,7 +333,17 @@ func page_room() -> Vector2:
 	var vp := get_viewport_rect().size if is_inside_tree() else Vector2(1280, 720)
 	var hints := maxf(_hints.get_combined_minimum_size().y, UITheme.KEY_GLYPH_LARGE + 4.0) if _hints != null else 44.0
 	var title := (_title_box.get_combined_minimum_size().y + 6.0) if _title_box != null and _title_box.visible else 0.0
-	return Vector2(vp.x - 128.0, vp.y - 40.0 - 36.0 - 6.0 - hints - title)
+	return Vector2(vp.x - 128.0, vp.y - margin_top() - margin_bottom() - 6.0 - hints - title)
+
+
+## Rand über und unter den Tafeln: am PC 40 und 36; mit Finger auf kleinem Bild schmal, damit Tafeln mit 44 Punkte
+## hohen Zeilen ohne Verkleinern ins Bild passen.
+func margin_top() -> float:
+	return 4.0 if TouchScale.finger() else 40.0
+
+
+func margin_bottom() -> float:
+	return 4.0 if TouchScale.finger() else 36.0
 
 
 ## Steht die aktuelle Seite links neben der Insel?
