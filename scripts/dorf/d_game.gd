@@ -1212,7 +1212,7 @@ func _craft(isl: Dictionary) -> void:
 		_pay(p, cost)
 	isl.st = "work"
 	isl.w = int(isl.w) + 1
-	if int(isl.w) > int(btype(b).craft.ticks):
+	if int(isl.w) > maxi(1, roundi(float(btype(b).craft.ticks) * float(people_trait(p, "craft", 1.0)))):
 		isl.w = 0
 		players[p].arms = arms(p) + 1
 		event.emit("forged", {"p": p, "b": int(b.id)})
@@ -1281,7 +1281,7 @@ func _gather(isl: Dictionary) -> void:
 				return
 			isl.w = int(isl.w) + 1
 			var spec := source_spec(tk, t)
-			if int(isl.w) >= int(spec.ticks):
+			if int(isl.w) >= work_ticks(int(isl.p), spec):
 				isl.w = 0
 				isl.res = Res.KEYS.find(str(spec.res))
 				isl.n = int(isl.n) + 1
@@ -1289,7 +1289,7 @@ func _gather(isl: Dictionary) -> void:
 					nodes[t].left = int(nodes[t].left) - 1
 					if int(nodes[t].left) <= 0:
 						event.emit("gone", {"node": t})
-				if int(isl.n) >= int(cfg.islander.carry) or not source_alive(tk, t):
+				if int(isl.n) >= carry(int(isl.p)) or not source_alive(tk, t):
 					isl.st = "back"
 		"back":
 			var store := _nearest_store(isl)
@@ -1326,7 +1326,7 @@ func _retarget(isl: Dictionary) -> void:
 	if found >= 0:
 		isl.t = found
 		isl.w = 0
-		isl.st = "back" if int(isl.n) >= int(cfg.islander.carry) else "go"
+		isl.st = "back" if int(isl.n) >= carry(int(isl.p)) else "go"
 	elif int(isl.n) > 0:
 		isl.quit = true
 		isl.st = "back"
@@ -1353,6 +1353,8 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 	if d < 0.05:
 		return d
 	var pace := float(cfg.islander.speed) / TICKS_PER_SECOND
+	if str(isl.get("task", "")) == "guard":
+		pace *= float(people_trait(int(isl.p), "guard_speed", 1.0))
 	if not paths.is_empty():
 		var road: Dictionary = paths.get(path_cell(at.x, at.y), {})
 		if not road.is_empty():
@@ -1395,6 +1397,28 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 	isl.x = at.x
 	isl.z = at.y
 	return at.distance_to(to)
+
+
+# --- Völker -----------------------------------------------------------------------
+
+## Leichte Vorteile je Volk (`traits` in data/dorf.json): Waldläufer fällen schneller, Bergvolk bricht Erz und schmiedet
+## schneller, Handelsliga trägt eins mehr, Seefahrerbund sieht weiter und marschiert schneller. Fehlt ein Wert: 1 bzw. 0.
+func people_trait(p: int, key: String, fallback):
+	if p < 0 or p >= players.size():
+		return fallback
+	var t: Dictionary = (cfg.get("traits", {}) as Dictionary).get(str(players[p].people), {})
+	return t.get(key, fallback)
+
+
+## Arbeitstakte an einer Quelle für diesen Spieler.
+func work_ticks(p: int, spec: Dictionary) -> int:
+	var f: Dictionary = people_trait(p, "work", {})
+	return maxi(1, roundi(float(spec.ticks) * float(f.get(str(spec.get("res", "")), 1.0))))
+
+
+## Wie viel ein Bewohner auf einmal trägt.
+func carry(p: int) -> int:
+	return int(cfg.islander.carry) + int(people_trait(p, "carry", 0))
 
 
 # --- Siegziel ---------------------------------------------------------------------
@@ -1510,7 +1534,8 @@ func explored(p: int, x: float, z: float) -> bool:
 ## Wie weit man sieht (Meter): Bewohner, Wächter weiter, Gebäude um ihren Grundriss.
 func sight_of(isl: Dictionary) -> float:
 	var f: Dictionary = cfg.get("fog", {})
-	return float(f.get("guard", 14.0)) if str(isl.task) == "guard" else float(f.get("islander", 10.0))
+	var r := float(f.get("guard", 14.0)) if str(isl.task) == "guard" else float(f.get("islander", 10.0))
+	return r * float(people_trait(int(isl.p), "sight", 1.0))
 
 
 func _reveal(p: int, at: Vector2, r: float) -> void:

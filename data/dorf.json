@@ -220,6 +220,12 @@
   },
   "fog": {"islander": 10.0, "guard": 14.0, "building": 8.0},
   "goals": {"dorf": {"choices": [20, 30, 40], "default": 30}, "reich": {"choices": [100, 150, 200], "default": 150}},
+  "traits": {
+    "waldlaeufer": {"work": {"wood": 0.8}},
+    "bergvolk": {"work": {"ore": 0.8}, "craft": 0.8},
+    "handelsliga": {"carry": 1},
+    "seefahrerbund": {"sight": 1.25, "guard_speed": 1.15}
+  },
   "bandits": {
     "camps": 3,
     "r": 4.5,
