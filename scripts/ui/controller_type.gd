@@ -2,7 +2,10 @@ extends RefCounted
 ## Erkennt die Art eines Eingabegeräts aus Name und GUID (SDL) und liefert die Anzeige dazu.
 ## Reine Funktionen, damit Tests sie ohne angeschlossene Controller prüfen können.
 ##
-## Typen: joycon_l, joycon_r, joycon_pair, pro, xbox, playstation, steamdeck, generic, keyboard.
+## Typen: joycon_l, joycon_r, joycon_pair, pro, xbox, playstation, steamdeck, generic, keyboard, touch.
+## „touch“ ist keine eigene Geräteart im Router: Tippt ein Finger, zeigt das Tastatur-Gerät (Maus und Finger
+## gehören dazu) Hinweise als antippbare Knöpfe ohne Tastenbilder (eff), bis wieder Taste, Maus oder Controller
+## benutzt werden (InputRouter.touch_mode).
 ## Tasten werden im ganzen Spiel nach Lage gezeigt (Designkonzept v2, Abschnitt 6): Bestätigen ist
 ## die untere Taste der Raute, Zurück die rechte. Nintendo-Controller folgen der Switch-Konvention:
 ## Bestätigen = A (rechts), Zurück = B (unten); beim quer gehaltenen Joy-Con ebenso rechts/unten.
@@ -32,6 +35,7 @@ const NAMES := {
 	"steamdeck": "Steam Deck",
 	"generic": "Controller",
 	"keyboard": "Tastatur",
+	"touch": "Touch",
 }
 
 ## Lage der Taste je Befehl in der Raute: 0 oben, 1 rechts, 2 unten, 3 links (Grundbelegung).
@@ -47,6 +51,15 @@ const KEY_LABELS := {
 
 ## Tastatur: Haupttaste je Befehl, wenn die Belegung geändert wurde (InputRouter.set_key_bindings); leer = Grundbelegung.
 static var key_overrides := {}
+
+
+## Zuletzt hat ein Finger getippt (InputRouter.touch_mode): Das Tastatur-Gerät zeigt Hinweise für Touch.
+static var touch := false
+
+
+## Geräteart für die Anzeige: Tastatur wird zu „touch“, solange zuletzt ein Finger getippt hat.
+static func eff(kind: String) -> String:
+	return "touch" if touch and kind == "keyboard" else kind
 
 
 ## Auf dem Brett (Spiel/Anleitung, ohne Pause)? Setzen GameScreen und Tutorial. Die Tastenbilder hängen nicht
@@ -237,6 +250,9 @@ static func _start_button(kind: String) -> String:
 
 ## Kurzer Text für einen Befehl, z. B. in Fließtext („Enter“, „+“); Gamepads: Lage-Wort.
 static func short_label(kind: String, cmd: StringName) -> String:
+	kind = eff(kind)
+	if kind == "touch":
+		return button_text(kind, cmd)
 	if kind == "keyboard":
 		return key_label(cmd)
 	if cmd == &"start":
@@ -259,6 +275,11 @@ static var _hint_re: RegEx
 ## Beschriftung einer Taste in Hinweistexten je Controller-Typ (Befehl wie in InputRouter;
 ## &"zoom" = beide Schultertasten). Nintendo-Controller: Bestätigen ist A (rechts), Zurück B (unten).
 static func button_text(kind: String, cmd: StringName) -> String:
+	kind = eff(kind)
+	if kind == "touch":
+		# Keine Tasten: was der Finger tut bzw. wie der Knopf in der Hinweiszeile heißt.
+		var words := {&"accept": "Tippen", &"back": "Zurück", &"start": "Pause", &"move": "Ziehen", &"zoom": "Zwei Finger"}
+		return String(TranslationServer.translate(words.get(cmd, str(cmd).to_upper())))
 	if cmd == &"start":
 		return key_label(&"start") if kind == "keyboard" else start_label(kind)
 	var table: Dictionary

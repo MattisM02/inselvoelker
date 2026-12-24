@@ -100,7 +100,7 @@ func _initialize() -> void:
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_coin_flight", "test_coin_stack_cover", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
-		"test_mouse_scene", "test_archipel_input_scene", "test_sofa_scene", "test_controller_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_i18n_table", "test_achievements", "test_achievements_play", "test_victory_headline", "test_victory_stage_warm", "test_victory_wide_camera",
+		"test_mouse_scene", "test_touch_scene", "test_archipel_input_scene", "test_sofa_scene", "test_controller_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_i18n_table", "test_achievements", "test_achievements_play", "test_victory_headline", "test_victory_stage_warm", "test_victory_wide_camera",
 		"test_audio_mix",
 		"test_key_bindings", "test_hint_keys", "test_camera_stick", "test_accessibility_options",
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
@@ -6702,6 +6702,20 @@ func test_mouse_scene() -> void:
 		if line.contains("FEHLER") or line.contains("SCRIPT ERROR"):
 			check(false, "mouse_test: " + line.strip_edges())
 	eq(code, 0, "mouse_test.tscn Exit-Code")
+
+
+## Touch in eigenem Prozess (tests/touch_test.gd): Fingerereignisse über Input.parse_input_event, Geräteart Touch
+## und Brett-Gesten.
+func test_touch_scene() -> void:
+	var out: Array = []
+	var code := OS.execute(OS.get_executable_path(), ["--headless", "--audio-driver", "Dummy", "--path", ProjectSettings.globalize_path("res://"),
+		"res://tests/touch_test.tscn"], out, true)
+	var text := "\n".join(out)
+	check(text.contains("TOUCH_TEST Ergebnis"), "Touch-Test lief durch")
+	for line in text.split("\n"):
+		if line.contains("FEHLER") or line.contains("SCRIPT ERROR"):
+			check(false, "touch_test: " + line.strip_edges())
+	eq(code, 0, "touch_test.tscn Exit-Code")
 
 
 ## Archipel ganz ohne Maus in eigenem Prozess: je eine Partie nur mit Controllern und nur mit der Tastatur,

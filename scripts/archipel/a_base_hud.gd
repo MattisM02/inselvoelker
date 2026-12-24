@@ -110,7 +110,8 @@ func _fill_hint_row(sig: String, base: String, kind := "generic") -> void:
 
 func show_explain_hint(on: bool) -> void:
 	if is_instance_valid(_explain_hint):
-		_explain_hint.modulate.a = 1.0 if on else 0.0
+		# Touch: kein Tastenbild für die Erklärung; die Karte öffnet sich beim Antippen des Gebäudes.
+		_explain_hint.modulate.a = 1.0 if on and not ControllerType.touch else 0.0
 
 
 func banner_title() -> String:

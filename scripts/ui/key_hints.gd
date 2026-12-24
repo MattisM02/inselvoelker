@@ -19,8 +19,32 @@ static func fill(row: HBoxContainer, kind: String, base: String, glyph := UIThem
 		row.remove_child(c)
 		c.free()
 	var pairs: Array = ControllerType.hint_pairs(base)
+	var touch := ControllerType.eff(kind) == "touch"
+	var shown := 0
 	for i in pairs.size():
 		var pair: Dictionary = pairs[i]
+		if touch:
+			# Touch: keine Tastenbilder; jeder Hinweis mit genau einer Taste wird ein antippbarer Knopf mit seinem
+			# Text, Hinweise nur für Tasten (Richtungen, Zoom, zwei Tasten) entfallen.
+			if not pair.keys.is_empty() and (pair.keys.size() != 1 or NO_CLICK.has(pair.keys[0])):
+				continue
+			if shown > 0:
+				var tgap := Control.new()
+				tgap.custom_minimum_size = Vector2(UITheme.GAP_XL, 0)
+				row.add_child(tgap)
+			shown += 1
+			if pair.keys.is_empty():
+				row.add_child(_label(pair.text, font, true, outline))
+			elif pairs.size() == 1 and pair.keys[0] == &"accept":
+				# Einziger Hinweis „A: weiter“ (Zugwechsel, Überblendungen): Tippen irgendwo genügt, daher Text.
+				var t := _label(ControllerType.button_text("touch", &"accept") + ": " + pair.text, font, false, outline)
+				t.set_meta("cmd", &"accept")
+				row.add_child(t)
+			else:
+				var b := touch_button(pair.text, font, outline)
+				b.set_meta("cmd", pair.keys[0])
+				row.add_child(b)
+			continue
 		if i > 0:
 			var gap := Control.new()
 			gap.custom_minimum_size = Vector2(UITheme.GAP_XL, 0)
@@ -46,6 +70,8 @@ static func refresh_all(tree: SceneTree) -> void:
 		return
 	for row in tree.root.find_children("*", "HBoxContainer", true, false):
 		if not row.has_meta("key_hints"):
+			if row.has_meta("pairs"):
+				fill_pairs(row, row.get_meta("pairs_kind", "keyboard"), row.get_meta("pairs"))
 			continue
 		if row.has_meta("refill"):
 			(row.get_meta("refill") as Callable).call()
@@ -62,12 +88,22 @@ static func fill_pairs(row: HBoxContainer, kind: String, pairs: Array) -> void:
 	row.set_meta("pairs", pairs)
 	for c in row.get_children():
 		c.queue_free()
+	row.set_meta("pairs_kind", kind)
+	var touch := ControllerType.eff(kind) == "touch"
 	for p in pairs:
 		var pair: Array = p
 		if pair.size() > 2 and kind == "keyboard":
 			if pair[2] == null:
 				continue
 			pair = pair[2]
+		if touch:
+			var b := touch_button(pair[1], UITheme.fs(UITheme.FS_SUBHEAD), false)
+			b.set_meta("cmd", pair[0])
+			row.add_child(b)
+			var tgap := Control.new()
+			tgap.custom_minimum_size = Vector2(UITheme.GAP_XL, 0)
+			row.add_child(tgap)
+			continue
 		var key := ButtonGlyph.make(kind, pair[0], UITheme.KEY_GLYPH_LARGE)
 		key.set_meta("cmd", pair[0])
 		row.add_child(key)
@@ -102,6 +138,21 @@ static func make(kind: String, base: String, glyph := UITheme.KEY_GLYPH, font :=
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fill(row, kind, base, glyph, font)
 	return row
+
+
+## Touch: Hinweis als antippbarer Knopf (Holz mit Messingrand), Text wie auf den Menüknöpfen.
+static func touch_button(text: String, font: int, outline: bool) -> Label:
+	var l := _label(text, font, false, outline)
+	l.add_theme_stylebox_override("normal", UITheme.frame_box(UITheme.BRASS, UITheme.WOOD, 2, UITheme.R_M, Vector2(12, 4)))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return l
+
+
+## Text hinter einem Tastenbild (z. B. „Volk“): bei Touch ein Knopf, sonst ein Label.
+static func key_text(kind: String, text: String, font: int, outline: bool) -> Label:
+	if ControllerType.eff(kind) == "touch":
+		return touch_button(text, font, outline)
+	return _label(text, font, false, outline)
 
 
 static func _label(text: String, font: int, dim: bool, outline: bool) -> Label:

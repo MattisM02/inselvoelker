@@ -44,7 +44,8 @@ static func _cap_box(col: Color, px: float) -> StyleBoxFlat:
 
 static func make(device_kind: String, command: StringName, px := 30.0) -> Control:
 	var g = load("res://scripts/ui/button_glyph.gd").new()
-	g.kind = device_kind
+	# Touch: kein Tastenbild (leer, nimmt keinen Platz); die Hinweiszeile zeigt dann Knöpfe mit Text.
+	g.kind = ControllerType.eff(device_kind)
 	g.cmd = command
 	g.glyph_size = px
 	return g
@@ -94,6 +95,10 @@ func _label() -> String:
 
 
 func _refit() -> void:
+	if kind == "touch":
+		custom_minimum_size = Vector2.ZERO
+		queue_redraw()
+		return
 	var w := glyph_size
 	if _uses_cap():
 		var f := UITheme.font_bold()
@@ -104,6 +109,8 @@ func _refit() -> void:
 
 
 func _draw() -> void:
+	if kind == "touch":
+		return
 	var s := Vector2(custom_minimum_size.x, glyph_size)
 	var ink := UITheme.INK
 	if _uses_cap():
