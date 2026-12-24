@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/aufbau/inhalt/biome/fx/fx_stoss.gd" id="1"]
+
+[node name="FxSplitter" type="Node3D"]
+script = ExtResource("1")
+brocken = true
+farbe = Color(0.565, 0.561, 0.541, 1)
+menge = 9
