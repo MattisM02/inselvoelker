@@ -159,6 +159,9 @@ var _widget_bar := false
 var _board_kind := ""
 var _board_ids: Array = []
 var _board_sel := -1
+## Zuletzt gewählte Aktion der Leiste {turn, player, id}: Im selben Zug bleibt die Auswahl dort stehen, solange
+## die Aktion noch geht (zwei Karten kaufen, mehrmals handeln), statt jedes Mal nach vorn zu springen.
+var _bar_last := {}
 ## Spieler -> zuletzt selbst gebaute Straße (Kante): Die nächste Straßenwahl beginnt an ihrem offenen Ende.
 var _road_last := {}
 var _board_pick: Callable
@@ -2137,6 +2140,10 @@ func _main_menu() -> void:
 		bar.confirmed.connect(_on_main_choice)
 		bar.blocked.connect(_on_blocked)
 	bar.setup("", items, false)
+	if int(_bar_last.get("turn", -1)) == int(game.turn_number) and int(_bar_last.get("player", -1)) == p:
+		for it in items:
+			if str(it.get("id", "")) == str(_bar_last.id) and it.get("enabled", true):
+				bar.select(it.id)
 	_set_widget(bar, true)
 	_main_bar = bar
 	if ControllerType.is_sideways(_kind_for(p)):
@@ -2228,6 +2235,7 @@ func _player_item(v: int) -> Dictionary:
 
 func _on_main_choice(id) -> void:
 	var p: int = game.active
+	_bar_last = {"turn": int(game.turn_number), "player": p, "id": str(id)}
 	match id:
 		"undo":
 			_undo()

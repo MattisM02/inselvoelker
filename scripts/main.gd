@@ -660,6 +660,9 @@ func _keep_seats(seats: Array, archipel: bool) -> void:
 		var e := {"people": str(st.get("people", "")), "bot": bool(st.get("bot", false))}
 		if e.bot:
 			e["level"] = str(st.get("level", ""))
+		elif str(st.get("name", "")) != "" and not PlayerNames.is_default(str(st.get("name", ""))):
+			# Nur ein selbst gewählter Name („Spieler N“ ergibt sich aus dem Platz).
+			e["name"] = str(st.get("name", ""))
 		kept.append(e)
 	var all: Dictionary = settings.get("last_seats", {}).duplicate()
 	all["archipel" if archipel else "classic"] = kept

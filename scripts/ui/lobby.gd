@@ -1181,14 +1181,20 @@ func _join_one(device: int) -> void:
 	_cancel_countdown()
 	# Wie zuletzt: Der n-te Mensch bekommt wieder sein Volk vom letzten Mal, wenn es noch frei ist.
 	var idx := -1
+	var last_name := ""
 	if not _is_net(device):
 		var mine := 0
 		for s in _seats:
 			if not s.get("bot", false) and not _is_net(int(s.device)):
 				mine += 1
-		var was := _people_ids.find(str(_last_seat(false, mine).get("people", "")))
+		var last := _last_seat(false, mine)
+		var was := _people_ids.find(str(last.get("people", "")))
 		if was >= 0 and not _used_by_other(was, -1):
 			idx = was
+		# Auch der selbst gewählte Name kommt wieder mit (solange ihn nicht schon jemand am Tisch trägt).
+		var named := str(last.get("name", ""))
+		if named != "" and not _seats.any(func(s): return str(s.get("name", "")) == named):
+			last_name = named
 	# Sonst bevorzugt ein Volk, das noch niemand gewählt oder angesehen hat.
 	for i in (_people_ids.size() if idx < 0 else 0):
 		var used := false
@@ -1205,6 +1211,8 @@ func _join_one(device: int) -> void:
 				idx = i
 				break
 	_seats.append({"device": device, "idx": max(idx, 0), "locked": false})
+	if last_name != "":
+		_seats[-1]["name"] = last_name
 	var n := _seats.size() - 1
 	Audio.play("join", -2.0, Audio.JOIN_PITCH[n % Audio.JOIN_PITCH.size()])
 	if device >= 0:
