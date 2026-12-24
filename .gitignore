@@ -13,3 +13,11 @@ __pycache__/
 
 # Entwurfsbilder gehören nach ../entwuerfe, nicht ins Repo
 entwuerfe/
+
+# Web-Dienst (web/dienst): lokale Geheimnisse und Wrangler-Zustand nie ins Repo
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+node_modules/
+.wrangler/
