@@ -29,6 +29,10 @@ const LABELS := {
 	"board": "Brettgröße",
 	"start": "Testpartie starten",
 }
+## Aufbau (kind = "dorf"): eigene, kürzere Tafel – Nachbarn (0–3 Computer-Dörfer), ihre Stufe, Volk, Tempo.
+const DORF_ROWS: Array = ["resume", "opponents", "level", "people", "speed", "start"]
+const DORF_LABELS := {"resume": "Dorf fortsetzen", "opponents": "Nachbarn", "level": "Stufe der Nachbarn", "start": "Neues Dorf gründen"}
+const LEVELS: Array = [["easy", "Leicht"], ["medium", "Mittel"], ["hard", "Schwer"]]
 const MODES: Array = [["bots", "Gegen Computer"], ["duo", "Zu zweit an einem Controller"], ["hotseat", "Ein Controller für alle"]]
 ## Feste, kompakte Zeilenhöhe: auch mit allen Zeilen (Modus „zu zweit“) passt die Tafel auf den Bildschirm.
 const ROW_H := UITheme.ROW_H
@@ -38,6 +42,10 @@ const SPEEDS: Array = Settings.BOT_SPEEDS
 ## {mode, opponents, people ("" = Zufall), people2 (zweiter Mensch bei „duo“), speed, board}
 var values := {"mode": "bots", "opponents": 2, "name": "", "people": "", "name2": "", "people2": "", "speed": "normal", "board": "standard"}
 var people_ids: Array = []
+## "" = Testpartie, "dorf" = Aufbau. can_resume: Es liegt ein Dorf im Spielstand (Zeile „Dorf fortsetzen“).
+var kind := ""
+var can_resume := false
+var _head: Label
 var people_names: Dictionary = {}
 var _index := 0
 var _list: VBoxContainer
@@ -54,6 +62,7 @@ func _init() -> void:
 	var head := UITheme.title_label("Testpartie", UITheme.FS_HEADING)
 	head.draw.connect(UITheme.draw_head_divider.bind(head))
 	box.add_child(head)
+	_head = head
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 4)
 	box.add_child(_list)
@@ -65,16 +74,25 @@ func _init() -> void:
 
 ## Werte übernehmen (z. B. die zuletzt benutzten) und anzeigen; Fokus auf „starten“.
 func setup(current: Dictionary) -> void:
+	if kind == "dorf":
+		values["level"] = "medium"
+		values["opponents"] = 1
+		_head.text = "Aufbau (Vorschau)"
 	for k in current:
 		if values.has(k):
 			values[k] = current[k]
-	_index = rows().find("start")
+	if kind == "dorf":
+		values.mode = "dorf"
+		values.opponents = clampi(int(values.opponents), 0, 3)
+	_index = rows().find("resume" if kind == "dorf" and can_resume else "start")
 	_render()
 
 
 ## Sichtbare Zeilen: Name und Volk von Spieler 2 nur im Modus „Zu zweit“; „Ein Controller für alle“ ohne Namen
 ## (alle Plätze heißen „Spieler 1..4“).
 func rows() -> Array:
+	if kind == "dorf":
+		return DORF_ROWS.filter(func(r): return r != "resume" or can_resume)
 	match str(values.mode):
 		"duo":
 			return ROWS
@@ -133,8 +151,11 @@ func handle(cmd: StringName) -> void:
 		&"right":
 			_change(1)
 		&"accept", &"start":
-			if current_row() == "start":
-				start_requested.emit(values.duplicate())
+			if current_row() in ["start", "resume"]:
+				var out := values.duplicate()
+				if kind == "dorf":
+					out["fresh"] = current_row() == "start"
+				start_requested.emit(out)
 				return
 			if current_row() in ["name", "name2"]:
 				_open_name(current_row())
@@ -168,9 +189,14 @@ func _change(step: int) -> void:
 			values.mode = _next(MODES, values.mode, step)
 			values.opponents = clampi(int(values.opponents), 1, 2) if values.mode == "duo" else clampi(int(values.opponents), 2, 3)
 		"opponents":
+			if kind == "dorf":
+				values.opponents = posmod(int(values.opponents) + step, 4)
+				return
 			# Allein: 2 oder 3 Gegner; zu zweit: 1 oder 2 Computer (immer 3–4 Plätze).
 			var lo := 1 if values.mode == "duo" else 2
 			values.opponents = lo + 1 if int(values.opponents) == lo else lo
+		"level":
+			values.level = _next(LEVELS, str(values.level), step)
 		"name", "name2":
 			pass
 		"people", "people2":
@@ -210,6 +236,8 @@ func value_text(key: String) -> String:
 			return "⯇ %s ⯈" % _name_of(MODES, values.mode)
 		"opponents":
 			return ("⯇ %d Computer ⯈" if values.mode == "duo" else "⯇ %d ⯈") % int(values.opponents)
+		"level":
+			return "⯇ %s ⯈" % tr(_name_of(LEVELS, str(values.level)))
 		"name", "name2":
 			return "%s  ✎" % name_for(key)
 		"people":
@@ -237,7 +265,7 @@ func _render() -> void:
 		# Inhalt in festem Platzhalter: Schriftzeichen aus Ersatzschriften (⯇ ✎) ändern die Zeilenhöhe nicht.
 		row.add_child(UITheme.fixed_slot(line, ROW_H - 8.0))
 		var name_l := Label.new()
-		name_l.text = LABELS[key]
+		name_l.text = DORF_LABELS.get(key, LABELS.get(key, "")) if kind == "dorf" else LABELS[key]
 		if str(values.mode) == "duo" and key in ["people", "name"]:
 			name_l.text = "Volk Spieler 1" if key == "people" else "Name Spieler 1"
 		name_l.add_theme_font_size_override("font_size", ROW_FONT)
@@ -249,7 +277,7 @@ func _render() -> void:
 		line.add_child(val_l)
 		_list.add_child(row)
 	# Feste Tafel: Platz für die meisten Zeilen (Modus „zu zweit“), damit der Moduswechsel nichts verschiebt.
-	var most := ROWS.size()
+	var most := DORF_ROWS.size() if kind == "dorf" else ROWS.size()
 	if shown.size() < most:
 		var pad := Control.new()
 		var sep := float(_list.get_theme_constant("separation"))
@@ -279,6 +307,9 @@ static func build(device: int, v: Dictionary, rng: RandomNumberGenerator = null)
 	var mode := str(v.get("mode", "bots"))
 	var humans := 2 if mode == "duo" else 1
 	var n: int = clampi(int(v.get("opponents", 2)) + humans, 3, maxi(3, ids.size()))
+	if mode == "dorf":
+		# Aufbau: allein oder mit bis zu drei Computer-Dörfern.
+		n = clampi(int(v.get("opponents", 0)) + 1, 1, mini(4, ids.size()))
 	var own := str(v.get("people", ""))
 	var own2 := str(v.get("people2", "")) if mode == "duo" else ""
 	var pool: Array = ids.duplicate()
@@ -302,6 +333,8 @@ static func build(device: int, v: Dictionary, rng: RandomNumberGenerator = null)
 			name = str(v.get("name" if i == 0 else "name2", ""))
 		seats.append({"device": BOT_DEVICE if bot else device, "people": pool[i], "bot": bot,
 			"name": "" if bot else (name if name != "" else PlayerNames.default_name(i))})
+		if bot and mode == "dorf":
+			seats[i]["level"] = str(v.get("level", "medium"))
 	var options := {
 		# Zu zweit ist eine echte Partie: ohne Testhilfen, zurück geht es trotzdem ins Hauptmenü.
 		"test": mode != "duo",

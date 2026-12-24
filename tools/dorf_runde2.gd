@@ -1,7 +1,7 @@
 extends Node
 ## Aufbau NEU („Dorf“), Runde 2: Standbilder der neuen Teile am echten Bildschirm, jedes mit einem Streifen
 ## Beschriftung UNTER dem Bild (nie über der gezeigten Stelle). Braucht ein Fenster.
-## Aufruf: godot --audio-driver Dummy --screen 1 --path . res://tools/dorf_runde2.tscn -- --out=<ordner> [--szene=schmuck]
+## Aufruf: godot --audio-driver Dummy --screen 1 --path . res://tools/dorf_runde2.tscn -- --out=<ordner> [--szene=schmuck|nachbarn]
 
 const DScreen = preload("res://scripts/dorf/d_screen.gd")
 const DGame = preload("res://scripts/dorf/d_game.gd")
@@ -111,6 +111,8 @@ func _spot(type: String, around: Vector2, from := 5.0) -> Vector2:
 func _run() -> void:
 	if _scene in ["", "schmuck"]:
 		await _schmuck()
+	if _scene in ["", "nachbarn"]:
+		await _nachbarn()
 	get_tree().quit()
 
 
@@ -208,3 +210,32 @@ func _schmuck() -> void:
 	scr.world.wetter.sofort()
 	_cam(mk + Vector2(0, 4), 0.9, 44.0, 36.0)
 	await _shot("r2_07_abend", "Am Abend leuchten Laternen, Fackel und Lagerfeuer", false)
+
+
+## Computer-Dörfer: drei Stufen bauen 14 Spielminuten lang ihr eigenes Dorf neben dem des Menschen.
+func _nachbarn() -> void:
+	if scr != null:
+		scr.queue_free()
+		await get_tree().process_frame
+	scr = DScreen.new()
+	scr.settings = {"bot_speed": "normal"}
+	add_child(scr)
+	scr.start([{"device": -1, "people": "waldlaeufer", "bot": false, "name": "Mattis"},
+		{"device": -10, "people": "bergvolk", "bot": true, "level": "easy"},
+		{"device": -10, "people": "handelsliga", "bot": true, "level": "medium"},
+		{"device": -10, "people": "seefahrerbund", "bot": true, "level": "hard"}], {"test": true, "fresh": true}, 11)
+	scr.set_process(false)
+	game = scr.game
+	for k in 14 * 60 * DGame.TICKS_PER_SECOND:
+		scr.world.remember()
+		game.step()
+		for p in scr.bots:
+			scr.bots[p].tick()
+	scr.world.sync()
+	var names := {1: "Leicht", 2: "Mittel", 3: "Schwer"}
+	for p in [1, 2, 3]:
+		var at: Vector2 = game.players[p].start
+		_cam(at, 0.6 + p * 0.5, 50.0, 62.0)
+		await _shot("r2_1%d_nachbar_%s" % [p, str(names[p]).to_lower()], "Computer-Dorf, Stufe %s, nach 14 Minuten: %d Bewohner, selbst gebaut (%s)" % [names[p], game.pop(p), str(game.players[p].people)], false)
+	_cam(game.players[3].start, 2.4, 38.0, 30.0)
+	await _shot("r2_14_nachbar_schwer_nah", "Das schwere Computer-Dorf aus der Nähe: Brunnen, Fackeln, Wächter vor der Kaserne", false)

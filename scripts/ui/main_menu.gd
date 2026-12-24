@@ -45,6 +45,7 @@ const LateLoad = preload("res://scripts/core/late_load.gd")
 const CodeEntry = preload("res://scripts/ui/code_entry.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
 const BSave = preload("res://scripts/aufbau/b_save.gd")
+const DSave = preload("res://scripts/dorf/d_save.gd")
 const KtArt = preload("res://scripts/ui/kt_art.gd")
 ## Browser: kein „Spiel beenden“, Online noch nicht, Hinweis bei privatem Fenster.
 const WebEnv = preload("res://scripts/platform/web_env.gd")
@@ -79,6 +80,8 @@ var settings: Dictionary = Settings.defaults()
 var settings_path := Settings.PATH
 ## Zuletzt gewählte Werte der Testpartie (bleiben bis zum Beenden erhalten).
 static var test_values: Dictionary = {}
+## Zuletzt gewählt für den Aufbau (Nachbarn, Stufe, Volk).
+static var dorf_values: Dictionary = {}
 ## "main", "welcome" (erster Start), "new", "options", "credits", "achievements", "test", "load", "overwrite", "overwrite_confirm" (Platz überschreiben?), "delete" (Spielstand löschen?), "key_reset" (Grundbelegung wiederherstellen?) oder "quit" (Sicherheitsfrage).
 var page := "main"
 ## Markierter Knopf (Index in _buttons) und Zeilen aus Knopf-Indizes (untere Zeile: zwei Knöpfe).
@@ -301,7 +304,7 @@ func _set_widget(w: Control) -> void:
 	if _title_box != null:
 		# Handy mit Finger (UI-Größe angehoben): Einstellungs- und Spielstandtafeln ohne Titelblock, sonst würden ihre Tafeln
 		# unter dem großen Titel kleiner als ohne Anhebung.
-		var phone_pages := ["new", "host", "load", "test"] if TouchScale.raised else []
+		var phone_pages := ["new", "host", "load", "test", "dorf"] if TouchScale.raised else []
 		_title_box.visible = page not in ["options", "credits", "achievements", "join"] + phone_pages
 	_place_column()
 	if is_instance_valid(_widget) and _widget != w:
@@ -421,8 +424,7 @@ func _on_main_choice(id: String) -> void:
 		"aufbau":
 			# Dritter Modus als Vorschau (nur mit --dev): Aufbau NEU, ein Dorf in Bodenperspektive (scripts/dorf).
 			# Der alte Brett-Aufbau bleibt bis zur Ablösung nur noch über „Online hosten“ erreichbar.
-			test_requested.emit(_last_device, {"mode": "dorf", "opponents": 0, "board": "standard",
-				"speed": str(settings.get("bot_speed", "normal")), "name": str(test_values.get("name", ""))})
+			_show_dorf()
 		"load":
 			_show_load()
 
@@ -677,6 +679,28 @@ func join_note(note: String, warn := true) -> void:
 
 
 ## Testpartie-Tafel (nur mit --dev).
+## Aufbau: Nachbarn (Computer-Dörfer), ihre Stufe, eigenes Volk; liegt ein Dorf im Spielstand, steht „Dorf
+## fortsetzen“ oben und ist vorgewählt.
+func _show_dorf() -> void:
+	page = "dorf"
+	var t = TestSetup.new()
+	t.kind = "dorf"
+	t.can_resume = DSave.exists()
+	var start := dorf_values.duplicate()
+	start["speed"] = str(settings.get("bot_speed", "normal"))
+	t.setup(start)
+	t.closed.connect(func(): _show_main("aufbau"))
+	t.start_requested.connect(func(values: Dictionary):
+		dorf_values = values.duplicate()
+		dorf_values.erase("fresh")
+		values["mode"] = "dorf"
+		values["board"] = "standard"
+		values["name"] = str(test_values.get("name", ""))
+		test_requested.emit(_last_device, values))
+	_set_widget(t)
+	_set_hints([[&"accept", "Ändern / Starten"], [&"back", "Zurück"]])
+
+
 func _show_test() -> void:
 	page = "test"
 	var t = TestSetup.new()

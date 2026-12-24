@@ -701,6 +701,8 @@ func start_test_game(device: int, values: Dictionary) -> void:
 	elif str(values.get("mode", "")) == "dorf":
 		# Aufbau NEU (Vorschau, nur mit --dev): Dorf in Bodenperspektive, eigener Bildschirm (scripts/dorf).
 		built[1]["mode"] = "dorf"
+		if values.has("fresh"):
+			built[1]["fresh"] = bool(values.fresh)
 	_start_game(built[0], built[1])
 
 

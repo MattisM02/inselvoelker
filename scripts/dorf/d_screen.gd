@@ -14,11 +14,14 @@ const DWorld = preload("res://scripts/dorf/d_world.gd")
 const DHud = preload("res://scripts/dorf/d_hud.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const DSave = preload("res://scripts/dorf/d_save.gd")
+const DBot = preload("res://scripts/dorf/d_bot.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const Tempo = preload("res://scripts/core/tempo.gd")
 const Res = preload("res://scripts/core/res.gd")
 
 const STEP := 1.0 / DGame.TICKS_PER_SECOND
+## Gerät eines Platzes, den niemand an diesem Rechner spielt (wie test_setup.gd).
+const BOT_DEVICE := -10
 ## Kamera: Welteinheiten je Sekunde beim Schwenken (bei Abstand 30), Drehung und Zoom je Sekunde am Stick.
 const PAN_SPEED := 22.0
 const TURN_SPEED := 1.9
@@ -40,6 +43,8 @@ var game: DGame
 var world: DWorld
 var hud: DHud
 var me := 0
+## Computer-Dörfer: Platz -> DBot (d_bot.gd).
+var bots := {}
 var mode := "play"
 var pause_menu: PauseMenu
 var _pause_layer: CanvasLayer
@@ -68,11 +73,11 @@ var _last_decor := ""
 func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	seats = seat_list
 	options = opts
-	# Vorschau: ein Dorf, ein Mensch. Mitspieler, Computer und die Leitung folgen (docs/aufbau_neu.md, Stufen).
-	var people := "bergvolk"
+	# Jeder Platz gründet sein eigenes Dorf; Computer bauen ihres selbst (d_bot.gd). Der erste Mensch spielt hier.
+	var human := {}
 	for s in seats:
 		if not bool(s.get("bot", false)):
-			people = str(s.get("people", people))
+			human = s
 			_device = int(s.get("device", InputRouter.KEYBOARD))
 			break
 	# Liegt ein Dorf im Spielstand, geht es dort weiter („Neu starten“ in der Pause beginnt ein neues).
@@ -82,11 +87,35 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	resumed = game != null
 	if resumed:
 		view = doc.get("view", {})
+		# Die Plätze gehören zum Spielstand (wer Computer ist und wie stark); das Gerät ist das von heute.
+		var saved: Array = doc.get("seats", [])
+		if saved.size() == game.players.size():
+			seats = []
+			for s in saved:
+				var seat: Dictionary = (s as Dictionary).duplicate()
+				seat["device"] = BOT_DEVICE if bool(seat.get("bot", false)) else _device
+				seats.append(seat)
 	else:
+		if seats.is_empty():
+			seats = [{"people": "bergvolk", "bot": false}]
+		var peoples: Array = []
+		for s in seats:
+			peoples.append(str(s.get("people", "bergvolk")))
 		game = DGame.new()
-		game.setup(DGame.load_config(), [people], seed_value if seed_value >= 0 else int(randi()))
+		game.setup(DGame.load_config(), peoples, seed_value if seed_value >= 0 else int(randi()))
+	me = 0
+	bots = {}
+	for p in mini(seats.size(), game.players.size()):
+		if bool(seats[p].get("bot", false)):
+			bots[p] = DBot.new(game, p, str(seats[p].get("level", "medium")))
+	for p in mini(seats.size(), game.players.size()):
+		if not bool(seats[p].get("bot", false)):
+			me = p
+			break
 	_saved_tick = game.tick
 	_begin()
+	world.cam_at = game.players[me].start
+	world._place_camera(true)
 	if resumed and view.has("x"):
 		world.cam_at = Vector2(float(view.x), float(view.z))
 		world.cam_yaw = float(view.get("yaw", world.cam_yaw))
@@ -108,7 +137,8 @@ func save_now() -> String:
 		return "Speichern ist abgeschaltet"
 	var plain: Array = []
 	for s in seats:
-		plain.append({"people": str(s.get("people", "")), "bot": bool(s.get("bot", false)), "name": str(s.get("name", ""))})
+		plain.append({"people": str(s.get("people", "")), "bot": bool(s.get("bot", false)), "name": str(s.get("name", "")),
+			"level": str(s.get("level", "medium"))})
 	var keep := {"speed": str(options.get("speed", "normal"))}
 	var view := {"x": world.cam_at.x, "z": world.cam_at.y, "yaw": world.cam_yaw, "pitch": world.cam_pitch, "dist": world.cam_dist,
 		"weather": world.weather_state()}
@@ -181,6 +211,8 @@ func _process(delta: float) -> void:
 			steps += 1
 			world.remember()
 			game.step()
+			for p in bots:
+				bots[p].tick()
 		_acc = minf(_acc, STEP)
 		if game.tick - _saved_tick >= AUTOSAVE_TICKS and saves():
 			save_now()

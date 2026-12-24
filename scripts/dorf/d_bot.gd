@@ -23,6 +23,8 @@ const BASE_NEED: Array = [3.0, 2.0, 1.4, 1.4, 0.3]
 ## Quelle je Rohstoff in der Landschaft und das Gebäude, das ihn ohne Ende liefert ("" = keins).
 const WILD: Array = ["tree", "clay", "schaf", "grain", "rock"]
 const FARM: Array = ["", "", "pferch", "acker", ""]
+## Freier Streifen zwischen zwei Gebäuden des Computers.
+const GASSE := 2.4
 ## Schmuck in dieser Reihenfolge: Typ und Platz vor dem Dorfplatz (x quer, z nach vorn).
 const SCHMUCK: Array = [
 	["brunnen", Vector2(0.0, 7.5)], ["fackel", Vector2(-3.2, 5.6)], ["fackel", Vector2(3.2, 5.6)],
@@ -198,26 +200,35 @@ func _facing(at: Vector2) -> int:
 ## fernsten eigenen Landschaft. Vector2(1e6, 1e6), wenn nichts frei ist.
 func _spot(type: String) -> Vector2:
 	var center := _hall()
-	var from := 7.0
+	var from := 9.5
 	if type in ["acker", "pferch"]:
-		from = 11.0
+		from = 14.0
 	elif type in ["schmiede", "kaserne"]:
-		from = 9.0
+		from = 11.0
 	elif type == "lager":
 		center = _far_patch()
 		from = 3.0
 	for meadow_only in [true, false]:
 		for ring in 16:
-			var r := from + ring * 1.6
+			var r := from + ring * 2.2
 			for k in 16:
 				# Abwechselnd rechts und links herum, damit das Dorf nicht nur in eine Richtung wächst.
 				var a := TAU * (k * 5 % 16) / 16.0 + ring * 0.39
 				var at := center + Vector2.from_angle(a) * r
 				if meadow_only and game.biome_at(at.x, at.y) != "wiese":
 					continue
-				if game.why_not_place(player, type, at.x, at.y, false) == "":
+				if game.why_not_place(player, type, at.x, at.y, false) == "" and _roomy(type, at):
 					return at
 	return Vector2(1e6, 1e6)
+
+
+## Luft zwischen den Häusern: Er baut großzügig, mit Gassen, nicht Wand an Wand.
+func _roomy(type: String, at: Vector2) -> bool:
+	var r := float(game.cfg.buildings[type].radius)
+	for b in game.buildings:
+		if at.distance_to(Vector2(b.x, b.z)) < r + float(game.btype(b).radius) + GASSE:
+			return false
+	return true
 
 
 ## Rand der fernsten Rohstoff-Landschaft in Reichweite (dort lohnt ein zweites Lager), zum Dorfplatz hin.
@@ -231,7 +242,12 @@ func _far_patch() -> Vector2:
 			continue
 		var c := Vector2(pt.x, pt.z)
 		var d := c.distance_to(hall)
-		if d > best_d and d < reach:
+		# Nur im eigenen Land: näher am eigenen Dorfplatz als an jedem anderen.
+		var own := true
+		for pl in game.players:
+			if (pl.start as Vector2) != hall and c.distance_to(pl.start) < d * 1.6:
+				own = false
+		if own and d > best_d and d < reach:
 			best_d = d
 			best = c + (hall - c).normalized() * (float(pt.r) + 3.0)
 	return best
