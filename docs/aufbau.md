@@ -31,7 +31,28 @@ Wiederverbinden). Neu ist nur die Übertragung der Partie, weil der Aufbau in Ec
 - **Die Uhr läuft für alle.** Online hält das Menü die Partie nicht an (es heißt dort „Menü“ statt „Pause“).
 - **Startplätze:** Jeder setzt selbst; wer 45 Sekunden nichts tut, für den setzt der Computer.
 - **Ende:** Der Gastgeber wählt Revanche oder Lobby, die Gäste gehen mit; ein Gast kann ins Hauptmenü.
-- Weitere Menschen am Gerät des Hosts spielen noch nicht mit (Sofa folgt), ihre Plätze übernimmt der Computer.
+- Mehrere Menschen am Gerät des Hosts spielen mit (siehe Sofa), jeder auf seinem Platz.
+
+## Sofa: mehrere Menschen an einem Gerät
+
+Jeder Mensch hat seinen eigenen Cursor, seinen eigenen Bauring und seine eigene Handelstafel; alle spielen
+gleichzeitig. Geräte lassen sich mischen: Tastatur (mit Maus) und Controller.
+
+- **Cursor:** trägt Form und Farbe des Volks (farbenblind sicher) und rastet nur an den eigenen Plätzen. Die
+  Rastpunkte sind in der Farbe des Volks.
+- **Geräte:** Jedes Gerät führt nur seinen Platz. Die Maus gehört zur Tastatur. Ein Gerät ohne Platz kann nur das
+  Menü öffnen.
+- **Geteiltes Gerät:** Teilen sich mehrere Plätze ein Gerät, führt es einer davon; **RT** (Taste **N**) gibt es an
+  den nächsten weiter. Der ruhende Cursor ist blass. Bei den Startplätzen führt automatisch, wer dran ist.
+- **Feste Plätze:** Rechts steht je Mensch ein Knopf für die Fähigkeit (übereinander, in Sitzfolge), darunter der
+  Handel. Handelstafeln haben je Platz eine feste Stelle (zwei nebeneinander, darüber die nächsten zwei) und tragen
+  das Wappen. Nichts davon bewegt sich.
+- **Startplätze:** Die Tafel dessen, der gerade setzt, leuchtet.
+- **Pause** öffnet jedes Gerät; sie schließt Bauring und Handel aller. **Ende:** Die Tafel nennt den Sieger beim
+  Namen.
+
+Im Code: `b_screen.hands` hält je Mensch einen Eintrag; `_use(i)` lädt eine Hand, danach meinen `me`, der Cursor
+und die Felder der Oberfläche diesen Platz. Die Oberfläche zeichnet der Reihe nach jede Hand.
 
 ## Regeln (Phase 2)
 
@@ -89,6 +110,7 @@ Schloss, Fehlendes steht rot an den Kosten.
 | Online mit zwei Instanzen (Nachtlauf) | `tests/aufbau_online_test.tscn` |
 | Simulation (Dauer, Siegquote) | `tests/aufbau_sim.gd` |
 | Standbilder einer Partie | `tools/aufbau_shots.tscn` |
+| Standbilder am Sofa (drei Menschen) | `tools/aufbau_sofa_shots.tscn` |
 
 Klassisch und Archipel bleiben unberührt: Der Aufbau liest deren Bausteine (Brett, Brett-Ansicht, Kartentisch-
 Zeichnung, Münzen, Töne), ändert sie aber nicht.
@@ -101,6 +123,6 @@ Dauer 13–27 Minuten, Mitte 20 · Handelsliga 24 % · Bergvolk 23 % · Waldläu
 
 ## Offen (Phase 3 und 4)
 
-Sofa mit eigenem Cursor je Spieler, Computer in drei geprüften Stufen, Handel mit Mitspielern,
+Computer in drei geprüften Stufen, Handel mit Mitspielern,
 Speichern, Anleitung in Bildern, Felder reagieren (Stümpfe, gemähte Streifen), Golden-Bilder und Layout-Matrix,
 Wahrzeichen je Volk als Modell.
