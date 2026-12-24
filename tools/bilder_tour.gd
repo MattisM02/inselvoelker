@@ -263,7 +263,8 @@ func _classic() -> void:
 	gs.revealed_for = 0
 	gs._advance()
 	await _frames(5)
-	for cmd in [&"accept", &"up", &"up", &"right", &"up"]:
+	# Seit dem Abwurf-Vorschlag (#396) bestätigt A sofort: Fenster mit Vorschlag zeigen, eine Karte umstellen.
+	for cmd in [&"up", &"right", &"down"]:
 		_press(cmd)
 	await _frames(20)
 	await _shot("abwurf")
