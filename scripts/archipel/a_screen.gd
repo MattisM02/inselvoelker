@@ -129,6 +129,8 @@ var bot_delay := -1.0
 ## Marken des letzten eigenen Wurfs (_show_yield); -1 = unbekannt (z. B. online gewertet).
 var _yield_marks := -1
 var pause_menu: PauseMenu
+## „Spiel beenden“: Speichern schlug fehl, die nächste Bestätigung beendet ohne Speichern.
+var _exit_unsaved := false
 var _pause_layer: CanvasLayer
 var _pause_device := 0
 var _history_device := -1000
@@ -1763,6 +1765,11 @@ func open_pause(device: int) -> void:
 	pause_menu.settings_path = settings_path
 	_offer_resign(device)
 	pause_menu.resign_confirmed.connect(resign)
+	pause_menu.can_restart = can_restart()
+	if pause_menu.can_save:
+		pause_menu.exit_question = "Spiel beenden? Die Partie wird gespeichert."
+	pause_menu.restart_confirmed.connect(restart)
+	pause_menu.exit_confirmed.connect(exit_game)
 	pause_menu.show_main()
 	_pause_layer.add_child(pause_menu)
 	pause_menu.resumed.connect(close_pause)
@@ -1787,6 +1794,34 @@ func open_pause(device: int) -> void:
 		close_pause()
 		quit_to_menu.emit())
 	Audio.play("pause", -8.0)
+
+
+## „Neu starten“ im Pausemenü: nur am eigenen Tisch und wenn main.gd eine Revanche starten kann.
+func can_restart() -> bool:
+	return net_host == null and net_client == null and game != null and game.phase != AGame.Phase.GAME_OVER \
+		and not rematch_requested.get_connections().is_empty()
+
+
+## „Neu starten“ bestätigt: main.gd startet die Partie mit denselben Plätzen und Einstellungen neu (wie die
+## Revanche); die neue Partie überschreibt den Spielstand beim ersten Speichern.
+func restart() -> void:
+	close_pause()
+	rematch_requested.emit()
+
+
+## „Spiel beenden“ bestätigt: erst speichern, online die Partie verlassen wie über das Hauptmenü, dann das
+## Programm schließen.
+func exit_game() -> void:
+	if saves():
+		var err := save_now()
+		if err != "" and pause_menu != null and not _exit_unsaved:
+			_exit_unsaved = true
+			pause_menu.show_saved("✗ %s Erneut beenden geht ohne Speichern." % tr(err))
+			return
+	close_pause()
+	if net_host != null or net_client != null:
+		quit_to_menu.emit()
+	Audio.quit_game()
 
 
 ## „Aufgeben“ im Pausemenü (K-06), wie im klassischen Spiel: die Menschen an diesem Gerät; der Computer spielt

@@ -3130,6 +3130,42 @@ func test_pause_menu() -> void:
 	var txt: String = PauseMenu.rules_text(cfg)
 	check(txt.contains("%d Siegpunkte" % int(cfg.win_points)), "Ziel aus Konfiguration")
 	check(txt.contains(Res.describe(Res.from_dict(cfg.costs.city))), "Stadtkosten aus Konfiguration")
+	# Neu starten und Spiel beenden: Reihenfolge wie im Hauptmenü (Beenden ganz unten), Sicherheitsfrage mit „Nein“
+	# vorgewählt; Nein und B führen auf denselben Knopf zurück, erst Ja meldet.
+	var ids := func() -> Array: return pm._widget._items.map(func(it): return it.id)
+	pm.show_main()
+	eq(ids.call().slice(-2), ["quit", "exit"], "„Spiel beenden“ unter „Zurück zum Hauptmenü“")
+	check(not ids.call().has("restart"), "ohne Revanche kein „Neu starten“")
+	pm.can_restart = true
+	pm.show_main()
+	eq(ids.call().slice(-3), ["restart", "quit", "exit"], "„Neu starten“ vor dem Verlassen")
+	var restarted := [0]
+	var exited := [0]
+	pm.restart_confirmed.connect(func(): restarted[0] += 1)
+	pm.exit_confirmed.connect(func(): exited[0] += 1)
+	for id in ["restart", "exit"]:
+		pm.show_main(id)
+		pm.handle(&"accept")
+		eq(pm.page, id, "%s: Sicherheitsfrage" % id)
+		eq(pm._widget.current().get("id"), "no", "%s: „Nein“ vorgewählt" % id)
+		pm.handle(&"accept")
+		eq([pm.page, pm._widget.current().get("id")], ["main", id], "%s: Nein -> zurück auf den Knopf" % id)
+		pm.handle(&"accept")
+		pm.handle(&"back")
+		eq([pm.page, pm._widget.current().get("id")], ["main", id], "%s: B -> zurück auf den Knopf" % id)
+		eq([restarted[0], exited[0]], [0, 0], "%s: Nein und B lösen nichts aus" % id)
+	pm.show_main("restart")
+	pm.handle(&"accept")
+	pm.handle(&"down")
+	pm.handle(&"accept")
+	eq(restarted[0], 1, "Ja startet neu")
+	pm.exit_question = "Spiel beenden? Die Partie wird gespeichert (Platz 2)."
+	pm.show_main("exit")
+	pm.handle(&"accept")
+	eq(pm._widget._title.text, pm.exit_question, "Frage nennt das Speichern")
+	pm.handle(&"down")
+	pm.handle(&"accept")
+	eq(exited[0], 1, "Ja beendet")
 	pm.free()
 
 
