@@ -107,6 +107,12 @@ func send(end, packet: PackedByteArray) -> bool:
 	return end.send(0, packet, ROH) == OK
 
 
+## Gibt es auf dieser Leitung Gegenseiten mit Protokoll 3 (nur ENet)? Eine andere Leitung überschreibt das mit false;
+## der Gast schickt dann keine Anmeldung im alten Format.
+func has_legacy() -> bool:
+	return true
+
+
 ## Nur ENet: ein Paket MIT Zustellgarantie von ENet, außerhalb der Zustellsicherung. Einziger Zweck: die Anmeldung
 ## und ihre Absage im Format von Protokoll 3, damit alte und neue Versionen einander „verschiedene Versionen“ sagen.
 func send_legacy(end, packet: PackedByteArray) -> void:
