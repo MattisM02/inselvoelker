@@ -848,13 +848,196 @@ func _test_demolish() -> void:
 		ex.close()
 		ex.hovered = t
 		ok(ex.toggle(InputRouter.KEYBOARD) and not ex.content.rows.any(func(r): return r.kind == "demolish"), "%s: Karte ohne Abreißen" % t.key)
-		ok(not ex._button.has_area() and not ex.press(InputRouter.KEYBOARD), "%s: X hält nichts" % t.key)
+		ok(not ex.press(InputRouter.KEYBOARD) and ex._button.has_area() == (t.id == "prod" and int(t.slot) == AGame.CENTER_SLOT), "%s: X hält nichts, nur Felder haben den Knopf „Ausbauen“" % t.key)
 		ex.update(2.0)
 		ex.release(InputRouter.KEYBOARD)
 	ok(seen == 6, "fünf Felder und eine Werkstatt geprüft (%d)" % seen)
 	ok(JSON.stringify(g.to_dict()) == before, "nichts wurde abgerissen")
 	s.queue_free()
 	await get_tree().process_frame
+
+
+## Feldkarte (Mattis 24.12.2026): Info zu jedem Feld, Besitzrahmen auf dem Brett, Ausbauen aus der Karte.
+func _test_field_info() -> void:
+	const ResData = preload("res://scripts/core/res.gd")
+	var s = AScreen.new()
+	s.bot_delay = 0.0
+	add_child(s)
+	s.start(_seats(1), {"mode": "archipel", "test": true}, 5)
+	var g: AGame = s.game
+	g.current = 0
+	g.phase = AGame.Phase.MAIN
+	g.builds_left = 3
+	g.players[0].stock.fill(9)
+	s._token += 1
+	s.show_main()
+	s.extras.sync()
+	var ex = s.explain
+	# 1) Jedes sichtbare Feld hat eine Karte, die zu Besitzer und Werten passt.
+	var kinds := {}
+	for hi in g.board.hexes.size():
+		if not g.visible.has(hi):
+			continue
+		var h: Dictionary = g.board.hexes[hi]
+		var t: Dictionary = ex._field_target(hi)
+		var c: Dictionary = ex.info(t)
+		var who: int = s.extras.owner_of_field(hi)
+		ok(c.title != "", "Feld %d: Karte hat einen Namen" % hi)
+		ok(int(c.owner) == who, "Feld %d: Besitzer der Karte = Besitzer im Regelkern (%d, %d)" % [hi, int(c.owner), who])
+		if g.field_owner(hi) >= 0:
+			kinds["owned"] = true
+			ok(t.id == "prod" and int(c.level) == g.field_level(hi), "Feld %d: Stufe der Karte" % hi)
+			var levels: Array = c.rows.filter(func(r): return r.kind == "levels")
+			ok(levels.size() == 1 and levels[0].cells == range(1, AGame.MAX_LEVEL + 1).map(func(l): return "+%d" % g.field_yield(g.field_owner(hi), hi, l)), "Feld %d: Ertrag je Stufe" % hi)
+		elif not bool(h.land):
+			kinds["sea"] = true
+			ok(c.title == tr("Meer") and c.rows.is_empty() and who == -1, "Wasserfeld %d: nur „Meer“" % hi)
+		elif str(h.terrain) == "market":
+			kinds["market"] = true
+			ok(c.title == tr("Marktplatz") and who == -1, "Marktplatz: Name, ohne Besitzer")
+		elif str(h.terrain) == "homefield":
+			kinds["home"] = true
+			ok(c.title == tr("Heimatfeld") and who >= 0 and g.home_field(who) == hi, "Heimatfeld %d gehört seinem Volk" % hi)
+		else:
+			kinds["free"] = true
+			ok(c.title == tr(ResData.TERRAIN_NAMES[str(h.terrain)]) and who == -1 and int(c.owner) == -1, "Freies Feld %d: Gelände, ohne Besitzer" % hi)
+			if int(h.number) > 0:
+				ok(c.rows.any(func(r): return r.kind == "note" and r.text == tr("Zahl %d") % int(h.number)), "Freies Feld %d: Zahl %d" % [hi, int(h.number)])
+		ok(not c.rows.any(func(r): return r.kind == "button"), "Feld %d: Knopf nur mit Mausziel" % hi)
+	ok(kinds.has("owned") and kinds.has("sea") and kinds.has("home") and kinds.has("free"), "alle Feldarten kamen vor (%s)" % str(kinds.keys()))
+	# Ein Klick auf die Mitte jedes sichtbaren Felds findet dieses Feld.
+	var found := 0
+	for hi in g.board.hexes.size():
+		if g.visible.has(hi) and ex.hex_at(s.view.screen_pos("hex", hi)) == hi:
+			found += 1
+	var seen := g.visible.keys().size()
+	ok(found == seen, "Zeiger über der Feldmitte trifft das Feld (%d von %d)" % [found, seen])
+	# 2) Besitzrahmen = Eigentümer, in dessen Volksfarbe, nur auf sichtbarem Land.
+	var marks: Dictionary = s.extras.mark_owners()
+	for hi in g.board.hexes.size():
+		var who: int = s.extras.owner_of_field(hi) if g.visible.has(hi) and g.board.hexes[hi].land else -1
+		ok(marks.get(hi, -1) == who, "Feld %d: Rahmen gehört dem Eigentümer (%d)" % [hi, who])
+		if who >= 0:
+			ok(s.extras.mark_color(hi).is_equal_approx(s.vm.players[who].board_color()), "Feld %d: Rahmen in der Farbe der Gebäude des Volks" % hi)
+		else:
+			ok(not marks.has(hi), "Feld %d: ohne Besitzer ohne Rahmen" % hi)
+	var pats := {}
+	for p in g.players.size():
+		pats[str(s.extras.MARK_SIDES[p % s.extras.MARK_SIDES.size()])] = true
+	ok(pats.size() == g.players.size(), "jeder Spieler hat sein eigenes Muster")
+	# Neues Dorf: seine Felder bekommen den Rahmen, die Rahmen der anderen bleiben.
+	var before: Dictionary = marks.duplicate()
+	var spot := -1
+	for vi in g.legal_villages(0):
+		spot = vi
+		break
+	if spot < 0:
+		g.build_road(0, g.legal_roads(0)[0])
+		g.builds_left = 3
+		g.players[0].stock.fill(9)
+		spot = g.legal_villages(0)[0] if not g.legal_villages(0).is_empty() else -1
+	if spot >= 0:
+		g.build_village(0, spot)
+		s.extras.sync()
+		marks = s.extras.mark_owners()
+		for hi in before:
+			ok(marks.get(hi, -1) == before[hi], "Feld %d: alter Rahmen bleibt" % hi)
+		for hi in marks:
+			ok(marks[hi] == s.extras.owner_of_field(hi), "Feld %d: neuer Rahmen = Eigentümer" % hi)
+	g.builds_left = 3
+	g.players[0].stock.fill(9)
+	# 3) Ausbauen aus der Karte: eigenes Feld, bezahlbar.
+	var mine := -1
+	var theirs := -1
+	var free_land := -1
+	var sea := -1
+	for hi in g.board.hexes.size():
+		if not g.visible.has(hi):
+			continue
+		if mine < 0 and g.field_owner(hi) == 0 and g.field_level(hi) == 1:
+			mine = hi
+		elif theirs < 0 and g.field_owner(hi) > 0:
+			theirs = hi
+		elif free_land < 0 and g.board.hexes[hi].land and g.field_owner(hi) < 0 and g.board.hex_res(hi) >= 0:
+			free_land = hi
+		elif sea < 0 and not g.board.hexes[hi].land:
+			sea = hi
+	ok(mine >= 0 and free_land >= 0 and sea >= 0, "Probefelder gefunden (%d, %d, %d)" % [mine, free_land, sea])
+	for hi in [free_land, sea]:
+		var t: Dictionary = ex._field_target(hi)
+		t["mouse"] = true
+		ok(ex.upgrade_state(t).is_empty() and not ex.info(t).rows.any(func(r): return r.kind == "button"), "Feld %d (frei/Meer): kein Knopf" % hi)
+	if theirs >= 0:
+		var t: Dictionary = ex._field_target(theirs)
+		t["mouse"] = true
+		ok(ex.upgrade_state(t).is_empty() and not ex.info(t).rows.any(func(r): return r.kind == "button"), "fremdes Feld: kein Knopf")
+	var t: Dictionary = ex._field_target(mine)
+	ok(ex.open_target(t) and ex.is_open() and ex.target.pinned, "Klick öffnet und hält die Karte")
+	var up: Dictionary = ex.upgrade_state(ex.target)
+	ok(bool(up.get("show", false)) and bool(up.enabled), "eigenes, bezahlbares Feld: Knopf an")
+	ok(ex._button.has_area() and ex.content.rows.any(func(r): return r.kind == "button" and r.enabled), "Knopf in der Karte")
+	var rect: Rect2 = ex._button
+	var cost: Array = g.upgrade_cost(0, mine, AGame.CENTER_SLOT)
+	var stock: Array = g.players[0].stock.duplicate()
+	var left: int = g.builds_left
+	ok(ex.upgrade(), "Knopf baut aus")
+	ok(g.field_level(mine) == 2, "Feld auf Stufe 2")
+	for i in AGame.GOODS:
+		ok(g.players[0].stock[i] == stock[i] - cost[i], "Ausbau kostet genau die angezeigten Kosten (Ware %d)" % i)
+	ok(g.builds_left == left - 1, "eine Bauaktion weniger")
+	ex.update(0.0)
+	ok(ex.is_open() and int(ex.content.level) == 2, "Karte zeigt Stufe 2")
+	ok(ex._button.position == rect.position and ex._button.size == rect.size, "Knopf bleibt an seiner Stelle")
+	ok(ex.upgrade() and g.field_level(mine) == 3, "zweiter Ausbau auf Stufe 3")
+	ex.update(0.0)
+	ok(not ex._button.has_area() and ex.upgrade_state(ex.target).is_empty(), "Stufe 3: kein Knopf mehr")
+	ok(not ex.upgrade() and g.field_level(mine) == 3, "Stufe 3: Knopf tut nichts")
+	# Zu teuer oder keine Bauaktion: Knopf aus, nichts geschieht.
+	var other := -1
+	for hi in g.fields_of(0):
+		if g.field_level(hi) < AGame.MAX_LEVEL:
+			other = hi
+			break
+	if other >= 0:
+		ex.close()
+		ex.open_target(ex._field_target(other))
+		g.players[0].stock.fill(0)
+		ex.update(0.0)
+		ok(ex.upgrade_state(ex.target).show and not ex.upgrade_state(ex.target).enabled, "zu teuer: Knopf aus")
+		ok(ex.content.rows.any(func(r): return r.kind == "button" and not r.enabled), "zu teuer: Knopf blass")
+		var snap := JSON.stringify(g.to_dict())
+		ok(not ex.upgrade() and JSON.stringify(g.to_dict()) == snap, "zu teuer: Klick ändert nichts")
+		g.players[0].stock.fill(9)
+		g.builds_left = 0
+		ex.update(0.0)
+		ok(not ex.upgrade_state(ex.target).enabled and not ex.upgrade(), "keine Bauaktion: Knopf aus")
+		g.builds_left = 3
+		ex.update(0.0)
+		ok(ex.upgrade_state(ex.target).enabled, "wieder bezahlbar: Knopf an")
+		# Nicht am Zug oder nicht im Bau: kein Knopf.
+		s.mode = "roll"
+		ok(ex.upgrade_state(ex.target).is_empty(), "außerhalb des Baus: kein Knopf")
+		s.mode = "main"
+	# Anderes anklicken tauscht die Karte, Leere schließt sie.
+	ex.open_target(ex._field_target(free_land))
+	ok(ex.target.id == "field" and ex.is_open(), "freies Feld: Karte offen")
+	ex.update(0.0)
+	ok(ex.is_open() and ex.target.key == "f%d" % free_land, "festgehaltene Karte bleibt stehen")
+	ex.close()
+	s.queue_free()
+	await get_tree().process_frame
+	# Der Router meldet einen einfachen Klick auf freie Fläche, nie ein Ziehen.
+	var clicks: Array = []
+	var cb := func(pos: Vector2): clicks.append(pos)
+	InputRouter.pointer_click.connect(cb)
+	_click(Vector2(10, 10), true)
+	_click(Vector2(10, 10), false)
+	ok(clicks.size() == 1, "Klick auf freie Fläche wird gemeldet")
+	_click(Vector2(10, 10), true)
+	InputRouter._drag_motion(Vector2(60, 60))
+	_click(Vector2(60, 60), false)
+	ok(clicks.size() == 1, "Ziehen ist kein Klick")
+	InputRouter.pointer_click.disconnect(cb)
 
 
 func _click(at: Vector2, down: bool) -> void:
@@ -1037,6 +1220,7 @@ func _run() -> void:
 	await _test_resign()
 	await _test_language()
 	await _test_demolish()
+	await _test_field_info()
 	await _test_explain()
 	await _dice_free()
 	await _test_clear_focus()

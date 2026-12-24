@@ -13,6 +13,7 @@ const Board = preload("res://scripts/archipel/a_board.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Purpose = preload("res://scripts/archipel/a_purpose.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
+const ResData = preload("res://scripts/core/res.gd")
 
 const ROMAN: Array = ["I", "II", "III"]
 const WIDTH := 300.0
@@ -26,6 +27,8 @@ const FLOW: Array = ["roll", "dice", "yield", "main"]
 const HOLD := 0.9
 ## Hier lässt sich ein Gebäude auf der Karte mit der Maus anzeigen.
 const MAP_MODES: Array = ["roll", "dice", "yield", "main", "bot", "pick", "slot"]
+## Hier zeigt ein Klick oder Tipp auf ein beliebiges Feld seine Karte (click).
+const FIELD_MODES: Array = ["roll", "dice", "yield", "main", "bot"]
 
 var s  # a_screen.gd
 ## Gezeigtes Ziel ({} = Karte zu) und Inhalt (info).
@@ -112,7 +115,9 @@ func update(delta := 0.0) -> void:
 	_mode = s.mode
 	var sel := selection(device)
 	var sel_key := str(sel.get("key", ""))
-	if device == InputRouter.KEYBOARD and not hovered.is_empty():
+	if bool(target.get("pinned", false)) and sel_key == _sel_key:
+		_show(target)  # Angeklicktes Feld bleibt stehen, bis etwas anderes gewählt ist.
+	elif device == InputRouter.KEYBOARD and not hovered.is_empty():
 		_show(hovered)
 	elif bool(target.get("mouse", false)) and sel_key == _sel_key:
 		_show(target)  # Zeiger nur weitergewandert: das Gebäude bleibt stehen, bis etwas anderes gewählt ist.
@@ -262,13 +267,131 @@ func point(pos: Vector2, free: bool) -> void:
 	hovered = {}
 	if not free or not MAP_MODES.has(s.mode) or range(s.game.players.size()).any(func(i): return s.hud.base.player_rect(i).has_point(pos)):
 		return
+	hovered = _nearest_building(pos)
+	if not hovered.is_empty():
+		hovered["mouse"] = true
+
+
+## Das Gebäude der Karte, das dem Bildpunkt pos am nächsten ist und in Reichweite liegt ({} = keins).
+func _nearest_building(pos: Vector2) -> Dictionary:
 	var best := INF
+	var out := {}
 	for t in on_map():
 		var d: float = s._world_px(t.at).distance_to(pos)
 		if d < best and d < _reach(t):
 			best = d
-			hovered = t
-			hovered["mouse"] = true
+			out = t
+	return out
+
+
+# ---------------------------------------------------------------- Feld anklicken
+
+## Klick oder Tipp auf freie Fläche: zeigt, was dort liegt (Gebäude, sonst das Feld, auch freie, Meer und Marktplatz),
+## und hält es fest, bis etwas anderes gewählt ist. Reines Ansehen: baut nie. Nichts darunter: Karte zu.
+func click(pos: Vector2) -> bool:
+	if s.game == null or not FIELD_MODES.has(s.mode) or s.is_paused() or s.hud.base.is_history_open() or covers(pos):
+		return false
+	if s.hud.base.log_rect().has_point(pos) or s.bar.covers(pos) or range(s.game.players.size()).any(func(i): return s.hud.base.player_rect(i).has_point(pos)):
+		return false
+	return open_at(pos)
+
+
+## Karte zu dem, was unter pos liegt, und festhalten; ohne Ziel schließt eine festgehaltene Karte.
+func open_at(pos: Vector2) -> bool:
+	var t := target_at(pos)
+	if t.is_empty():
+		if is_open() and bool(target.get("pinned", false)):
+			close()
+		return false
+	return open_target(t)
+
+
+## Karte zu Ziel t öffnen und festhalten (Maus oder Finger).
+func open_target(t: Dictionary) -> bool:
+	t["mouse"] = true
+	t["pinned"] = true
+	device = InputRouter.KEYBOARD
+	_turn = s.game.turn
+	_mode = s.mode
+	_sel_key = str(selection(device).get("key", ""))
+	Audio.play("ui_confirm", -6.0)
+	_show(t)
+	return true
+
+
+## Was unter dem Bildpunkt liegt: das nächste Gebäude, sonst das Feld ({} = nichts oder im Nebel).
+func target_at(pos: Vector2) -> Dictionary:
+	var t := _nearest_building(pos)
+	if not t.is_empty():
+		return t
+	var hi := hex_at(pos)
+	return _field_target(hi) if hi >= 0 else {}
+
+
+## Sichtbares Feld unter dem Bildpunkt (-1 = keins): der Zeigerstrahl auf Höhe der Felder, das nächste Feld zählt.
+func hex_at(pos: Vector2) -> int:
+	var cam: Camera3D = s.view.camera()
+	if cam == null or not cam.is_inside_tree():
+		return -1
+	var from := cam.project_ray_origin(pos)
+	var dir := cam.project_ray_normal(pos)
+	if dir.y > -0.01:
+		return -1
+	var hit := from + dir * ((BoardView.TILE_H - from.y) / dir.y)
+	var best := -1
+	var best_d := 1.05
+	for hi in s.game.board.hexes.size():
+		if not s.game.visible.has(hi):
+			continue
+		var d := Vector2(hit.x, hit.z).distance_to(s.game.board.hexes[hi].pos)
+		if d < best_d:
+			best_d = d
+			best = hi
+	return best
+
+
+## Ziel für ein Feld: ein erschlossenes Feld zeigt dieselbe Karte wie sein Gebäude, alles andere eine eigene.
+func _field_target(hi: int) -> Dictionary:
+	var g: AGame = s.game
+	var at: Vector3 = s.view.world_pos("hex", hi) + Vector3(0, 0.1, 0)
+	if g.field_owner(hi) >= 0:
+		var b := _building(hi, AGame.CENTER_SLOT)
+		b["at"] = at
+		b["wide"] = 0.5
+		return b
+	var home := -1
+	for p in g.players.size():
+		if g.home_field(p) == hi:
+			home = p
+	return {"key": "f%d" % hi, "id": "field", "p": home if home >= 0 else g.current, "built": home >= 0,
+		"res": g.board.hex_res(hi), "hex": hi, "at": at, "wide": 0.5}
+
+
+# ---------------------------------------------------------------- Ausbauen aus der Karte
+
+## Knopf „Ausbauen“ der Karte: {} = keiner (fremdes Feld, schon Stufe 3, nicht am Zug, kein Mausziel),
+## sonst {show: true, enabled}. enabled genau dann, wenn der Regelkern den Ausbau jetzt erlaubt (Bauaktion, Kosten).
+func upgrade_state(t: Dictionary) -> Dictionary:
+	if t.is_empty() or str(t.get("id", "")) != "prod" or not t.has("slot") or int(t.slot) != AGame.CENTER_SLOT or not bool(t.get("mouse", false)):
+		return {}
+	var g: AGame = s.game
+	if s.mode != "main" or not s._owns(InputRouter.KEYBOARD) or int(t.p) != g.current:
+		return {}
+	var b = g.slots[t.hex][t.slot]
+	if b == null or b.kind != "prod" or int(b.owner) != g.current or int(b.level) >= AGame.MAX_LEVEL:
+		return {}
+	return {"show": true, "enabled": g.can_upgrade(g.current, int(t.hex), int(t.slot))}
+
+
+## Knopf gedrückt: derselbe Weg wie die Kachel „Feld ausbauen“ (a_build.gd).
+func upgrade() -> bool:
+	var st := upgrade_state(target)
+	if not bool(st.get("show", false)):
+		return false
+	if not bool(st.enabled):
+		s.bar.deny()
+		return false
+	return s.builder.upgrade_field(int(target.hex))
 
 
 ## Halbe Größe eines Ziels der Karte im Bild.
@@ -287,7 +410,7 @@ func info(t: Dictionary) -> Dictionary:
 	var built := bool(t.built)
 	# Frisch nachsehen: Das Gebäude kann wachsen, während die Karte offen ist.
 	var level := int(g.slots[t.hex][t.slot].level) if t.has("slot") else 0
-	var out := {"title": tr(ABuild.TEXTS[t.id]), "text": "", "owner": p if built else -1, "level": level, "rows": []}
+	var out := {"title": tr(ABuild.TEXTS.get(str(t.id), "Feld")), "text": "", "owner": p if built else -1, "level": level, "rows": []}
 	var rows: Array = out.rows
 	match str(t.id):
 		"prod":
@@ -296,9 +419,26 @@ func info(t: Dictionary) -> Dictionary:
 				out.title = tr(AGame.PROD_NAMES[res])
 			out.text = tr("Dieses Feld gehört seinem Volk. Es bringt Rohstoffe, wenn seine Zahl fällt.")
 			rows.append({"kind": "flow", "pairs": (range(AGame.RAW) if res < 0 else [res]).map(func(r): return [r, r]), "field": true})
+			_add_number(rows, t)
 			rows.append({"kind": "levels", "cells": range(1, AGame.MAX_LEVEL + 1).map(func(l): return "+%d" % g.field_yield(p, t.hex, l)), "level": level})
 			if level < AGame.MAX_LEVEL:
 				rows.append(_cost_row(tr("Stufe %s") % ROMAN[level], g.upgrade_cost(p, t.hex, t.slot)))
+		"field":
+			# Ein Feld ohne Gebäude: frei, Heimatfeld, Marktplatz oder Meer.
+			var h: Dictionary = g.board.hexes[int(t.hex)]
+			var terrain := str(h.terrain)
+			if not bool(h.land):
+				out.title = tr("Meer")
+			elif terrain == "market":
+				out.title = tr("Marktplatz")
+			elif terrain == Board.HOME_TERRAIN:
+				out.title = tr("Heimatfeld")
+			else:
+				out.title = tr(ResData.TERRAIN_NAMES.get(terrain, terrain))
+				out.text = tr("Frei")
+				if res >= 0:
+					rows.append({"kind": "flow", "pairs": [[res, res]], "field": true})
+				_add_number(rows, t)
 		"work":
 			if res >= 0:
 				out.title = tr(AGame.WORKSHOP_NAMES[res])
@@ -355,7 +495,17 @@ func info(t: Dictionary) -> Dictionary:
 				var need: String = s.builder.need_text(p)
 				if need != "":
 					rows.append({"kind": "note", "text": need})
+	var up := upgrade_state(t)
+	if bool(up.get("show", false)):
+		rows.append({"kind": "button", "label": tr("Ausbauen"), "enabled": bool(up.enabled)})
 	return out
+
+
+## Zeile „Zahl 8“ des Felds (nichts, wenn es keine Zahl hat).
+func _add_number(rows: Array, t: Dictionary) -> void:
+	var n := int(s.game.board.hexes[int(t.hex)].get("number", 0))
+	if n > 0:
+		rows.append({"kind": "note", "text": tr("Zahl %d") % n})
 
 
 ## Wozu 1 Stück einer Ware außer zum Bauen gut ist (a_purpose.gd): Quader = Bauaktion.
@@ -456,8 +606,14 @@ func _layout() -> void:
 	for r in _rows:
 		h += r + 6.0
 	size.y = ceilf(h + PAD - 6.0)
+	# Der Knopf „Ausbauen“ sitzt immer an derselben Stelle seiner Zeile; nur seine Farbe wechselt.
 	_button = Rect2()
-	_glyph.visible = _button.has_area()
+	var y := PAD + 28.0 * _k() + _text_h() + 6.0 + (24.0 * _k() if int(content.owner) >= 0 else 0.0)
+	for i in _rows.size():
+		if str(content.rows[i].kind) == "button":
+			_button = Rect2(PAD, y, size.x - 2 * PAD, _rows[i])
+		y += _rows[i] + 6.0
+	_glyph.visible = false
 
 
 ## Zeilen der Kette „Feld → Ware“: bis drei Paare eine, sonst zwei.
@@ -480,7 +636,9 @@ func _row_h(r: Dictionary) -> float:
 		"use":
 			return maxf(24.0, UITheme.para(r.text, size.x - 2 * PAD - 32.0, UITheme.fs(UITheme.FS_SMALL)).get_size().y)
 		"note":
-			return UITheme.para(r.text, size.x - 2 * PAD, UITheme.fs(UITheme.FS_SMALL)).get_size().y
+			return UITheme.para(r.text, size.x - 2 * PAD, UITheme.fs(UITheme.FS_SMALL)).get_size().y if str(r.text) != "" else 0.0
+		"button":
+			return 34.0 * _k()
 	return 28.0 * _k()
 
 
@@ -591,3 +749,10 @@ func _draw_row(r: Dictionary, area: Rect2) -> void:
 		"note":
 			var nfs := UITheme.fs(UITheme.FS_SMALL)
 			UITheme.para(r.text, area.size.x, nfs).draw(get_canvas_item(), area.position, UITheme.PARCHMENT_DIM)
+		"button":
+			var on := bool(r.enabled)
+			# Messingplatte, wenn der Ausbau geht; sonst eine dunkle, matte Mulde (gleiche Größe, nichts springt).
+			draw_style_box(UITheme.panel_style(UITheme.GOLD if on else Color(UITheme.WOOD_DARK, 0.7), UITheme.GOLD_LIGHT if on else UITheme.PANEL_BORDER, 2, UITheme.R_XS), area)
+			var label := UITheme.caps(str(r.label))
+			var lw := bold.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			draw_string(bold, Vector2(area.get_center().x - lw * 0.5, base), label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.INK_ON_GOLD if on else Color(UITheme.PARCHMENT_DIM, 0.6))

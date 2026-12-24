@@ -281,6 +281,15 @@ func _done() -> void:
 		s.show_main()
 
 
+## Feld hi des Spielers am Zug ausbauen. Ein Weg für die Kachel „Feld ausbauen“ und den Knopf der Feldkarte
+## (a_explain.gd); Kosten und Regeln prüft der Regelkern.
+func upgrade_field(hi: int) -> bool:
+	if not s.game.upgrade(_p(), hi, AGame.CENTER_SLOT):
+		return false
+	_done()
+	return true
+
+
 func choose(item: Dictionary) -> void:
 	var g: AGame = s.game
 	var p := _p()
@@ -303,9 +312,7 @@ func choose(item: Dictionary) -> void:
 					info[hi] = {"text": s.tr("Dieses Feld ist schon auf Stufe 3.") if g.field_level(hi) >= AGame.MAX_LEVEL else s.tr("Hier geht gerade kein Ausbau."), "blocked": true}
 				else:
 					info[hi] = {"text": s.tr("Stufe %d: bringt dann %d statt %d.") % [g.field_level(hi) + 1, g.field_yield(p, hi, g.field_level(hi) + 1), g.field_yield(p, hi)], "blocked": false}
-			s.pick_board("hex", spots, "Wähle ein eigenes Feld zum Ausbauen.", func(hi: int):
-				g.upgrade(p, hi, AGame.CENTER_SLOT)
-				_done(), back, info)
+			s.pick_board("hex", spots, "Wähle ein eigenes Feld zum Ausbauen.", func(hi: int): upgrade_field(hi), back, info)
 		"road":
 			s.pick_board("edge", spots, "Wähle eine Kante für den Weg.", func(ei: int):
 				g.build_road(p, ei)
