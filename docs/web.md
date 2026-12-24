@@ -41,3 +41,11 @@ Lösung ohne Eingriff in die Engine: Die Seite übersetzt dieselben Programme vo
 Grenzen: Der Vorrat passt zu genau diesem Export und zu Browsern, die dieselben Shader-Quelltexte bekommen (gemessen: Chrome unter Windows). Wo er nicht passt, kostet er nur Rechenzeit im Hintergrund, nie einen Fehler. Nach jeder Änderung an Material oder Shadern neu aufnehmen (der Export löscht einen alten Vorrat). Die CI baut ohne Vorrat (keine Grafikkarte).
 
 Messen: `node tools/web/start_messen.mjs --sekunden=40` startet ein frisches Chrome-Profil (erster Besuch) und meldet Stillstände über 100 ms, die Zeit in den WebGL-Aufrufen und Fehler der Konsole; `--zweimal` misst danach den zweiten Besuch.
+
+## CI
+
+`.github/workflows/web.yml` exportiert das Spiel für den Browser und lässt dort in Chrome ohne Fenster eine ganze Partie laufen (Autoplay, „RELEASE_AUTOPLAY OK“). Der Lauf startet nachts, von Hand und bei Änderungen an der Seite, am Export oder an `web_env.gd`. Er ist kein Pflicht-Check für den Merge.
+
+- Nichts wird veröffentlicht, und es gibt kein Artefakt mit Spieldateien: Der Build bleibt auf dem Läufer und verschwindet mit ihm.
+- Die CI hat keine Grafikkarte: Chrome rechnet die Bilder selbst (kleines Bild 480×270), und es gibt keinen Shader-Vorrat (die Seite startet dann ohne Vorwärmen).
+- Die Zusammenfassung des Laufs nennt die Größe des ersten Downloads (roh und gzip).
