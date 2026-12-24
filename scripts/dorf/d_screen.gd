@@ -147,7 +147,7 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 		for s in seats:
 			peoples.append(str(s.get("people", "bergvolk")))
 		game = DGame.new()
-		game.setup(DGame.load_config(), peoples, seed_value if seed_value >= 0 else int(randi()))
+		game.setup(DGame.load_config(), peoples, seed_value if seed_value >= 0 else int(randi()), str(options.get("wild", "mittel")))
 	me = 0
 	bots = {}
 	for p in mini(seats.size(), game.players.size()):
@@ -948,6 +948,11 @@ func _recall() -> void:
 	_cmd("recall", [str(hud.hover.tk), int(hud.hover.t)])
 
 
+## Gehört der Platz einem Menschen an diesem Bildschirm (auch der zweiten Hälfte)?
+func _mine_p(p: int) -> bool:
+	return p == me or (pane != null and p == pane.me)
+
+
 func _on_game_event(kind: String, data: Dictionary) -> void:
 	match kind:
 		"gone":
@@ -961,6 +966,22 @@ func _on_game_event(kind: String, data: Dictionary) -> void:
 		"deal":
 			if int(data.from) == me or int(data.to) == me:
 				Audio.play("trade_ok", -6.0)
+		# Räuber: Warnung, wenn ein Trupp auf das eigene Dorf zieht; Abwehr und Räumen klingen nach Sieg.
+		"raid_out":
+			if _mine_p(int(data.p)):
+				ton.melde("warnung", {"p": int(data.p)})
+		"raided":
+			if _mine_p(int(data.p)):
+				ton.melde("rueckzug", {"p": int(data.p)})
+		"raid_repelled":
+			if _mine_p(int(data.p)):
+				ton.melde("sieg", {"p": int(data.p)})
+		"camp_cleared":
+			var c := game.camp(int(data.camp))
+			if not c.is_empty():
+				world.puff(Vector3(float(c.x), world.ground(float(c.x), float(c.z)) + 0.8, float(c.z)), Color("#d8d0c4"), 12)
+			if _mine_p(int(data.p)):
+				ton.melde("sieg", {"p": int(data.p)})
 
 
 # --- Pause ------------------------------------------------------------------------

@@ -136,6 +136,12 @@ var _node_mm := {}
 var _node_slot := {}
 var _built := {}
 var _prev := {}
+## Räuberlager in der Ansicht: je Lager Zelte, Ruine, Flamme; die Räuber als eine Figurengruppe.
+var _camp_vis := {}
+var _bandits: MultiMesh
+var _party_prev := {}
+var _bandit_yaw := {}
+var _bandit_fig := {}
 var _face := {}
 var _clock := 0.0
 var _marker: MeshInstance3D
@@ -161,9 +167,11 @@ func build(g: DGame) -> void:
 	_build_nodes()
 	_build_far_forest()
 	_build_deco()
+	_build_ponds()
 	_build_animals()
 	_build_birds()
 	_build_people()
+	_build_camps()
 	_build_marker()
 	camera = _new_camera()
 	views = [{"kam": kam, "camera": camera}]
@@ -498,6 +506,8 @@ func _build_deco() -> void:
 		var biome := game.biome_at(at.x, at.y)
 		if rng.randf() > float(chance[biome]):
 			continue
+		if game.in_pond(at.x, at.y, 0.2) or game.in_camp(at.x, at.y, 0.3):
+			continue
 		var blocked := false
 		for pl in game.players:
 			if at.distance_to(pl.start) < 5.5:
@@ -523,6 +533,108 @@ func _build_deco() -> void:
 
 
 # --- Insulaner --------------------------------------------------------------------
+
+## Räuberlager: Zelte und Feuer je Lager, die Räuber (graue Kapuzen) als eigene Figurengruppe.
+func _build_camps() -> void:
+	_camp_vis = {}
+	if game.camps.is_empty():
+		return
+	var camp_mesh := DMesh.camp()
+	var ruin_mesh := DMesh.camp_ruin()
+	var flame_mat := StandardMaterial3D.new()
+	flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flame_mat.albedo_color = Color("#f2a04a")
+	var flame_mesh := DMesh.cyl(0.0, 0.28, 0.7, 5)
+	for c in game.camps:
+		var at := Vector3(float(c.x), ground(float(c.x), float(c.z)), float(c.z))
+		var tents := MeshInstance3D.new()
+		tents.name = "Lager%d" % int(c.id)  # i18n: aus
+		tents.mesh = camp_mesh
+		tents.material_override = _plain
+		tents.position = at
+		tents.rotation.y = float(int(c.id)) * 1.3
+		add_child(tents)
+		var ruin := MeshInstance3D.new()
+		ruin.mesh = ruin_mesh
+		ruin.material_override = _plain
+		ruin.position = at
+		ruin.rotation.y = tents.rotation.y
+		add_child(ruin)
+		var flame := MeshInstance3D.new()
+		flame.mesh = flame_mesh
+		flame.material_override = flame_mat
+		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		flame.position = at + Vector3(0, 0.45, 0)
+		add_child(flame)
+		_camp_vis[int(c.id)] = {"tents": tents, "ruin": ruin, "flame": flame, "smoke": float(int(c.id)) * 0.7}
+	var mat := FigRig.material(FigPosen.rig())
+	_bandits = _mm(DMesh.bandit(), game.camps.size() * 8, false, true, mat)
+
+
+func _update_camps(alpha: float, delta: float) -> void:
+	if _camp_vis.is_empty():
+		return
+	var n := 0
+	for c in game.camps:
+		var id := int(c.id)
+		var vis: Dictionary = _camp_vis[id]
+		var gone := bool(c.gone)
+		(vis.tents as Node3D).visible = not gone
+		(vis.ruin as Node3D).visible = gone
+		var flame: MeshInstance3D = vis.flame
+		flame.visible = not gone
+		if gone:
+			continue
+		if not reduced:
+			var f := 1.0 + 0.18 * sin(_clock * 11.0 + id) + 0.1 * sin(_clock * 17.0 + id * 2.0)
+			flame.scale = Vector3(1.0, f, 1.0)
+			vis.smoke = float(vis.smoke) - delta
+			if float(vis.smoke) <= 0.0:
+				vis.smoke = 1.6
+				puff(flame.position + Vector3(0, 0.6, 0), Color("#cfc8c0"), 2)
+		var centre := Vector3(float(c.x), 0.0, float(c.z))
+		var out := int(c.pt) >= 0
+		var away := game.party_men(c) if out else 0
+		# Wer daheim ist, sitzt im Kreis ums Feuer und schaut hinein.
+		for k in int(c.men) - away:
+			var a := TAU * k / maxf(1.0, float(int(c.men) - away)) + id
+			var pos := centre + Vector3(cos(a), 0.0, sin(a)) * 1.6
+			pos.y = ground(pos.x, pos.z)
+			n = _put_bandit(n, "%d:%d" % [id, k], pos, atan2(centre.x - pos.x, centre.z - pos.z), false, delta)
+		if out:
+			var now := Vector2(c.px, c.pz)
+			var before: Vector2 = _party_prev.get(id, now)
+			var at := before.lerp(now, clampf(alpha, 0.0, 1.0))
+			var dir := now - before
+			var yaw: float = _bandit_yaw.get(id, 0.0)
+			if dir.length() > 0.001:
+				yaw = atan2(dir.x, dir.y)
+			_bandit_yaw[id] = yaw
+			var side := Vector2(cos(yaw), -sin(yaw))
+			var back := Vector2(-sin(yaw), -cos(yaw))
+			for k in away:
+				var o := at + side * (0.55 * (k % 2) - 0.28) + back * (0.8 * (k / 2))
+				var pos2 := Vector3(o.x, ground(o.x, o.y), o.y)
+				n = _put_bandit(n, "%d:t%d" % [id, k], pos2, yaw, dir.length() > 0.001, delta)
+	_bandits.visible_instance_count = n
+
+
+func _put_bandit(n: int, key: String, pos: Vector3, yaw: float, moving: bool, delta: float) -> int:
+	if n >= _bandits.instance_count:
+		return n
+	var nr := int(DMesh.MODE_MARCH) if moving else int(DMesh.MODE_GUARD)
+	var fig: Dictionary = _bandit_fig.get(key, {"takt": fposmod(n * 1.3, TAU), "at": pos})
+	if FigPosen.SCHRITT.has(nr):
+		var step := Vector2(pos.x, pos.z).distance_to(Vector2(fig.at.x, fig.at.z))
+		fig.takt = fposmod(float(fig.takt) + step / float(FigPosen.SCHRITT[nr]) * TAU, TAU)
+	elif not reduced:
+		fig.takt = fposmod(float(fig.takt) + float(FigPosen.TEMPO[nr]) * delta, TAU)
+	fig.at = pos
+	_bandit_fig[key] = fig
+	_bandits.set_instance_transform(n, Transform3D(Basis.from_euler(Vector3(0, yaw, 0)), pos))
+	_bandits.set_instance_custom_data(n, Color(float(fig.takt), nr, fmod(n * 0.37, 1.0), 0.0))
+	return n + 1
+
 
 func _build_people() -> void:
 	var mat := FigRig.material(FigPosen.rig())
@@ -583,6 +695,8 @@ func mode_of(isl: Dictionary, moving: bool) -> float:
 func remember() -> void:
 	for isl in game.islanders:
 		_prev[int(isl.id)] = Vector2(isl.x, isl.z)
+	for c in game.camps:
+		_party_prev[int(c.id)] = Vector2(c.px, c.pz)
 
 
 func isl_pos(isl: Dictionary, alpha: float) -> Vector3:
@@ -1083,8 +1197,56 @@ func path_tiles() -> int:
 	return 0 if _paths == null else _paths.get_child_count()
 
 
+## Teiche: eine flache Wasserfläche (pastellblau, leicht durchscheinend) knapp unter dem niedrigsten Ufer, dazu
+## ein paar Schilfhalme am Rand. Das Gelände darunter ist zur Mulde abgesenkt (d_game.gd _gen_height).
+func _build_ponds() -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("#8fc3cf", 0.86)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = 0.25
+	mat.metallic_specular = 0.6
+	var reed := StandardMaterial3D.new()
+	reed.albedo_color = Color("#9fae6a")
+	reed.roughness = 1.0
+	for pt in game.patches:
+		if str(pt.kind) != "teich":
+			continue
+		var c := Vector2(pt.x, pt.z)
+		var wr := float(pt.r) * DGame.POND_WATER
+		var level := 1e9
+		for k in 16:
+			var o := c + Vector2.from_angle(TAU * k / 16.0) * wr * 1.02
+			level = minf(level, game.height(o.x, o.y))
+		var disc := CylinderMesh.new()
+		disc.top_radius = wr * 1.04
+		disc.bottom_radius = wr * 1.04
+		disc.height = 0.04
+		disc.radial_segments = 14
+		disc.rings = 1
+		var water := MeshInstance3D.new()
+		water.name = "Teich"  # i18n: aus
+		water.mesh = disc
+		water.material_override = mat
+		water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		water.position = Vector3(c.x, level - 0.08, c.y)
+		add_child(water)
+		var halm := BoxMesh.new()
+		halm.size = Vector3(0.06, 0.9, 0.06)
+		for k in 10:
+			var a := TAU * (k * 0.618 + 0.13)
+			var o := c + Vector2.from_angle(a) * wr * (0.98 + 0.08 * sin(k * 2.3))
+			var stalk := MeshInstance3D.new()
+			stalk.mesh = halm
+			stalk.material_override = reed
+			stalk.position = Vector3(o.x, game.height(o.x, o.y) + 0.35, o.y)
+			stalk.rotation = Vector3(0.12 * sin(k * 1.7), a, 0.12 * cos(k * 1.3))
+			add_child(stalk)
+
+
 func _walkable(x: float, z: float) -> bool:
 	if absf(x) > game.half - 3.0 or absf(z) > game.half - 3.0:
+		return false
+	if game.in_pond(x, z, 0.3) or game.in_camp(x, z, 0.5):
 		return false
 	for b in game.buildings:
 		if Vector2(x, z).distance_to(Vector2(b.x, b.z)) < float(game.btype(b).radius) + 0.8:
@@ -1449,6 +1611,7 @@ func update(alpha: float, delta: float, running: bool) -> void:
 	_sync_decor()
 	Dekor.material_abend().set_shader_parameter("abend", wetter.nacht())
 	_update_people(alpha, delta)
+	_update_camps(alpha, delta)
 	_graze()
 	_fly()
 	BiMesh.setze_wind(0.0 if reduced else 1.0)
