@@ -20,7 +20,14 @@ const RING: Array = [
 	{"id": "guard", "icon": "waechter"}, {"id": "landmark", "icon": "stern"},
 ]
 const PAUSE_ROWS: Array = ["Weiter", "Hauptmenü"]
-const OVER_ROWS: Array = ["Revanche", "Hauptmenü"]
+## Knöpfe unter der Siegtafel (der Bildschirm setzt sie: nach der Lobby „Lobby“, beim Gast nur „Hauptmenü“).
+var over_rows: Array = ["Revanche", "Hauptmenü"]
+## Online: Das Menü hält die Partie nicht an, darum heißt es dort nicht „Pause“.
+var menu_only := false
+## Online am Host: Plätze, deren Gast getrennt ist (Sanduhr an der Tafel).
+var away := {}
+## Online am Gast: Vom Host kommt gerade nichts.
+var net_wait := false
 
 var game: BGame
 var view
@@ -130,13 +137,14 @@ func over_panel() -> Rect2:
 
 func over_row(i: int) -> Rect2:
 	var p := over_panel()
-	return Rect2(p.position.x + 30 + i * 240, p.end.y - 62, 220, 44)
+	var x0 := p.get_center().x - (over_rows.size() * 240.0 - 20.0) * 0.5
+	return Rect2(x0 + i * 240, p.end.y - 62, 220, 44)
 
 
 ## Was unter dem Mauszeiger liegt: {what, i}; leer = nichts von der Oberfläche.
 func hit(pos: Vector2) -> Dictionary:
 	if over:
-		for i in OVER_ROWS.size():
+		for i in over_rows.size():
 			if over_row(i).has_point(pos):
 				return {"what": "over", "i": i}
 		return {"what": "block"}
@@ -314,7 +322,11 @@ func _tile(i: int) -> void:
 	_box("aktiv" if you else "still", rect)
 	_tex(KtArt.shield(pid, 50.0), rect.position + Vector2(34, 44), 50.0)
 	var light := Color(str(KtArt.PEOPLE_LIGHT.get(pid, "#f1e6c8")))
-	_txt(UITheme.font_title(), rect.position + Vector2(66, 28), UITheme.caps(str(names[i])), 15, UITheme.GOLD_LIGHT if you else light, HORIZONTAL_ALIGNMENT_LEFT, 160)
+	var gone: bool = away.has(i)
+	_txt(UITheme.font_title(), rect.position + Vector2(66, 28), UITheme.caps(str(names[i])), 15,
+		UITheme.ASH_TEXT if gone else (UITheme.GOLD_LIGHT if you else light), HORIZONTAL_ALIGNMENT_LEFT, 138 if gone else 160)
+	if gone:
+		_tex(KtArt.icon("sanduhr", 18.0, UITheme.GOLD_LIGHT), rect.position + Vector2(218, 21), 18.0)
 	_tex(KtArt.seal(34.0), rect.position + Vector2(206, 60), 34.0)
 	_txt(UITheme.font_bold(), rect.position + Vector2(190, 68), str(game.vp(i)), 19, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, 32)
 	_person(rect.position + Vector2(76, 60), 26.0, UITheme.OLD_GOLD)
@@ -480,8 +492,19 @@ func _pause() -> void:
 	_scrim()
 	var p := Rect2(size.x * 0.5 - 190, size.y * 0.5 - 100, 380, 220)
 	_box("tafel", p)
-	_txt(UITheme.font_title(), Vector2(p.position.x, p.position.y + 54), tr("Pause"), 30, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, p.size.x)
+	_txt(UITheme.font_title(), Vector2(p.position.x, p.position.y + 54), tr("Menü") if menu_only else tr("Pause"), 30,
+		UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, p.size.x)
 	_rows(PAUSE_ROWS, pause_row, pause_sel)
+
+
+## Gast: Die Leitung hakt oder wird neu aufgebaut – Plakette unten in der Mitte (über dem Wasser), das Brett und
+## die Vorräte bleiben frei.
+func _net_wait() -> void:
+	var r := Rect2(size.x * 0.5 - 230, size.y - 58, 460, 44)
+	_box("plakette", r)
+	_tex(KtArt.icon("sanduhr", 24.0, UITheme.GOLD_LIGHT), r.position + Vector2(28, 22), 24.0)
+	_txt(UITheme.font_body(), Vector2(r.position.x + 50, r.position.y + 29), tr("Verbindung unterbrochen – verbinde neu …"), 19,
+		UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_LEFT, 400)
 
 
 func _over() -> void:
@@ -502,7 +525,7 @@ func _over() -> void:
 		_txt(UITheme.font_bold(), Vector2(p.position.x + 88, y + 27), str(names[i]), 21, UITheme.GOLD_LIGHT if i == me else UITheme.PARCHMENT)
 		_tex(KtArt.seal(34.0), Vector2(p.end.x - 58, y + 19), 34.0)
 		_txt(UITheme.font_bold(), Vector2(p.end.x - 78, y + 27), str(game.vp(i)), 19, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, 40)
-	_rows(OVER_ROWS, over_row, over_sel)
+	_rows(over_rows, over_row, over_sel)
 
 
 func _draw() -> void:
@@ -549,6 +572,8 @@ func _draw() -> void:
 				draw_rect(Rect2(dp.x - 64, dp.y + 24, 128, 34), Color(UITheme.NIGHT, 1.0 - a))
 		if trade_open:
 			_trade()
+	if net_wait and not over:
+		_net_wait()
 	if paused and not over:
 		_pause()
 	if over:

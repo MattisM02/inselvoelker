@@ -464,6 +464,7 @@ mit. Hier hat jeder sein eigenes scharfes Bild, eigene Karten, und kann nur gül
 | `scripts/game/recap.gd` | Merkliste „Seit deinem Zug“ je Platz; der Host schickt sie beim Wiederverbinden mit (nur dem eigenen Platz, gefiltert mit `net_view.gd`) |
 | `scripts/net/net_game.gd` | Partie beim Gast: Spiegel, jede Aktion wird zum Wunsch |
 | `scripts/net/net_client.gd` | Gast: verbinden, Spiegel aktuell halten |
+| `scripts/net/net_aufbau.gd` | Aufbau (dritter Modus): Mitschrift des Hosts statt einzelner Sichten, Abbild beim Gast (`scripts/aufbau/b_replica.gd`); siehe `docs/aufbau.md` |
 | `scripts/net/online_session.gd` | Sitzung von Lobby bis Ende: Treffpunkt, Verbindungsversuche, Portfreigabe, Codes, Lobby-Abgleich |
 | `scripts/ui/code_entry.gd` | Code-Eingabe (Controller, Maus, Tastatur, Einfügen) |
 | `scripts/ui/online_banner.gd` | Tafel mit Code und Erreichbarkeit in der Lobby |

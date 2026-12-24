@@ -80,7 +80,7 @@ Zweiter Modus für 2–4 Spieler, lokal und online, im Spiel „Archipel“ (EN 
 
 ## Aufbau (Vorschau)
 
-Dritter Modus mit dem Arbeitsnamen „Aufbau“ (Mattis 24.12.2026; den Namen wählt er später), eigenständig in Inselvölkers Welt: dasselbe Brett, aber in Echtzeit im Tagestakt – Insulaner ernten sichtbar, alle bauen gleichzeitig, kein Würfel, kein direkter Kampf, kein Hunger (Wachstum kostet einmalig 1 Getreide + 1 Wolle), Sieg über Siegpunkte wie klassisch plus Wahrzeichen, 20–30 Minuten. Stand Phase 2: spielbarer Prototyp für einen Menschen gegen Computer, nur mit `--dev` im Hauptmenü („Aufbau (Vorschau)“). Regeln, Bedienung, Dateien und Messwerte: docs/aufbau.md; Werte in `data/aufbau.json`. Klassisch und Archipel bleiben davon unberührt.
+Dritter Modus mit dem Arbeitsnamen „Aufbau“ (Mattis 24.12.2026; den Namen wählt er später), eigenständig in Inselvölkers Welt: dasselbe Brett, aber in Echtzeit im Tagestakt – Insulaner ernten sichtbar, alle bauen gleichzeitig, kein Würfel, kein direkter Kampf, kein Hunger (Wachstum kostet einmalig 1 Getreide + 1 Wolle), Sieg über Siegpunkte wie klassisch plus Wahrzeichen, 20–30 Minuten. Stand Phase 3: gegen Computer und online mit mehreren Menschen (Lobby, Einladungscode, Wiederverbinden wie in den anderen Modi; der Host führt die Partie, Gäste spielen seine Mitschrift nach, das Menü hält online die Uhr nicht an), weiterhin nur mit `--dev` wählbar (Hauptmenü „Aufbau (Vorschau)“, „Online hosten“ und Lobby). Regeln, Bedienung, Dateien und Messwerte: docs/aufbau.md; Werte in `data/aufbau.json`. Klassisch und Archipel bleiben davon unberührt.
 
 ## Handkarten und Controller
 

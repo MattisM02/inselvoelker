@@ -119,6 +119,10 @@ var _focus := {}
 var mode_choice := false
 ## Gewählt ist der Modus Archipel (beim Gast: vom Host übernommen).
 var archipel := false
+## Gewählt ist der Modus Aufbau (dritter Modus, Vorschau); aufbau_choice: Er steht beim Moduswechsel zur Wahl.
+var aufbau := false
+var aufbau_choice := false
+const AUFBAU_NOTE := "Aufbau (Vorschau)"
 var _archipel_styles := {}  # Volk -> Satz aus data/archipel.json
 const ARCHIPEL_NOTE := "Archipel: Heimatinseln, Seewege, Monument"
 ## Überschrift; online liegt an ihrer Stelle die Tafel mit dem Einladungscode (online_banner.gd).
@@ -289,7 +293,7 @@ func net_state() -> Dictionary:
 		var bot: bool = st.get("bot", false)
 		seats.append({"i": int(st.idx), "l": bool(st.locked), "b": bot, "lv": str(st.get("level", "")),
 			"n": seat_name(i), "g": -1 if bot else (NET_DEVICE - int(st.device) if _is_net(int(st.device)) else 0)})
-	return {"seats": seats, "board": _board_idx, "speed": speed, "win": win_points, "cancel": auto_cancelled, "mode": "archipel" if archipel else ""}
+	return {"seats": seats, "board": _board_idx, "speed": speed, "win": win_points, "cancel": auto_cancelled, "mode": mode_id()}
 
 
 ## Gast: Stand der Lobby vom Host übernehmen. Ungültiges wird ausgelassen.
@@ -319,6 +323,7 @@ func net_apply(d: Dictionary) -> void:
 	if d.get("board") is int and _board_valid(d.board):
 		_board_idx = d.board
 	archipel = str(d.get("mode", "")) == "archipel"
+	aufbau = str(d.get("mode", "")) == "aufbau"
 	if Settings.speed_index(str(d.get("speed", speed))) >= 0:
 		speed = str(d.get("speed", speed))
 	if d.get("win") is int and int(d.win) >= WIN_MIN and int(d.win) <= WIN_MAX:
@@ -374,7 +379,14 @@ func get_options() -> Dictionary:
 		out["mode"] = "archipel"
 	else:
 		out["win_points"] = win_points
+		if aufbau:
+			out["mode"] = "aufbau"
 	return out
+
+
+## Gewählter Modus: "" (klassisch), "archipel" oder "aufbau".
+func mode_id() -> String:
+	return "archipel" if archipel else ("aufbau" if aufbau else "")
 
 
 ## Plan aus „Neues Spiel“: players Menschen auf controllers Geräte verteilen (die ersten Geräte bekommen die
@@ -419,7 +431,7 @@ func cycle_speed(step: int) -> void:
 
 
 func min_seats() -> int:
-	return MIN_SEATS_ARCHIPEL if archipel else MIN_SEATS
+	return MIN_SEATS_ARCHIPEL if archipel or aufbau else MIN_SEATS
 
 
 ## Der eine Satz zum Volk; im Archipel zählen andere Stärken als im klassischen Spiel.
@@ -1290,9 +1302,13 @@ func _first_valid_board() -> int:
 	return 0
 
 
-## Online (Gastgeber, bereit): Klassisch <-> Archipel. Die Brettgröße aus „Neues Spiel“ bleibt.
+## Online (Gastgeber, bereit): Klassisch -> Archipel (-> Aufbau, wenn er zur Wahl steht) -> Klassisch.
+## Die Brettgröße aus „Neues Spiel“ bleibt.
 func _toggle_mode() -> void:
-	archipel = not archipel
+	var modes: Array = ["", "archipel"] + (["aufbau"] if aufbau_choice or aufbau else [])
+	var next := str(modes[(modes.find(mode_id()) + 1) % modes.size()])
+	archipel = next == "archipel"
+	aufbau = next == "aufbau"
 	net_changed.emit()
 
 
@@ -1898,6 +1914,8 @@ func _board_text() -> String:
 	var detail := "nicht verfügbar"
 	if not info.is_empty():
 		detail = "%d Felder · %d Häfen" % [info.fields, info.harbors]
+	if aufbau:
+		return "%s  ·  %s  ·  %s" % [tr(AUFBAU_NOTE), tr(BOARD_SIZES[_board_idx][1]), tr(detail)]
 	return "Brett: %s  ·  %s" % [BOARD_SIZES[_board_idx][1], detail]
 
 

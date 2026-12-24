@@ -2,11 +2,36 @@
 
 Arbeitsname „Aufbau“ (den endgültigen Namen wählt Mattis). Eigener Modus in Inselvölkers Welt: dasselbe Brett,
 aber niemand würfelt – Insulaner gehen sichtbar aufs Feld und tragen Rohstoffe heim, alle bauen gleichzeitig.
-Stand Phase 2 (24.12.2026): spielbarer Prototyp, ein Mensch gegen drei Computer. Noch nicht im normalen Menü.
+Stand Phase 3 (24.12.2026): gegen Computer und online mit mehreren Menschen. Noch nicht im normalen Menü.
 
 ## Starten
 
 `godot --path . -- --dev`, im Hauptmenü **Aufbau (Vorschau)** (der Eintrag erscheint nur mit `--dev`).
+
+Online (ebenfalls nur mit `--dev`): **Online spielen → Online hosten**, als Modus **Aufbau (Vorschau)** wählen; in
+der Lobby wechselt Spieler 1 den Modus auch mit ◀ ▶. Gäste treten wie immer mit dem Einladungscode bei und
+brauchen `--dev` nicht.
+
+## Online
+
+Dieselbe Leitung wie Klassisch und Archipel (`scripts/net/*`: Code, Verschlüsselung, Zustellsicherung, Lobby,
+Wiederverbinden). Neu ist nur die Übertragung der Partie, weil der Aufbau in Echtzeit läuft:
+
+- **Der Host führt die Partie.** Er schreibt mit, was geschieht: jeden Befehl (wer, was, wo), jeden Zeitschritt
+  und die Zufallszahlen, die dabei gezogen wurden. Diese Mitschrift geht an alle Gäste (rund 70 Bytes je Sekunde).
+- **Gäste spielen sie nach.** Jeder Gast hat ein Abbild der Partie (`b_replica.gd`) und führt dieselben Schritte
+  in derselben Folge aus. Er zieht nie selbst Zufall und kennt den Zufallsstand des Hosts nicht.
+- **Befehle der Gäste sind Wünsche.** Der Host prüft Name, Angaben und Regeln (`BGame.why_not`) und führt aus oder
+  lehnt ab; ein Gast kann nur für seinen eigenen Platz wünschen. Das Ergebnis kommt mit der Mitschrift zurück.
+- **Prüfsumme alle 5 Sekunden Spielzeit.** Weicht ein Abbild ab, holt sich der Gast den ganzen Stand neu (derselbe
+  Weg wie nach einem Abbruch).
+- **Abbruch:** Der Platz bleibt reserviert, ein Computer (Mittel) vertritt den Gast, an seiner Tafel steht eine
+  Sanduhr. Beim Gast steht unten „Verbindung unterbrochen – verbinde neu …“. Zurück bekommt er den ganzen Stand
+  und spielt selbst weiter.
+- **Die Uhr läuft für alle.** Online hält das Menü die Partie nicht an (es heißt dort „Menü“ statt „Pause“).
+- **Startplätze:** Jeder setzt selbst; wer 45 Sekunden nichts tut, für den setzt der Computer.
+- **Ende:** Der Gastgeber wählt Revanche oder Lobby, die Gäste gehen mit; ein Gast kann ins Hauptmenü.
+- Weitere Menschen am Gerät des Hosts spielen noch nicht mit (Sofa folgt), ihre Plätze übernimmt der Computer.
 
 ## Regeln (Phase 2)
 
@@ -58,7 +83,10 @@ Schloss, Fehlendes steht rot an den Kosten.
 | Oberfläche (gezeichnet, Kartentisch) | `scripts/aufbau/b_hud.gd` |
 | Insulaner (Low Poly aus dem Code, MultiMesh) | `scripts/aufbau/b_people.gd` |
 | Baustellen, Wahrzeichen | `scripts/aufbau/b_sites.gd` |
-| Regeltests (CI-Reihe „aufbau“) | `tests/aufbau_tests.gd`, `tests/aufbau_screen_test.tscn` |
+| Online: Mitschrift des Hosts, Prüfung der Wünsche, Anfangsstand | `scripts/net/net_aufbau.gd` |
+| Online: Abbild beim Gast | `scripts/aufbau/b_replica.gd` |
+| Regeltests (CI-Reihe „aufbau“) | `tests/aufbau_tests.gd`, `tests/aufbau_screen_test.tscn`, `tests/aufbau_net_test.gd` |
+| Online mit zwei Instanzen (Nachtlauf) | `tests/aufbau_online_test.tscn` |
 | Simulation (Dauer, Siegquote) | `tests/aufbau_sim.gd` |
 | Standbilder einer Partie | `tools/aufbau_shots.tscn` |
 
@@ -73,6 +101,6 @@ Dauer 13–27 Minuten, Mitte 20 · Handelsliga 24 % · Bergvolk 23 % · Waldläu
 
 ## Offen (Phase 3 und 4)
 
-Online und Sofa mit eigenem Cursor je Spieler, Computer in drei geprüften Stufen, Handel mit Mitspielern,
+Sofa mit eigenem Cursor je Spieler, Computer in drei geprüften Stufen, Handel mit Mitspielern,
 Speichern, Anleitung in Bildern, Felder reagieren (Stümpfe, gemähte Streifen), Golden-Bilder und Layout-Matrix,
 Wahrzeichen je Volk als Modell.
