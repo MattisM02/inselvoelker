@@ -4595,6 +4595,12 @@ func test_people_colors_cvd() -> void:
 			for j in range(i + 1, ids.size()):
 				var de := _lab(_cvd(Color(peoples[ids[i]].color), kinds[k])).distance_to(_lab(_cvd(Color(peoples[ids[j]].color), kinds[k])))
 				check(de >= 20.0, "%s: %s und %s mindestens ΔE 20 (ist %.1f)" % [k, ids[i], ids[j], de])
+	# Figurenfarbe (board_color) der Waldläufer: auch bei Blauschwäche weit genug von der Handelsliga (im Spielbild unter
+	# warmem Licht bleibt davon rund zwei Drittel, gemessen mit tools/farbschwaeche.py: ΔE ≥ 23 je Figurenart).
+	for k in kinds:
+		var hl := _lab(_cvd(Color(peoples.handelsliga.color), kinds[k]))
+		var wl := _lab(_cvd(Color(peoples.waldlaeufer.board_color), kinds[k]))
+		check(hl.distance_to(wl) >= 33.0, "%s: Figurenfarbe Waldläufer mindestens ΔE 33 von der Handelsliga (ist %.1f)" % [k, hl.distance_to(wl)])
 	check(Settings.defaults().piece_symbols, "Volkssymbole auf Figuren sind standardmäßig an")
 	# Wappenfeld der Waldläufer in Volksfarbe.
 	var img := (load("res://assets/ui/wappen_waldlaeufer.png") as Texture2D).get_image()
