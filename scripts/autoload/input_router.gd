@@ -625,6 +625,11 @@ func touch_radius() -> float:
 	return TOUCH_TARGET_PX * 0.5 * DisplayServer.screen_get_scale() / maxf(k, 0.01)
 
 
+## Liegt gerade ein Finger auf?
+func finger_down() -> bool:
+	return not _touches.is_empty()
+
+
 func _touch(event: InputEventScreenTouch) -> void:
 	set_touch_mode(true)
 	var i := event.index
