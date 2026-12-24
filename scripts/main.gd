@@ -25,6 +25,7 @@ const PlayerStats = preload("res://scripts/core/player_stats.gd")
 const AchievementToast = preload("res://scripts/ui/achievement_toast.gd")
 ## Lobby, Partie, Archipel, Anleitung und Online übersetzt LateLoad erst nach dem ersten Bild des Menüs.
 const LateLoad = preload("res://scripts/core/late_load.gd")
+const WebMusik = preload("res://scripts/platform/web_musik.gd")
 const Game = preload("res://scripts/core/game.gd")
 
 ## Überblendung beim Bildschirmwechsel (Sekunden), unter 250 ms.
@@ -134,6 +135,9 @@ func _late_load() -> void:
 		return  # ohne Fenster übersetzt LateLoad bei Bedarf (siehe late_load.gd)
 	await RenderingServer.frame_post_draw
 	LateLoad.start()
+	# Im Browser: Musik erst jetzt nachladen (nicht im ersten Download, siehe web_musik.gd).
+	if WebMusik.wanted():
+		add_child(WebMusik.new())
 
 
 ## Messung (`-- --ladezeit`): Zeit seit Programmstart, bis das Hauptmenü sein erstes Bild gezeigt hat.

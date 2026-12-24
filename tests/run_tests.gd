@@ -4987,6 +4987,17 @@ func test_music_moods() -> void:
 		check(AudioScript.NAMES.has(n) and float(AudioScript.DUCK_DB[n]) < 0.0, "Ausweichen %s gültig" % n)
 	a.stop_music()
 	eq(a.music_mood, "", "Musik gestoppt")
+	# Browser (web_musik.gd): Menü still, weil die Musik noch lädt; sobald sie da ist, kommt das Menüstück.
+	a.music_mood = "menu"
+	a.music_arrived()
+	eq(a.piece_path, AudioScript.music_path("menu"), "Musik nachgeladen: Menüstück setzt ein")
+	var running: String = a.piece_path
+	a.music_arrived()
+	eq(a.piece_path, running, "läuft schon ein Stück, bleibt es")
+	a.stop_music()
+	a.music_arrived()
+	eq(a.piece_path, "", "ohne Anlass bleibt es still")
+	check(not load("res://scripts/platform/web_musik.gd").wanted(), "Windows: Musik liegt im Paket, nichts nachladen")
 	a.free()
 
 

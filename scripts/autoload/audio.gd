@@ -570,6 +570,16 @@ func set_music(mood: String) -> void:
 	_start_piece(pick_piece(mood))
 
 
+## Musik ist nachträglich da (Browser, web_musik.gd): Läuft gerade kein Stück, kommt das des aktuellen Anlasses
+## mit dem üblichen sanften Einblenden.
+func music_arrived() -> void:
+	if piece_path != "" or music_mood == "":
+		return
+	var mood := music_mood
+	music_mood = ""
+	set_music(mood)
+
+
 ## Startet ein Stück ("" = Stille): überblendet vom laufenden, sonst sanft eingeblendet. Jeder
 ## Durchlauf bekommt leicht andere Lautstärke und Wärme; kurz vor dem Ende klingt es aus.
 func _start_piece(path: String) -> void:
