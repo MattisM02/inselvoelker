@@ -1,6 +1,7 @@
 extends Control
 ## Pausemenü über dem Spiel: Weiter, Regeln kurz, Verlauf, Optionen, Speichern (wenn möglich), Aufgeben (K-06,
-## mit Bestätigung; bei mehreren Spielern an diesem Gerät erst wählen, wer), Zurück zum Hauptmenü (mit Bestätigung).
+## mit Bestätigung; bei mehreren Spielern an diesem Gerät erst wählen, wer), Neu starten (gleiche Einstellungen),
+## Zurück zum Hauptmenü und Spiel beenden (zum Desktop), alle mit Sicherheitsfrage, „Nein“ vorgewählt.
 ## Bedienung nur über handle(cmd); + (start) oder B auf der ersten Seite schließt es.
 ## Lage wie im Hauptmenü (DESIGN.md): Listen und Sicherheitsfragen stehen links in derselben Spalte wie die
 ## Hauptmenü-Seiten, rechts bleibt das Brett unter leichterer Abdunkelung sichtbar; große Tafeln (Regeln,
@@ -8,6 +9,10 @@ extends Control
 
 signal resumed
 signal quit_confirmed
+## „Neu starten“ bestätigt: dieselbe Partie mit denselben Plätzen und Einstellungen von vorn.
+signal restart_confirmed
+## „Spiel beenden“ bestätigt: der Spielbildschirm speichert (wenn möglich) und schließt das Programm.
+signal exit_confirmed
 ## „Aufgeben“ bestätigt: Platz seat gibt auf (der Spielbildschirm lässt den Computer weiterspielen).
 signal resign_confirmed(seat: int)
 ## „Spieler verlässt – ohne ihn weiter“: Platz seat scheidet aus, seine Figuren bleiben, die Karten gehen zurück.
@@ -48,6 +53,10 @@ var cfg: Dictionary = {}
 var quit_question := "Partie wirklich verlassen? Der Spielstand geht verloren."
 ## Speichern anbieten (Partie hat einen Speicherplatz).
 var can_save := false
+## „Neu starten“ anbieten (am eigenen Tisch; online nicht).
+var can_restart := false
+## Text der Sicherheitsfrage vor „Spiel beenden“.
+var exit_question := "Spiel beenden?"
 ## Testmodus Archipel: eigener Regeltext statt der Regeln des heutigen Spiels; dort gibt es keinen Verlauf.
 var rules_override := ""
 var show_history := true
@@ -197,8 +206,10 @@ func show_main(select := "") -> void:
 	] + ([{"id": "history", "text": "Verlauf"}] if show_history else []) + [
 		{"id": "options", "text": "Optionen"},
 	] + ([{"id": "save", "text": "Speichern", "hint": _saved_text}] if can_save else []) + (
-		[{"id": "resign", "text": "Spieler verlässt" if leave_choice else "Aufgeben"}] if not resign_seats.is_empty() else []) + [
+		[{"id": "resign", "text": "Spieler verlässt" if leave_choice else "Aufgeben"}] if not resign_seats.is_empty() else []) + (
+		[{"id": "restart", "text": "Neu starten"}] if can_restart else []) + [
 		{"id": "quit", "text": "Zurück zum Hauptmenü"},
+		{"id": "exit", "text": "Spiel beenden"},
 	])
 	m.fit_title()
 	_fit_margins()
@@ -222,6 +233,10 @@ func _on_main_choice(id) -> void:
 			save_requested.emit()
 		"quit":
 			show_confirm()
+		"restart":
+			show_restart_confirm()
+		"exit":
+			show_exit_confirm()
 		"resign":
 			if resign_seats.size() == 1:
 				show_resign_confirm(int(resign_seats[0].seat))
@@ -361,6 +376,36 @@ func show_confirm() -> void:
 		else:
 			show_main("quit"))
 	m.cancelled.connect(func(): show_main("quit"))
+
+
+## Sicherheitsfrage vor „Neu starten“; „Nein“ vorn und gewählt.
+func show_restart_confirm() -> void:
+	page = "restart"
+	var m = _menu("Partie neu starten? Der jetzige Stand geht verloren.", [
+		{"id": "no", "text": "Nein, weiterspielen"},
+		{"id": "yes", "text": "Ja, neu starten", "role": "nein"},
+	])
+	m.confirmed.connect(func(id):
+		if id == "yes":
+			restart_confirmed.emit()
+		else:
+			show_main("restart"))
+	m.cancelled.connect(func(): show_main("restart"))
+
+
+## Sicherheitsfrage vor „Spiel beenden“ (zum Desktop); „Nein“ vorn und gewählt.
+func show_exit_confirm() -> void:
+	page = "exit"
+	var m = _menu(exit_question, [
+		{"id": "no", "text": "Nein, weiterspielen"},
+		{"id": "yes", "text": "Ja, beenden", "role": "nein"},
+	])
+	m.confirmed.connect(func(id):
+		if id == "yes":
+			exit_confirmed.emit()
+		else:
+			show_main("exit"))
+	m.cancelled.connect(func(): show_main("exit"))
 
 
 func handle(cmd: StringName) -> void:

@@ -80,6 +80,7 @@ func _ready() -> void:
 	await test_duo_cover_summary()
 	await _k01_tests()
 	await test_resign()
+	await test_restart()
 	await test_bar_shortcuts()
 	await test_volk_card_ingame()
 	await test_bot_speed_option()
@@ -1876,6 +1877,39 @@ func test_resign() -> void:
 	check(quit[0], "letzter Mensch gibt auf: zurück zum Hauptmenü")
 	if slot > 0:
 		eq(SaveSlots.read(slot).status, "empty", "Spielstand gelöscht")
+	_main.queue_free()
+	await frames(2)
+
+
+## Pause -> „Neu starten“ -> Ja: neue Partie mit denselben Plätzen und Völkern; der Spielstand der alten Partie
+## wird verworfen und sein Platz gleich wieder belegt.
+func test_restart() -> void:
+	await _new_main()
+	_main.start_test_game(KB, {"mode": "duo", "opponents": 2, "speed": "fast"})
+	if not check(await wait_screen("game"), "Neu starten: Partie gestartet"):
+		return
+	await frames(2)
+	var gs = _main.get("_game")
+	var plan: Array = gs.seats.map(func(st): return [str(st.people), bool(st.get("bot", false))])
+	var slot: int = gs.save_slot
+	gs.open_pause(KB)
+	check(gs.pause_menu.can_restart, "am eigenen Tisch gibt es „Neu starten“")
+	gs.pause_menu._on_main_choice("restart")
+	eq([gs.pause_menu.page, gs.pause_menu._widget.current().get("id")], ["restart", "no"], "Sicherheitsfrage, „Nein“ vorgewählt")
+	gs.pause_menu.handle(&"down")
+	gs.pause_menu.handle(&"accept")
+	var gs2 = gs
+	for i in 120:
+		gs2 = _main.get("_game")
+		if gs2 != gs and is_instance_valid(gs2) and gs2.game != null:
+			break
+		await frames(1)
+	if not check(gs2 != gs and is_instance_valid(gs2) and gs2.game != null, "„Ja, neu starten“ startet eine neue Partie"):
+		return
+	eq(gs2.seats.map(func(st): return [str(st.people), bool(st.get("bot", false))]), plan, "dieselben Plätze und Völker")
+	check(gs2.game.phase == Game.Phase.START_ROLL or gs2.game.is_setup(), "die neue Partie beginnt von vorn")
+	if slot > 0:
+		eq(gs2.save_slot, slot, "Spielstand-Platz der alten Partie wird wieder belegt")
 	_main.queue_free()
 	await frames(2)
 

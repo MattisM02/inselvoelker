@@ -1114,11 +1114,11 @@ A: Überfahrt · LB/RB: Hafen · B: zurück,A: crossing · LB/RB: harbor · B: b
 Schiff bauen,Build ship
 Der Code stimmt nicht oder das Spiel ist nicht mehr offen.,The code is wrong or the game is no longer open.
 Zwischen euren Internetanschlüssen klappt die direkte Verbindung nicht – versucht einen anderen Anschluss oder Steam Remote Play Together.,A direct connection between your two internet connections is not possible – try a different connection or Steam Remote Play Together.
-Kopiert. Der Treffpunkt im Internet ist nicht erreichbar – Ersatzcode: %s,Copied. The online meeting point cannot be reached – backup code: %s
-Kopiert. Gilt gerade nur im selben WLAN – der Treffpunkt im Internet ist nicht erreichbar.,Copied. Currently works on the same Wi-Fi only – the online meeting point cannot be reached.
-Kopiert. Gilt im selben WLAN.,Copied. Works on the same Wi-Fi.
-Kopiert. Gib den Code deinen Mitspielern – mehr ist nicht nötig.,Copied. Give the code to your friends – that is all it takes.
-Kopiert. Der Code wird gerade freigeschaltet …,Copied. The code is being activated …
+Der Treffpunkt im Internet ist nicht erreichbar – Ersatzcode: %s,The online meeting point cannot be reached – backup code: %s
+Gilt gerade nur im selben WLAN – der Treffpunkt im Internet ist nicht erreichbar.,Currently works on the same Wi-Fi only – the online meeting point cannot be reached.
+Gilt im selben WLAN.,Works on the same Wi-Fi.
+Gib den Code deinen Mitspielern – mehr ist nicht nötig.,Give the code to your friends – that is all it takes.
+Der Code wird gerade freigeschaltet …,The code is being activated …
 Monument vollendet,Monument complete
 "Bauen: höchstens 3 Bauaktionen je Zug. An der Werkbank stellst du in deinem Zug von Hand Waren her: 2 Rohstoffe werden 1 Ware, immer die des Feldes, auf dem die Werkstatt steht. Das Monument braucht Waren.","Building: at most 3 build actions per turn. At the workbench you craft goods by hand on your turn: 2 resources become 1 good, always the one of the tile the workshop stands on. The monument needs goods."
 "Sieben: Du versetzt den Sturm auf ein beliebiges Landfeld ohne Nebel, auch auf jede Heimatinsel. Sein Feld bringt nichts. Nach 2 Runden auf derselben Heimatinsel zieht er zum Marktplatz.","Seven: you move the storm to any land tile without fog, even on any home island. Its tile yields nothing. After 2 rounds on the same home island it moves to the marketplace."
@@ -1353,3 +1353,9 @@ Ziehen,Drag
 Zwei Finger,Two fingers
 Zum Mitspielen\ntippen,Tap\nto join
 %s (%s): zum Bestätigen tippen,%s (%s): tap to confirm
+Neu starten,Restart
+"Partie neu starten? Der jetzige Stand geht verloren.","Restart the game? The current progress will be lost."
+"Ja, neu starten","Yes, restart"
+"Spiel beenden? Die Partie wird gespeichert (Platz %d).","Quit the game? The game will be saved (slot %d)."
+"Spiel beenden? Die Partie wird gespeichert.","Quit the game? The game will be saved."
+"✗ %s Erneut beenden geht ohne Speichern.","✗ %s Quitting again works without saving."

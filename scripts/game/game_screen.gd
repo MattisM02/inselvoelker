@@ -2851,6 +2851,11 @@ func open_pause(device: int) -> void:
 			break
 	_offer_resign(device)
 	pause_menu.resign_confirmed.connect(resign)
+	pause_menu.can_restart = can_restart()
+	if can_save():
+		pause_menu.exit_question = "Spiel beenden? Die Partie wird gespeichert (Platz %d)." % save_slot
+	pause_menu.restart_confirmed.connect(restart)
+	pause_menu.exit_confirmed.connect(exit_game)
 	pause_menu.show_main()
 	_pause_layer.add_child(pause_menu)
 	pause_menu.resumed.connect(close_pause)
@@ -2873,6 +2878,35 @@ func open_pause(device: int) -> void:
 			return
 		close_pause()
 		quit_to_menu.emit())
+
+
+## „Neu starten“ im Pausemenü: nur am eigenen Tisch und wenn main.gd eine Revanche starten kann.
+func can_restart() -> bool:
+	return not is_online() and game != null and game.phase != P.GAME_OVER and not rematch_requested.get_connections().is_empty()
+
+
+## „Neu starten“ bestätigt: Der Spielstand dieser Partie wird verworfen, main.gd startet sie mit denselben
+## Plätzen und Einstellungen neu (wie die Revanche von der Siegtafel).
+func restart() -> void:
+	close_pause()
+	if save_slot > 0 and SaveSlots.enabled():
+		SaveSlots.delete(save_slot)
+	save_slot = 0
+	rematch_requested.emit()
+
+
+## „Spiel beenden“ bestätigt: erst speichern (schlägt das fehl, erst warnen; nochmals bestätigt beendet ohne
+## Speichern), online die Partie verlassen wie über das Hauptmenü, dann das Programm schließen.
+func exit_game() -> void:
+	var err := save_now() if can_save() else ""
+	if err != "" and not _quit_unsaved:
+		_quit_unsaved = true
+		pause_menu.show_saved("✗ %s Erneut beenden geht ohne Speichern." % err)
+		return
+	close_pause()
+	if is_online():
+		quit_to_menu.emit()
+	Audio.quit_game()
 
 
 ## „Aufgeben“ im Pausemenü (K-06): die Menschen an diesem Gerät. Ein aufgegebener Platz wird vom Computer
