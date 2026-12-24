@@ -8,6 +8,7 @@ const MainMenu = preload("res://scripts/ui/main_menu.gd")
 const I18n = preload("res://scripts/core/i18n.gd")
 const SteamLayer = preload("res://scripts/platform/steam.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
+const BSave = preload("res://scripts/aufbau/b_save.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const UiTheme = preload("res://scripts/ui/ui_theme.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
@@ -85,6 +86,7 @@ func _ready() -> void:
 	SaveSlots.dir = saves_dir
 	# Testmodus Archipel: eigener Unterordner, die vier Speicherplätze des heutigen Spiels bleiben unberührt.
 	ASave.dir = "" if saves_dir == "" else saves_dir.path_join("archipel")
+	BSave.dir = "" if saves_dir == "" else saves_dir.path_join("aufbau")
 	# Erfolge: nur im echten Spiel lokal merken; Steam nur, wenn GodotSteam eingebaut ist.
 	if settings_path != "":
 		SteamLayer.path = SteamLayer.LOCAL_PATH
@@ -297,6 +299,10 @@ func _show_menu(keep_online := false) -> void:
 		if str(plan.get("mode", "")) in ["archipel_load", "archipel_online_load"]:
 			_plan["mode"] = "archipel"
 			_load_archipel.call_deferred(device, str(plan.mode) == "archipel_online_load")
+			return
+		if str(plan.get("mode", "")) == "aufbau_load":
+			_plan["mode"] = "aufbau"
+			_load_aufbau.call_deferred(device)
 			return
 		_show_lobby.call_deferred())
 	menu.tutorial_requested.connect(func(device: int):
@@ -806,7 +812,49 @@ func _load_archipel(device: int, online := false) -> void:
 	_start_archipel_loaded(doc, device, online)
 
 
-func _assign_archipel(doc: Dictionary, device: int) -> void:
+## Aufbau (dritter Modus): gespeicherte Partie fortsetzen. Mehrere Menschen wählen erst ihre Geräte.
+func _load_aufbau(device: int) -> void:
+	var doc: Dictionary = BSave.read()
+	if doc.is_empty():
+		_show_menu()
+		return
+	var saved: Array = doc.get("seats", [])
+	if saved.filter(func(st): return not bool(st.get("bot", false))).size() >= 2:
+		_assign_archipel(doc, device, func(seats: Array): _start_aufbau_loaded.call_deferred(doc, device, seats))
+		return
+	_start_aufbau_loaded(doc, device)
+
+
+## assigned: Plätze aus der Platzwahl (Gerät je Mensch); leer = alle Menschen an device.
+func _start_aufbau_loaded(doc: Dictionary, device: int, assigned: Array = []) -> void:
+	var g = BSave.build(doc)
+	if g == null:
+		_show_menu()
+		return
+	var seats: Array = []
+	for i in (doc.get("seats", []) as Array).size():
+		var s: Dictionary = (doc.seats[i] as Dictionary).duplicate()
+		s["bot"] = bool(s.get("bot", false))
+		s["device"] = TestSetup.BOT_DEVICE if s.bot else (int(assigned[i].get("device", device)) if i < assigned.size() else device)
+		seats.append(s)
+	var options: Dictionary = _with_speed(doc.get("options", {}))
+	options["mode"] = "aufbau"
+	_clear_screens()
+	_free_backdrop()
+	_fade_in()
+	_game = load("res://scripts/aufbau/b_screen.gd").new()
+	add_child(_game)
+	_game.finished.connect((_show_menu if options.get("test", false) or options.get("menu_return", false) else _show_lobby).call_deferred)
+	_game.quit_to_menu.connect(_show_menu.call_deferred)
+	_game.rematch_requested.connect(_rematch.call_deferred)
+	_game.settings = settings
+	_game.settings_path = settings_path
+	_game.settings_changed.connect(func(v: Dictionary): settings = v)
+	_game.start_loaded(seats, options, g, BSave.preset_of(doc))
+
+
+## done: was nach der Platzwahl geschieht (leer: Archipel fortsetzen).
+func _assign_archipel(doc: Dictionary, device: int, done := Callable()) -> void:
 	_clear_screens()
 	_ensure_backdrop()
 	_soften_backdrop(true)
@@ -822,7 +870,10 @@ func _assign_archipel(doc: Dictionary, device: int) -> void:
 		saved.append(c)
 	assign.setup(saved)
 	assign.cancelled.connect(_show_menu.call_deferred)
-	assign.done.connect(func(seats: Array): _start_archipel_loaded.call_deferred(doc, device, false, seats))
+	if done.is_valid():
+		assign.done.connect(done)
+	else:
+		assign.done.connect(func(seats: Array): _start_archipel_loaded.call_deferred(doc, device, false, seats))
 
 
 ## assigned: Plätze aus der Platzwahl (Gerät je Mensch); leer = alle Menschen an device.

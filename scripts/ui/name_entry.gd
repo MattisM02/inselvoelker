@@ -38,6 +38,8 @@ const COMPACT_ROWS: Array = [
 	["⇧", "Leer", "Fertig"],
 ]
 const KEY_PX := Vector2(64, 60)
+## Große Tafel mit Finger (Handy quer): breitere Tasten wie bei einer Handy-Tastatur quer.
+const FINGER_KEY_PX := Vector2(78, 60)
 ## Mindesthöhe jeder Taste in der kompakten Tafel (Lobby-Karte).
 const KEY_MIN_H := 28.0
 ## Schmale Form: so viele Namen der Schnellauswahl, zwei je Zeile.
@@ -53,6 +55,8 @@ var shift := true
 var compact := false
 ## Echte Tastatur tippt in diese Tafel (nur beim Besitzer der Tastatur).
 var typing := true
+## Fingerform der großen Tafel: breitere Tasten, ohne Tastenhinweise (Leer, ⌫ und Fertig sind selbst Tasten).
+var finger := false
 ## Gewählte Taste: [Zeile, Spalte]; zuerst die Zeilen der Schnellauswahl (quick_rows), dann die Tasten.
 var row := 1
 var col := 0
@@ -164,7 +168,9 @@ func _build_wide() -> void:
 	var panel := PanelContainer.new()
 	panel.theme = UITheme.make_theme()
 	UITheme.menu_panel(panel)
-	center.add_child(panel)
+	# Ganz im Bild, auch bei 576 Zeilen (Handy mit Finger, UI-Größe 125 %): sonst als Ganzes kleiner.
+	var room := get_viewport_rect().size - Vector2(24, 16) if is_inside_tree() else Vector2.ZERO
+	center.add_child(UITheme.fit_box(panel, room))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", UITheme.GAP_L)
 	panel.add_child(box)
@@ -186,6 +192,8 @@ func _build_wide() -> void:
 	_note = UITheme.label("", "small", UITheme.PARCHMENT_DIM)
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_note)
+	if finger:
+		return
 	var hints := KeyHints.make(kind if kind != "" else "generic", HINTS)
 	hints.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_child(hints)
@@ -236,11 +244,12 @@ func _build_rows() -> void:
 				# Kurzwahl-Tasten nie flacher als 28 px, auch wenn große Schrift die Buchstabenreihen höher macht.
 				b.custom_minimum_size.y = KEY_MIN_H
 			elif r < quick_n:
-				b.custom_minimum_size = Vector2(0, 46)
+				b.custom_minimum_size = Vector2(0, 56 if finger else 46)
 			elif str(k).length() > 1:
-				b.custom_minimum_size = Vector2(KEY_PX.x * (3.2 if k == "Leer" else 2.2), KEY_PX.y)
+				var kp := FINGER_KEY_PX if finger else KEY_PX
+				b.custom_minimum_size = Vector2(kp.x * (3.2 if k == "Leer" else 2.2), kp.y)
 			else:
-				b.custom_minimum_size = KEY_PX
+				b.custom_minimum_size = FINGER_KEY_PX if finger else KEY_PX
 			b.add_child(l)
 			line.add_child(b)
 			keys.append(b)
