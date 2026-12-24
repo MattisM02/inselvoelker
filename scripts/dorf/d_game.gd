@@ -545,6 +545,40 @@ func craft_cost(b: Dictionary) -> Array:
 
 
 ## Wo der k-te Wächter steht: im Ring um das Sammelbanner, sonst vor der Kaserne (ohne Kaserne am Dorfplatz).
+## Eigene Einheiten zu einer Liste von Nummern (leer, wenn die Liste ungültig ist oder ein Fremder darin steht).
+func units_of(p: int, ids) -> Array:
+	if not (ids is Array) or (ids as Array).is_empty() or (ids as Array).size() > 64:
+		return []
+	var out: Array = []
+	for v in ids:
+		if not _is_num(v):
+			return []
+		var isl := islander(int(v))
+		if isl.is_empty() or int(isl.p) != p or out.has(isl):
+			return []
+		out.append(isl)
+	return out
+
+
+func islander(id: int) -> Dictionary:
+	for isl in islanders:
+		if int(isl.id) == id:
+			return isl
+	return {}
+
+
+## Arbeiter: sammelt und baut (nicht Wächter, Anführer oder wer gerade übt).
+func _worker(isl: Dictionary) -> bool:
+	return not (str(isl.task) in ["guard", "drill"]) and not bool(isl.get("hero", false))
+
+
+## Eigener Posten eines Wächters (statt Ring um Kaserne bzw. Banner).
+func _post(isl: Dictionary, at: Vector2) -> void:
+	isl.post = true
+	isl.px = at.x
+	isl.pz = at.y
+
+
 func guard_spot(p: int, k: int) -> Vector2:
 	var pl: Dictionary = players[p]
 	var ring := float(cfg.guard.ring)
@@ -874,6 +908,43 @@ func why_not(p: int, name: String, args: Array) -> String:
 				return "cost"
 			if idle_count(p) == 0:
 				return "none_idle"
+		"order":
+			# [Nummern, Ziel-Art, Ziel]: gewählte Insulaner an eine Quelle/Baustelle („n“, „b“), gewählte Wächter an ein
+			# Räuberlager („c“).
+			if args.size() != 3 or not (args[1] is String) or not _is_num(args[2]):
+				return "args"
+			var units := units_of(p, args[0])
+			if units.is_empty():
+				return "args"
+			var tk2: String = args[1]
+			var t2 := int(args[2])
+			if tk2 == "c":
+				if t2 < 0 or t2 >= camps.size() or int(camps[t2].men) <= 0 or bool(camps[t2].get("gone", false)):
+					return "gone"
+				if not units.any(func(i): return str(i.task) == "guard"):
+					return "nothing"
+				return ""
+			if tk2 == "n":
+				if t2 < 0 or t2 >= nodes.size() or int(nodes[t2].left) <= 0:
+					return "gone"
+			elif tk2 == "b":
+				var b2 := building(t2)
+				if b2.is_empty() or int(b2.p) != p or (bool(b2.done) and not btype(b2).has("res") and not btype(b2).has("craft")):
+					return "nothing"
+			else:
+				return "args"
+			if not units.any(func(i): return _worker(i)):
+				return "nothing"
+			if workers_at(tk2, t2) >= slots_at(tk2, t2):
+				return "full"
+		"move":
+			# [Nummern, x, z]: gewählte Einheiten gehen dorthin (Insulaner warten dort, Wächter stehen dort Wache).
+			if args.size() != 3 or not _is_num(args[1]) or not _is_num(args[2]):
+				return "args"
+			if units_of(p, args[0]).is_empty():
+				return "args"
+			if Vector2(float(args[1]), float(args[2])).length() > play_r - 2.0:
+				return "edge"
 		"rally":
 			if args.size() != 2 or not (args[0] is float or args[0] is int) or not (args[1] is float or args[1] is int):
 				return "args"
@@ -1000,7 +1071,60 @@ func cmd(p: int, name: String, args: Array) -> bool:
 			best.st = "go"
 			best.w = 0
 			event.emit("enlisted", {"isl": int(best.id), "p": p})
+		"order":
+			var units := units_of(p, args[0])
+			var tk2 := str(args[1])
+			var t2 := int(args[2])
+			if tk2 == "c":
+				for isl in units:
+					if str(isl.task) == "guard":
+						_post(isl, Vector2(camps[t2].x, camps[t2].z))
+				event.emit("ordered", {"p": p, "n": units.size()})
+				return true
+			var at := target_pos(tk2, t2)
+			units.sort_custom(func(a, b): return at.distance_squared_to(Vector2(a.x, a.z)) < at.distance_squared_to(Vector2(b.x, b.z)))
+			var sent := 0
+			for isl in units:
+				if not _worker(isl) or workers_at(tk2, t2) >= slots_at(tk2, t2):
+					continue
+				if str(isl.tk) == tk2 and int(isl.t) == t2 and str(isl.task) != "idle":
+					continue
+				var carrying := int(isl.n) > 0
+				isl.task = "gather" if source_alive(tk2, t2) else ("craft" if tk2 == "b" and crafts(building(t2)) else "build")
+				if carrying and str(isl.task) != "gather":
+					# Wer etwas trägt, bringt es erst heim und geht dann an die neue Arbeit nur, wenn es eine Quelle ist.
+					continue
+				isl.tk = tk2
+				isl.t = t2
+				isl.st = "back" if carrying else "go"
+				isl.w = 0
+				isl.quit = false
+				sent += 1
+				event.emit("sent", {"isl": int(isl.id), "p": p})
+		"move":
+			var units := units_of(p, args[0])
+			var to := Vector2(float(args[1]), float(args[2]))
+			var k := 0
+			for isl in units:
+				if str(isl.task) == "guard":
+					_post(isl, to)
+					continue
+				if not _worker(isl):
+					continue
+				# Insulaner stellen sich im kleinen Ring um den Punkt; was einer trägt, bringt er vorher heim.
+				var spot := to + (RING[k % RING.size()] as Vector2) * (1.2 + 1.1 * float(k / RING.size())) if k > 0 else to
+				k += 1
+				if int(isl.n) > 0 and str(isl.task) == "gather":
+					isl.quit = true
+					isl.st = "back"
+				else:
+					_idle(isl)
+				isl.hx = spot.x
+				isl.hz = spot.y
+			event.emit("ordered", {"p": p, "n": units.size()})
 		"rally":
+			for isl in guards(p):
+				isl.post = false
 			players[p].rally = true
 			players[p].rx = float(args[0])
 			players[p].rz = float(args[1])
@@ -1132,7 +1256,8 @@ func _add_islander(p: int, hall: Dictionary) -> Dictionary:
 	var k := _next_i
 	var spot := _wait_spot(hall, k)
 	var isl := {"id": k, "p": p, "x": spot.x, "z": spot.y, "task": "idle", "tk": "", "t": -1, "st": "idle",
-		"res": -1, "n": 0, "w": 0, "quit": false, "hx": spot.x, "hz": spot.y, "hero": false}
+		"res": -1, "n": 0, "w": 0, "quit": false, "hx": spot.x, "hz": spot.y, "hero": false,
+		"post": false, "px": 0.0, "pz": 0.0}
 	_next_i += 1
 	islanders.append(isl)
 	return isl
@@ -1239,7 +1364,14 @@ func _step_islander(isl: Dictionary) -> void:
 			_drill(isl)
 		"guard":
 			var mates := guards(int(isl.p))
-			var far := _move(isl, guard_spot(int(isl.p), mates.find(isl)), -1)
+			var spot := guard_spot(int(isl.p), mates.find(isl))
+			if bool(isl.get("post", false)):
+				# Eigener Posten: im Ring mit allen, die denselben Posten haben.
+				var here := Vector2(float(isl.px), float(isl.pz))
+				var same := mates.filter(func(m): return bool(m.get("post", false)) and Vector2(float(m.px), float(m.pz)).distance_to(here) < 0.5)
+				var j := same.find(isl)
+				spot = here if j == 0 else here + (RING[(j * 5) % RING.size()] as Vector2) * (1.6 + 1.4 * float(j / RING.size()))
+			var far := _move(isl, spot, -1)
 			isl.st = "go" if far > 0.15 else "idle"
 		"build":
 			var b := building(int(isl.t))
@@ -1939,12 +2071,14 @@ func party_men(c: Dictionary) -> int:
 func besiegers(c: Dictionary, p: int) -> int:
 	var pl: Dictionary = players[p]
 	var reach := float(cfg.bandits.siege_r)
-	if not bool(pl.rally) or Vector2(pl.rx, pl.rz).distance_to(Vector2(c.x, c.z)) > reach:
-		return 0
+	var flag := bool(pl.rally) and Vector2(pl.rx, pl.rz).distance_to(Vector2(c.x, c.z)) <= reach
 	var n := 0
 	for isl in guards(p):
-		if Vector2(isl.x, isl.z).distance_to(Vector2(c.x, c.z)) <= reach + float(cfg.guard.ring) + 3.0:
-			n += 1
+		# Am Lager zählt, wer dem Banner dorthin folgt oder dort seinen eigenen Posten hat.
+		var posted := bool(isl.get("post", false)) and Vector2(float(isl.px), float(isl.pz)).distance_to(Vector2(c.x, c.z)) <= reach
+		if (flag and not bool(isl.get("post", false))) or posted:
+			if Vector2(isl.x, isl.z).distance_to(Vector2(c.x, c.z)) <= reach + float(cfg.guard.ring) + 3.0:
+				n += 1
 	return n
 
 
@@ -2107,7 +2241,8 @@ func checksum() -> int:
 		a.append_array(c.loot)
 	for i in islanders:
 		a.append_array([int(i.id), int(i.p), str(i.task).hash(), str(i.tk).hash(), int(i.t), str(i.st).hash(), int(i.res), int(i.n),
-			int(i.w), roundi(float(i.x) * 1000.0), roundi(float(i.z) * 1000.0)])
+			int(i.w), roundi(float(i.x) * 1000.0), roundi(float(i.z) * 1000.0), int(bool(i.get("post", false))),
+			roundi(float(i.get("px", 0.0)) * 1000.0), roundi(float(i.get("pz", 0.0)) * 1000.0)])
 	return hash(a)
 
 func to_dict() -> Dictionary:
@@ -2184,7 +2319,8 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 			return false
 		islanders.append({"id": int(i.id), "p": int(i.p), "x": float(i.x), "z": float(i.z), "task": str(i.task), "tk": str(i.tk),
 			"t": t, "st": str(i.st), "res": clampi(int(i.res), -1, Res.COUNT - 1), "n": int(i.n), "w": int(i.w),
-			"quit": bool(i.quit), "hx": float(i.hx), "hz": float(i.hz), "hero": bool(i.get("hero", false))})
+			"quit": bool(i.quit), "hx": float(i.hx), "hz": float(i.hz), "hero": bool(i.get("hero", false)),
+			"post": bool(i.get("post", false)), "px": float(i.get("px", 0.0)), "pz": float(i.get("pz", 0.0))})
 	_next_b = int(d.get("next_b", buildings.size()))
 	_next_i = int(d.get("next_i", islanders.size()))
 	# Schmuck und Wege (fehlen in älteren Ständen).

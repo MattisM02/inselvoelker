@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1370,3 +1370,56 @@ func _test_upgrade() -> void:
 	eq(g.why_not(0, "raze", ["b", int(farm.id)]), "nothing", "zweimal geht nicht")
 	_run(g, 10.0)
 	check(g.islanders.all(func(i): return str(i.task) != "gather" or str(i.tk) != "b" or int(i.t) != int(farm.id)), "niemand läuft zum abgerissenen Acker")
+
+
+## Mehrere Einheiten gemeinsam befehlen: Insulaner an eine Quelle (höchstens so viele, wie Plätze frei sind), an einen
+## Ort (sie warten dort), Wächter an einen Ort und an ein Räuberlager (eigener Posten, zählt als Belagerung). Fremde
+## Nummern und Unsinn werden abgelehnt. Spielstand und Prüfsumme kennen den Posten.
+func _test_units() -> void:
+	var g := _wild(2, "mittel")
+	var mine: Array = g.islanders.filter(func(i): return int(i.p) == 0 and not bool(i.hero))
+	check(mine.size() >= 4, "genug Insulaner")
+	var ids: Array = mine.map(func(i): return int(i.id))
+	var tree := _nearest(g, "tree", g.players[0].start)
+	var slots := g.slots_at("n", tree)
+	check(g.cmd(0, "order", [ids, "n", tree]), "alle an den Baum")
+	eq(g.workers_at("n", tree), slots, "nur so viele, wie Plätze frei sind")
+	eq(g.why_not(0, "order", [ids, "n", tree]), "full", "voll: abgelehnt")
+	var other: Array = g.islanders.filter(func(i): return int(i.p) == 1)
+	eq(g.why_not(0, "order", [[int(other[0].id)], "n", tree]), "args", "fremde Insulaner nie")
+	eq(g.why_not(0, "order", [[], "n", tree]), "args", "leere Auswahl")
+	eq(g.why_not(0, "order", ["x", "n", tree]), "args", "Unsinn")
+	eq(g.why_not(0, "order", [[ids[0], ids[0]], "n", tree]), "args", "doppelte Nummer")
+	# An einen Ort: sie warten dort.
+	var spot: Vector2 = g.players[0].start + Vector2(10, 4)
+	check(g.cmd(0, "move", [ids.slice(0, 2), spot.x, spot.y]), "zwei gehen an den Ort")
+	_run(g, 12.0)
+	for id in ids.slice(0, 2):
+		var isl := g.islander(int(id))
+		check(Vector2(isl.x, isl.z).distance_to(spot) < 3.0, "Insulaner %d wartet am Ort" % int(id))
+	check(g.why_not(0, "move", [ids, 9999.0, 0.0]) != "", "nicht aus der Lichtung")
+	# Wächter: eigener Posten, auch am Lager.
+	var squad := _make_guards(g, 0, 2)
+	var gids: Array = squad.map(func(i): return int(i.id))
+	var post: Vector2 = g.players[0].start + Vector2(-9, 6)
+	check(g.cmd(0, "move", [gids, post.x, post.y]), "Wächter an einen Ort")
+	_run(g, 15.0)
+	for isl in squad:
+		check(Vector2(isl.x, isl.z).distance_to(post) < 4.0, "Wächter steht am Posten")
+	var copy := DGame.new()
+	check(copy.from_dict(_cfg, g.to_dict()), "Stand geladen")
+	check(bool(copy.islander(int(gids[0])).post), "Posten im Spielstand")
+	eq(copy.checksum(), g.checksum(), "gleiche Prüfsumme")
+	var c: Dictionary = g.camps[0]
+	var worker: Array = mine.filter(func(i): return str(i.task) != "guard")
+	eq(g.why_not(0, "order", [[int(worker[0].id)], "c", int(c.id)]), "nothing", "Insulaner greifen nicht an")
+	check(g.cmd(0, "order", [gids, "c", int(c.id)]), "Wächter ans Lager")
+	var met := false
+	for k in 1200:
+		g.step()
+		if g.besiegers(c, 0) > 0:
+			met = true
+			break
+	check(met, "am Lager zählen sie als Belagerer")
+	check(g.cmd(0, "rally", [post.x, post.y]), "Banner setzen")
+	check(squad.all(func(i): return not bool(i.post) or str(i.task) != "guard"), "das Banner hebt die Posten auf")

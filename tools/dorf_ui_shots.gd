@@ -82,4 +82,19 @@ func _run() -> void:
 	scr.hud.prof_sel = 2
 	scr.hud.prof_armed = true
 	await _shot("profil_abriss_scharf")
+	# Auswahl: mehrere Insulaner gewählt, Rahmen wird gezogen.
+	scr._deselect()
+	for k in 20:
+		scr.world.remember()
+		g.step()
+	scr.world.cam_at = g.players[0].start
+	scr.world._place_camera(true)
+	scr.world.update(1.0, 0.016, true)
+	for isl in g.islanders:
+		if int(isl.p) == 0 and scr.hud.units.size() < 4:
+			scr.hud.units.append(int(isl.id))
+	scr.hud.box = Rect2(Vector2(420, 220), Vector2(360, 220))
+	scr._aim()
+	await _shot("auswahl")
+	scr.hud.box = Rect2()
 	get_tree().quit(0)

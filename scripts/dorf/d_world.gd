@@ -831,6 +831,76 @@ func remember() -> void:
 		_party_prev[int(c.id)] = Vector2(c.px, c.pz)
 
 
+# --- Gewählte Einheiten ------------------------------------------------------------
+
+## Je Blick die Nummern der gewählten Einheiten; jede trägt einen kleinen Ring in Volksfarbe am Boden.
+var _picked := {}
+var _pick_rings := {}
+var _alpha := 1.0
+
+
+func show_units(ids: Array, v := 0) -> void:
+	_picked[v] = ids.duplicate()
+
+
+## Eigene Einheit (Insulaner, Wächter, Anführer) am Bodenpunkt (-1 = keine), nach dem gezeigten Ort der Figur.
+func unit_at(at: Vector2, p: int, reach := 1.1) -> int:
+	var best := -1
+	var best_d := reach
+	for isl in game.islanders:
+		if int(isl.p) != p:
+			continue
+		var w := isl_pos(isl, _alpha)
+		var d := at.distance_to(Vector2(w.x, w.z))
+		if d < best_d:
+			best_d = d
+			best = int(isl.id)
+	return best
+
+
+## Eigene Einheiten, deren Figur im Bildrechteck steht (Auswahlrahmen).
+func units_in(rect: Rect2, p: int, v := 0) -> Array:
+	var out: Array = []
+	var cam := view_camera(v)
+	for isl in game.islanders:
+		if int(isl.p) != p:
+			continue
+		var w := isl_pos(isl, _alpha) + Vector3(0, 0.9, 0)
+		if cam.is_position_behind(w):
+			continue
+		if rect.has_point(cam.unproject_position(w)):
+			out.append(int(isl.id))
+	return out
+
+
+func _update_picks() -> void:
+	for v in _picked:
+		var mm: MultiMeshInstance3D = _pick_rings.get(v)
+		if mm == null:
+			mm = MultiMeshInstance3D.new()
+			var m := MultiMesh.new()
+			m.transform_format = MultiMesh.TRANSFORM_3D
+			m.mesh = DMesh.ring(0.7, 0.09)
+			mm.multimesh = m
+			mm.material_override = _cursor(0).marker.material_override
+			mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mm)
+			_pick_rings[v] = mm
+		var ids: Array = _picked[v]
+		var m: MultiMesh = mm.multimesh
+		if m.instance_count < ids.size():
+			m.instance_count = ids.size() + 8
+		var n := 0
+		for id in ids:
+			var isl := game.islander(int(id))
+			if isl.is_empty():
+				continue
+			var w := isl_pos(isl, _alpha)
+			m.set_instance_transform(n, Transform3D(Basis(), w + Vector3(0, 0.12, 0)))
+			n += 1
+		m.visible_instance_count = n
+
+
 func isl_pos(isl: Dictionary, alpha: float) -> Vector3:
 	var now := Vector2(isl.x, isl.z)
 	var before: Vector2 = _prev.get(int(isl.id), now)
@@ -1769,8 +1839,10 @@ func update(alpha: float, delta: float, running: bool) -> void:
 	_sync_paths()
 	_sync_decor()
 	Dekor.material_abend().set_shader_parameter("abend", wetter.nacht())
+	_alpha = alpha
 	_update_people(alpha, delta)
 	_update_camps(alpha, delta)
+	_update_picks()
 	_update_fog()
 	_graze()
 	_fly()
