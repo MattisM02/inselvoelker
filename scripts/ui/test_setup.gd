@@ -30,8 +30,9 @@ const LABELS := {
 	"start": "Testpartie starten",
 }
 ## Aufbau (kind = "dorf"): eigene, kürzere Tafel – Nachbarn (0–3 Computer-Dörfer), ihre Stufe, Volk, Tempo.
-const DORF_ROWS: Array = ["resume", "opponents", "level", "people", "speed", "start"]
-const DORF_LABELS := {"resume": "Dorf fortsetzen", "opponents": "Nachbarn", "level": "Stufe der Nachbarn", "start": "Neues Dorf gründen"}
+## „Spieler“: 1 oder 2 Menschen an diesem Rechner (zu zweit mit geteiltem Bildschirm, d_screen.gd).
+const DORF_ROWS: Array = ["resume", "humans", "opponents", "level", "people", "speed", "start"]
+const DORF_LABELS := {"resume": "Dorf fortsetzen", "humans": "Spieler", "opponents": "Nachbarn", "level": "Stufe der Nachbarn", "start": "Neues Dorf gründen"}
 const LEVELS: Array = [["easy", "Leicht"], ["medium", "Mittel"], ["hard", "Schwer"]]
 const MODES: Array = [["bots", "Gegen Computer"], ["duo", "Zu zweit an einem Controller"], ["hotseat", "Ein Controller für alle"]]
 ## Feste, kompakte Zeilenhöhe: auch mit allen Zeilen (Modus „zu zweit“) passt die Tafel auf den Bildschirm.
@@ -77,6 +78,7 @@ func setup(current: Dictionary) -> void:
 	if kind == "dorf":
 		values["level"] = "medium"
 		values["opponents"] = 1
+		values["humans"] = 1
 		_head.text = "Aufbau (Vorschau)"
 	for k in current:
 		if values.has(k):
@@ -84,6 +86,7 @@ func setup(current: Dictionary) -> void:
 	if kind == "dorf":
 		values.mode = "dorf"
 		values.opponents = clampi(int(values.opponents), 0, 3)
+		values.humans = clampi(int(values.get("humans", 1)), 1, 2)
 	_index = rows().find("resume" if kind == "dorf" and can_resume else "start")
 	_render()
 
@@ -197,6 +200,8 @@ func _change(step: int) -> void:
 			values.opponents = lo + 1 if int(values.opponents) == lo else lo
 		"level":
 			values.level = _next(LEVELS, str(values.level), step)
+		"humans":
+			values.humans = 3 - clampi(int(values.humans), 1, 2)
 		"name", "name2":
 			pass
 		"people", "people2":
@@ -238,6 +243,8 @@ func value_text(key: String) -> String:
 			return ("⯇ %d Computer ⯈" if values.mode == "duo" else "⯇ %d ⯈") % int(values.opponents)
 		"level":
 			return "⯇ %s ⯈" % tr(_name_of(LEVELS, str(values.level)))
+		"humans":
+			return "⯇ %d ⯈" % int(values.get("humans", 1))
 		"name", "name2":
 			return "%s  ✎" % name_for(key)
 		"people":
@@ -306,10 +313,12 @@ static func build(device: int, v: Dictionary, rng: RandomNumberGenerator = null)
 	var ids: Array = load_peoples().keys()
 	var mode := str(v.get("mode", "bots"))
 	var humans := 2 if mode == "duo" else 1
+	if mode == "dorf":
+		humans = clampi(int(v.get("humans", 1)), 1, 2)
 	var n: int = clampi(int(v.get("opponents", 2)) + humans, 3, maxi(3, ids.size()))
 	if mode == "dorf":
 		# Aufbau: allein oder mit bis zu drei Computer-Dörfern.
-		n = clampi(int(v.get("opponents", 0)) + 1, 1, mini(4, ids.size()))
+		n = clampi(int(v.get("opponents", 0)) + humans, 1, mini(4, ids.size()))
 	var own := str(v.get("people", ""))
 	var own2 := str(v.get("people2", "")) if mode == "duo" else ""
 	var pool: Array = ids.duplicate()
