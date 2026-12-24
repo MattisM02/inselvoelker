@@ -47,6 +47,7 @@ const ASave = preload("res://scripts/archipel/a_save.gd")
 const KtArt = preload("res://scripts/ui/kt_art.gd")
 ## Browser: kein „Spiel beenden“, Online noch nicht, Hinweis bei privatem Fenster.
 const WebEnv = preload("res://scripts/platform/web_env.gd")
+const TouchScale = preload("res://scripts/ui/touch_scale.gd")
 
 ## Alle Einträge; „Fortsetzen“ (Mattis 24.12.2026: lädt die jüngste Partie direkt) und „Spiel laden“ nur mit Spielständen, „Testpartie“ nur mit --dev (items()).
 ## Einträge mit "pair" stehen nebeneinander in der letzten Zeile.
@@ -266,7 +267,10 @@ func _set_widget(w: Control) -> void:
 	# Die Optionen sind die höchste Tafel (eigene Überschrift „Optionen“): dort entfällt der Titelblock,
 	# damit Tafel und Fußzeile auch bei 1280×720 ganz im Bild bleiben.
 	if _title_box != null:
-		_title_box.visible = page not in ["options", "credits", "achievements", "join"]
+		# Handy mit Finger (UI-Größe angehoben): Einstellungs- und Spielstandtafeln ohne Titelblock, sonst würden ihre Tafeln
+		# unter dem großen Titel kleiner als ohne Anhebung.
+		var phone_pages := ["new", "host", "load", "test"] if TouchScale.raised else []
+		_title_box.visible = page not in ["options", "credits", "achievements", "join"] + phone_pages
 	_place_column()
 	if is_instance_valid(_widget) and _widget != w:
 		if _widget == _main_box:

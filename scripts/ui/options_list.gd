@@ -113,6 +113,7 @@ const ValueCell = preload("res://scripts/ui/value_cell.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const InputRouterScript = preload("res://scripts/autoload/input_router.gd")
 const WebEnv = preload("res://scripts/platform/web_env.gd")
+const TouchScale = preload("res://scripts/ui/touch_scale.gd")
 ## Browser: Größe und Bildtakt bestimmt der Tab, darum ohne diese Zeilen.
 const WEB_HIDDEN_ROWS: Array = ["resolution", "vsync"]
 const WEB_WINDOW_HINT := "Fenster oder Vollbild."
@@ -245,6 +246,9 @@ func _set_rows() -> void:
 		rows.append_array(["key_reset", "back"])
 	else:
 		rows = ROWS.duplicate()
+		# Finger: Karten nur beim Halten gibt es nicht (kein Y zum Halten), die Zeile entfällt.
+		if TouchScale.finger():
+			rows.erase("hold_to_show")
 		if show_credits:
 			rows.insert(rows.size() - 1, "achievements")
 			rows.insert(rows.size() - 1, "credits")

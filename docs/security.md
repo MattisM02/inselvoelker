@@ -131,9 +131,41 @@ Prüfung: `node tools/web/seite_pruefen.mjs` (nach `sh tools/export_web.sh`) sta
 | Datenschutzseite | fehlt | vorhanden, verlinkt |
 | Schlüssel/Tokens im Export | keine gefunden | keine (Prüfung bricht den Export sonst ab) |
 
-Spielprotokoll über den Browser-Weg (Teil 3): folgt in einem eigenen PR, siehe Abschnitt 6.
+### Spielprotokoll über den Browser-Weg (Teil 3)
+
+`tests/web_weg_test.gd` (Reihe `netz_browserweg`, 45 Prüfungen, mit 5 Seeds grün) ergänzt `tests/net_fuzz_test.gd`
+(kaputte Anmeldungen, Rohdaten, gefälschte Aktionen, Flut über ENet) um das, was über den Dienst anders ist. Host und Gast
+laufen dabei nicht über ENet, sondern über eine Relay-Leitung `RelayPipe` (Schnittstelle wie `net_pipe_enet.gd`). Sie
+verhält sich wie ein Raum von `web/dienst`: alle Gäste unter einer Adresse, höchstens 4, Stücke über 16 KB + 1 trennen.
+Außerdem kann die Leitung böswillig sein (mitschneiden, verdoppeln, vertauschen, verlieren, Bytes ändern). Sobald es
+RelayPipe/RtcPipe von web_touch2 gibt, läuft dieselbe Reihe gegen die echte Leitung.
+
+| Angriff über den Dienst | Ergebnis |
+| --- | --- |
+| Mitschnitt des ganzen Verkehrs (Anmeldung, Lobby, Partie) | kein Klartext: weder Name, Code, Nachrichtentyp noch Karten |
+| Kartenleck an den Gast | fremde Entwicklungskarten nur als `hidden`, keine Kartenart im Zustand des Gastes |
+| Falscher Code (5×) | jedes Mal „Code passt nicht“, kein Eintritt; danach Sperre der Dienst-Adresse |
+| Richtiger Code während der Sperre | „gleich noch einmal“; nach Ablauf (60 s) kommt er herein |
+| Pakete verdoppelt, vertauscht, 10 % verloren (laufende Partie) | jede Nachricht genau einmal, in Reihenfolge |
+| Alte Pakete doppelt eingespielt (Wiederholungsangriff) | keine Nachricht ein zweites Mal, Zustand gleich |
+| Ein Byte in einem Paket des Gastes verändert | Gast getrennt, beim Host kommt nichts an |
+| Müll (0 B bis 16 KB + 1, je 5×), dann ehrlicher Gast | nichts bleibt hängen, Gast kommt herein |
+| Gefälschte Züge außerhalb des eigenen Zugs | alle abgelehnt, Zustand gleich, Verbindung bleibt |
+| Flut (2.000 Nachrichten) | getrennt, Host-Durchlauf unter 200 ms |
+| Fünfter Gast im vollen Raum | abgewiesen; danach kommt ein ehrlicher Gast herein |
+
+Gegenprobe: Mit abgeschalteter Code-Sperre (`_note_fail`) schlagen 3 Prüfungen fehl, die Reihe erkennt das also.
 
 ## 4. Restrisiko
+
+- **Böser Dienst verdoppelt die Anmeldung:** Eine doppelte alte Anmeldung (Format von Protokoll 3) nach der
+  Schlüsselphase trennt den Gast (`net_link.gd`, `_host_frame`). Damit lässt sich nur der Beitritt verhindern; das
+  kann ein böser Dienst durch Wegwerfen ohnehin. Ein WebSocket verdoppelt nie. web_touch2 behebt es im PR mit
+  `start_host_on`/`start_client_on`: Eine wohlgeformte alte Anmeldung wird übergangen, und eine Relay-Leitung schickt
+  sie gar nicht (`has_legacy()` = false). Danach darf `test_bad_weg` das Chaos schon während der Anmeldung zuschalten.
+- **Sperre trifft auch Freunde:** Über den Dienst kommen alle Gäste unter einer Adresse an. Wer 5 falsche Codes
+  schickt, sperrt den Raum für 60 s auch für ehrliche Gäste. Das ist wie heute über den Treffpunkt (127.0.0.1) und
+  bewusst so: Raten bleibt bei 5 Versuchen je Minute.
 
 - **Raum-Besetzen:** Es gibt nur 24.389 Treffpunkte. Wer viele Adressen hat, könnte viele Räume belegen; das Spiel
   würfelt dann einen neuen Code. Bremse: 3 neue Räume/min je IP; ein Raum ohne Gast schließt nach 15 min. Echte
@@ -171,5 +203,6 @@ Keine Cookies, keine Analyse, keine Werbung, keine Konten.
   `seite_pruefen.mjs` anpassen.
 - Datenschutzseite: Verantwortlicher (Name, Kontakt) trägt Mattis vor der Veröffentlichung ein; ob ein Impressum nötig
   ist, entscheidet Mattis (keine Rechtsberatung).
-- Teil 3: Spielprotokoll über den Browser-Weg, sobald RelayPipe/RtcPipe stehen (N4/N5).
+- Sobald RelayPipe/RtcPipe stehen (N4/N5): `tests/web_weg_test.gd` auf die echte Leitung umstellen (Einstieg wie
+  `start_host_on(pipe, code)`, mit web_touch2 abgesprochen).
 - Veröffentlichung: erst nach diesem Bericht und Mattis' OK.

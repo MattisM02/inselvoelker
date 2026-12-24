@@ -14,6 +14,8 @@ const LobbyScript = preload("res://scripts/ui/lobby.gd")
 const AScreen = preload("res://scripts/archipel/a_screen.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
+const TouchScale = preload("res://scripts/ui/touch_scale.gd")
+const OptionsList = preload("res://scripts/ui/options_list.gd")
 const P := Game.Phase
 
 var passed := 0
@@ -24,6 +26,9 @@ var router: Node
 func _ready() -> void:
 	var saves := TestSaves.isolate("touch_test_saves")
 	router = get_tree().root.get_node_or_null("InputRouter")
+	# T1/T2-Prüfungen in fester UI-Größe; die Anhebung für Finger prüft test_touch_scale.
+	TouchScale.force = 0
+	print("touch_test: Fenster %s, UI-Größe %.2f, Pixeldichte %.2f" % [get_tree().root.size, get_tree().root.content_scale_factor, DisplayServer.screen_get_scale()])
 	if check(router != null, "InputRouter vorhanden"):
 		await test_kind_switch()
 		await test_hint_rows()
@@ -32,6 +37,9 @@ func _ready() -> void:
 		await test_board_taps()
 		await test_board_gestures()
 		await test_archipel_pick()
+		await test_touch_scale()
+		await test_finger_tip()
+		test_touch_options()
 	router.set_touch_mode(false)
 	TestSaves.clear(saves)
 	print("TOUCH_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
@@ -311,7 +319,8 @@ func test_board_taps() -> void:
 	var r: float = 0.0
 	router.touch_pointer = true
 	r = router.touch_radius()
-	var dpx: float = r * get_tree().root.get_final_transform().get_scale().x / DisplayServer.screen_get_scale()
+	var k: float = 1.0 if DisplayServer.get_name() == "headless" else get_tree().root.get_final_transform().get_scale().x
+	var dpx: float = r * k / DisplayServer.screen_get_scale()
 	check(dpx >= 21.9, "Trefferradius für Finger ≥ 22 Geräte-px, also ≥ 44 px Ziel (ist %.1f)" % dpx)
 	router.touch_pointer = false
 	var nearest_other := INF
@@ -460,3 +469,93 @@ func test_archipel_pick() -> void:
 	check(s.view.zoom() > z0 + 0.05 or z0 >= 0.999, "Archipel: Zusammenführen zoomt weg (%.2f -> %.2f)" % [z0, s.view.zoom()])
 	s.queue_free()
 	await frames(2)
+
+
+
+## T3: UI-Größe für Finger auf kleinem Bild. Handy quer (844×390, 932×430, 740×360; auch mit Pixeldichte 3)
+## bekommt 125 % (logisch 576 Zeilen) und Schrift 115 %, Tablet (1180×820) und 1280×720 bleiben bei der
+## eingestellten Größe; ohne Finger ändert sich nichts.
+func test_touch_scale() -> void:
+	var keep_user := TouchScale.user
+	TouchScale.user = 1.0
+	TouchScale.force = 0
+	TouchScale.refresh(get_tree().root)
+	for sz in [Vector2(844, 390), Vector2(932, 430), Vector2(740, 360)]:
+		check(is_equal_approx(TouchScale.boost(sz, 1.0), TouchScale.MAX_FACTOR), "Handy quer %s: UI-Größe %.2f" % [sz, TouchScale.boost(sz, 1.0)])
+	check(is_equal_approx(TouchScale.boost(Vector2(2532, 1170), 3.0), TouchScale.MAX_FACTOR), "Pixeldichte 3 zählt in CSS-Punkten")
+	eq(TouchScale.boost(Vector2(1180, 820), 1.0), 1.0, "Tablet quer: keine Anhebung")
+	eq(TouchScale.boost(Vector2(1280, 720), 1.0), 1.0, "1280×720: keine Anhebung")
+	eq(TouchScale.factor_for(Vector2(844, 390), 1.0, false), 1.0, "ohne Finger: eingestellte UI-Größe")
+	TouchScale.user = 1.1
+	eq(TouchScale.factor_for(Vector2(844, 390), 1.0, false), 1.1, "ohne Finger: 110 % bleibt")
+	TouchScale.user = 1.0
+	var root := get_tree().root
+	var keep_f := root.content_scale_factor
+	TouchScale.window_override = Vector2(844, 390)
+	TouchScale.force = 1
+	TouchScale.refresh(root)
+	check(is_equal_approx(root.content_scale_factor, 1.25), "mit Finger am Handy: UI-Größe 125 %% angewandt (%.2f)" % root.content_scale_factor)
+	check(TouchScale.text_for(1.0, root) > 1.1, "mit Finger am Handy: Schrift 115 %")
+	TouchScale.force = 0
+	TouchScale.refresh(root)
+	check(is_equal_approx(root.content_scale_factor, keep_f), "Finger weg (Maus): zurück auf die eingestellte Größe")
+	eq(TouchScale.text_for(1.0, root), 1.0, "ohne Finger: Schrift wie eingestellt")
+	TouchScale.force = 1
+	TouchScale.window_override = Vector2(1920, 1080)
+	TouchScale.refresh(root)
+	check(is_equal_approx(root.content_scale_factor, keep_f), "Finger auf großem Bild: keine Anhebung")
+	TouchScale.force = 0
+	TouchScale.window_override = Vector2.ZERO
+	TouchScale.refresh(root)
+	TouchScale.user = keep_user
+	check(is_equal_approx(root.content_scale_factor, keep_f), "Test hinterlässt die UI-Größe wie vorher")
+	eq(DiceInput.can_shake(-1), false, "Finger/Tastatur: kein Schütteln zum Würfeln")
+
+
+## T3: Fingerkuppe. Trifft die Fingermitte nichts, gewinnt der nächste Knopf bis 22 Punkte daneben; so ist ein
+## 20 Punkte hoher Knopf für den Finger über 44 Punkte hoch, sieht aber gleich aus. Weiter weg trifft nichts.
+func test_finger_tip() -> void:
+	router.set_touch_mode(true)
+	var rects := {&"t3_oben": Rect2(400, 300, 80, 20), &"t3_unten": Rect2(400, 360, 80, 20)}
+	var on_move := func(p: Vector2):
+		for k in rects:
+			if (rects[k] as Rect2).has_point(p):
+				router.claim_pointer(k)
+	var got := []
+	var on_press := func(_d: int, cmd: StringName):
+		if str(cmd).begins_with("t3_"):
+			got.append(cmd)
+	router.pointer_moved.connect(on_move)
+	router.pressed.connect(on_press)
+	check(router.touch_radius() == 0.0, "ohne Finger kein Fingerradius")
+	await tap(Vector2(440, 310))
+	eq(got, [&"t3_oben"], "Mitte trifft den Knopf")
+	got.clear()
+	await tap(Vector2(440, 334))
+	eq(got, [&"t3_oben"], "14 Punkte unter dem Knopf: trifft ihn noch (näher als der untere)")
+	got.clear()
+	await tap(Vector2(440, 348))
+	eq(got, [&"t3_unten"], "näher am unteren: der untere gewinnt")
+	got.clear()
+	await tap(Vector2(560, 310))
+	eq(got, [], "80 Punkte daneben: kein Treffer")
+	got.clear()
+	await tap(Vector2(400 + 80 + 18, 310))
+	eq(got, [&"t3_oben"], "18 Punkte rechts daneben: trifft noch")
+	router.pointer_moved.disconnect(on_move)
+	router.pressed.disconnect(on_press)
+
+
+## T3/Entscheidung 11: Mit Finger gibt es „Entwicklungskarten nur beim Halten“ nicht, die Optionszeile entfällt.
+func test_touch_options() -> void:
+	for f in [0, 1]:
+		TouchScale.force = f
+		var o = OptionsList.new()
+		o.save_path = ""
+		o.setup({})
+		add_child(o)
+		o._open_page("main")
+		eq(o.rows.has("hold_to_show"), f == 0, "Optionen %s: Zeile „nur beim Halten“" % ("mit Finger" if f == 1 else "ohne Finger"))
+		o.free()
+	TouchScale.force = 0
+
