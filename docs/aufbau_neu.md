@@ -178,13 +178,23 @@ sind spielbar; Gegner und Kampf sind offen (siehe Entscheidungen).
 | zweites Lager | nein | nein | ja |
 | Schmiede, Kaserne, Wächter | keine | 2 Wächter | 4 Wächter |
 | schmückt sein Dorf | nein | ja | ja |
+| Ausbau danach | nein | 8 Teile, Wege, Fackeln | 16 Teile, Wege, Fackeln |
+| Vorrat: Sparschwelle / Obergrenze | 30 / 60 | 40 / 80 | 50 / 100 |
 
-- Er baut großzügig (Gassen zwischen den Häusern) und nur im eigenen Land. Volle Vorräte: Nur einer sammelt
-  weiter, die anderen warten am Dorfplatz.
+- Er baut großzügig (Gassen zwischen den Häusern) und nur im eigenen Land.
+- **Das fertige Dorf** (Befund: Im Schwer-Dorf standen nach 30 Minuten 23 von 30 Bewohnern untätig am Dorfplatz, der
+  Vorrat wuchs ohne Ende auf über 400): Ab der Sparschwelle sammelt nur noch einer je Rohstoff, ab der Obergrenze
+  niemand mehr. Aus dem Überschuss baut der Computer weiter aus – Pflasterwege vom Dorfplatz zu jedem Haus, eine
+  Fackel an jeder Hütte, Marktstände, Fahne, Lagerfeuer, Bänke, Vorräte. Wer dann frei ist, hat Feierabend: Er
+  schlendert zwischen Hütten, Lager, Brunnen, Bank und Feuer, statt am Dorfplatz zu stehen (`DGame._leisure`, nur
+  in Computer-Dörfern, vermerkt als `auto` am Spieler und im Spielstand). Bei Menschen warten die Freien weiter
+  sichtbar am Dorfplatz, dort sucht man sie.
+- Messen: `godot --headless --audio-driver Dummy --path . -s res://tools/dorf_bot_sim.gd -- --minuten=30 --welten=2`
+  druckt je Stufe Bewohner, Gebäude, Wächter, Schmuck, Wege, Freie (davon am Dorfplatz) und Vorrat.
 - Menü: „Aufbau (Vorschau)“ öffnet eine feste Tafel – Nachbarn (0 bis 3), Stufe der Nachbarn, Volk, Tempo,
   „Neues Dorf gründen“; liegt ein Dorf im Spielstand, steht „Dorf fortsetzen“ oben und ist vorgewählt. Der
   Spielstand merkt sich Nachbarn und Stufe.
-- Test: `tests/dorf_bot_test.gd` (Stufen in mehreren Welten, Laden, vier Dörfer); Messlauf: `tools/dorf_bot_sim.gd`.
+- Test: `tests/dorf_bot_test.gd` (Stufen in mehreren Welten, Laden, vier Dörfer, Feierabend); Messlauf: `tools/dorf_bot_sim.gd`.
 
 ## Speichern
 
@@ -279,7 +289,7 @@ Werte und Aussehen entstehen hier; nichts davon stammt aus einem anderen Spiel.
 4. **Militär:** Wachturm, zwei bis drei Truppenarten aus Waffen plus einer zweiten Ware, Gegner und Kampf nach
    Mattis' Entscheidung, mehrere Trupps mit je eigenem Banner.
 5. **Völker:** die Züge aus der Tabelle oben, je Volk eine eigene Truppe, vielleicht ein Anführer.
-6. **Mehrere Dörfer:** Computer in drei Stufen, online über die bestehende Leitung, Handel.
+6. **Mehrere Dörfer:** Computer in drei Stufen (erledigt, siehe „Nachbarn: Computer-Dörfer“), online über die bestehende Leitung, Handel.
 7. Politur; der alte Brett-Aufbau wird gelöscht.
 
 ## Entscheidungen für Mattis
@@ -320,7 +330,9 @@ Werte und Aussehen entstehen hier; nichts davon stammt aus einem anderen Spiel.
 | Bildschirm (Eingaben, Uhr) | `scripts/dorf/d_screen.gd` |
 | Oberfläche | `scripts/dorf/d_hud.gd` |
 | Spielstand | `scripts/dorf/d_save.gd` |
+| Computer-Dörfer (Plan, Stufen) | `scripts/dorf/d_bot.gd`, Messlauf `tools/dorf_bot_sim.gd` |
 | Regeltests | `tests/dorf_tests.gd` |
+| Test der Computer-Dörfer | `tests/dorf_bot_test.gd` |
 | Test am Bildschirm | `tests/dorf_screen_test.tscn` |
 | Standbilder | `tools/dorf_shots.tscn` |
 | Standbilder der Runde 2 (Streifen unter dem Bild) | `tools/dorf_runde2.tscn` |
@@ -331,6 +343,7 @@ Tests (CI-Reihe „aufbau“):
 
 ```
 godot --headless --audio-driver Dummy --path . -s res://tests/dorf_tests.gd
+godot --headless --audio-driver Dummy --path . -s res://tests/dorf_bot_test.gd
 godot --headless --audio-driver Dummy --path . res://tests/dorf_screen_test.tscn
 ```
 

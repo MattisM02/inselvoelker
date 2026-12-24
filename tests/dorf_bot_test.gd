@@ -19,7 +19,7 @@ var _cfg := {}
 func _initialize() -> void:
 	ErrorGuard.install()
 	_cfg = DGame.load_config()
-	for t in ["_test_values", "_test_levels", "_test_same_moves", "_test_save", "_test_wish", "_test_four"]:
+	for t in ["_test_values", "_test_levels", "_test_same_moves", "_test_save", "_test_wish", "_test_four", "_test_feierabend"]:
 		var before := _fails
 		call(t)
 		print("%s %s" % ["ok  " if _fails == before else "FEHL", t])
@@ -74,15 +74,17 @@ func _decor(g: DGame, p: int) -> int:
 ## Die Stufen stehen in dorf.json und steigen in die richtige Richtung.
 func _test_values() -> void:
 	var bot: Dictionary = _cfg.get("bot", {})
-	for key in ["think_seconds", "grow_seconds", "max_pop", "stock_cap", "actions", "reach", "farm_pop", "lager", "craft_pop", "guards", "schmuck"]:
+	for key in ["think_seconds", "grow_seconds", "max_pop", "stock_cap", "stock_max", "actions", "reach", "farm_pop", "lager", "craft_pop", "guards", "schmuck", "ausbau"]:
 		if check(bot.has(key), "Wert bot.%s" % key):
 			for lv in LEVELS:
 				check((bot[key] as Dictionary).has(lv), "bot.%s.%s" % [key, lv])
-	for key in ["max_pop", "actions", "reach", "guards", "stock_cap"]:
+	for key in ["max_pop", "actions", "reach", "guards", "stock_cap", "stock_max", "ausbau"]:
 		check(float(bot[key].easy) <= float(bot[key].medium) and float(bot[key].medium) <= float(bot[key].hard), "%s steigt mit der Stufe" % key)
 	for key in ["think_seconds", "grow_seconds"]:
 		check(float(bot[key].easy) > float(bot[key].medium) and float(bot[key].medium) > float(bot[key].hard), "%s sinkt mit der Stufe" % key)
 	eq(int(bot.guards.easy), 0, "Leicht stellt keine Wächter")
+	for lv in LEVELS:
+		check(float(bot.stock_max[lv]) > float(bot.stock_cap[lv]), "%s: Obergrenze über der Sparschwelle" % lv)
 
 
 ## Drei Stufen in derselben Welt, mehrere Welten: Jede baut, keine stockt, die Reihenfolge stimmt.
@@ -105,7 +107,7 @@ func _test_levels() -> void:
 			eq(g.guards(p).size(), int(_cfg.bot.guards[lv]), "Welt %d %s: Wächter wie vorgesehen" % [seed_value, lv])
 			for r in Res.COUNT:
 				check(int(g.players[p].res[r]) >= 0, "Welt %d %s: kein Vorrat unter null" % [seed_value, lv])
-				check(int(g.players[p].res[r]) < 400, "Welt %d %s: hortet nicht endlos (%s)" % [seed_value, lv, str(g.players[p].res)])
+				check(int(g.players[p].res[r]) <= int(_cfg.bot.stock_max[lv]) + 12, "Welt %d %s: hortet nicht über die Obergrenze (%s)" % [seed_value, lv, str(g.players[p].res)])
 			# Das Dorf steht beim eigenen Dorfplatz, nicht beim Nachbarn.
 			for b in g.buildings:
 				if int(b.p) == p:
@@ -113,8 +115,6 @@ func _test_levels() -> void:
 					for q in 3:
 						if q != p:
 							check(own < Vector2(b.x, b.z).distance_to(g.players[q].start), "Welt %d %s: %s steht im eigenen Land" % [seed_value, lv, str(b.type)])
-			# Wer nichts zu tun hat, wartet; aber das Dorf steht nie ganz still.
-			check(g.idle_count(p) < g.pop(p), "Welt %d %s: jemand arbeitet noch" % [seed_value, lv])
 		eq(_decor(g, 0), 0, "Welt %d: Leicht schmückt nicht" % seed_value)
 		check(_decor(g, 1) >= 4 and _decor(g, 2) >= 4, "Welt %d: Mittel und Schwer schmücken ihr Dorf" % seed_value)
 		check(_built(g, 2, "lager") >= 1, "Welt %d: Schwer baut ein zweites Lager" % seed_value)
@@ -173,3 +173,71 @@ func _test_four() -> void:
 	for p in 4:
 		eq(int(made[1][p].refused), 0, "Platz %d: kein abgelehnter Befehl" % p)
 		check(g.pop(p) >= 12, "Platz %d: Dorf gewachsen (%d)" % [p, g.pop(p)])
+
+
+func _ways(g: DGame, p: int) -> int:
+	var n := 0
+	for c in g.paths:
+		if int(g.paths[c].p) == p:
+			n += 1
+	return n
+
+
+## Freie eines Dorfs, die dicht am Dorfplatz stehen.
+func _at_hall(g: DGame, p: int) -> int:
+	var n := 0
+	for isl in g.islanders:
+		if int(isl.p) == p and str(isl.task) == "idle" and Vector2(isl.x, isl.z).distance_to(g.players[p].start) < 8.0:
+			n += 1
+	return n
+
+
+## Das fertige Dorf (Befund 24.12.: Im Schwer-Dorf standen am Ende 23 von 30 untätig am Dorfplatz, der Vorrat wuchs
+## ohne Ende): Der Vorrat hat eine Obergrenze, der Computer baut aus dem Überschuss weiter aus (Pflasterwege,
+## Fackeln an den Hütten, Markt), und wer frei ist, schlendert durchs Dorf statt am Dorfplatz zu stehen.
+func _test_feierabend() -> void:
+	var made := _new(["hard", "medium"], 11)
+	var g: DGame = made[0]
+	var bots: Array = made[1]
+	check(bool(g.players[0].auto) and bool(g.players[1].auto), "Computer-Dörfer sind als solche vermerkt")
+	_run(g, bots, 22.0)
+	for p in 2:
+		var lv := str(["hard", "medium"][p])
+		eq(int(bots[p].refused), 0, "%s: kein abgelehnter Befehl" % lv)
+		eq(g.pop(p), int(_cfg.bot.max_pop[lv]), "%s: Dorf steht" % lv)
+		for r in Res.COUNT:
+			check(int(g.players[p].res[r]) <= int(_cfg.bot.stock_max[lv]) + 12, "%s: Vorrat bleibt unter der Obergrenze (%s)" % [lv, str(g.players[p].res)])
+		check(_ways(g, p) >= 8, "%s: Pflasterwege zu den Häusern (%d)" % [lv, _ways(g, p)])
+		check(_decor(g, p) >= 6 + int(_cfg.bot.ausbau[lv]), "%s: weiter ausgebaut (%d Teile)" % [lv, _decor(g, p)])
+		var idle := g.idle_count(p)
+		check(idle > 0, "%s: es gibt Freie" % lv)
+		check(_at_hall(g, p) * 2 < idle, "%s: die Freien stehen nicht am Dorfplatz herum (%d von %d)" % [lv, _at_hall(g, p), idle])
+	# Vorrat steht still, wenn nichts mehr zu bauen ist.
+	var stock: Array = (g.players[0].res as Array).duplicate()
+	var where := {}
+	for isl in g.islanders:
+		if int(isl.p) == 0 and str(isl.task) == "idle":
+			where[int(isl.id)] = Vector2(isl.x, isl.z)
+	_run(g, bots, 3.0)
+	eq(g.players[0].res, stock, "Schwer: fertig heißt fertig, der Vorrat wächst nicht weiter")
+	var moved := 0
+	for isl in g.islanders:
+		if where.has(int(isl.id)) and (where[int(isl.id)] as Vector2).distance_to(Vector2(isl.x, isl.z)) > 3.0:
+			moved += 1
+	check(moved * 2 > where.size(), "Schwer: die Freien wechseln den Platz (%d von %d)" % [moved, where.size()])
+	# Niemand steht in einem Haus.
+	for isl in g.islanders:
+		for b in g.buildings:
+			check(Vector2(isl.x, isl.z).distance_to(Vector2(b.x, b.z)) > float(g.btype(b).radius) * 0.85, "kein Bewohner steht im Haus")
+	# Der Vermerk steht im Spielstand; bei Menschen warten die Freien weiter am Dorfplatz.
+	var g2 := DGame.new()
+	check(g2.from_dict(_cfg, JSON.parse_string(JSON.stringify(g.to_dict()))) and bool(g2.players[0].auto), "Vermerk im Spielstand")
+	var h := DGame.new()
+	h.setup(_cfg, ["bergvolk"], 4)
+	var home := {}
+	for isl in h.islanders:
+		home[int(isl.id)] = Vector2(isl.x, isl.z)
+	for k in 2 * DGame.STROLL_TICKS:
+		h.step()
+	for isl in h.islanders:
+		check((home[int(isl.id)] as Vector2).distance_to(Vector2(isl.x, isl.z)) < 0.1, "Mensch: Freie bleiben am Dorfplatz")

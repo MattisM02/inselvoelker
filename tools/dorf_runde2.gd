@@ -241,6 +241,21 @@ func _nachbarn() -> void:
 		await _shot("r2_1%d_nachbar_%s" % [p, str(names[p]).to_lower()], "Computer-Dorf, Stufe %s, nach 14 Minuten: %d Bewohner, selbst gebaut (%s)" % [names[p], game.pop(p), str(game.players[p].people)], false)
 	_cam(game.players[3].start, 2.4, 38.0, 30.0)
 	await _shot("r2_14_nachbar_schwer_nah", "Das schwere Computer-Dorf aus der Nähe: Brunnen, Fackeln, Wächter vor der Kaserne", false)
+	# Das fertige Dorf: Vorrat an der Obergrenze, Pflasterwege und Fackeln, die Freien schlendern durchs Dorf.
+	for k in 12 * 60 * DGame.TICKS_PER_SECOND:
+		scr.world.remember()
+		game.step()
+		for p in scr.bots:
+			scr.bots[p].tick()
+	scr.world.sync()
+	var at_hall := 0
+	for isl in game.islanders:
+		if int(isl.p) == 3 and str(isl.task) == "idle" and Vector2(isl.x, isl.z).distance_to(game.players[3].start) < 8.0:
+			at_hall += 1
+	_cam(game.players[3].start, 2.1, 52.0, 58.0)
+	await _shot("r2_15_schwer_fertig", "Schwer nach 26 Minuten, fertig gebaut: %d Bewohner, %d frei, davon %d am Dorfplatz – die anderen schlendern durchs Dorf" % [game.pop(3), game.idle_count(3), at_hall], false)
+	_cam(game.players[3].start + Vector2(0, 6), 2.6, 40.0, 30.0)
+	await _shot("r2_16_schwer_fertig_nah", "Pflasterwege zu den Häusern, Fackeln an den Hütten, Markt und Feuer am Platz; Vorrat %s" % str(game.players[3].res), false)
 
 
 ## Völker-Identität: vier Dörfer, jedes mit seinem Startschmuck, seinen Farben und seinem Wahrzeichen.
