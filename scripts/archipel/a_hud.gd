@@ -461,21 +461,29 @@ func show_window(w: Control) -> void:
 	var style := w.get_theme_stylebox("panel") if w.has_theme_stylebox_override("panel") else UITheme.frame_box(UITheme.BRASS, UITheme.NIGHT, 3, UITheme.R_L, Vector2(16, 12))
 	w.add_theme_stylebox_override("panel", style)
 	UITheme.studs(w)
-	add_child(w)
+	# Wie im klassischen Spiel (Hud._fit_rooms): Ist das Fenster breiter als der Platz rechts neben Spielertafeln,
+	# Rohstoffen und Waren (UI 125 %, 960 × 540), wird es als Ganzes verkleinert, statt die Warenspalte zu überdecken.
+	var vp := base._vp_size() if base != null else Vector2(1280, 720)
+	var box := UITheme.fit_box(w, Vector2(vp.x - LEFT_UI - 8.0 - 12.0, vp.y - 24.0))
+	add_child(box)
 	move_child(_floats, -1)
-	w.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	w.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	w.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	w.offset_left = -12
-	w.offset_right = -12
-	w.offset_top = -12
-	w.offset_bottom = -12
+	box.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	box.offset_left = -12
+	box.offset_right = -12
+	box.offset_top = -12
+	box.offset_bottom = -12
 
 
 func hide_window() -> void:
 	if is_instance_valid(_window):
-		remove_child(_window)
-		_window.queue_free()
+		var box := _window.get_parent()
+		if box != null and box.get_parent() == self:
+			remove_child(box)
+			box.queue_free()
+		else:
+			_window.queue_free()
 	_window = null
 
 

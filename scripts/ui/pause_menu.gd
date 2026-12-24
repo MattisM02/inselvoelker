@@ -77,6 +77,8 @@ var _hints: HBoxContainer
 var _dim: ColorRect
 var _dim_side: TextureRect
 var _widget: Control
+## Einpass-Hülle um _widget (UITheme.fit_box).
+var _fit: Container
 
 
 func _init() -> void:
@@ -141,10 +143,17 @@ func _fit_margins() -> void:
 	if not is_inside_tree():
 		return
 	var root: Control = _margin.get_child(0)
+	if is_instance_valid(_fit):
+		_fit.max_size = Vector2.ZERO
 	var need := root.get_combined_minimum_size().y
 	var spare := get_viewport().get_visible_rect().size.y - need
 	var top := 40.0
 	var bottom := 36.0
+	# Passt die Seite auch mit kleinstem Rand nicht (UI 125 %, viele Einträge wie „Neu starten“ und „Spiel
+	# beenden“): als Ganzes so weit verkleinern, dass sie mit je 4 Bildpunkten Rand ins Bild passt.
+	if spare < 8.0 and is_instance_valid(_fit) and is_instance_valid(_widget):
+		_fit.max_size = Vector2(0.0, _widget.get_combined_minimum_size().y + spare - 8.0)
+		spare = 8.0
 	if spare < top + bottom:
 		top = clampf(spare * 0.5, 4.0, top)
 		bottom = clampf(spare * 0.5, 4.0, bottom)
@@ -174,11 +183,15 @@ func _set_hints(pairs: Array) -> void:
 
 
 func _set_widget(w: Control) -> void:
-	if is_instance_valid(_widget):
+	if is_instance_valid(_fit):
+		_fit.queue_free()
+	elif is_instance_valid(_widget):
 		_widget.queue_free()
 	_widget = w
 	_place()
-	_center.add_child(w)
+	# Hülle, die die Seite nur dann als Ganzes verkleinert, wenn sie nicht ins Bild passt (_fit_margins).
+	_fit = UITheme.fit_box(w, Vector2.ZERO)
+	_center.add_child(_fit)
 	UITheme.fade_in(w)
 	if page == "main":
 		_set_hints([[&"accept", "Auswählen"], [&"back", "Weiter"]])

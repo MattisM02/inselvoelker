@@ -224,12 +224,18 @@ func _make_cell(it: Dictionary, selected: bool) -> PanelContainer:
 		bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		bl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		bl.add_theme_font_override("font", UITheme.font_bold())
-		bl.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
+		var box := UITheme.plaque_box(UITheme.WARN.darkened(0.35), UITheme.WARN, UITheme.R_XS)
+		var w := cell.custom_minimum_size.x - 8.0
+		# Große Schrift (130 %): kleiner bis zur Mindestschrift, bis der Kurzgrund ganz ins Band passt.
+		var bfs := UITheme.fs(UITheme.FS_SMALL)
+		var room := w - box.get_minimum_size().x
+		while bfs > UITheme.MIN_FONT and UITheme.font_bold().get_string_size(tr(block), HORIZONTAL_ALIGNMENT_LEFT, -1, bfs).x > room:
+			bfs -= 1
+		bl.add_theme_font_size_override("font_size", bfs)
 		bl.add_theme_color_override("font_color", UITheme.PARCHMENT)
-		bl.add_theme_stylebox_override("normal", UITheme.plaque_box(UITheme.WARN.darkened(0.35), UITheme.WARN, UITheme.R_XS))
+		bl.add_theme_stylebox_override("normal", box)
 		bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		bl.clip_text = true
-		var w := cell.custom_minimum_size.x - 8.0
 		bl.size = Vector2(w, 20)
 		bl.position = Vector2(-2, cell.custom_minimum_size.y - 34)
 		stack.add_child(bl)

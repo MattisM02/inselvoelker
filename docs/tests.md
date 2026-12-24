@@ -89,3 +89,6 @@ prüft: `ki_sim.gd`, `level_sim.gd`, `sim.gd`, `balance_report.gd`, `optimize_ba
   (`NetLink.HOST_TIMEOUT_MAX_MS`); kam er knapp vorher zurück, wurde er nie vertreten. Jetzt 5 s länger.
 - `online_stress_test.gd`: Der kurze Ausfall von Gast 0 (2,5 s) war kürzer als die Schwelle für „hakt“
   (`NetProto.STALL_MS`, 3 s); die geprüfte Meldung kam nur manchmal. Jetzt 4,5 s (weiter keine Trennung).
+- `controller_test.gd`: Die Schutzzeit nach einer Trennung wartete mit einem Timer; der bekommt im ersten Bild das
+  ganze Bild-Delta gutgeschrieben und feuerte unter Last real zu früh, das Spiel (Uhr `Time.get_ticks_msec`)
+  ignorierte den Tastendruck noch. Jetzt wartet der Test auf derselben Uhr.

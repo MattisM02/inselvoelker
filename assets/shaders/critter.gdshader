@@ -24,7 +24,11 @@ void vertex() {
 void fragment() {
 	vec3 n = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
 	NORMAL = n.z < 0.0 ? -n : n;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	ALBEDO = COLOR.rgb;  // Web-Renderer: Vertexfarben kommen dort schon linear an (W2)
+#else
 	ALBEDO = pow(COLOR.rgb, vec3(2.2));
+#endif
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.2;
 }

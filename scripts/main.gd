@@ -554,15 +554,14 @@ func _join_online(device: int, code: String) -> void:
 		return
 	if menu != null:
 		menu.join_note("Verbinde …", false)
-	s.guest_waiting.connect(func():
-		if is_instance_valid(menu):
-			menu.join_note("Verbunden – warte, bis der Gastgeber dich annimmt …", false))
+	# Das Menü nicht im Lambda festhalten: Es ist nach dem Start längst freigegeben, wenn der Gast neu verbindet
+	# (dann meldete Godot „Lambda capture … was freed“). Bei jeder Meldung neu holen.
+	s.guest_waiting.connect(func(): _join_menu_note("Verbunden – warte, bis der Gastgeber dich annimmt …"))
 	# Fortgesetzte Partie: Nach dem Annehmen kommt keine Lobby, sondern gleich der Spielstand.
 	s.client.joined.connect(func():
 		if _game == null and not is_instance_valid(_lobby_layer):
 			_plan = {"mode": "online", "device": device}
-		if is_instance_valid(menu) and menu.is_inside_tree():
-			menu.join_note("Angenommen – warte auf den Start …", false))
+		_join_menu_note("Angenommen – warte auf den Start …"))
 	s.guest_ready.connect(func():
 		_plan = {"mode": "online", "device": device}
 		_show_lobby.call_deferred())
@@ -575,6 +574,15 @@ func _join_online(device: int, code: String) -> void:
 	s.client.stall.connect(func(active: bool):
 		if is_instance_valid(_game) and _game.has_method("net_stalled"):
 			_game.net_stalled(active))
+
+
+## Gast: Zwischenstand des Beitritts im Hauptmenü zeigen, falls es noch offen ist.
+func _join_menu_note(text: String) -> void:
+	if not is_instance_valid(_menu_layer) or _menu_layer.get_child_count() == 0:
+		return
+	var menu = _menu_layer.get_child(0)
+	if menu.is_inside_tree() and menu.has_method("join_note"):
+		menu.join_note(text, false)
 
 
 ## Gast: Verbindung gescheitert oder beendet – zurück zur Code-Eingabe mit dem Grund.
