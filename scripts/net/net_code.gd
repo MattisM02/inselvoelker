@@ -133,6 +133,20 @@ static func _all_code(w: String) -> bool:
 	return true
 
 
+## Einladungslink: Code aus dem Suchteil einer Adresse („?code=K7P2QX“, auch „k7p-2qx“). Nur ein kurzer Code aus
+## gültigen Zeichen zählt (Groß-/Kleinschreibung und Bindestriche egal); alles andere wird verworfen ("").
+static func from_query(search: String) -> String:
+	var q := search.strip_edges().trim_prefix("?")
+	for part in q.split("&", false):
+		if part.get_slice("=", 0).to_lower() != "code" or not part.contains("="):
+			continue
+		var v := part.substr(part.find("=") + 1).uri_decode().strip_edges().to_upper().replace("-", "")
+		if v.length() == SHORT_LENGTH and _all_code(v):
+			return v
+		return ""
+	return ""
+
+
 ## Nur gültige Zeichen, groß, ohne Trenner (höchstens LONG_LENGTH Zeichen).
 static func normalize(text: String) -> String:
 	var out := ""

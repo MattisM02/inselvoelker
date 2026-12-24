@@ -7830,6 +7830,15 @@ func test_web_env() -> void:
 	var Web = load("res://scripts/platform/web_env.gd")
 	var ids := func() -> Array: return MM.items().map(func(it): return it.id)
 	check(not Web.is_web(), "Tests laufen nicht als Browser")
+	# Einladungslink (T5): Code aus ?code=… nur mit gültigen Zeichen, sonst verworfen; am PC nie ein Code.
+	var NC = load("res://scripts/net/net_code.gd")
+	eq(NC.from_query("?code=K7P2QX"), "K7P2QX", "Einladungslink: Code aus der Adresse")
+	eq(NC.from_query("?lang=de&code=k7p-2qx"), "K7P2QX", "Einladungslink: klein, mit Strich, nach anderem Wert")
+	eq(NC.from_query("?CODE=K7P%2D2QX"), "K7P2QX", "Einladungslink: kodierter Strich")
+	for bad in ["", "?", "?code=", "?code=K7P2Q", "?code=K7P2QXX", "?code=K0P2QX", "?code=K7P2Q<", "?code=K7P 2QX",
+			"?codex=K7P2QX", "?code=<script>", "?code=K7P2QX%00"]:
+		eq(NC.from_query(bad), "", "Einladungslink verworfen: „%s“" % bad)
+	eq(Web.invite_code(), "", "am PC kein Einladungscode")
 	# 3D-Auflösung am Handy: PC nie begrenzt, Handy auf höchstens 1600 × 900 Bildpunkte, nie unter die Hälfte.
 	eq(Web.cap_3d(Vector2i(3840, 2160), false), 1.0, "PC im Browser: volle 3D-Auflösung")
 	eq(Web.cap_3d(Vector2i(1280, 720), true), 1.0, "kleines Handybild: volle 3D-Auflösung")

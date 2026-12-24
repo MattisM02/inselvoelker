@@ -164,7 +164,9 @@ func _build_wide() -> void:
 	var panel := PanelContainer.new()
 	panel.theme = UITheme.make_theme()
 	UITheme.menu_panel(panel)
-	center.add_child(panel)
+	# Ganz im Bild, auch bei 576 Zeilen (Handy mit Finger, UI-Größe 125 %): sonst als Ganzes kleiner.
+	var room := get_viewport_rect().size - Vector2(24, 16) if is_inside_tree() else Vector2.ZERO
+	center.add_child(UITheme.fit_box(panel, room))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", UITheme.GAP_L)
 	panel.add_child(box)

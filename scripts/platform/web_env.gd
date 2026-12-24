@@ -93,6 +93,17 @@ static func portrait(size: Vector2) -> bool:
 	return size.y > size.x
 
 
+## Einladungslink (vorbereitet für Online im Browser, N1): Code aus der Adresse, z. B.
+## https://…/?code=K7P2QX -> "K7P2QX"; ungültig oder ohne Code "". Verbindet nichts.
+static func invite_code() -> String:
+	if not OS.has_feature("web"):
+		return ""
+	var loc = JavaScriptBridge.get_interface("location")
+	if loc == null:
+		return ""
+	return load("res://scripts/net/net_code.gd").from_query(str(loc.search))
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_notice = load("res://scripts/ui/rotate_notice.gd").new()
