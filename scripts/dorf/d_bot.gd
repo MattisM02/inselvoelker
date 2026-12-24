@@ -13,6 +13,7 @@ extends RefCounted
 ##   lager          baut ein zweites Lager an der fernsten genutzten Landschaft (kürzere Wege)
 ##   craft_pop      ab so vielen Bewohnern Schmiede, danach Kaserne (0 = nie)
 ##   guards         so viele Wächter stellt er auf
+##   wahrzeichen    krönt das ausgewachsene Dorf mit dem Wahrzeichen seines Volks
 ##   schmuck        schmückt sein Dorf (Brunnen, Fackeln, Bank, Beete), wenn Vorrat übrig ist
 
 const DGame = preload("res://scripts/dorf/d_game.gd")
@@ -154,6 +155,9 @@ func _want() -> String:
 			return "kaserne"
 	if grows and pop < beds and game.tick >= _grow_next:
 		return "insulaner"
+	# Ist das Dorf ausgewachsen, krönt er es mit dem Wahrzeichen seines Volks.
+	if not grows and _opt("wahrzeichen", 0.0) > 0.0 and game.cfg.buildings.has("wahrzeichen") and not game.has_unique(player, "wahrzeichen"):
+		return "wahrzeichen"
 	return ""
 
 
@@ -205,6 +209,8 @@ func _spot(type: String) -> Vector2:
 		from = 14.0
 	elif type in ["schmiede", "kaserne"]:
 		from = 11.0
+	elif type == "wahrzeichen":
+		from = 13.0
 	elif type == "lager":
 		center = _far_patch()
 		from = 3.0
@@ -260,7 +266,7 @@ func _decorate() -> void:
 		return
 	var mine := 0
 	for d in game.decor:
-		if int(d.p) == player:
+		if int(d.p) == player and not bool(d.get("gift", false)):
 			mine += 1
 	if mine >= SCHMUCK.size():
 		return

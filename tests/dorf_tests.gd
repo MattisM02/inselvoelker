@@ -17,7 +17,7 @@ func _initialize() -> void:
 	_cfg = DGame.load_config()
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
-		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor",
+		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -620,7 +620,7 @@ func _test_decor() -> void:
 	eq(g.why_not(0, "decor", ["bank", at.x, at.y + 0.6, 0]), "cost", "ohne Holz keine Bank")
 	eq(g.why_not(0, "decor", ["blumenbeet", at.x, at.y + 2.6, 0]), "", "ein Blumenbeet kostet nichts")
 	# Abriss: nur eigene Teile, der Preis kommt zurück.
-	var fence: Dictionary = g.decor[0]
+	var fence: Dictionary = g.decor.filter(func(d): return str(d.type) == "holzzaun")[0]
 	eq(g.why_not(1, "raze", ["d", int(fence.id)]), "nothing", "fremden Schmuck reißt niemand ab")
 	check(g.cmd(0, "raze", ["d", int(fence.id)]), "Zaun abgerissen")
 	eq(int(g.players[0].res[Res.WOOD]), 1, "das Holz kommt zurück")
@@ -658,3 +658,62 @@ func _test_decor() -> void:
 	var bad2: Dictionary = JSON.parse_string(text)
 	bad2.paths[0][2] = "holzzaun"
 	check(not DGame.new().from_dict(_cfg, bad2), "unbekannter Weg abgelehnt")
+
+
+## Völker-Identität: jedes Volk beginnt mit eigenen Dingen am Dorfplatz und kann sein Wahrzeichen bauen (einmal).
+## Alles nur Aussehen: Startvorrat, Kosten und Tempo sind für alle Völker gleich.
+func _test_peoples() -> void:
+	var g := _new(4)
+	var ids: Array = ["bergvolk", "handelsliga", "waldlaeufer", "seefahrerbund"]
+	var looks := {}
+	for p in 4:
+		var mine: Array = g.decor.filter(func(d): return int(d.p) == p)
+		check(mine.size() >= 3, "%s beginnt mit eigenen Dingen (%d)" % [ids[p], mine.size()])
+		var types: Array = mine.map(func(d): return str(d.type))
+		types.sort()
+		looks[str(types)] = true
+		for d in mine:
+			check(bool(d.gift), "Startschmuck ist geschenkt")
+			check(Vector2(d.x, d.z).distance_to(g.players[p].start) < 9.0, "und steht am Dorfplatz")
+			check(Vector2(d.x, d.z).distance_to(g.players[p].start) > float(_cfg.buildings.dorfplatz.radius), "nicht im Dorfplatz")
+		eq(g.players[p].res, g.players[0].res, "gleicher Startvorrat für %s" % ids[p])
+	eq(looks.size(), 4, "vier Völker, vier verschiedene Dorfplätze")
+	# Geschenktes abreißen bringt nichts ein.
+	var gift: Dictionary = g.decor.filter(func(d): return int(d.p) == 0)[0]
+	var before: Array = (g.players[0].res as Array).duplicate()
+	check(g.cmd(0, "raze", ["d", int(gift.id)]), "Startschmuck lässt sich abreißen")
+	eq(g.players[0].res, before, "ohne Erlös")
+	# Wahrzeichen: teuer, je Dorf eines, ohne Wirkung auf das Spiel.
+	check(_cfg.buildings.has("wahrzeichen") and bool(_cfg.buildings.wahrzeichen.unique), "Wahrzeichen in dorf.json, einmalig")
+	check((_cfg.build_order as Array).has("wahrzeichen"), "es steht in der Bauleiste")
+	for p in 4:
+		g.players[p].res = [60, 60, 60, 60, 60]
+		var at := _spot_for(g, p, "wahrzeichen")
+		eq(g.why_not(p, "build", ["wahrzeichen", at.x, at.y, 0]), "", "%s kann sein Wahrzeichen setzen" % ids[p])
+		check(g.cmd(p, "build", ["wahrzeichen", at.x, at.y, 0]), "gesetzt")
+		check(g.has_unique(p, "wahrzeichen"), "es zählt schon als Baustelle")
+		var again := _spot_for(g, p, "huette")
+		eq(g.why_not_place(p, "wahrzeichen", again.x + 9.0, again.y, false), "one", "kein zweites")
+		eq(g.why_not_place(p, "huette", again.x, again.y, false), "", "anderes baut er weiter")
+	var beds: Array = [g.beds(0), g.beds(1), g.beds(2), g.beds(3)]
+	for b in g.buildings:
+		if str(b.type) == "wahrzeichen":
+			b.done = true
+			b.work = 0
+	eq([g.beds(0), g.beds(1), g.beds(2), g.beds(3)], beds, "das Wahrzeichen gibt keine Betten")
+	check(not g.btype(g.buildings[-1]).has("res") and not g.btype(g.buildings[-1]).has("store") and not g.btype(g.buildings[-1]).has("craft"), "und keine Arbeit, kein Lager")
+	# Stand mit Wahrzeichen und Startschmuck lädt gleich.
+	var g2 := DGame.new()
+	check(g2.from_dict(_cfg, JSON.parse_string(JSON.stringify(g.to_dict()))), "Stand lädt")
+	eq(JSON.stringify(g2.to_dict()), JSON.stringify(g.to_dict()), "und ist derselbe")
+	check(g2.has_unique(2, "wahrzeichen"), "Wahrzeichen bleibt einmalig nach dem Laden")
+
+
+func _spot_for(g: DGame, p: int, type: String) -> Vector2:
+	var s: Vector2 = g.players[p].start
+	for ring in range(5, 30):
+		for k in 16:
+			var at := s + Vector2.from_angle(TAU * k / 16.0) * (ring * 1.5)
+			if g.why_not_place(p, type, at.x, at.y, false) == "":
+				return at
+	return Vector2(999, 999)

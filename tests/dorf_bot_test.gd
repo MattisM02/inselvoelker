@@ -66,7 +66,7 @@ func _built(g: DGame, p: int, type := "") -> int:
 func _decor(g: DGame, p: int) -> int:
 	var n := 0
 	for d in g.decor:
-		if int(d.p) == p:
+		if int(d.p) == p and not bool(d.get("gift", false)):
 			n += 1
 	return n
 
@@ -118,6 +118,8 @@ func _test_levels() -> void:
 		eq(_decor(g, 0), 0, "Welt %d: Leicht schmückt nicht" % seed_value)
 		check(_decor(g, 1) >= 4 and _decor(g, 2) >= 4, "Welt %d: Mittel und Schwer schmücken ihr Dorf" % seed_value)
 		check(_built(g, 2, "lager") >= 1, "Welt %d: Schwer baut ein zweites Lager" % seed_value)
+		eq(_built(g, 0, "wahrzeichen"), 0, "Welt %d: Leicht baut kein Wahrzeichen" % seed_value)
+		check(_built(g, 2, "wahrzeichen") == 1, "Welt %d: Schwer krönt sein Dorf mit dem Wahrzeichen" % seed_value)
 		eq(_built(g, 0, "schmiede") + _built(g, 0, "kaserne"), 0, "Welt %d: Leicht baut weder Schmiede noch Kaserne" % seed_value)
 		check(_built(g, 0) < _built(g, 1) and _built(g, 1) < _built(g, 2), "Welt %d: mehr Gebäude mit der Stufe" % seed_value)
 
