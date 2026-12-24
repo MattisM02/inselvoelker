@@ -81,7 +81,7 @@ var _script_log = preload("res://tests/error_log.gd").new()
 
 
 func _ready() -> void:
-	OS.add_logger(_script_log)
+	preload("res://tests/error_log.gd").add(_script_log)
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	# Zufallstasten sollen keinen Host im Netz öffnen; das Online-Spiel prüfen online_test und online_game_test.
 	load("res://scripts/ui/main_menu.gd").online_enabled = false
@@ -144,7 +144,17 @@ func _ready() -> void:
 		&"right", &"left", &"down", &"down", &"accept", &"accept", &"down", &"right", &"left", &"back",
 		"check:options_closed",
 		&"up", &"accept", "wait:tutorial", "tutorial",
-		"wait:menu", &"accept", &"accept", "wait:lobby", &"back", &"back", "wait:menu", &"accept", &"accept", "wait:lobby",
+		"wait:menu", &"accept", &"accept", "wait:lobby", &"back", &"back", "wait:menu", &"accept",
+	])
+	# Brettgröße wählt die Tafel „Neues Spiel“ (Mattis 22.12.2026): sie steht auf „Weiter“, zwei Zeilen höher
+	# (über den Siegpunkten) liegt „Brett“.
+	if _board_size > 0:
+		_lobby_script.append_array([&"up", &"up"])
+		for k in _board_size:
+			_lobby_script.append(&"right")
+		_lobby_script.append_array([&"down", &"down"])
+	_lobby_script.append_array([
+		&"accept", "wait:lobby",
 		# Die Tastenfolge unten tritt selbst bei: den gleich belegten Platz wieder freigeben.
 		&"back",
 	])
@@ -158,12 +168,8 @@ func _ready() -> void:
 		# Controller: drei Computer mit X holen, Stufe mit ⯅ ändern, mit A fertig.
 		for k in 3:
 			_lobby_script.append_array([&"x", &"up", &"accept"])
-	# Brettgröße: Platz 1 (alle bestätigt) wählt mit ⯇ ⯈. Ohne --board-size einmal hin und zurück.
-	if _board_size > 0:
-		for k in _board_size:
-			_lobby_script.append(&"right")
-	else:
-		_lobby_script.append_array([&"right", &"left"])
+	# Lobby: einmal ⯇ ⯈ (darf nichts verstellen; die Brettgröße kommt aus „Neues Spiel“).
+	_lobby_script.append_array([&"right", &"left"])
 	_lobby_script.append(&"start")
 
 
@@ -412,7 +418,10 @@ func _step_body() -> void:
 		# Speichern und Fortsetzen: Pause -> Hauptmenü (speichert) -> Fortsetzen -> jedes Volk der Tastatur zuordnen.
 		_load_test = 1
 		_lobby_script.append_array([&"start", &"up", &"accept", &"down", &"accept", "wait:menu",
-			"remember_save", "shot:menu_saved", &"down", &"accept", &"accept", "wait:lobby", "shot:assign", &"accept", &"accept"])
+			"remember_save", "shot:menu_saved", &"accept"])  # „Fortsetzen“ steht ganz oben und ist vorgewählt
+		# Ein Mensch allein sitzt sofort wieder in der Partie; mehrere ordnen sich erst zu.
+		if _players > 1:
+			_lobby_script.append_array(["wait:lobby", "shot:assign", &"accept", &"accept"])
 		for k in _players - 1:
 			_lobby_script.append_array([&"up", &"accept"])
 		_lobby_script.append_array(["wait:game", "check_loaded"])
@@ -576,8 +585,13 @@ func _pause_step(gs) -> bool:
 		_finish("FEHLER: Kein Menüton im Pausemenü nach %s." % entry[0])
 		return true
 	var page: String = "closed" if not gs.is_paused() else gs.pause_menu.page
-	if page != entry[1]:
-		_finish("FEHLER: Pausemenü nach %s auf Seite %s statt %s." % [entry[0], page, entry[1]])
+	var want: String = entry[1]
+	# Nur ein Platz an diesem Gerät (z. B. ein Controller gegen Computer): „Wer gibt auf?“ entfällt,
+	# es folgt gleich die Sicherheitsfrage.
+	if want == "resign" and gs.pause_menu.resign_seats.size() == 1:
+		want = "resign_confirm"
+	if page != want:
+		_finish("FEHLER: Pausemenü nach %s auf Seite %s statt %s." % [entry[0], page, want])
 		return true
 	if entry[2] != "":
 		_pending_shot = entry[2]
@@ -710,6 +724,7 @@ func _finish(msg: String) -> void:
 	print("UI_FUZZ ", msg)
 	_remove_save_dir()
 	set_process(false)
+	preload("res://tests/error_log.gd").release_all()
 	Audio.quit_game(0 if msg.begins_with("OK") else 1)
 
 

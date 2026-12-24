@@ -1,0 +1,44 @@
+# Lädt Godot (offizielle GitHub-Release-Seite, mit Cache) und importiert das Projekt.
+# Erwartet die Umgebungsvariablen GODOT_VERSION und GODOT (Pfad zur ausführbaren Datei).
+name: Godot einrichten
+description: Godot herunterladen (gecacht) und Projekt importieren
+runs:
+  using: composite
+  steps:
+    - name: Godot aus dem Cache
+      id: cache-godot
+      uses: actions/cache@v4
+      with:
+        path: ${{ github.workspace }}/../godot
+        key: godot-${{ env.GODOT_VERSION }}-linux-x86_64
+
+    - name: Godot herunterladen
+      if: steps.cache-godot.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        dir="$(dirname "$GODOT")"
+        mkdir -p "$dir"
+        name="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+        base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+        curl -fsSL -o "$dir/godot.zip" "$base/$name.zip"
+        curl -fsSL -o "$dir/SHA512-SUMS.txt" "$base/SHA512-SUMS.txt"
+        (cd "$dir" && grep " $name.zip\$" SHA512-SUMS.txt | sed "s| $name.zip\$| godot.zip|" | sha512sum -c -)
+        unzip -q "$dir/godot.zip" -d "$dir"
+        mv "$dir/$name" "$GODOT"
+        rm "$dir/godot.zip" "$dir/SHA512-SUMS.txt"
+        chmod +x "$GODOT"
+
+    - name: Import-Cache
+      uses: actions/cache@v4
+      with:
+        path: .godot
+        key: import-${{ env.GODOT_VERSION }}-${{ hashFiles('**/*.import', 'project.godot') }}
+        restore-keys: import-${{ env.GODOT_VERSION }}-
+
+    - name: Projekt importieren
+      shell: bash
+      run: |
+        "$GODOT" --version
+        "$GODOT" --headless --audio-driver Dummy --path . --import || true
+        test -d .godot/imported

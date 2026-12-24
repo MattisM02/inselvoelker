@@ -60,6 +60,14 @@ func finish(g) -> String:
 	return str(_box[0])
 
 
+## Wird der Denker freigegeben, während der Faden noch rechnet (Ansicht ohne _exit_tree verworfen), dort abholen:
+## Eine offene Aufgabe hielte Bot und Kopie bis zum Abbau der Engine fest.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+
+
 ## Verwirft ein laufendes Nachdenken (Partie beendet, Ansicht geschlossen).
 func cancel() -> void:
 	if _task >= 0:

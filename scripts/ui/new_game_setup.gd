@@ -48,6 +48,8 @@ static var last_values: Dictionary = {}
 ## nicht in values; start_requested bekommt ihn nur im Archipel-Modus als Schlüssel "mode" mit.
 var mode := "classic"
 static var last_mode := "classic"
+## Die gemerkten Werte stammen aus der Optionsdatei (recall): Die Geräte können seitdem andere sein.
+static var _recalled := false
 var _index := 0
 ## Tafel für „Online hosten“ (vor setup() setzen): nur Modus, Brett, Weiter.
 var online := false
@@ -57,6 +59,7 @@ var rows: Array = ROWS_LOCAL
 var _boards: Array = []
 var _list: VBoxContainer
 var _note: Label
+const NOTE_H := 56.0
 var _title: Label
 
 
@@ -78,7 +81,8 @@ func _init() -> void:
 	_note.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
 	_note.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	# Fester Platz für zwei Zeilen: wechselnder Text verschiebt nichts.
-	box.add_child(UITheme.fixed_slot(_note, 56))
+	box.add_child(UITheme.fixed_slot(_note, NOTE_H))
+	_note.resized.connect(_fit_note)
 
 
 ## Vorbelegung: zuletzt gewählte Werte, sonst so viele Controller wie angeschlossen (mindestens 1) und je
@@ -93,6 +97,9 @@ func setup(connected_pads: int, board := "standard") -> void:
 	win_touched = last_win_touched and last_values.has("win")
 	if not last_values.is_empty():
 		values.controllers = clampi(int(last_values.get("controllers", c)), 1, MAX_PLAYERS)
+		if _recalled:
+			# Vom letzten Mal: nie mehr Geräte vorschlagen, als jetzt da sind (Controller plus Tastatur).
+			values.controllers = mini(values.controllers, clampi(connected_pads + 1, 1, MAX_PLAYERS))
 		values.players = clampi(int(last_values.get("players", c)), values.controllers, MAX_PLAYERS)
 		values.board = str(last_values.get("board", board))
 	if online:
@@ -105,6 +112,27 @@ func setup(connected_pads: int, board := "standard") -> void:
 	mode = last_mode if MODES.has(last_mode) else "classic"
 	_index = rows.find("start")
 	_render()
+
+
+## Zuletzt gewählte Werte für die Optionsdatei (Settings "last_game").
+static func remembered() -> Dictionary:
+	var out := last_values.duplicate()
+	out["mode"] = last_mode
+	out["win_touched"] = last_win_touched
+	return out
+
+
+## Werte vom letzten Spielstart aus der Optionsdatei übernehmen, solange in dieser Sitzung noch nichts gewählt wurde.
+static func recall(saved: Dictionary) -> void:
+	if not last_values.is_empty() or saved.is_empty():
+		return
+	for key in ["controllers", "players", "board", "win"]:
+		if saved.has(key):
+			last_values[key] = saved[key]
+	last_win_touched = bool(saved.get("win_touched", false)) and last_values.has("win")
+	if MODES.has(str(saved.get("mode", ""))):
+		last_mode = str(saved.mode)
+	_recalled = not last_values.is_empty()
 
 
 func current_row() -> String:
@@ -130,6 +158,7 @@ func handle(cmd: StringName) -> void:
 					last_values = values.duplicate()
 				last_win_touched = win_touched
 				last_mode = "archipel" if mode in ["archipel_load", "archipel_online_load"] else mode
+				_recalled = false
 				var out := values.duplicate()
 				if mode != "classic":
 					out["mode"] = mode
@@ -318,3 +347,18 @@ func _render() -> void:
 		line.add_child(val_l)
 		_list.add_child(row)
 	_note.text = note_text()
+	_fit_note()
+
+
+## Hinweis in seinen festen Platz einpassen: Schrift kleiner (nie unter UITheme.MIN_FONT), bis er in die
+## Höhe passt; bei großer Schrift (130 %) liefe er sonst in die dritte Zeile über die Tafel hinaus.
+func _fit_note() -> void:
+	var font: Font = _note.get_theme_font("font")
+	var w := _note.size.x
+	if font == null or w < 10.0 or _note.text == "":
+		return
+	var fs := UITheme.fs(UITheme.FS_BODY)
+	while fs > UITheme.MIN_FONT and font.get_multiline_string_size(tr(_note.text), HORIZONTAL_ALIGNMENT_LEFT, w, fs).y > NOTE_H + 0.5:
+		fs -= 1
+	if _note.get_theme_font_size("font_size") != fs:
+		_note.add_theme_font_size_override("font_size", fs)

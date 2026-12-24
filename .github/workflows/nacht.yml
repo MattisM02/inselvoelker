@@ -1,0 +1,115 @@
+# Volle Testrunde jede Nacht (~03:00 Berlin) und auf Knopfdruck.
+# Artefakte: nur Testberichte und Bilder, nie ein Export/eine exe.
+name: nacht
+
+on:
+  schedule:
+    - cron: "0 2 * * *"   # 02:00 UTC = 03:00 Berlin (Winterzeit), 04:00 im Sommer
+  workflow_dispatch:
+  pull_request:
+    # Änderungen am Nachtlauf selbst gleich prüfen.
+    paths: [".github/workflows/nacht.yml", ".github/scripts/**"]
+
+concurrency:
+  group: nacht-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: "4.8"
+  GODOT: ${{ github.workspace }}/../godot/godot
+
+jobs:
+  runde:
+    name: ${{ matrix.gruppe }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - gruppe: logik
+            reihen: |
+              logik|--headless -s res://tests/run_tests.gd
+              archipel|--headless -s res://tests/archipel_tests.gd
+              net|--headless -s res://tests/net_test.gd
+              archipel_net|--headless -s res://tests/archipel_net_test.gd
+              net_fuzz|--headless -s res://tests/net_fuzz_test.gd
+              net_lag|--headless -s res://tests/net_lag_test.gd
+              meet|--headless -s res://tests/meet_test.gd
+              punch|--headless -s res://tests/punch_test.gd
+          - gruppe: oberflaeche
+            reihen: |
+              testpartie|--headless res://tests/testpartie_test.tscn
+              speichern|--headless res://tests/save_test.tscn
+              controller|--headless res://tests/controller_test.tscn
+              sofa|--headless res://tests/sofa_test.tscn
+              archipel_eingabe|--headless res://tests/archipel_input_test.tscn
+              archipel_bildschirm|--headless res://tests/archipel_screen_test.tscn
+              maus|--headless res://tests/mouse_test.tscn
+          - gruppe: ui_fuzz
+            reihen: |
+              fuzz_seed1|--headless res://tests/ui_fuzz.tscn -- --steps=3000 --seed=1 --players=4
+              fuzz_seed2|--headless res://tests/ui_fuzz.tscn -- --steps=3000 --seed=2 --players=3
+              fuzz_seed3|--headless res://tests/ui_fuzz.tscn -- --steps=3000 --seed=3 --players=2
+              fuzz_gross|--headless res://tests/ui_fuzz.tscn -- --steps=3000 --seed=4 --board-size=1
+              fuzz_sehr_gross|--headless res://tests/ui_fuzz.tscn -- --steps=3000 --seed=5 --board-size=2
+              fuzz_pad|--headless res://tests/ui_fuzz.tscn -- --steps=3000 --seed=6 --pad=xbox
+              fuzz_maus|--headless res://tests/ui_fuzz.tscn -- --steps=3000 --seed=7 --mouse=0.25
+              fuzz_verlust|--headless res://tests/ui_fuzz.tscn -- --steps=3000 --seed=8 --lose-at=800
+          - gruppe: online
+            reihen: |
+              online|--headless res://tests/online_test.tscn
+              online_partie|--headless res://tests/online_game_test.tscn
+              online_beitritt|--headless res://tests/online_join_test.tscn
+              online_beitritt_archipel|--headless res://tests/online_join_test.tscn -- --archipel
+              online_last|--headless res://tests/online_stress_test.tscn
+              online_last_archipel|--headless res://tests/online_stress_test.tscn -- --archipel
+              archipel_online|--headless res://tests/archipel_online_test.tscn
+              beitritt|--headless res://tests/join_test.tscn
+              online_mehrprozess|--headless -s res://tests/online_multi_test.gd
+          - gruppe: dauertest
+            reihen: |
+              dauertest|--headless res://tests/dauertest.tscn
+          - gruppe: fenster
+            xvfb: true
+            reihen: |
+              layout|res://tests/layout_test.tscn
+          - gruppe: golden
+            xvfb: true
+            # Referenzbilder stammen von Windows: Abweichungen nur als Artefakt, nie rot.
+            nur_bericht: true
+            reihen: |
+              golden|--fixed-fps 60 --resolution 1280x720 res://tests/golden_test.tscn -- --out=testberichte/golden_diff
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/godot
+
+      - name: Bildschirm ohne Monitor (xvfb, Software-Vulkan)
+        if: matrix.xvfb
+        run: sudo apt-get update -q && sudo apt-get install -yq xvfb mesa-vulkan-drivers libgl1-mesa-dri
+
+      - name: Reihen
+        continue-on-error: ${{ matrix.nur_bericht == true }}
+        env:
+          REIHEN: ${{ matrix.reihen }}
+        run: |
+          mapfile -t liste < <(printf '%s\n' "$REIHEN" | sed '/^\s*$/d')
+          if [ "${{ matrix.xvfb }}" = "true" ]; then
+            xvfb-run -a -s "-screen 0 1920x1080x24" bash .github/scripts/reihen.sh "${liste[@]}"
+          else
+            bash .github/scripts/reihen.sh "${liste[@]}"
+          fi
+
+      - name: Testberichte hochladen
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testberichte-${{ matrix.gruppe }}
+          path: |
+            testberichte/
+          retention-days: 14
+          if-no-files-found: ignore
