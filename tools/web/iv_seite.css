@@ -1,0 +1,147 @@
+/* Ladebild und Seite des Web-Exports (tools/web/shell.html). Eigene Datei statt <style> in der Seite:
+   die Inhaltsrichtlinie (CSP) erlaubt nur Stile vom eigenen Server, keine eingebetteten. */
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: #f1e6c8;
+	background-color: #221a11;
+	overflow: hidden;
+	touch-action: none;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+/* Ladebild im Stil des Spiels (Kartentisch: dunkles Holz, Gold). Bleibt stehen, bis das Menü sein erstes Bild zeigt. */
+#lade {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	background: radial-gradient(ellipse at center, #30261a 0%, #221a11 70%);
+	font-family: Georgia, 'Times New Roman', serif;
+	transition: opacity 0.25s ease-out;
+}
+
+#lade.weg {
+	opacity: 0;
+	pointer-events: none;
+}
+
+#lade h1 {
+	margin: 0 0 4vh 0;
+	font-size: min(9vw, 64px);
+	font-weight: normal;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: #ecd08f;
+	text-shadow: 0 2px 0 #16110b;
+}
+
+#lade-rahmen {
+	width: min(60vw, 420px);
+	height: 10px;
+	border: 1px solid #c9a45c;
+	border-radius: 6px;
+	background: #16110b;
+	overflow: hidden;
+	position: relative;
+}
+
+#lade-balken {
+	width: 100%;
+	height: 100%;
+	background: #c9a45c;
+	transform-origin: left center;
+	transform: scaleX(0);
+	transition: transform 0.2s linear;
+}
+
+/* Lichtschein über dem Balken: läuft auf der Grafikkarte weiter, auch wenn die Seite kurz rechnet. */
+#lade-schein {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 30%;
+	background: linear-gradient(90deg, rgba(248, 236, 198, 0), rgba(248, 236, 198, 0.55), rgba(248, 236, 198, 0));
+	animation: schein 1.4s linear infinite;
+	will-change: transform;
+}
+
+@keyframes schein {
+	from { transform: translateX(-100%); }
+	to { transform: translateX(434%); }
+}
+
+#lade-text {
+	margin-top: 2.2vh;
+	min-height: 1.4em;
+	font-size: min(4vw, 18px);
+	color: #c4b494;
+	text-align: center;
+	padding: 0 1rem;
+}
+
+#lade.fehler #lade-rahmen {
+	display: none;
+}
+
+#lade.fehler #lade-text {
+	color: #dc9a84;
+}
+
+/* Fester Platz unten, verschiebt nichts am Ladebild. */
+#lade-datenschutz {
+	position: absolute;
+	bottom: 1.2rem;
+	font-size: 13px;
+	color: #8f8268;
+	text-decoration: none;
+}
+
+#lade-datenschutz:hover,
+#lade-datenschutz:focus {
+	color: #c4b494;
+	text-decoration: underline;
+}
+
+/* Seite „Datenschutz“ (tools/web/datenschutz.html) */
+body.text {
+	overflow: auto;
+	touch-action: auto;
+	background: #221a11;
+	color: #e2d6bc;
+	font-family: Georgia, 'Times New Roman', serif;
+	line-height: 1.55;
+}
+
+body.text main {
+	max-width: 44rem;
+	margin: 0 auto;
+	padding: 2rem 1.2rem 4rem;
+}
+
+body.text h1,
+body.text h2 {
+	color: #f0e4c8;
+	font-weight: normal;
+}
+
+body.text a {
+	color: #e8c27a;
+}
+
+body.text .offen {
+	color: #dc9a84;
+}

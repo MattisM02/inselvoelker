@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="de">
+	<head>
+		<meta charset="utf-8">
+		<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+		<meta name="referrer" content="no-referrer">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+		<title>Inselvölker – Datenschutz</title>
+		<link rel="stylesheet" href="iv_seite.css">
+	</head>
+	<body class="text">
+		<main>
+			<h1>Datenschutz</h1>
+			<p>Kurz: Inselvölker setzt keine Cookies, zählt keine Besuche, zeigt keine Werbung und lädt nichts von
+			fremden Servern nach. Was trotzdem an Daten anfällt, steht hier.</p>
+
+			<h2>Verantwortlich</h2>
+			<p class="offen">[Name und Kontaktadresse – trägt Mattis vor der Veröffentlichung ein, siehe docs/deploy.md]</p>
+
+			<h2>Aufruf der Seite</h2>
+			<p>Die Seite liegt bei GitHub Pages (GitHub, Inc.). Beim Aufruf erhält GitHub wie jeder Webserver die
+			IP-Adresse, die Uhrzeit und die abgerufenen Dateien; GitHub verarbeitet diese Daten nach seiner eigenen
+			Datenschutzerklärung (<a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener noreferrer">GitHub
+			General Privacy Statement</a>). Wir selbst bekommen davon nichts zu sehen.</p>
+
+			<h2>Speicher im Browser</h2>
+			<p>Spielstände, Einstellungen, Erfolge, das Musikpaket und vorübersetzte Grafik liegen nur im Speicher
+			deines Browsers für diese Seite. Sie verlassen dein Gerät nicht. Löschen kannst du sie über die
+			Website-Daten deines Browsers.</p>
+
+			<h2>Online spielen im Browser</h2>
+			<p>Für eine Online-Partie im Browser vermittelt ein eigener kleiner Dienst (Cloudflare Workers,
+			Cloudflare, Inc.) den Kontakt zwischen den Mitspielern. Dabei gilt:</p>
+			<ul>
+				<li>Der Dienst sieht deine IP-Adresse, solange die Verbindung besteht. Zum Schutz vor Überlastung
+				zählt er Verbindungen je Adresse; dafür merkt er sich höchstens wenige Minuten einen daraus
+				berechneten Wert, der sich jeden Tag ändert (keine IP-Adresse im Klartext).</li>
+				<li>Der Dienst speichert keine Spielinhalte und schreibt keine Protokolle. Ein Spielraum besteht
+				höchstens vier Stunden und wird danach gelöscht.</li>
+				<li>Spielinhalte zwischen den Mitspielern sind Ende-zu-Ende verschlüsselt; der Dienst kann sie nicht
+				lesen.</li>
+				<li>Bei einer Direktverbindung (WebRTC) erfahren die Mitspieler deine IP-Adresse, und dein Browser
+				fragt einen STUN-Server von Cloudflare nach deiner öffentlichen Adresse.</li>
+			</ul>
+			<p>Cloudflare verarbeitet dabei Verbindungsdaten nach seiner
+			<a href="https://www.cloudflare.com/privacypolicy/" rel="noopener noreferrer">Datenschutzerklärung</a>.</p>
+
+			<h2>Windows-Fassung</h2>
+			<p>Die heruntergeladene Fassung nutzt für Online-Partien einen öffentlichen Treffpunkt (ntfy.sh) und
+			STUN-Server von Cloudflare und Google; auch dort sind IP-Adressen sichtbar. Spielinhalte sind
+			verschlüsselt.</p>
+
+			<p><a href="./">Zurück zum Spiel</a></p>
+		</main>
+	</body>
+</html>
