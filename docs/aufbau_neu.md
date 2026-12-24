@@ -200,6 +200,20 @@ sind spielbar; Gegner und Kampf sind offen (siehe Entscheidungen).
   Spielstand merkt sich Nachbarn und Stufe.
 - Test: `tests/dorf_bot_test.gd` (Stufen in mehreren Welten, Laden, vier Dörfer, Feierabend); Messlauf: `tools/dorf_bot_sim.gd`.
 
+## Handel unter den Dörfern
+
+- Ein Dorf bietet allen Nachbarn **5 Stück einer Ware gegen 5 einer anderen** an (`dorf.json` `trade.lot`). Wer
+  zuerst annimmt, bekommt es. Je Dorf steht höchstens ein Angebot; es verfällt nach 45 Sekunden
+  (`trade.offer_seconds`) oder sobald der Anbieter das Gebotene nicht mehr hat. Bezahlt wird erst beim Handel.
+- Platz **„Handel“** in der Leiste (vor „Schmuck“) öffnet die Handelstafel am Ort der Schmucktafel, ohne Worte:
+  oben die Angebote der Nachbarn (Wappen, Gabe → Wunsch; gesperrt, wenn man nicht zahlen kann), rechts oben das
+  eigene mit Kreuz zum Zurückziehen; darunter die Reihe „ich gebe“ und die Reihe „ich will“. Gabe wählen, dann
+  Wunsch – das Angebot steht. Eine Marke am Platz zeigt, wie viele Nachbarn gerade anbieten.
+- Computer nehmen ein Angebot an, wenn ihnen das Gebotene fürs Ziel fehlt oder unter ihrer Sparschwelle liegt und
+  vom Verlangten nach dem Ziel noch zwei Lose übrig sind. Sie bieten selbst an (Mittel alle 90 s, Schwer alle 45 s,
+  Leicht nie; `bot.offer_gap`): Überschuss gegen das, was dem Ziel fehlt oder unter der halben Sparschwelle liegt.
+- Befehle im Regelkern: `offer [gabe, wunsch]`, `accept [dorf]`, `withdraw []`; das Angebot steht im Spielstand.
+
 ## Speichern
 
 - Ein Spielstand je Gerät im eigenen Ordner (`saves/dorf/dorf.json`), getrennt von Klassisch, Archipel und dem
