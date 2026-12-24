@@ -6,6 +6,10 @@ extends Control
 ## Tasten: Pfeil links/rechts = Tätigkeit wechseln, Leertaste = anhalten, Esc = beenden.
 ## Standbilder: … res://scenes/aufbau/demo_figuren.tscn -- --bilder=<ordner>
 ##   legt je Tätigkeit ein Bild der Bühne ab und dazu Bögen mit allen Tätigkeiten in sechs Phasen.
+## Film: … --write-movie <datei.avi> --fixed-fps 30 res://scenes/aufbau/demo_figuren.tscn -- --film
+##   zeigt jede Tätigkeit einmal und endet dann von selbst.
+## Messen: … --disable-vsync res://scenes/aufbau/demo_figuren.tscn -- --menge=640
+##   stellt so viele Insulaner zusätzlich hin und schreibt nach fünf Sekunden die Bilder je Sekunde.
 
 const FigRig = preload("res://scripts/aufbau/inhalt/figuren/fig_rig.gd")
 const FigNetz = preload("res://scripts/aufbau/inhalt/figuren/fig_netz.gd")
@@ -24,14 +28,14 @@ const ZIVIL: Array = [
 const MILITAER: Array = [P.WACHE, P.MARSCH, P.WAFFE_TRAGEN, P.UEBEN, P.ANGRIFF, P.BLOCK]
 const UNTERWEGS: Array = [P.GEHEN, P.LAUFEN, P.TRAGEN, P.SAEEN, P.MARSCH, P.WAFFE_TRAGEN]
 const TITEL := {
-	P.WARTEN: "Warten", P.GEHEN: "Gehen", P.AXT: "Holzen (Axt)", P.TRAGEN: "Tragen (Kiepe)", P.HACKE: "Stein klopfen (Hacke)",
-	P.SPATEN: "Lehm graben (Spaten)", P.SICHEL: "Ernten (Sichel)", P.SCHERE: "Schafe scheren", P.HAMMER: "Bauen (Hammer)",
-	P.WACHE: "Wache stehen", P.MARSCH: "Marschieren", P.UEBEN: "Üben", P.SAEEN: "Säen", P.JUBELN: "Jubeln",
-	P.UMSEHEN: "Umsehen", P.STRECKEN: "Strecken", P.STIRN: "Stirn wischen", P.SITZEN: "Ausruhen", P.LAUFEN: "Laufen",
-	P.WAFFE_TRAGEN: "Waffe tragen", P.ANGRIFF: "Angriff", P.BLOCK: "Block", P.WINKEN: "Winken",
+	P.WARTEN: "Warten", P.GEHEN: "Gehen", P.AXT: "Holzen (Axt)", P.TRAGEN: "Tragen (Kiepe)", P.HACKE: "Stein klopfen (Hacke)",  # i18n: aus
+	P.SPATEN: "Lehm graben (Spaten)", P.SICHEL: "Ernten (Sichel)", P.SCHERE: "Schafe scheren", P.HAMMER: "Bauen (Hammer)",  # i18n: aus
+	P.WACHE: "Wache stehen", P.MARSCH: "Marschieren", P.UEBEN: "Üben", P.SAEEN: "Säen", P.JUBELN: "Jubeln",  # i18n: aus
+	P.UMSEHEN: "Umsehen", P.STRECKEN: "Strecken", P.STIRN: "Stirn wischen", P.SITZEN: "Ausruhen", P.LAUFEN: "Laufen",  # i18n: aus
+	P.WAFFE_TRAGEN: "Waffe tragen", P.ANGRIFF: "Angriff", P.BLOCK: "Block", P.WINKEN: "Winken",  # i18n: aus
 }
-const SCHAF_TITEL: Array = ["Stehen", "Gehen", "Grasen", "Kauen", "Liegen", "Hüpfen (Lamm)", "Rennen"]
-const VOGEL_TITEL: Array = ["Sitzen", "Picken", "Hüpfen", "Fliegen", "Gleiten"]
+const SCHAF_TITEL: Array = ["Stehen", "Gehen", "Grasen", "Kauen", "Liegen", "Hüpfen (Lamm)", "Rennen"]  # i18n: aus
+const VOGEL_TITEL: Array = ["Sitzen", "Picken", "Hüpfen", "Fliegen", "Gleiten"]  # i18n: aus
 const STREIFEN := 56.0
 const MEADOW := Color("#9db772")
 const HEATH := Color("#b7b97c")
@@ -50,7 +54,12 @@ var _zeit := 0.0
 var _halt := false
 var _heim := {}
 var _seite := {}
+var _dann := {}
 var _bilder := ""
+var _film := false
+var _menge := 0
+var _mess_zeit := 0.0
+var _mess_bilder := 0
 
 
 func _ready() -> void:
@@ -59,11 +68,17 @@ func _ready() -> void:
 			_bilder = a.get_slice("=", 1)
 		elif a.begins_with("--dauer="):
 			dauer = float(a.get_slice("=", 1))
+		elif a.begins_with("--menge="):
+			_menge = int(a.get_slice("=", 1))
+		elif a == "--film":
+			_film = true
+			dauer = 2.6
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_baue_rahmen()
 	_baue_welt()
 	_besetze()
 	_zeige(0)
+	_viele()
 	if _bilder != "":
 		_fotos.call_deferred()
 
@@ -72,25 +87,25 @@ func _ready() -> void:
 
 func _baue_rahmen() -> void:
 	var halter := SubViewportContainer.new()
-	halter.name = "Bild"
+	halter.name = "Bild"  # i18n: aus
 	halter.stretch = true
 	halter.set_anchors_preset(Control.PRESET_FULL_RECT)
 	halter.offset_bottom = -STREIFEN
 	halter.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(halter)
 	_welt = SubViewport.new()
-	_welt.name = "Welt"
+	_welt.name = "Welt"  # i18n: aus
 	_welt.msaa_3d = Viewport.MSAA_4X
 	_welt.own_world_3d = true
 	halter.add_child(_welt)
 	var band := ColorRect.new()
-	band.name = "Streifen"
+	band.name = "Streifen"  # i18n: aus
 	band.color = Color("#1b150e")
 	band.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	band.offset_top = -STREIFEN
 	add_child(band)
 	_text = Label.new()
-	_text.name = "Beschriftung"
+	_text.name = "Beschriftung"  # i18n: aus
 	_text.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -148,10 +163,10 @@ func _baue_welt() -> void:
 	_welt.add_child(_kamera)
 	_blick(Vector3(1.5, 0.8, 0.3), 15.0, 22.0, 0.0)
 	schar = FigSchar.new()
-	schar.name = "Schar"
+	schar.name = "Schar"  # i18n: aus
 	_welt.add_child(schar)
 	heide = FigHeide.new()
-	heide.name = "Heide"
+	heide.name = "Heide"  # i18n: aus
 	heide.schar = schar
 	_welt.add_child(heide)
 
@@ -193,7 +208,7 @@ func _boden() -> void:
 	mat.roughness = 1.0
 	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	var mi := MeshInstance3D.new()
-	mi.name = "Boden"
+	mi.name = "Boden"  # i18n: aus
 	mi.mesh = st.commit()
 	mi.material_override = mat
 	_welt.add_child(mi)
@@ -232,19 +247,25 @@ func _zeige(nr: int) -> void:
 		_starte(zivil[i], z, i)
 	for i in wache.size():
 		_starte(wache[i], m, i)
-	_text.text = "Insulaner: %s   ·   Wächter: %s   ·   Heide: Schafe und Vögel" % [TITEL[z], TITEL[m]]
+	_text.text = "Insulaner: %s   ·   Wächter: %s   ·   Heide: Schafe und Vögel" % [TITEL[z], TITEL[m]]  # i18n: aus
 
 
 func _starte(id: int, anim: int, platz: int) -> void:
 	schar.last(id, platz % 5 if anim == P.TRAGEN else -1)
 	if anim in UNTERWEGS:
+		_dann.erase(id)
 		_seite[id] = 1.0 if platz % 2 == 0 else -1.0
 		_laufe(id, anim)
 	else:
 		_seite.erase(id)
-		schar.setze(id, _heim[id])
-		schar.blick(id, 0.0)
-		schar.spiele(id, anim)
+		if schar.ort(id).distance_to(_heim[id]) > 0.05:
+			# Erst zurück auf den Platz gehen, dann anfangen: kein Sprung im Bild.
+			_dann[id] = anim
+			schar.gehe(id, _heim[id], 2.4, P.GEHEN if id in zivil else P.WAFFE_TRAGEN)
+		else:
+			_dann.erase(id)
+			schar.blick(id, 0.0)
+			schar.spiele(id, anim)
 
 
 func _laufe(id: int, anim: int) -> void:
@@ -255,17 +276,42 @@ func _laufe(id: int, anim: int) -> void:
 
 
 func _wende(id: int) -> void:
+	if _dann.has(id):
+		schar.blick(id, 0.0)
+		schar.spiele(id, _dann[id])
+		_dann.erase(id)
+		return
 	if not _seite.has(id):
 		return
 	_seite[id] = -_seite[id]
 	_laufe(id, schar.taetigkeit(id))
 
 
+## Viele Insulaner auf einmal, jeder mit eigener Tätigkeit: zum Messen der Bildrate.
+func _viele() -> void:
+	var breit := int(ceil(sqrt(float(_menge) * 2.0)))
+	for i in _menge:
+		var volk: Array = VOELKER[i % 4]
+		var id := schar.insulaner(volk[0], volk[1], "kleid" if i % 3 == 1 else "kittel")
+		schar.setze(id, Vector3(-breit * 0.5 + (i % breit), 0, -4.0 - (i / breit) * 1.2), 0.0)
+		schar.spiele(id, ZIVIL[i % ZIVIL.size()])
+
+
 func _process(delta: float) -> void:
+	if _menge > 0 and _mess_zeit >= 0.0:
+		_mess_zeit += delta
+		_mess_bilder += 1
+		if _mess_zeit >= 5.0:
+			print("demo_figuren: %d Figuren, %.0f Bilder je Sekunde (%.2f ms je Bild)" % [schar.anzahl(), _mess_bilder / _mess_zeit, 1000.0 * _mess_zeit / _mess_bilder])
+			_mess_zeit = -1.0
+			get_tree().quit()
 	if _bilder != "" or _halt:
 		return
 	_zeit += delta
 	if _zeit >= dauer:
+		if _film and _nr + 1 >= maxi(ZIVIL.size(), MILITAER.size()):
+			get_tree().quit()
+			return
 		_zeige(_nr + 1)
 
 
@@ -304,7 +350,7 @@ func _fotos() -> void:
 	var n := 0 if "--nur-boegen" in OS.get_cmdline_user_args() else maxi(ZIVIL.size(), MILITAER.size())
 	for i in n:
 		_zeige(i)
-		await _warte(1.3)
+		await _warte(2.4)
 		await _foto("buehne_%02d" % i)
 	# Bögen: jede Tätigkeit in sechs Phasen nebeneinander.
 	for id in zivil + wache:
@@ -332,7 +378,7 @@ func _fotos() -> void:
 				schar.last(id, (start + r) % 5 if anim == P.TRAGEN else -1)
 				ids.append(id)
 		_blick(Vector3(0, 0.7, 0), 10.8, 38.0, 0.0)
-		_text.text = "Je Reihe sechs Phasen, von hinten nach vorn: " + "  ·  ".join(zeilen)
+		_text.text = "Je Reihe sechs Phasen, von hinten nach vorn: " + "  ·  ".join(zeilen)  # i18n: aus
 		await _warte(0.5)
 		await _foto("bogen_%d" % blatt)
 		blatt += 1
@@ -348,7 +394,7 @@ func _fotos() -> void:
 			schar.takt(id, TAU * s / 6.0)
 			tiere.append(id)
 	_blick(Vector3(0, 0.3, 0), 16.0, 30.0, 0.0)
-	_text.text = "Schaf, von hinten nach vorn: " + "  ·  ".join(SCHAF_TITEL)
+	_text.text = "Schaf, von hinten nach vorn: " + "  ·  ".join(SCHAF_TITEL)  # i18n: aus
 	await _warte(0.5)
 	await _foto("bogen_schaf")
 	for id in tiere:
@@ -362,7 +408,7 @@ func _fotos() -> void:
 			schar.spiele(id, nr, 0.0)
 			schar.takt(id, TAU * s / 6.0)
 	_blick(Vector3(0, 0.1, 0), 4.6, 30.0, 0.0)
-	_text.text = "Vogel, von hinten nach vorn: " + "  ·  ".join(VOGEL_TITEL)
+	_text.text = "Vogel, von hinten nach vorn: " + "  ·  ".join(VOGEL_TITEL)  # i18n: aus
 	await _warte(0.5)
 	await _foto("bogen_vogel")
 	get_tree().quit()
