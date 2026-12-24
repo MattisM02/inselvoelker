@@ -11,6 +11,10 @@ var _fails := 0
 var _checks := 0
 
 
+const BiProps = preload("res://scripts/aufbau/inhalt/biome/bi_props.gd")
+const DMeshLib = preload("res://scripts/dorf/d_mesh.gd")
+
+
 func check(cond: bool, msg: String) -> bool:
 	_checks += 1
 	if not cond:
@@ -44,6 +48,14 @@ func _run() -> void:
 	scr.start([{"device": -1, "people": "bergvolk", "bot": false, "name": "Test"}], {"test": true, "fresh": true}, 7)
 	await _frames(3)
 	var world: Node3D = scr.world
+	check("RENDERER_COMPATIBILITY" in DMeshLib.BIRD_SHADER, "Vögel: im Web nicht schwarz (eigener Ton für GLES3)")
+	var rare := {}
+	for n in world.find_children("*", "MultiMeshInstance3D", true, false):
+		var mm: MultiMesh = (n as MultiMeshInstance3D).multimesh
+		for art in ["pilz", "findling", "totholz", "jungbaum"]:
+			if mm != null and mm.mesh != null and mm.mesh == BiProps.mesh(art, BiProps.VOLL, 0):
+				rare[art] = true
+	check(rare.size() >= 3, "seltene Fundstücke liegen in der Welt %s" % str(rare.keys()))
 	var t0 := Time.get_ticks_usec()
 	var look = Look.setup(world, "high")
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0

@@ -199,7 +199,12 @@ void vertex() {
 	VERTEX.y += abs(VERTEX.x) * sin(TIME * 9.0 + INSTANCE_CUSTOM.x) * 0.7;
 }
 void fragment() {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// GLES3 (Web, iPad) rechnet im sRGB-Raum: derselbe warme Dunkelton wie am Rechner, nicht schwarz.
+	ALBEDO = vec3(0.27, 0.26, 0.25);
+#else
 	ALBEDO = vec3(0.06, 0.055, 0.05);
+#endif
 	ROUGHNESS = 1.0;
 }
 """
