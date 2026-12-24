@@ -11,6 +11,8 @@ extends RefCounted
 ##   w = Überblenden: vorherige Tätigkeit + Anteil 0..0,99 (0 = kein Überblenden)
 ##
 ## Ecken: COLOR = Farbe, UV.x = Gelenk, UV.y = Maske (0 fest, 1 Haut, 2 Haar, 3 Stoff/Wolle/Gefieder),
+## UV2.y = Gruppe: 1 Bauch, 2 Brust (Körperbau aus dem Keim), 10..13 Frisur, 20..23 Bart (eine Variante je Keim).
+## CUSTOM0 = dieselbe Farbe roh (RGBA8, a = 1); der Shader nimmt sie vor COLOR, damit Web/iPad (GLES3) nicht schwarz wird.
 ## UV2.x = Werkzeug-Nummer (0 = immer sichtbar, sonst nur, wenn die Tätigkeit dieses Werkzeug zeigt).
 
 ## Stützstellen je Durchlauf; dazwischen mischt der Shader linear. Ein Gerüst kann mehr verlangen (neu(..., proben)):
@@ -66,6 +68,25 @@ void vertex() {
 			v = texelFetch(rig, ivec2(j, 0), 0).xyz;
 		}
 	}
+	// Gruppen (UV2.y): 1 Bauch, 2 Brust wachsen mit dem Körperbau aus dem Keim; 10..13 Frisur, 20..23 Bart: nur die
+	// gewählte Variante bleibt, die anderen fallen auf ihr Gelenk zusammen. Keim 0 = Grundform (Variante 0).
+	int gruppe = int(UV2.y + 0.5);
+	float k0 = INSTANCE_CUSTOM.z;
+	if (gruppe >= 10) {
+		int art = gruppe / 10;
+		int wahl = 0;
+		if (k0 > 0.0005) {
+			wahl = int(fract(k0 * (art == 1 ? 5.13 : 11.7)) * 3.999);
+		}
+		if (gruppe - art * 10 != wahl) {
+			v = texelFetch(rig, ivec2(j, 0), 0).xyz;
+		}
+	} else if (gruppe > 0 && k0 > 0.0005) {
+		float bau = fract(k0 * 2.71) * 2.0 - 1.0;
+		float breit = 1.0 + (gruppe == 1 ? 0.08 : 0.045) * bau;
+		v.x *= breit;
+		v.z *= (gruppe == 1 && v.z > 0.0) ? 1.0 + 0.2 * bau : breit;
+	}
 	for (int i = 0; i < 6; i++) {
 		if (j < 0) {
 			break;
@@ -86,7 +107,9 @@ void vertex() {
 	}
 	VERTEX = v + o;
 	NORMAL = n;
-	vec3 c3 = COLOR.rgb;
+	// Farbe der Ecke: bevorzugt roh aus CUSTOM0 (siehe fig_netz.teil), sonst COLOR. Im GLES3-/Web-Renderer ist
+	// COLOR hier schon mit der Instanzfarbe des MultiMesh multipliziert (ohne use_colors schwarz).
+	vec3 c3 = CUSTOM0.a > 0.5 ? CUSTOM0.rgb : COLOR.rgb;
 	float keim = INSTANCE_CUSTOM.z;
 	if (keim > 0.0005) {
 		int maske = int(UV.y + 0.5);
@@ -104,7 +127,12 @@ void vertex() {
 		}
 		c3 = clamp(c3, vec3(0.0), vec3(1.0));
 	}
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// GLES3 (Web, iPad) beleuchtet im sRGB-Raum: die Farbe unverändert lassen, sonst wird sie doppelt dunkel.
+	tint = c3;
+#else
 	tint = mix(pow((c3 + vec3(0.055)) / 1.055, vec3(2.4)), c3 / 12.92, lessThan(c3, vec3(0.04045)));
+#endif
 }
 
 void fragment() {
