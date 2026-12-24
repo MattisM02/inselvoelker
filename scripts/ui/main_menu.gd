@@ -44,6 +44,7 @@ const AchievementsView = preload("res://scripts/ui/achievements_view.gd")
 const LateLoad = preload("res://scripts/core/late_load.gd")
 const CodeEntry = preload("res://scripts/ui/code_entry.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
+const BSave = preload("res://scripts/aufbau/b_save.gd")
 const KtArt = preload("res://scripts/ui/kt_art.gd")
 ## Browser: kein „Spiel beenden“, Online noch nicht, Hinweis bei privatem Fenster.
 const WebEnv = preload("res://scripts/platform/web_env.gd")
@@ -134,7 +135,8 @@ static func items() -> Array:
 		return true)
 
 
-## Jüngste Partie am eigenen Tisch: {"slot": Platz 1–4} (klassisch) oder {"archipel": true}; leer = keine.
+## Jüngste Partie am eigenen Tisch: {"slot": Platz 1–4} (klassisch), {"archipel": true} oder {"aufbau": true};
+## leer = keine.
 static func continue_target() -> Dictionary:
 	var out := {}
 	var best_t := -1
@@ -146,7 +148,12 @@ static func continue_target() -> Dictionary:
 	if ASave.exists():
 		var doc: Dictionary = ASave.read()
 		if not doc.is_empty() and int(doc.get("saved_at", 0)) > best_t:
+			best_t = int(doc.get("saved_at", 0))
 			out = {"archipel": true}
+	if BSave.exists():
+		var bdoc: Dictionary = BSave.read()
+		if not bdoc.is_empty() and int(bdoc.get("saved_at", 0)) > best_t:
+			out = {"aufbau": true}
 	return out
 
 
@@ -360,6 +367,8 @@ func _on_main_choice(id: String) -> void:
 				load_requested.emit(int(target.slot), _last_device)
 			elif target.has("archipel"):
 				new_game_requested.emit(_last_device, {"mode": "archipel_load"})
+			elif target.has("aufbau"):
+				new_game_requested.emit(_last_device, {"mode": "aufbau_load"})
 			else:
 				_rebuild_main()
 		"new":

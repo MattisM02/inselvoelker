@@ -111,17 +111,30 @@ func public_state() -> Dictionary:
 
 ## Anfangsstand für einen Gast: Brett, Völker, Siegziel und der ganze Stand – nie der Zufall.
 func full_for(_seat: int, _open: bool) -> Dictionary:
+	return full_of(game, preset)
+
+
+## Der ganze Stand einer Partie ohne ihren Zufall (auch für den Spielstand auf der Platte, b_save.gd).
+static func full_of(g: BGame, board_preset: String) -> Dictionary:
 	var people: Array = []
-	for pl in game.players:
+	for pl in g.players:
 		people.append(str(pl.people_id))
-	return {"mode": "aufbau", "preset": preset, "win": game.win_points(), "people": people,
-		"board": SaveGame.board_to_dict(game.board), "state": NetArchipel.pack(public_state())}
+	var d := g.snapshot()
+	d.erase("rng")
+	return {"mode": "aufbau", "preset": board_preset, "win": g.win_points(), "people": people,
+		"board": SaveGame.board_to_dict(g.board), "state": NetArchipel.pack(d)}
 
 
 # ---------------------------------------------------------------- Abbild beim Gast
 
 ## Abbild der Partie aus dem Anfangsstand des Hosts: [Abbild, ""] oder [null, Fehler].
 static func mirror_from(st: Dictionary) -> Array:
+	return build_from(st, true)
+
+
+## Partie aus einem ganzen Stand (full_of), geprüft: replica = Abbild beim Gast, sonst eine eigene Partie (geladener
+## Spielstand; ihren Zufall setzt b_save.gd). [Partie, ""] oder [null, Fehler].
+static func build_from(st: Dictionary, as_replica: bool) -> Array:
 	var bad := "Ungültige Nachricht vom Host."
 	var people = st.get("people")
 	if not st.get("preset") is String or not people is Array or people.size() < 2 or people.size() > 8 \
@@ -139,11 +152,11 @@ static func mirror_from(st: Dictionary) -> Array:
 		seen[id] = true
 	if st.get("win") is int:
 		cfg["win_points"] = clampi(st.win, 2, 60)
-	var g := BReplica.new()
+	var g: BGame = BReplica.new() if as_replica else BGame.new()
 	if SaveGame._restore_board(g.board, st.board) != "":
 		return [null, bad]
 	g.setup_on_board(cfg, BGame.load_aufbau(), people)
-	g.replica = true
+	g.replica = as_replica
 	var d := NetArchipel.unpack(st.state)
 	if not state_ok(g, d):
 		return [null, "Ungültiger Spielzustand vom Host."]

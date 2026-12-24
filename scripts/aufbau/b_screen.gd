@@ -12,6 +12,9 @@ signal quit_to_menu
 signal rematch_requested
 signal settings_changed(values: Dictionary)
 
+const BSave = preload("res://scripts/aufbau/b_save.gd")
+const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
+
 const BGame = preload("res://scripts/aufbau/b_game.gd")
 const BBot = preload("res://scripts/aufbau/b_bot.gd")
 const BPeople = preload("res://scripts/aufbau/b_people.gd")
@@ -89,18 +92,50 @@ var _afk := 0.0
 var _afk_step := -1
 var _resync_sent := false
 var _canvas: CanvasLayer
+var pause_menu: PauseMenu
+var _pause_layer: CanvasLayer
+var _exit_unsaved := false
+var _saved_day := -1
+## Brettgröße (Name aus data/balance.json), für den Spielstand und die Leitung.
+var preset := "standard"
+
+## „Regeln kurz“ im Pausemenü.
+const HELP_LINES: Array = [
+	"Ziel: Wer zuerst die Siegpunkte erreicht, gewinnt. Siedlung 1, Stadt 2, Wahrzeichen 2, Längster Handelsweg 2, Stärkste Wache 2.",
+	"Insulaner: Jede Siedlung beherbergt 2, jede Stadt 4. Sie ernten auf den Feldern an ihrer Siedlung, je höher die Punkte des Zahlenchips, desto schneller.",
+	"Bauen: Cursor auf einen Platz, dann wählen. Bezahlt wird sofort, ein Insulaner baut fertig.",
+	"Wachsen: 1 Getreide und 1 Wolle für einen weiteren Insulaner, solange ein Schlafplatz frei ist.",
+	"Sturm: Er zieht jeden zweiten Tag weiter, ein Pfeil zeigt wohin. Unter dem Sturm wird nicht geerntet. Wächter lenken ihn von ihren Feldern ab.",
+	"Handel: Bank 4:1, Häfen 3:1 und 2:1.",
+]
 
 
 func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	seats = seat_list
 	options = opts
-	var preset := str(opts.get("board", "standard"))
+	preset = str(opts.get("board", "standard"))
 	var cfg: Dictionary = Game.load_config("res://data/balance.json", preset).duplicate()
 	if opts.get("win_points") is int:
 		cfg["win_points"] = int(opts.win_points)
 	var ids: Array = seats.map(func(s): return str(s.people))
 	game = BGame.new()
 	game.setup(cfg, BGame.load_aufbau(), ids, seed_value if seed_value >= 0 else int(randi()))
+	_seat_up()
+	# Die neue Partie ersetzt den alten Spielstand sofort (sonst setzte „Fortsetzen“ nach einem Neustart die alte fort).
+	save_now()
+
+
+## Gespeicherte Partie fortsetzen (main.gd): g kommt geprüft aus b_save.gd, seat_list trägt die Geräte von heute.
+func start_loaded(seat_list: Array, opts: Dictionary, g: BGame, board_preset: String) -> void:
+	seats = seat_list
+	options = opts
+	preset = board_preset
+	game = g
+	mode = "setup" if game.phase == "setup" else "play"
+	_seat_up()
+
+
+func _seat_up() -> void:
 	me = -1
 	for p in seats.size():
 		var bot := bool(seats[p].get("bot", false))
@@ -329,7 +364,7 @@ func ending() -> bool:
 
 
 func is_paused() -> bool:
-	return hud != null and hud.paused
+	return pause_menu != null
 
 
 func _color() -> Color:
@@ -357,6 +392,9 @@ func _process(delta: float) -> void:
 			for p in bots:
 				bots[p].think()
 		_acc = minf(_acc, STEP)
+		# Jeden neuen Tag sichern: Ein Absturz kostet höchstens einen Tag.
+		if game.phase == "run" and game.day() != _saved_day:
+			save_now()
 	if _setup_dirty:
 		_setup_dirty = false
 		_setup_targets()
@@ -542,6 +580,11 @@ func _on_pointer(pos: Vector2) -> void:
 	if hud == null or game == null:
 		return
 	# Die Maus gehört zur Tastatur: Sie führt deren Hand (sitzt dort niemand, bleibt ihr nur Menü und Siegtafel).
+	if pause_menu != null:
+		var pc: StringName = pause_menu.hover(pos)
+		if pc != &"":
+			InputRouter.claim_pointer(pc)
+		return
 	var hi := _hand_for(InputRouter.KEYBOARD)
 	_use(hi)
 	hud.mouse_hand = hi >= 0 or hands.is_empty()
@@ -550,9 +593,6 @@ func _on_pointer(pos: Vector2) -> void:
 		match str(h.what):
 			"ring":
 				hud.ring_sel = int(h.i)
-				InputRouter.claim_pointer(&"accept")
-			"pause":
-				hud.pause_sel = int(h.i)
 				InputRouter.claim_pointer(&"accept")
 			"over":
 				hud.over_sel = int(h.i)
@@ -633,23 +673,17 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				_:
 					finished.emit()
 		return
-	if hud.paused:
-		if dir.y != 0.0:
-			hud.pause_sel = posmod(hud.pause_sel + int(dir.y), BHud.PAUSE_ROWS.size())
-			Audio.play("ui_move")
-		elif cmd == &"accept" and hud.pause_sel == 1:
-			quit_to_menu.emit()
-		elif cmd in [&"accept", &"back", &"start"]:
-			hud.paused = false
-			Audio.play("ui_back")
+	if pause_menu != null:
+		# Jedes Gerät am Tisch bedient das Menü (wer es öffnete, hat vielleicht den Raum verlassen).
+		pause_menu.handle(cmd)
 		return
 	if cmd == &"start":
-		_pause()
+		open_pause(device)
 		return
 	var hi := _hand_for(device)
 	if hi < 0:
 		if cmd == &"back" and hands.is_empty():
-			_pause()
+			open_pause(device)
 		return
 	_use(hi)
 	hud.hint = hi
@@ -692,14 +726,114 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				_setup_targets()
 				Audio.play("ui_back")
 			else:
-				_pause()
+				open_pause(device)
 
 
-func _pause() -> void:
-	hud.paused = true
-	hud.pause_sel = 0
+# --- Pause ------------------------------------------------------------------------
+
+## Dasselbe Pausemenü wie in den anderen Modi (mittig): Weiter, Regeln kurz, Optionen, Speichern, Neu starten,
+## Hauptmenü, Spiel beenden. Am eigenen Gerät steht die Uhr, online läuft die Partie weiter.
+func open_pause(device: int) -> void:
+	if pause_menu != null or mode == "over":
+		return
 	_all(_close_panels)
-	Audio.play("pause")
+	hud.paused = true
+	_pause_layer = CanvasLayer.new()
+	_pause_layer.layer = 10
+	add_child(_pause_layer)
+	pause_menu = PauseMenu.new()
+	pause_menu.kind = InputRouter.device_kind(device)
+	pause_menu.settings = settings
+	pause_menu.settings_path = settings_path
+	pause_menu.show_history = false
+	var rules: Array = []
+	for line in HELP_LINES:
+		rules.append(tr(line))
+	pause_menu.rules_override = "\n".join(rules)
+	pause_menu.can_save = saves()
+	if pause_menu.can_save:
+		pause_menu.quit_question = "Partie wirklich verlassen? Die Partie wird gespeichert."
+		pause_menu.exit_question = "Spiel beenden? Die Partie wird gespeichert."
+	pause_menu.can_restart = can_restart()
+	pause_menu.show_main()
+	_pause_layer.add_child(pause_menu)
+	pause_menu.resumed.connect(close_pause)
+	pause_menu.restart_confirmed.connect(func():
+		close_pause()
+		rematch_requested.emit())
+	pause_menu.exit_confirmed.connect(exit_game)
+	pause_menu.options_changed.connect(func(v: Dictionary):
+		settings = v
+		people.reduced = bool(v.get("reduce_motion", false))
+		hud.reduced = people.reduced
+		view.piece_symbols = bool(v.get("piece_symbols", false))
+		options["speed"] = str(v.get("bot_speed", Tempo.stage))
+		Settings.apply_speed({"bot_speed": options.speed})
+		_view_dirty = true
+		settings_changed.emit(v))
+	pause_menu.save_requested.connect(func():
+		var err := save_now()
+		pause_menu.show_saved("Gespeichert. Fortsetzen über das Hauptmenü." if err == "" else "✗ " + tr(err)))
+	pause_menu.quit_confirmed.connect(func():
+		save_now()
+		close_pause()
+		quit_to_menu.emit())
+	Audio.play("pause", -8.0)
+
+
+func close_pause() -> void:
+	if pause_menu == null:
+		return
+	Audio.play("pause", -10.0, 0.9)
+	_pause_layer.queue_free()
+	_pause_layer = null
+	pause_menu = null
+	hud.paused = false
+
+
+## „Neu starten“: nur am eigenen Gerät und wenn main.gd eine Revanche starten kann.
+func can_restart() -> bool:
+	return not online() and game != null and game.phase != "over" and not rematch_requested.get_connections().is_empty()
+
+
+## „Spiel beenden“ bestätigt: erst speichern (schlägt es fehl, beendet erst die zweite Bestätigung), dann schließen.
+func exit_game() -> void:
+	if saves():
+		var err := save_now()
+		if err != "" and pause_menu != null and not _exit_unsaved:
+			_exit_unsaved = true
+			pause_menu.show_saved("✗ %s Erneut beenden geht ohne Speichern." % tr(err))
+			return
+	close_pause()
+	if online():
+		quit_to_menu.emit()
+	Audio.quit_game()
+
+
+# --- Spielstand -------------------------------------------------------------------
+
+## Wird diese Partie gespeichert? Am eigenen Gerät ja (auch mit mehreren Menschen); online führt der Host die Partie,
+## dort gibt es den Wiedereinstieg über die Leitung.
+func saves() -> bool:
+	return not online() and BSave.enabled() and game != null and game.phase != "over"
+
+
+## Schreibt den Spielstand ("" oder Fehlermeldung). Ohne Speichern (Tests, online) geschieht nichts.
+func save_now() -> String:
+	if not saves():
+		return ""
+	var plain: Array = []
+	for st in seats:
+		var e := {"people": str(st.get("people", "")), "bot": bool(st.get("bot", false)), "name": str(st.get("name", ""))}
+		if e.bot:
+			e["level"] = str(st.get("level", "medium"))
+		plain.append(e)
+	var keep := {"mode": "aufbau", "board": preset, "speed": str(options.get("speed", "normal"))}
+	for k in ["test", "menu_return", "win_points"]:
+		if options.has(k):
+			keep[k] = options[k]
+	_saved_day = game.day()
+	return BSave.write(game, preset, plain, keep)
 
 
 ## Befehl des Menschen an diesem Gerät: am Tisch und am Host sofort, beim Gast als Wunsch an den Host (das Ergebnis
@@ -880,6 +1014,9 @@ func _on_game_event(kind: String, d: Dictionary) -> void:
 			if int(d.player) >= 0:
 				Audio.play("bonus", 0.0 if is_local(int(d.player)) else -8.0)
 		"win":
+			# Die Partie ist entschieden: Es gibt nichts mehr fortzusetzen.
+			if not online():
+				BSave.delete()
 			mode = "over"
 			hud.over = true
 			hud.over_sel = 0

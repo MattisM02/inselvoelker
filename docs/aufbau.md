@@ -54,6 +54,27 @@ gleichzeitig. Geräte lassen sich mischen: Tastatur (mit Maus) und Controller.
 Im Code: `b_screen.hands` hält je Mensch einen Eintrag; `_use(i)` lädt eine Hand, danach meinen `me`, der Cursor
 und die Felder der Oberfläche diesen Platz. Die Oberfläche zeichnet der Reihe nach jede Hand.
 
+## Speichern und Pause
+
+- **Spielstand:** eine Datei für die laufende Partie am eigenen Gerät (`user://saves/aufbau/partie.json`), auch
+  mit mehreren Menschen. Gesichert wird von selbst: beim Start, jeden neuen Tag (höchstens ein Tag geht verloren),
+  beim Verlassen und über „Speichern“ in der Pause. Ist die Partie entschieden, wird der Stand gelöscht.
+- **Fortsetzen:** „Fortsetzen“ im Hauptmenü nimmt die jüngste Partie aller Modi. Der Stand merkt sich keine
+  Geräte; bei mehreren Menschen wählt jeder erst seinen Platz („Wer spielt welches Volk?“).
+- **Inhalt:** derselbe ganze Stand, den ein Gast beim Wiedereinstieg vom Host bekommt (Brett, Völker, Siegziel,
+  Zustand), dazu der Zufall, die Plätze und die Optionen. Geladen wird über dieselbe Prüfung wie dort
+  (`NetAufbau.state_ok`): Eine beschädigte oder verformte Datei baut keine Partie. Die geladene Partie spielt
+  Schritt für Schritt so weiter wie die ungespeicherte (Zufall, Baufolge, Wegpunkte der Insulaner).
+- **Atomar** wie die anderen Spielstände: erst Zwischendatei (zurückgelesen), der bisherige Stand wird zur
+  Sicherung, dann umbenennen; eine unlesbare Datei wird beiseitegelegt, nie überschrieben.
+- **Online** speichert nicht auf die Platte: Dort führt der Host die Partie, und wer die Verbindung verliert,
+  steigt über die Leitung wieder ein.
+- **Pause:** dasselbe Pausemenü wie in den anderen Modi, mittig: Weiter, Regeln kurz, Optionen, Speichern,
+  Neu starten, Zurück zum Hauptmenü, Spiel beenden. Jedes Gerät am Tisch bedient es. Online hält es die Uhr
+  nicht an.
+
+Im Code: `scripts/aufbau/b_save.gd`; `b_screen.save_now()`, `start_loaded()`; `main._load_aufbau()`.
+
 ## Regeln (Phase 2)
 
 - **Startplätze** reihum und zurück wie klassisch (Siedlung + Weg); die zweite Siedlung bringt je 1 Rohstoff.
@@ -111,6 +132,7 @@ Schloss, Fehlendes steht rot an den Kosten.
 | Simulation (Dauer, Siegquote) | `tests/aufbau_sim.gd` |
 | Standbilder einer Partie | `tools/aufbau_shots.tscn` |
 | Standbilder am Sofa (drei Menschen) | `tools/aufbau_sofa_shots.tscn` |
+| Spielstand | `godot --headless --audio-driver Dummy --path . -s res://tests/aufbau_save_test.gd` |
 
 Klassisch und Archipel bleiben unberührt: Der Aufbau liest deren Bausteine (Brett, Brett-Ansicht, Kartentisch-
 Zeichnung, Münzen, Töne), ändert sie aber nicht.
@@ -123,6 +145,6 @@ Dauer 13–27 Minuten, Mitte 20 · Handelsliga 24 % · Bergvolk 23 % · Waldläu
 
 ## Offen (Phase 3 und 4)
 
-Computer in drei geprüften Stufen, Handel mit Mitspielern,
-Speichern, Anleitung in Bildern, Felder reagieren (Stümpfe, gemähte Streifen), Golden-Bilder und Layout-Matrix,
+Computer in drei geprüften Stufen, Handel mit Mitspielern, eine online gespeicherte Partie später fortsetzen,
+Anleitung in Bildern, Felder reagieren (Stümpfe, gemähte Streifen), Golden-Bilder und Layout-Matrix,
 Wahrzeichen je Volk als Modell.
