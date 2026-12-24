@@ -35,7 +35,9 @@ Rohstoffe mit drei Stufen (`VOLL` 0, `HALB` 1, `LEER` 2):
 | `grain` | korn | 0, 1 | reifes Korn → halb gemäht mit Garbe → Stoppeln |
 | `schaf` | heide | 0 dunkles Gesicht, 1 helles | volle Wolle → halb geschoren → geschoren |
 
-Deko (nur Varianten): `busch` 3, `blume` 3, `stein` 4 (3 = bemooster Findling), `heidekraut` 3, `gras` 2, `farn`, `stumpf`, `stamm`,
+Deko (nur Varianten): `busch` 5 (Laub, Wacholder, hell, Beeren, dürr), `blume` 6 (Margerite, Butterblume, rosa
+Kelch, blaue Kerzen, Mohn, bunte Wiesenecke), `stein` 4 (3 = bemooster Findling), `heidekraut` 4, `gras` 4 (kurz,
+trocken, Horst mit Rispen, Teppich), `farn` 2, `pilz` 2, `findling` 2, `totholz`, `jungbaum` 2, `stumpf`, `stamm`,
 `garbe`, `holzstapel`, `schlot` (kleiner Brennofen, Rauch an `BiProps.schlot_muendung()`), `saat` 3
 (wachsendes Korn: Keimling, grün, fast reif).
 
