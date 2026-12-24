@@ -86,7 +86,8 @@ var net_send := Callable()
 var net_gid := -1
 var net_device := KEYBOARD
 var _hold_to_show := false
-## Vorgaben: {"hold_to_show": bool, "board": Preset, "speed": Tempo}. Vor dem Einfügen setzen.
+## Vorgaben: {"hold_to_show": bool, "board": Preset, "speed": Tempo, "last_seats": Plätze der letzten Runde
+## [{people, bot, level}] (wie zuletzt: Volk je Mensch, Zahl und Stufe der Computer)}. Vor dem Einfügen setzen.
 var defaults: Dictionary = {}
 var _board_idx := 0
 ## Spielgeschwindigkeit (Settings.BOT_SPEEDS).
@@ -650,7 +651,15 @@ func add_bot(editor := BOT_DEVICE) -> bool:
 	_cancel_countdown()
 	auto_cancelled = false
 	var idx: int = free[randi() % free.size()]
-	var seat := {"device": BOT_DEVICE, "idx": idx, "locked": editor == BOT_DEVICE, "bot": true, "level": Bot.DEFAULT_LEVEL}
+	# Stufe wie beim letzten Mal an dieser Stelle (erster, zweiter, dritter Computer), sonst Mittel.
+	var bots := 0
+	for s in _seats:
+		if s.get("bot", false):
+			bots += 1
+	var level := str(_last_seat(true, bots).get("level", Bot.DEFAULT_LEVEL))
+	if not Bot.LEVELS.any(func(e): return e[0] == level):
+		level = Bot.DEFAULT_LEVEL
+	var seat := {"device": BOT_DEVICE, "idx": idx, "locked": editor == BOT_DEVICE, "bot": true, "level": level}
 	if editor != BOT_DEVICE:
 		seat["edit_by"] = editor
 	_seats.append(seat)
@@ -658,6 +667,34 @@ func add_bot(editor := BOT_DEVICE) -> bool:
 	Audio.play("join", -4.0, 0.8)
 	_pop(_seats.size() - 1, 0.9)
 	return true
+
+
+## n-ter Mensch (bot = false) bzw. n-ter Computer der letzten Runde (defaults.last_seats); leer = gab es nicht.
+func _last_seat(bot: bool, n: int) -> Dictionary:
+	var last = defaults.get("last_seats", [])
+	if not last is Array:
+		return {}
+	for st in last:
+		if st is Dictionary and bool(st.get("bot", false)) == bot:
+			if n == 0:
+				return st
+			n -= 1
+	return {}
+
+
+## So viele Plätze füllt Start auf: die kleinste Runde, oder so viele wie zuletzt, wenn wieder gleich viele
+## Menschen am Tisch sitzen (wer zuletzt gegen drei Computer spielte, bekommt wieder drei).
+func _fill_seats() -> int:
+	var last = defaults.get("last_seats", [])
+	if net_role != "" or not last is Array:
+		return min_seats()
+	var humans := 0
+	for st in last:
+		if st is Dictionary and not bool(st.get("bot", false)):
+			humans += 1
+	if humans != human_count() or humans == last.size():
+		return min_seats()
+	return clampi(last.size(), min_seats(), MAX_SEATS)
 
 
 ## Letzten Bot entfernen.
@@ -1142,9 +1179,24 @@ func _join(device: int) -> void:
 
 func _join_one(device: int) -> void:
 	_cancel_countdown()
-	# Bevorzugt ein Volk, das noch niemand gewählt oder angesehen hat.
+	# Wie zuletzt: Der n-te Mensch bekommt wieder sein Volk vom letzten Mal, wenn es noch frei ist.
 	var idx := -1
-	for i in _people_ids.size():
+	var last_name := ""
+	if not _is_net(device):
+		var mine := 0
+		for s in _seats:
+			if not s.get("bot", false) and not _is_net(int(s.device)):
+				mine += 1
+		var last := _last_seat(false, mine)
+		var was := _people_ids.find(str(last.get("people", "")))
+		if was >= 0 and not _used_by_other(was, -1):
+			idx = was
+		# Auch der selbst gewählte Name kommt wieder mit (solange ihn nicht schon jemand am Tisch trägt).
+		var named := str(last.get("name", ""))
+		if named != "" and not _seats.any(func(s): return str(s.get("name", "")) == named):
+			last_name = named
+	# Sonst bevorzugt ein Volk, das noch niemand gewählt oder angesehen hat.
+	for i in (_people_ids.size() if idx < 0 else 0):
 		var used := false
 		for s in _seats:
 			if s.idx == i:
@@ -1159,6 +1211,8 @@ func _join_one(device: int) -> void:
 				idx = i
 				break
 	_seats.append({"device": device, "idx": max(idx, 0), "locked": false})
+	if last_name != "":
+		_seats[-1]["name"] = last_name
 	var n := _seats.size() - 1
 	Audio.play("join", -2.0, Audio.JOIN_PITCH[n % Audio.JOIN_PITCH.size()])
 	if device >= 0:
@@ -1273,7 +1327,8 @@ func _try_start() -> bool:
 			_finish_bot(i)
 	# Zu wenige Plätze, aber alle Menschen bereit: mit Computern (Mittel) auffüllen.
 	if _seats.size() < min_seats() and human_count() > 0 and _humans_ready():
-		while _seats.size() < min_seats() and add_bot():
+		var fill := _fill_seats()
+		while _seats.size() < fill and add_bot():
 			pass
 	if _seats.size() < min_seats():
 		_show_hint(ControllerType.hint_text(_footer_kind(), "Mindestens %d Spieler nötig – weitere Controller: beliebige Taste, Computergegner: X." % min_seats()))

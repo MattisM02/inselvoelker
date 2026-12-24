@@ -56,6 +56,12 @@ func color() -> Color:
 	return Color(str(people.get("color", "#ffffff")))
 
 
+## Volksfarbe der 3D-Figuren: "board_color" aus balance.json, wo Licht und Dämpfung der Spielwelt eine helle
+## Volksfarbe zu blass machen (Waldläufer-Rosa), sonst dieselbe wie color().
+func board_color() -> Color:
+	return Color(str(people.get("board_color", people.get("color", "#ffffff"))))
+
+
 func mod(key: String, default_value = null):
 	return people.get("modifiers", {}).get(key, default_value)
 

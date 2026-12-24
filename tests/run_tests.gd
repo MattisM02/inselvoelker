@@ -88,7 +88,7 @@ func _initialize() -> void:
 		"test_board_topology", "test_board_numbers_and_config_errors", "test_board_resource_fairness", "test_setup_snake_order", "test_start_roll", "test_setup_rules",
 		"test_recap_sums", "test_recap_board", "test_gains_classic", "test_gains_archipel", "test_production", "test_storm_blocks_and_waldlaeufer", "test_production_shortage",
 		"test_seven_discard_storm_steal", "test_storm_must_move", "test_steal_pick", "test_steal_random", "test_steal_fan", "test_seven_single_victim_and_no_cards",
-		"test_seven_discard_long_sim", "test_seven_log_lines",
+		"test_seven_discard_long_sim", "test_seven_log_lines", "test_discard_suggestion", "test_road_start_spot",
 		"test_distance_rule_and_road_connectivity", "test_road_blocked_by_opponent",
 		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade", "test_debug_helpers",
 		"test_player_trade", "test_trade_edge_cases", "test_trade_counter", "test_dev_buy_and_timing", "test_dev_guard", "test_dev_road_building",
@@ -107,6 +107,7 @@ func _initialize() -> void:
 		"test_key_bindings", "test_hint_keys", "test_camera_stick", "test_accessibility_options",
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
 		"test_kritik_reste", "test_regel_grenzen", "test_online_resume_seats", "test_regel_luecken", "test_invarianten_kurz",
+		"test_one_coin_source", "test_coin_becomes_symbol",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
 	# --failfast: beim ersten Fehler aufhören (Mutationstests, tools/mutation.py); --zeit: Dauer je Test.
@@ -138,6 +139,7 @@ func _initialize() -> void:
 		print("  - ", f)
 	TestSaves.clear(saves)
 	print("Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
+	OS.remove_logger(_errlog)  # selbst abmelden, nicht erst beim Abbau der Skriptsprache (error_log.gd)
 	quit(0 if failed == 0 else 1)
 
 
@@ -2697,6 +2699,14 @@ func test_key_bindings() -> void:
 	# Speichern/Laden prüft: unbekannte Befehle, Esc und Doppelbelegungen fallen weg.
 	var s := Settings.sanitize({"keys": {"accept": KEY_J, "fly": KEY_K, "back": KEY_ESCAPE, "x": KEY_J}})
 	eq(s.keys, {"accept": KEY_J}, "Tastenbelegung geprüft")
+	# Rücktaste ist kein Zurück mehr (Mattis 23.12.): nicht in der Grundbelegung, alte Belegungen damit fallen weg.
+	check(not InputRouterScript.KEYS.has(KEY_BACKSPACE), "Rücktaste ist kein Befehl")
+	eq(Settings.sanitize({"keys": {"back": KEY_BACKSPACE, "x": KEY_J}}).keys, {"x": KEY_J}, "alte Belegung mit Rücktaste lädt ohne sie")
+	eq(ControllerType.button_text("keyboard", &"back"), "Esc", "Tastenbild Zurück: Esc")
+	ControllerType.on_board = true
+	eq(ControllerType.button_text("keyboard", &"back"), "Esc", "auf dem Brett: Zurück ist Esc")
+	eq(ControllerType.button_text("keyboard", &"start"), "Tab", "auf dem Brett: Pause ist Tab")
+	ControllerType.on_board = false
 	# Anzeige: Hinweise und Tastenbilder zeigen die neue Taste.
 	var router = root.get_node("InputRouter")
 	router.set_key_bindings({"accept": KEY_J})
@@ -2818,6 +2828,17 @@ func test_settings() -> void:
 	f.close()
 	eq(Settings.load_settings(TEST_SETTINGS), Settings.defaults(), "kaputte Datei -> Standard")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS))
+	# Wie zuletzt: Wahl aus „Neues Spiel“ und die letzte Runde je Modus überstehen Speichern und Laden.
+	var s2 := Settings.defaults()
+	s2.last_game = {"mode": "archipel", "controllers": 2, "players": 3, "board": "gross", "win": 12, "win_touched": true}
+	s2.last_seats = {"classic": [{"people": "bergvolk", "bot": false, "name": "Mia"}, {"people": "handelsliga", "bot": true, "level": "hard"}]}
+	eq(Settings.save_settings(s2, TEST_SETTINGS), OK, "speichern mit letzter Runde")
+	eq(Settings.load_settings(TEST_SETTINGS), s2, "letzte Wahl und letzte Runde bleiben")
+	var odd := Settings.sanitize({"last_game": {"mode": "quatsch", "controllers": 9, "board": "winzig", "fremd": 1},
+		"last_seats": {"classic": [{"people": 3}, "x", {"people": "bergvolk", "bot": "ja"}], "fremd": [{"people": "a"}]}})
+	eq(odd.last_game, {"controllers": 4}, "letzte Wahl: nur gültige Felder, begrenzt")
+	eq(odd.last_seats, {"classic": [{"people": "bergvolk", "bot": false}]}, "letzte Runde: nur gültige Plätze bekannter Modi")
+	SafeFile.delete(TEST_SETTINGS)
 	check(Settings.volume_db(0) <= -60.0, "Stufe 0 = stumm")
 	check(is_equal_approx(Settings.volume_db(Settings.VOLUME_MAX), 0.0), "volle Stufe = 0 dB")
 	# Regler hörbar gleichmäßig: jede Stufe gleich viele Dezibel.
@@ -4657,7 +4678,7 @@ func test_piece_color_balance() -> void:
 		var lit := Color(l.r * BoardView.PIECE_LIGHT.r, l.g * BoardView.PIECE_LIGHT.g, l.b * BoardView.PIECE_LIGHT.b).linear_to_srgb()
 		var dh := absf(fposmod(lit.h - c.h + 0.5, 1.0) - 0.5) * 360.0
 		check(c.s < 0.15 or dh < 2.0, "%s: unter warmem Licht wieder der Farbton aus balance.json (Abweichung %.1f°)" % [id, dh])
-	check(BoardView.piece_color(Color("#6C2A92")).b > Color("#6C2A92").b, "Purpur bekommt mehr Blau gegen das warme Licht")
+	check(BoardView.piece_color(Color("#FFAEC9")).b > Color("#FFAEC9").b, "Rosa bekommt mehr Blau gegen das warme Licht")
 	var src := FileAccess.get_file_as_string("res://assets/shaders/toon.gdshader")
 	check(src.contains("mix(c, tint.rgb * (0.4 + 0.6 * shade), key)"), "Toon-Shader färbt nur die blaue Schlüsselfarbe um, aus dem Blau bleibt nur die Helligkeit")
 
@@ -5546,6 +5567,163 @@ func test_coin_flight() -> void:
 	check(Fx.FLY_MIN_REAL * 60.0 >= 15.0, "Münzflug: auch bei „Sehr schnell“ mindestens 15 Bilder")
 
 
+## Eine Quelle für jedes Rohstoff- und Warenbild (Mattis 23.12.: „dass die Bilder aus den gleichen Generationen
+## sind“): Die Dateien in assets/icons sind genau die Münzen aus KtArt.COINS, alte Bilder gibt es nicht mehr, und die
+## fliegende Münze zeigt dieselbe Textur wie das Symbol, auf dem sie landet.
+func test_one_coin_source() -> void:
+	var KtArt = load("res://scripts/ui/kt_art.gd")
+	var ResStrip = load("res://scripts/ui/res_strip.gd")
+	var AHud = load("res://scripts/archipel/a_hud.gd")
+	var AGame = load("res://scripts/archipel/a_game.gd")
+	for r in Res.COUNT:
+		var key: String = Res.KEYS[r]
+		eq(FileAccess.get_file_as_string("res://assets/icons/res_%s.svg" % key).strip_edges(), KtArt.coin_svg(key, 64, false).strip_edges(), "Münze %s: Datei ist die aktuelle Zeichnung" % key)
+		eq(FileAccess.get_file_as_string("res://assets/icons/res_%s_klein.svg" % key).strip_edges(), KtArt.coin_svg(key, 64, true).strip_edges(), "Münze %s klein: Datei ist die aktuelle Zeichnung" % key)
+		# Flug: dieselbe Textur, die die Anzeige am Ziel in ihrer Größe zeichnet.
+		eq(Fx.coin_image(r, ResStrip.COIN), Res.icon(r).pick(Vector2(ResStrip.COIN, ResStrip.COIN)), "Flug zur Leiste %s: Bild der Leiste" % key)
+		eq(Fx.coin_image(r, Hud.RES_COIN), Res.icon(r).pick(Vector2(Hud.RES_COIN, Hud.RES_COIN)), "Flug zur Hand %s: Bild der Hand" % key)
+		eq(AHud.good_icon(r), Res.icon(r), "Archipel %s: dasselbe Bild" % key)
+	for i in KtArt.GOODS.size():
+		var key: String = KtArt.GOODS[i]
+		eq(FileAccess.get_file_as_string("res://assets/icons/ware_%s.svg" % key).strip_edges(), KtArt.coin_svg(key, 64, false).strip_edges(), "Ware %s: Datei ist die aktuelle Zeichnung" % key)
+		check(AHud.good_icon(AGame.RAW + i).resource_path.ends_with("ware_%s.svg" % key), "Ware %s: Reihenfolge wie im Spiel" % key)
+	# Kein Skript des Spiels greift mehr auf ein anderes Rohstoffbild zu oder malt einen eigenen Rahmen darum.
+	var bad := PackedStringArray()
+	var dirs := ["res://scripts"]
+	while not dirs.is_empty():
+		var d: String = dirs.pop_back()
+		for sub in DirAccess.get_directories_at(d):
+			dirs.append(d + "/" + sub)
+		for f in DirAccess.get_files_at(d):
+			if not f.ends_with(".gd"):
+				continue
+			var src := FileAccess.get_file_as_string(d + "/" + f)
+			for word in ["coin_texture", "res_texture", "cards/res_", "cards/coin_", "\"coin_\"", "\"res_\" +"]:
+				if src.contains(word):
+					bad.append("%s: %s" % [f, word])
+	check(bad.is_empty(), "kein Skript nutzt alte Rohstoffbilder (%s)" % ", ".join(bad))
+	var chip := FileAccess.get_file_as_string("res://scripts/ui/cost_chip.gd")
+	check(chip.contains("Res.icon(") and not chip.contains("Res.COLORS") and not chip.contains("draw_circle"), "Kosten: die Münze selbst, kein eigener Kreis darum")
+
+
+## Die Münze wird zum Symbol (Mattis 23.12.): Sie sinkt deckend auf Mitte und Größe des Symbols der Anzeige; im Bild
+## davor ist sie deckungsgleich (Lage, Größe, Drehung, dasselbe Bild), im Bild der Übergabe ist sie weg, die Zahl
+## springt und das Symbol pulsiert – beginnend bei genau seiner Größe, ohne aufzublitzen. Leiste und Hand.
+func test_coin_becomes_symbol() -> void:
+	var CF = load("res://scripts/view/coin_flight.gd")
+	var ResStrip = load("res://scripts/ui/res_strip.gd")
+	check(CF.sink(0.0) == 0.0 and CF.sink(1.0) == 1.0, "Einsinken: von der ruhenden Münze genau bis zum Symbol")
+	check(CF.pulse(0.0) == 0.0 and absf(CF.pulse(1.0)) < 0.0001, "Puls: schließt ohne Sprung an und endet in Ruhe")
+	var top := 0.0
+	for i in 101:
+		top = maxf(top, CF.pulse(i / 100.0))
+	check(top > 0.06 and top <= CF.PULSE, "Puls: sichtbar, aber klein (%.3f)" % top)
+	check(CF.glow(0.0) == 0.0 and CF.glow(1.0) == 0.0 and CF.glow(0.05) < 0.5, "Glanz: steigt weich an, kein Aufblitzen")
+	var g = Game.new()
+	g.setup(Game.load_config("res://data/balance.json", "standard"), P4, 5)
+	for p in g.players.size():
+		g.players[p].res = [3, 3, 3, 3, 3]
+	var bv = BoardView.new()
+	root.add_child(bv)
+	bv.build(g)
+	var hud = Hud.new()
+	root.add_child(hud)
+	if hud._players_row == null:
+		hud._ready()
+	var fx = Fx.new()
+	root.add_child(fx)
+	fx.attach(g, bv, hud)
+	hud.held_fn = fx.held
+	hud.update_players(g)
+	hud.show_hand(g, 0)
+	for n in hud._hand_res.get_child_count():
+		var field: Control = hud._hand_res.get_child(n)
+		field.position = Vector2(n * (field.size.x + Hud.HAND_RES_SEP), 0.0)
+	# „Hand klein“: Bei enger Anzeige (UI 125 %) ist die Hand verkleinert – die Münze geht in der kleineren Größe
+	# auf, zeigt aber weiter die Fassung, die die Hand zeichnet (volle Fassung, in 38 Einheiten gezeichnet).
+	for job in [[1, 2, "Leiste", ResStrip.COIN, 1.0], [0, 3, "Hand", Hud.RES_COIN, 1.0], [0, 1, "Hand klein", Hud.RES_COIN, 0.8]]:
+		var p: int = job[0]
+		var r: int = job[1]
+		var px: float = job[3]
+		var d: float = px * float(job[4])
+		var name: String = job[2]
+		# UI-Größe 125 %: logische Breite 1024, die Hand wird auf 0,8 verkleinert (hud._fit_bottom).
+		# UI-Größe 125 %: logische Breite 1024, die Hand wird auf 0,8 verkleinert.
+		hud._fit_bottom(1280.0 * float(job[4]))
+		check(is_equal_approx(hud._hand_panel.scale.x, float(job[4])), "%s: Hand im Maßstab %.1f" % [name, float(job[4])])
+		var to: Callable = fx._res_target(p, r)
+		g.players[p].res[r] += 1
+		fx._launch(r, Vector2(640, 360), to, 0.0, false, "", p, r)
+		fx._sync_held()
+		var f = fx._last_flyer
+		eq(int(hud.shown_res(p)[r]), 3, "%s: Zahl wartet, solange die Münze fliegt" % name)
+		var same_image := true
+		var opaque_sink := true
+		var last := {}
+		var done := false
+		for step in 200:
+			fx._update_flyers(1.0 / 60.0)
+			fx._sync_held()
+			if not f.active:
+				done = true
+				break
+			same_image = same_image and f.icon.texture == Res.icon(r).pick(Vector2(px, px)) and f.icon.visible and not f.bg.visible
+			if f.merge >= 0.0:
+				opaque_sink = opaque_sink and is_equal_approx(f.node.modulate.a, 1.0)
+			last = {"c": f.node.position + Fx.CARD_SIZE * 0.5, "d": Fx.COIN_D * f.node.scale.x, "rot": f.node.rotation, "count": int(hud.shown_res(p)[r]),
+				"shadow": f.shadow.modulate.a}
+		check(done, "%s: Flug endet" % name)
+		check(same_image, "%s: im ganzen Flug das Bild des Symbols, ohne eigenen Rahmen" % name)
+		check(opaque_sink, "%s: sinkt deckend ein, kein Überblenden" % name)
+		if last.is_empty():
+			continue
+		var anchor: Vector2 = to.call()
+		check((last.c as Vector2).distance_to(anchor) < 0.6, "%s: im letzten Bild auf der Mitte des Symbols (%.2f px)" % [name, (last.c as Vector2).distance_to(anchor)])
+		check(absf(float(last.d) - d) < d * 0.04, "%s: im letzten Bild so groß wie das Symbol (%.2f statt %.1f px)" % [name, float(last.d), d])
+		check(absf(float(last.rot)) < 0.001, "%s: im letzten Bild gerade wie das Symbol" % name)
+		check(float(last.shadow) < 0.03, "%s: Schatten ist unter die Münze zurückgezogen" % name)
+		eq(int(last.count), 3, "%s: Zahl springt nicht vor der Übergabe" % name)
+		# Bild der Übergabe: Münze weg, Zahl gesprungen, Symbol pulsiert ab genau seiner Größe.
+		check(not f.node.visible, "%s: Münze im Bild der Übergabe weg (kein Doppelbild)" % name)
+		eq(int(hud.shown_res(p)[r]), 4, "%s: Zahl springt im Bild der Übergabe" % name)
+		if name == "Leiste":
+			var strip = hud._res_strips[p]
+			eq(int(strip.counts[r]), 4, "Leiste: zeigt die neue Zahl")
+			check(float(strip._pulse[r]) > 0.0 and float(strip._pop[r]) > 0.0, "Leiste: Symbol pulsiert, Zahl hüpft im selben Bild")
+			check(is_equal_approx(strip.pulse_scale(r), 1.0), "Leiste: Puls beginnt bei genau der Größe der Münze")
+			strip._process(CF.PULSE_SECONDS * 0.36)
+			check(strip.pulse_scale(r) > 1.05 and strip.pulse_scale(r) * strip.coin_px() <= ResStrip.SLOT + 0.01, "Leiste: Puls sichtbar und in der Zeile (%.3f)" % strip.pulse_scale(r))
+			strip._process(CF.PULSE_SECONDS)
+			check(is_equal_approx(strip.pulse_scale(r), 1.0), "Leiste: Puls endet in Ruhe")
+		else:
+			var coin = hud._hand_res.get_child(r)
+			eq(int(coin.count), 4, "Hand: zeigt die neue Zahl")
+			check(is_equal_approx(coin.pulse_scale(), 1.0), "Hand: Puls beginnt bei genau der Größe der Münze")
+			coin._process(CF.PULSE_SECONDS * 0.36)
+			check(coin.pulse_scale() > 1.05, "Hand: Symbol pulsiert (%.3f)" % coin.pulse_scale())
+			coin._process(CF.PULSE_SECONDS)
+			check(is_equal_approx(coin.pulse_scale(), 1.0), "Hand: Puls endet in Ruhe")
+		fx.cancel_flights()
+	hud._fit_bottom(1280.0)
+	# Archipel: Die Marke landet als reine Münze (Ring ausgeblendet) und sinkt auf die Größe des Symbols ihrer Spalte.
+	var AHud = load("res://scripts/archipel/a_hud.gd")
+	var fl = AHud.GoodFloat.new()
+	check("ring_a" in fl and AHud.FLOAT_D == 28.0, "Archipel-Marke: Maß ist die Münze, der Ring blendet aus")
+	fl.free()
+	var ware = ResStrip.new()
+	ware.icons = AHud.WARE_ICONS
+	check(is_equal_approx(ware.coin_px(), ResStrip.COIN * ResStrip.ICON_OVER), "Archipel: Warensymbol meldet seine Größe")
+	ware.set_counts([0, 0, 0, 0, 0])
+	ware.set_counts([0, 1, 0, 0, 0])
+	check(is_equal_approx(ware.pulse_scale(1), 1.0) and float(ware._pulse[1]) > 0.0, "Archipel: Warensymbol pulsiert ab seiner Größe")
+	ware._process(CF.PULSE_SECONDS * 0.36)
+	check(ware.pulse_scale(1) > 1.03 and ware.pulse_scale(1) * ware.coin_px() <= ResStrip.SLOT + 0.01, "Archipel: Puls bleibt in der Zeile")
+	ware.free()
+	fx.queue_free()
+	hud.queue_free()
+	bv.queue_free()
+
+
 ## Wie tief ein Kreis (Mitte c, Halbmesser rad) in ein Rechteck ragt (0 = berührt es nicht).
 func _circle_into_rect(c: Vector2, rad: float, rect: Rect2) -> float:
 	var q := Vector2(clampf(c.x, rect.position.x, rect.end.x), clampf(c.y, rect.position.y, rect.end.y))
@@ -6413,11 +6591,9 @@ func test_dev_cards_view() -> void:
 func test_card_images() -> void:
 	var GC = load("res://scripts/ui/game_card.gd")
 	for r in Res.COUNT:
-		var t: Texture2D = GC.res_texture(r)
-		check(t != null, "Rohstoffkarte %s" % Res.KEYS[r])
-		check(GC.coin_texture(r) != null, "Münze %s" % Res.KEYS[r])
-		if t != null:
-			check(t.get_image().has_mipmaps(), "Rohstoffkarte %s mit Mipmaps" % Res.KEYS[r])
+		# Rohstoffe haben keine Kartenbilder mehr: überall die gestochene Münze (test_one_coin_source).
+		for old in ["res_", "coin_"]:
+			check(not ResourceLoader.exists("res://assets/cards/%s%s.webp" % [old, Res.KEYS[r]]), "altes Bild %s%s entfernt" % [old, Res.KEYS[r]])
 	for d in ["guard", "road_building", "discovery", "monopoly", "victory_point"]:
 		check(GC.texture("dev_" + d) != null, "Entwicklungskarte %s" % d)
 		check(Res.DEV_NAMES.has(d), "Kartenart %s gibt es im Spiel" % d)
@@ -8461,6 +8637,8 @@ func test_kritik_reste() -> void:
 	eq(UIT.balanced_lines("Computer – Waldläufer ist am Zug", title, fs, Hud.OVERLAY_TEXT_W - 12.0),
 		"Computer – Waldläufer\nist am Zug", "Zugwechsel: „ist am Zug“ bleibt beisammen")
 	eq(UIT.balanced_lines("Anna ist am Zug", title, fs, Hud.OVERLAY_TEXT_W - 12.0), "Anna ist am Zug", "kurzer Titel bleibt einzeilig")
+	var lost: String = UIT.balanced_lines("Controller von Spieler 1 getrennt", title, fs, Hud.OVERLAY_TEXT_W - 12.0)
+	check("Spieler 1" in lost, "Abdeckbild: Name „Spieler 1“ wird nicht umbrochen (%s)" % lost.c_escape())
 	var tally = load("res://scripts/ui/log_tally.gd").new()
 	var icon := PlaceholderTexture2D.new()
 	tally.head = "Ertrag"
@@ -8593,8 +8771,8 @@ func test_hint_keys() -> void:
 			for cmd in [&"accept", &"back", &"x", &"y", &"start", &"lb", &"rb", &"lt", &"rt"]:
 				var label := ControllerType.button_text("keyboard", cmd)
 				var hits: Array = km.keys().filter(func(code): return ControllerType.keycode_label(code) == label)
-				# Esc öffnet im Spiel und in der Anleitung immer die Pause (InputRouter.is_escape).
-				var ok := hits.any(func(code): return km[code] == cmd or (cmd == &"start" and board and code == KEY_ESCAPE))
+				# Esc ist überall Zurück, auch auf dem Brett (Mattis 23.12.); die Pause zeigt Tab.
+				var ok := hits.any(func(code): return km[code] == cmd)
 				if not ok:
 					wrong.append("%s %s: %s %s" % [bind, cmd, label, "auf dem Brett" if board else ""])
 		# Würfelruf: jede genannte Taste würfelt (wie A).
@@ -8708,3 +8886,42 @@ func test_online_resume_seats() -> void:
 	h.end_game()
 	check(not h.resume and h.guests.is_empty(), "Fortsetzen: nach der Partie zählt nur, wer verbunden ist")
 	h.close()
+
+
+## Abwurf-Vorschlag (QoL): genau need Karten, immer vom größten Stapel, nie mehr als vorhanden.
+func test_discard_suggestion() -> void:
+	eq(TurnActionsScript.discard_suggestion([5, 1, 1, 1, 0], 4), [4, 0, 0, 0, 0], "erst der große Stapel, bis er so klein ist wie die anderen")
+	eq(TurnActionsScript.discard_suggestion([3, 3, 2, 0, 0], 4), [2, 2, 0, 0, 0], "gleich große Stapel abwechselnd")
+	eq(TurnActionsScript.discard_suggestion([1, 0, 0, 0, 0], 3), [1, 0, 0, 0, 0], "nie mehr als auf der Hand")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for k in 200:
+		var hand: Array = []
+		for r in Res.COUNT:
+			hand.append(rng.randi_range(0, 6))
+		var need := Res.total(hand) / 2
+		var plan: Array = TurnActionsScript.discard_suggestion(hand, need)
+		check(Res.total(plan) == need and range(Res.COUNT).all(func(r): return plan[r] >= 0 and plan[r] <= hand[r]),
+			"Vorschlag gültig für %s (%s)" % [str(hand), str(plan)])
+
+
+## Straßenwahl (QoL): Der Cursor beginnt am offenen Ende der zuletzt gebauten eigenen Straße.
+func test_road_start_spot() -> void:
+	var g = fresh()
+	var e0: int = 0
+	var a: int = g.board.edges[e0].a
+	var b: int = g.board.edges[e0].b
+	g.roads[e0] = 0
+	var at_a: Array = g.board.vertices[a].edges.filter(func(ei): return ei != e0)
+	var at_b: Array = g.board.vertices[b].edges.filter(func(ei): return ei != e0)
+	var spots: Array = at_a + at_b
+	eq(TurnActionsScript.road_start_spot(g, 0, spots, -1), -1, "noch keine Straße gebaut: keine Vorgabe")
+	eq(TurnActionsScript.road_start_spot(g, 1, spots, e0), -1, "fremde Straße: keine Vorgabe")
+	check(spots.has(TurnActionsScript.road_start_spot(g, 0, spots, e0)), "Vorgabe grenzt an die letzte Straße")
+	# An einem Ende geht es schon weiter: Die Vorgabe liegt am anderen, offenen Ende.
+	g.roads[at_a[0]] = 0
+	var open_end: Array = at_b
+	check(open_end.has(TurnActionsScript.road_start_spot(g, 0, at_a.slice(1) + at_b, e0)), "Vorgabe am offenen Ende der Strecke")
+	eq(TurnActionsScript.road_start_spot(g, 0, [], e0), -1, "kein Platz an der letzten Straße: keine Vorgabe")
+	g.roads.erase(e0)
+	eq(TurnActionsScript.road_start_spot(g, 0, spots, e0), -1, "zurückgenommene Straße: keine Vorgabe")

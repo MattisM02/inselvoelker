@@ -695,7 +695,7 @@ func res_anchor(i: int, r: int) -> Vector2:
 ## Nachbarmünze, in der offenen Leiste ihr Rand und der Abstand zur Tafel.
 func res_room(i: int, r: int) -> float:
 	if hand_coin_anchor(i, r).is_finite():
-		return float(HAND_RES_SEP)
+		return float(HAND_RES_SEP) * _hand_panel.get_global_transform_with_canvas().get_scale().x
 	return ResStrip.PAD.x + STRIP_GAP
 
 
@@ -709,6 +709,23 @@ func hand_coin_anchor(i: int, r: int) -> Vector2:
 		return Vector2.INF
 	# Mitte der Münze selbst (links oben im Feld), nicht des ganzen Felds mit der Zahl-Plakette.
 	return c.get_global_transform_with_canvas() * (Vector2(c.px, c.px) * 0.5 if "px" in c else c.size * 0.5)
+
+## Für Effekte: Durchmesser (Bildpunkte) der Münze von Rohstoff r in der Hand, wenn sie gerade Spieler i zeigt, sonst
+## 0. Die Hand kann verkleinert sein (enge Anzeige, UI 125 %): Eine fliegende Münze geht in genau dieser Größe auf.
+func hand_coin_d(i: int, r: int) -> float:
+	if not hand_coin_anchor(i, r).is_finite():
+		return 0.0
+	var c: Control = _hand_res.get_child(r)
+	return (float(c.px) if "px" in c else c.size.y) * _hand_panel.get_global_transform_with_canvas().get_scale().x
+
+
+## Für Effekte: Durchmesser (Bildpunkte) der offenen Münze von Rohstoff r bei Spieler i (0 = keine Leiste).
+func res_coin_d(i: int, _r: int) -> float:
+	if i < 0 or i >= _res_strips.size():
+		return 0.0
+	var strip: Control = _res_strips[i]
+	return strip.coin_px() * strip.get_global_transform_with_canvas().get_scale().x
+
 
 ## Für Effekte: Bildschirmrechteck der offenen Rohstoffleiste von Spieler i (leer, wenn es keine gibt).
 func strip_rect(i: int) -> Rect2:
@@ -781,7 +798,7 @@ func _tile_set_active(tile: Control, p, is_active: bool) -> void:
 	tile.queue_redraw()
 
 
-## Rahmenfarbe der Tafel am Zug: die Volksfarbe, bei dunklen Völkern (Bergvolk 1,3:1, Waldläufer 1,6:1 auf Holz)
+## Rahmenfarbe der Tafel am Zug: die Volksfarbe, bei dunklen Völkern (Bergvolk 1,3:1 auf Holz)
 ## so weit aufgehellt, dass der Rahmen deutlicher ist als der matte Messingrand der anderen Tafeln (2,0:1).
 static func _turn_frame(col: Color) -> Color:
 	return UITheme.people_text(col, UITheme.WOOD, 0.0, TURN_FRAME_CONTRAST)
@@ -1684,6 +1701,8 @@ func cue(text: String, player := -1, seconds := 3.2) -> void:
 	if _game != null and player >= 0 and player < _game.players.size():
 		_cue.accent = _game.players[player].color()
 		_cue.emblem = Crest.texture(_game.players[player].people_id)
+	# Höchstens so breit wie die Lücke zwischen Spielerspalte und Protokoll (schmale Fenster, große Schrift).
+	_cue.max_w = _cue_room()
 	_cue.text = text
 	_cue.play(seconds, 0.2, 0.3)
 	_place_cue()
@@ -1702,9 +1721,22 @@ func cue_text() -> String:
 func _place_cue() -> void:
 	var vp := _vp_size()
 	# Zwischen Spielerspalte und Protokoll mittig, damit das Band das Protokoll nicht verdeckt.
+	var gap := _cue_gap()
+	_cue.place_center(Vector2(gap.x + gap.y * 0.5, 30.0 + (UITheme.HEAD_BAND_H if _head_band() else 0.0)), vp)
+
+
+## Lücke für das Hinweis-Band: (linker Rand, Breite).
+func _cue_gap() -> Vector2:
+	var vp := _vp_size()
 	var left := BOARD_MARGINS[0] as float
 	var right := vp.x - (LOG_SIZE.x + LOG_RIGHT + 8.0 if _log_panel != null and _log_panel.visible else 12.0)
-	_cue.place_center(Vector2((left + right) * 0.5, 30.0 + (UITheme.HEAD_BAND_H if _head_band() else 0.0)), vp)
+	return Vector2(left, right - left)
+
+
+## Breitestes Hinweis-Band ohne die Enden: so breit wie die Lücke (die Enden und der Rand des Bands sind
+## durchsichtig, das sichtbare Band bleibt darin).
+func _cue_room() -> float:
+	return minf(EventRibbon.MAX_W, maxf(EventRibbon.MIN_W, _cue_gap().y))
 
 
 ## Option „Bewegung reduzieren“ auch für die Bänder der HUD (setzt game_screen.apply_settings).

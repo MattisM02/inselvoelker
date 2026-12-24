@@ -4,7 +4,8 @@ extends Node
 ## Start (mit Fenster):
 ##   godot --path . --fixed-fps 60 --audio-driver Dummy --screen 1 res://tools/rohstoff_flug_video.tscn --
 ##     --mode=klassisch|archipel --log=DATEI.csv [--bilder=ORDNER] [--speed=normal] [--kamera]
-## --bilder speichert jedes Bild in 1920 x 1080 als ORDNER/b_0001.jpg … (Godots eigener Film hat immer 1280 x 720);
+##     [--groesse=1280x720] [--ui=125]
+## --bilder speichert jedes Bild (1920 x 1080, mit --groesse anders; --ui = UI-Größe in Prozent) als ORDNER/b_0001.jpg …;
 ## daraus schneidet ffmpeg das Video. Die Bildnummern sind die der CSV.
 ## Klassisch: Wurf mit viel Ertrag für mehrere Spieler → Bankhandel → Handel → Handelsmonopol → Wurf eines Computers.
 ## Archipel: zwei Würfe mit Ertrag. --kamera schwenkt die Kamera während des Flugs.
@@ -19,7 +20,8 @@ var _log_path := ""
 var _speed := "normal"
 var _camera := false
 var _shots := ""
-const SIZE := Vector2i(1920, 1080)
+var _size := Vector2i(1920, 1080)
+var _ui := 100
 var _main: Node
 var _gs
 var _log: FileAccess
@@ -36,6 +38,8 @@ func _ready() -> void:
 			"--speed": _speed = v
 			"--kamera": _camera = true
 			"--bilder": _shots = v
+			"--groesse": _size = Vector2i(int(v.get_slice("x", 0)), int(v.get_slice("x", 1)))
+			"--ui": _ui = int(v)
 	if _log_path != "":
 		_log = FileAccess.open(_log_path, FileAccess.WRITE)
 	if _shots != "":
@@ -54,7 +58,9 @@ func _big_window() -> void:
 		return
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
-	DisplayServer.window_set_size(SIZE)
+	DisplayServer.window_set_size(_size)
+	if _ui != 100:
+		get_tree().root.content_scale_factor = _ui / 100.0
 	DisplayServer.window_set_position(DisplayServer.screen_get_position(DisplayServer.window_get_current_screen()))
 
 

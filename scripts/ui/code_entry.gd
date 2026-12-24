@@ -35,6 +35,9 @@ const SLOT_PX := Vector2(44, 50)
 const FIELD_PX := Vector2(620, 50)
 
 var text := ""
+## text ist nur ein Vorschlag (der Code vom letzten Mal): Verbinden nimmt ihn, das erste getippte Zeichen oder
+## Löschen ersetzt ihn ganz.
+var suggested := false
 ## Erste Code-Taste („2“), nicht die graue „1“.
 var row := 0
 var col := 1
@@ -53,6 +56,11 @@ var _rows: Array = []
 
 func _ready() -> void:
 	text = NetCode.normalize(text)
+	if suggested and (text.length() == NetCode.SHORT_LENGTH or text.length() == NetCode.LONG_LENGTH):
+		row = KEY_ROWS.size() - 1
+		col = KEY_ROWS[row].size() - 1
+	else:
+		suggested = false
 	UITheme.menu_panel(self)
 	_build(1.0)
 	_fit.call_deferred()
@@ -263,6 +271,9 @@ func press(k: String) -> void:
 ## Zeichen anhängen (auch mehrere, z. B. aus der Zwischenablage); alles außer Code-Zeichen fällt weg.
 func type(s: String) -> void:
 	var add := NetCode.normalize(s)
+	if suggested and add != "":
+		text = ""
+	suggested = false
 	if add == "" or text.length() >= NetCode.LONG_LENGTH:
 		_sound("trade_no", -12.0)
 		return
@@ -280,9 +291,14 @@ func type(s: String) -> void:
 static var test_clipboard = null
 
 
-func paste() -> void:
+## Einladungscode in der Zwischenablage ("" = keiner).
+static func clipboard_code() -> String:
 	var clip: String = str(test_clipboard) if test_clipboard != null else (DisplayServer.clipboard_get() if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD) else "")
-	var found := NetCode.find_in(clip)
+	return NetCode.find_in(clip)
+
+
+func paste() -> void:
+	var found := clipboard_code()
 	if found == "":
 		set_note("In der Zwischenablage ist kein Code.")
 		_sound("trade_no", -10.0)
@@ -294,7 +310,8 @@ func paste() -> void:
 func _backspace() -> void:
 	if text == "":
 		return
-	text = text.left(text.length() - 1)
+	text = "" if suggested else text.left(text.length() - 1)
+	suggested = false
 	set_note("")
 	_sound("ui_back", -10.0)
 	_render()

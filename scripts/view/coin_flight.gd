@@ -3,7 +3,7 @@ extends RefCounted
 ## (a_hud.gd): Bahn, Tempo, Größe, Neigung und Schatten hängen nur vom Fortschritt k (0..1) ab. So sieht jeder Flug
 ## gleich aus und bleibt bei jeder Bildrate und jedem Spieltempo ruckfrei (das Tempo ändert nur, wie schnell k läuft).
 
-## Aufgehen in der Anzeige nach der Ruhezeit: Die Münze schrumpft in die Münze der Leiste und verblasst.
+## Aufgehen in der Anzeige nach der Ruhezeit: Die Münze sinkt in das Symbol der Anzeige (sink) und wird zu ihm.
 const MERGE_SECONDS := 0.13
 ## Bogenhöhe (logische Bildpunkte): Anteil der Strecke, mit Grenzen.
 const ARC_SHARE := 0.22
@@ -66,11 +66,37 @@ static func rest(x: float) -> Vector2:
 	return Vector2(2.0 * s * s, 1.0 + REST_PULSE * settle)
 
 
-## Aufgehen in der Anzeige, m = 0..1: (Weg-Anteil zur Mitte der Münze, Größenfaktor, Deckkraft).
+## Aufgehen ohne Symbol am Ziel (nur die Tafel, verdeckte Rohstoffe), m = 0..1: (Weg-Anteil zur Mitte,
+## Größenfaktor, Deckkraft).
 static func merge(m: float) -> Vector3:
 	m = clampf(m, 0.0, 1.0)
 	var mm := m * m
 	return Vector3(smoothstep(0.0, 1.0, m), lerpf(1.0, 0.55, mm), 1.0 - mm)
+
+
+## Einsinken in das Symbol der Anzeige, m = 0..1: Anteil des Wegs von der ruhenden Münze (Lage im Stapel, Ruhegröße)
+## zum Symbol (seine Mitte, seine Größe). Die Münze bleibt dabei deckend und zeigt dasselbe Bild wie das Symbol:
+## Bei m = 1 liegt sie deckungsgleich darauf, im selben Bild übernimmt das Symbol (pulse) und die Zahl springt.
+static func sink(m: float) -> float:
+	return smoothstep(0.0, 1.0, clampf(m, 0.0, 1.0))
+
+
+## Puls des Symbols, in dem eine Münze aufgegangen ist: so lange dauert er, so viel größer wird es höchstens.
+const PULSE_SECONDS := 0.3
+const PULSE := 0.2
+
+
+## Größenzuwachs des Symbols, x = Anteil der Pulszeit: beginnt bei 0 (schließt ohne Sprung an die eingesunkene
+## Münze an), schwillt kurz an (höchstens etwa PULSE · 0,58) und klingt weich auf 0 aus.
+static func pulse(x: float) -> float:
+	x = clampf(x, 0.0, 1.0)
+	return PULSE * sin(x * PI) * (1.0 - x)
+
+
+## Glanz des Symbols nach einer Änderung, x = Anteil der Leuchtzeit: steigt weich an statt aufzublitzen, klingt aus.
+static func glow(x: float) -> float:
+	x = clampf(x, 0.0, 1.0)
+	return smoothstep(0.0, 0.16, x) * (1.0 - x)
 
 
 ## Schatten unter der Münze: (Versatz nach unten in Bildpunkten, Größenfaktor, Deckkraft). Je höher, desto weiter

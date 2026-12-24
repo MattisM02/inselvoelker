@@ -22,3 +22,21 @@ func take() -> Array:
 	lines.clear()
 	_lock.unlock()
 	return out
+
+
+## Alle mit add() eingehängten Logger (statisch, damit release_all() sie beim Beenden findet).
+static var _added: Array = []
+
+
+## Statt OS.add_logger: merkt sich den Logger für release_all().
+static func add(logger: Logger) -> void:
+	OS.add_logger(logger)
+	_added.append(logger)
+
+
+## Vor quit() aufrufen: Logger selbst abmelden, solange kein Hintergrundfaden mehr schreibt. Sonst tut es Godot erst
+## beim Abbau der Skriptsprache, und Ein-/Austragen ist dort ohne Sperre (godotengine/godot#125144).
+static func release_all() -> void:
+	for l in _added:
+		OS.remove_logger(l)
+	_added.clear()

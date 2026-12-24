@@ -36,7 +36,7 @@ const STALL_FRAMES := 3000
 
 const KEYS := {
 	&"up": [KEY_UP, KEY_W], &"down": [KEY_DOWN, KEY_S], &"left": [KEY_LEFT, KEY_A], &"right": [KEY_RIGHT, KEY_D],
-	&"accept": [KEY_ENTER, KEY_SPACE], &"back": [KEY_BACKSPACE], &"esc": [KEY_ESCAPE], &"x": [KEY_X], &"y": [KEY_Y, KEY_Z],
+	&"accept": [KEY_ENTER, KEY_SPACE], &"back": [KEY_ESCAPE], &"esc": [KEY_ESCAPE], &"x": [KEY_X], &"y": [KEY_Y, KEY_Z],
 	&"lb": [KEY_Q], &"rb": [KEY_E], &"lt": [KEY_H], &"rt": [KEY_N], &"start": [KEY_TAB], &"explain": [KEY_I],
 	&"volk": [KEY_K], &"history": [KEY_V],
 }
@@ -74,7 +74,7 @@ var _script_log = preload("res://tests/error_log.gd").new()
 
 
 func _ready() -> void:
-	OS.add_logger(_script_log)
+	preload("res://tests/error_log.gd").add(_script_log)
 	_run.call_deferred()
 
 
@@ -97,6 +97,7 @@ func _run() -> void:
 	var errs: Array = _script_log.take().filter(func(l: String) -> bool: return l.begins_with("SCRIPT ERROR"))
 	check(errs.is_empty(), "keine Skriptfehler: %s" % str(errs.slice(0, 3)))
 	print("ARCHIPEL_INPUT_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
+	preload("res://tests/error_log.gd").release_all()
 	get_tree().quit(0 if failed == 0 else 1)
 
 

@@ -31,7 +31,7 @@ var _script_log = preload("res://tests/error_log.gd").new()
 
 
 func _ready() -> void:
-	OS.add_logger(_script_log)
+	preload("res://tests/error_log.gd").add(_script_log)
 	var saves := TestSaves.isolate("testpartie_saves")
 	# Testpartie steht nur mit --dev im Hauptmenü.
 	load("res://scripts/ui/main_menu.gd").force_dev = true
@@ -93,6 +93,7 @@ func _ready() -> void:
 	_check_no_script_errors()
 	print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	TestSaves.clear(saves)
+	preload("res://tests/error_log.gd").release_all()
 	Audio.quit_game(0 if failed == 0 else 1)
 
 
@@ -257,6 +258,7 @@ func test_lobby_bots() -> void:
 		eq(str(s.get("level", "")), "medium", "add_bot ohne Gerät: bereit mit Stufe Mittel")
 	_test_bots_keep_human_people(lobby)
 	_test_keyboard_join_any_key(lobby)
+	_test_like_last_time(lobby)
 	lobby.queue_free()
 
 
@@ -276,11 +278,52 @@ func _test_keyboard_join_any_key(lobby) -> void:
 	eq(lobby._seats.size(), 0, "Umschalttaste allein tritt nicht bei")
 	_key(KEY_ESCAPE)
 	eq(lobby._seats.size(), 0, "Esc (Zurück) tritt nicht bei")
-	_key(KEY_BACKSPACE)
-	eq(lobby._seats.size(), 0, "Rücktaste (Zurück) tritt nicht bei")
 	_key(KEY_K)
 	_key(KEY_L)
 	eq(lobby._seats.size(), 1, "weitere Taste belegt keinen zweiten Platz")
+	lobby.reset()
+
+
+## Wie zuletzt (QoL): Die Lobby schlägt das Volk der letzten Runde vor, Computer kommen mit ihrer Stufe von
+## damals, und Start füllt wieder auf so viele Plätze auf wie beim letzten Mal.
+func _test_like_last_time(lobby) -> void:
+	var ids: Array = lobby._people_ids
+	lobby.defaults["last_seats"] = [{"people": ids[2], "bot": false, "name": "Mia"}, {"people": ids[0], "bot": true, "level": "hard"},
+		{"people": ids[1], "bot": true, "level": "easy"}, {"people": ids[3], "bot": true, "level": "hard"}]
+	lobby.reset()
+	lobby._started = false
+	InputRouter.pressed.emit(0, &"accept")
+	eq(lobby._seats[0].idx, 2, "Beitritt: Volk vom letzten Mal")
+	eq(lobby.seat_name(0), "Mia", "Beitritt: selbst gewählter Name vom letzten Mal")
+	InputRouter.pressed.emit(0, &"accept")
+	var started: Array = []
+	var on_start := func(seats: Array, _o: Dictionary): started.append(seats)
+	lobby.start_requested.connect(on_start)
+	InputRouter.pressed.emit(0, &"start")
+	lobby.start_requested.disconnect(on_start)
+	if eq(started.size(), 1, "allein mit Start") and eq(started[0].size(), 4, "wie zuletzt: drei Computer statt zwei"):
+		eq(started[0].slice(1).map(func(s): return s.level), ["hard", "easy", "hard"], "Computer mit den Stufen vom letzten Mal")
+		eq(started[0][0].people, ids[2], "Mensch behält sein Volk")
+		var all: Array = started[0].map(func(s): return s.people)
+		check(all.all(func(p): return all.count(p) == 1), "jedes Volk nur einmal (%s)" % str(all))
+	# Zwei Menschen statt einem: Die Runde ist eine andere, Start füllt nur auf die kleinste Runde auf.
+	lobby.reset()
+	lobby._started = false
+	InputRouter.pressed.emit(0, &"accept")
+	InputRouter.pressed.emit(1, &"accept")
+	eq(lobby._seats[0].idx, 2, "erster Mensch: Volk vom letzten Mal")
+	check(lobby._seats[1].idx != 2, "zweiter Mensch: ein anderes, freies Volk")
+	eq(lobby.seat_name(1), "Spieler 2", "zweiter Mensch: kein fremder Name")
+	eq(lobby._fill_seats(), lobby.min_seats(), "andere Zahl Menschen: kleinste Runde")
+	# Volk vom letzten Mal schon vergeben: wie bisher das erste freie.
+	lobby.defaults["last_seats"] = [{"people": ids[1], "bot": false}, {"people": ids[1], "bot": false}]
+	lobby.reset()
+	lobby._started = false
+	InputRouter.pressed.emit(0, &"accept")
+	InputRouter.pressed.emit(1, &"accept")
+	eq(lobby._seats[0].idx, 1, "erster Mensch: sein Volk")
+	check(lobby._seats[1].idx != 1, "vergebenes Volk wird nicht doppelt vorgeschlagen")
+	lobby.defaults.erase("last_seats")
 	lobby.reset()
 
 
@@ -545,21 +588,21 @@ func test_debug_win_and_hotseat() -> void:
 	check(not gs.is_paused() and gs.hud.is_history_open(), "Pausemenü: Verlauf")
 	press(&"accept")
 	check(not gs.hud.is_history_open(), "A schließt den Verlauf")
-	# Esc öffnet im Spiel immer die Pause (Mattis 18.12.) und schließt sie wieder; Zurück = Rücktaste.
+	# Esc ist überall Zurück (Mattis 23.12.); gibt es auf dem Brett nichts abzubrechen, öffnet es die Pause.
 	var CT = load("res://scripts/ui/controller_type.gd")
-	check(CT.on_board, "auf dem Brett: Tastenbilder Esc = Pause")
-	eq(CT.key_label(&"start"), "Esc", "Tastenbild Pause auf dem Brett: Esc")
-	eq(CT.key_label(&"back"), "⌫", "Tastenbild Zurück auf dem Brett: Rücktaste")
+	check(CT.on_board, "auf dem Brett")
+	eq(CT.key_label(&"start"), "Tab", "Tastenbild Pause auf dem Brett: Tab")
+	eq(CT.key_label(&"back"), "Esc", "Tastenbild Zurück auf dem Brett: Esc")
+	check(not gs._esc_backs(KB), "nichts abzubrechen")
 	InputRouter.last_key = KEY_ESCAPE
 	press(&"back")
-	check(gs.is_paused(), "Esc öffnet die Pause")
+	check(gs.is_paused(), "Esc öffnet die Pause, wenn es nichts abzubrechen gibt")
 	check(not CT.on_board, "in der Pause: Esc = Zurück")
 	eq(CT.key_label(&"back"), "Esc", "Tastenbild Zurück in der Pause: Esc")
 	press(&"back")
 	check(not gs.is_paused(), "Esc in der Pause: weiter")
 	check(CT.on_board, "nach der Pause wieder auf dem Brett")
-	InputRouter.last_key = KEY_BACKSPACE
-	press(&"back")
+	_key(KEY_BACKSPACE)
 	check(not gs.is_paused(), "Rücktaste öffnet keine Pause")
 	InputRouter.last_key = KEY_NONE
 	# Optionen aus dem Pausemenü wirken sofort.
@@ -965,6 +1008,12 @@ func test_trade_panel() -> void:
 		eq(g.players[1].res, [1, 1, 0, 2, 0], "der Computer hat getauscht")
 		check(gs._widget == gs._main_bar, "nach dem Tausch: Aktionsleiste")
 		check(gs._trade.state.is_empty(), "nach dem Tausch ist das Angebot leer")
+		# Esc schließt das Handelsfenster (wie Zurück) und öffnet dabei keine Pause.
+		gs._on_main_choice("trade")
+		check(gs._widget is TradePanel and gs._esc_backs(KB), "Handelsfenster offen: Esc hat ein Ziel")
+		_key(KEY_ESCAPE)
+		check(gs._widget == gs._main_bar and not gs.is_paused(), "Esc schließt das Handelsfenster, keine Pause")
+		InputRouter.last_key = KEY_NONE
 	_main.queue_free()
 	await frames(2)
 
@@ -1020,6 +1069,17 @@ func test_trade_counter_view() -> void:
 	w._update()
 	w.handle(&"x")
 	eq(taken, [[1, [2, 0, 2, 0, 0], [0, 1, 0, 0, 0]]], "X nimmt genau das Angezeigte an")
+	w.free()
+	# Esc/Zurück (Mattis 24.12.): zuerst den Gegenvorschlag weglegen, dann schließt es das Handelsfenster.
+	w = TradePanel.new()
+	w.setup(hand, partners, st.duplicate(true))
+	var closed := [0]
+	w.cancelled.connect(func(): closed[0] += 1)
+	check(not w.counter().is_empty() and w.backs(), "Gegenvorschlag liegt da, Zurück wirkt")
+	w.handle(&"back")
+	eq([w.give(), w.counter(), closed[0]], [[2, 0, 0, 0, 0], {}, 0], "Zurück legt den Gegenvorschlag weg: mein Angebot")
+	w.handle(&"back")
+	eq(closed[0], 1, "noch einmal Zurück schließt das Handelsfenster")
 	w.free()
 
 
@@ -1873,6 +1933,20 @@ func test_bar_shortcuts() -> void:
 	press(&"back")
 	await frames(1)
 	check(gs._widget_bar, "B führt zurück zur Aktionsleiste (mode %s, widget %s)" % [gs.mode, str(gs._widget)])
+	# QoL: Im selben Zug bleibt die Auswahl auf der zuletzt benutzten Aktion, solange sie noch geht.
+	if gs._widget_bar:
+		eq(gs._widget.current().get("id"), "trade_menu", "zurück aus dem Handel: Auswahl bleibt auf Handeln")
+		g.players[p].res = [0, 0, 2, 2, 2]
+		gs._main_menu()
+		gs._widget.select("dev")
+		press(&"accept")
+		await frames(2)
+		if check(gs._widget_bar, "nach dem Kartenkauf: Aktionsleiste"):
+			eq(gs._widget.current().get("id"), "dev", "eine Karte gekauft: Auswahl bleibt auf „Karte kaufen“")
+			press(&"accept")
+			await frames(2)
+			check(gs._widget_bar and gs._widget.current().get("id") != "dev" and gs._widget.current().get("enabled", true),
+				"nicht mehr bezahlbar: Auswahl geht auf die erste mögliche Aktion")
 	_main.queue_free()
 	await frames(2)
 
@@ -2303,7 +2377,7 @@ func test_tutorial_fit_and_keys() -> void:
 		for s in tips:
 			check(s.length() <= 120, "kurzer Hinweis (%d Zeichen): %s" % [s.length(), s])
 		eq(bad.keys(), [], "Lektion 1: Menü und Text immer ganz im Bild, Text nie über der Hand")
-		check(tut._shown_text().contains("Esc") and not tut._shown_text().contains("+"), "Tastatur: Pause heißt Esc")
+		check(tut._shown_text().contains("Tab") and not tut._shown_text().contains("+"), "Tastatur: Pause heißt Tab")
 		InputRouter._kinds[5] = "playstation"
 		press(&"x", 5)
 		check(tut._shown_text().contains("Options") and not tut._shown_text().contains("Esc"), "Gerätewechsel: sofort die Taste des neuen Geräts")

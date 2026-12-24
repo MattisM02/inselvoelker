@@ -159,6 +159,11 @@ var _widget_bar := false
 var _board_kind := ""
 var _board_ids: Array = []
 var _board_sel := -1
+## Zuletzt gewählte Aktion der Leiste {turn, player, id}: Im selben Zug bleibt die Auswahl dort stehen, solange
+## die Aktion noch geht (zwei Karten kaufen, mehrmals handeln), statt jedes Mal nach vorn zu springen.
+var _bar_last := {}
+## Spieler -> zuletzt selbst gebaute Straße (Kante): Die nächste Straßenwahl beginnt an ihrem offenen Ende.
+var _road_last := {}
 var _board_pick: Callable
 var _board_back: Callable
 ## Geräte, die Y gerade halten (pro Gerät, damit ein Loslassen nie verloren geht).
@@ -436,7 +441,7 @@ func _end_flight() -> void:
 	create_tween().tween_property(hud, "modulate:a", 1.0, HUD_FADE)
 
 
-## Auf dem Brett: Tastenbilder zeigen Esc = Pause, ⌫ = Zurück (ControllerType.on_board).
+## Auf dem Brett (ControllerType.on_board).
 func _enter_tree() -> void:
 	ControllerType.on_board = not is_paused()
 
@@ -1232,6 +1237,14 @@ func _advance() -> void:
 			picker.confirmed.connect(func(counts): _do(_discard(p, counts)))
 			if int(_discard_draft.get("player", -1)) == p and int(_discard_draft.get("turn", -1)) == int(game.turn_number):
 				picker.restore(_discard_draft.counts, int(_discard_draft.index))
+			else:
+				# Vorschlag schon eingestellt (vom größten Stapel): A genügt, ändern geht wie immer.
+				var plan: Array = TurnActions.discard_suggestion(pl.res, need)
+				var at := 0
+				for r in Res.COUNT:
+					if int(plan[r]) > int(plan[at]):
+						at = r
+				picker.restore(plan, at)
 			_discard_draft = {}
 			hud.set_prompt("Eine 7! %s wirft %d Karten ab." % [_name(p), need])
 			hud.cue(hud._prompt.text, p)
@@ -1245,8 +1258,12 @@ func _advance() -> void:
 		P.ROAD_BUILDING:
 			var src: String = "Wegebau" if game.free_roads_source == "dev" else "Pfadfinder"
 			var what := ControllerType.hint_text(_kind_for(p), "%s: Gratis-Straße (%s), noch %d. B beendet." % [_name(p), src, game.free_roads])
-			_pick_board("edge", game.valid_road_spots(p), what,
-				func(e): _do(game.build_free_road(e)), func(): _do(game.finish_free_roads()))
+			var free_spots: Array = game.valid_road_spots(p)
+			var on_free := func(e):
+				_road_last[p] = int(e)
+				_do(game.build_free_road(e))
+			_pick_board("edge", free_spots, what, on_free, func(): _do(game.finish_free_roads()),
+				TurnActions.road_start_spot(game, p, free_spots, int(_road_last.get(p, -1))))
 			hud.cue(what, p)
 		P.MAIN:
 			# Nach einer Absage steht das Handelsfenster mit dem letzten Angebot wieder da.
@@ -2123,6 +2140,10 @@ func _main_menu() -> void:
 		bar.confirmed.connect(_on_main_choice)
 		bar.blocked.connect(_on_blocked)
 	bar.setup("", items, false)
+	if int(_bar_last.get("turn", -1)) == int(game.turn_number) and int(_bar_last.get("player", -1)) == p:
+		for it in items:
+			if str(it.get("id", "")) == str(_bar_last.id) and it.get("enabled", true):
+				bar.select(it.id)
 	_set_widget(bar, true)
 	_main_bar = bar
 	if ControllerType.is_sideways(_kind_for(p)):
@@ -2214,12 +2235,17 @@ func _player_item(v: int) -> Dictionary:
 
 func _on_main_choice(id) -> void:
 	var p: int = game.active
+	_bar_last = {"turn": int(game.turn_number), "player": p, "id": str(id)}
 	match id:
 		"undo":
 			_undo()
 		"road":
 			var spots: Array = game.valid_road_spots(p)
-			_pick_board("edge", spots, "Wo soll die Straße hin?", func(e): _do(game.build_road(e)), _advance)
+			var on_road := func(e):
+				_road_last[p] = int(e)
+				_do(game.build_road(e))
+			_pick_board("edge", spots, "Wo soll die Straße hin?", on_road, _advance,
+				TurnActions.road_start_spot(game, p, spots, int(_road_last.get(p, -1))))
 		"settlement":
 			# Alle gültigen Plätze zeigen; nicht bezahlbare (Aufpreis abseits der Küste) blass, mit Hinweis beim
 			# Wählen. Der Cursor beginnt am Ende der Straßenkette (nicht mitten in der Kette).
@@ -3006,11 +3032,13 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		toggle_volk(device)
 		return
 	# Gast: Solange der Host einen eigenen Wunsch noch nicht beantwortet hat, zählt nur die Pause-Taste.
-	if net_client != null and net_client.waiting() and cmd != &"start" and not InputRouter.is_escape(device, cmd):
-		return
-	# Esc öffnet im Spiel immer die Pause (wie Tab/+; Mattis 18.12.). Zurück auf der Tastatur: Rücktaste.
-	if InputRouter.is_escape(device, cmd) and mode != "lost" and mode != "gameover":
+	var host_busy: bool = net_client != null and net_client.waiting()
+	# Esc ist Zurück (Mattis 23.12.): bricht die laufende Auswahl ab bzw. schließt das oberste Fenster.
+	# Gibt es nichts zurückzunehmen, öffnet Esc die Pause (wie Tab/+).
+	if InputRouter.is_escape(device, cmd) and mode != "lost" and mode != "gameover" and (host_busy or not _esc_backs(device)):
 		cmd = &"start"
+	if host_busy and cmd != &"start":
+		return
 	if cmd == &"start" and mode != "lost" and mode != "gameover" and _device_in_use(device):
 		open_pause(device)
 		return
@@ -3104,6 +3132,22 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			# Nur der aktive Spieler würfelt: A halten schüttelt die Würfel in der Hand, Loslassen wirft.
 			if cmd == &"accept" and _device_owns(mode_player, device):
 				_hand.grab(device)
+
+
+## Hätte „Zurück“ von device jetzt eine Wirkung (abbrechen, schließen, zurücknehmen)? Sonst öffnet Esc die Pause.
+func _esc_backs(device: int) -> bool:
+	match mode:
+		"offer":
+			return _device_owns(mode_player, device) or _can_withdraw_offer(device)
+		"board":
+			return _device_owns(mode_player, device) and _board_back.is_valid()
+		"debug":
+			return device == _debug_device and is_instance_valid(_widget)
+		"widget":
+			if not _device_owns(mode_player, device) or not is_instance_valid(_widget):
+				return false
+			return (_widget == _main_bar and game.can_undo()) or ControllerType.widget_backs(_widget)
+	return false
 
 
 ## Testpartie: F8 öffnet die Testhilfen auch per Tastatur.
