@@ -5,12 +5,18 @@
 #                                           braucht Node >= 22, Python und Chrome mit echter Grafikkarte; dauert
 #                                           einige Minuten, weil im Browser eine ganze Partie durchläuft.
 # Lokal ansehen: python -m http.server 8377 --bind 127.0.0.1 --directory builds/web  ->  http://127.0.0.1:8377/
+# Die Musik steckt im Web nicht in index.pck (Vorgabe „Web“ schließt assets/music/ aus), sondern in
+# musik_<prüfsumme>.pck daneben; musik.json nennt das Paket. Das Spiel lädt es nach dem ersten Menübild nach
+# (scripts/platform/web_musik.gd). Alle Dateien in builds/web gehören zusammen auf den Server.
 GODOT="${GODOT:-C:/Users/Mattis/Godot/Godot_v4.8-stable_win64_console.exe}"
 PORT="${IV_VORRAT_PORT:-8391}"
 mkdir -p builds/web
+# Godot soll builds/ nie einlesen (sonst liegen .import-Dateien neben den Web-Dateien).
+[ -f builds/.gdignore ] || : > builds/.gdignore
 # Ein Vorrat aus einem älteren Stand passt nicht mehr sicher zu den Shadern: nie stehen lassen.
 rm -f builds/web/shader_vorrat.bin
 "$GODOT" --headless --audio-driver Dummy --export-release "Web" builds/web/index.html || exit 1
+"$GODOT" --headless --audio-driver Dummy -s res://tools/musik_pack.gd -- --out=builds/web || exit 1
 [ -f builds/web/index.wasm ] || { echo "Export fehlgeschlagen: builds/web/index.wasm fehlt"; exit 1; }
 
 if [ "$1" = "--vorrat" ]; then
