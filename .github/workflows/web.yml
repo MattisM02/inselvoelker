@@ -1,0 +1,92 @@
+# Web-Build: exportiert das Spiel für den Browser und spielt dort eine ganze Partie (Autoplay) in Chrome ohne Fenster.
+# Keine Veröffentlichung, kein Artefakt mit Spieldateien, keine Secrets. Kein Pflicht-Check für den Merge.
+name: web
+
+on:
+  schedule:
+    - cron: "30 2 * * *"   # nachts, nach dem Nachtlauf
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "tools/web/**"
+      - "tools/export_web.sh"
+      - "export_presets.cfg"
+      - "scripts/platform/web_env.gd"
+      - ".github/workflows/web.yml"
+
+concurrency:
+  group: web-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: "4.8"
+  GODOT: ${{ github.workspace }}/../godot/godot
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/godot
+
+      # tools/web/cdp.mjs braucht WebSocket und fetch aus Node selbst (ab 22).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Export-Vorlage Web aus dem Cache
+        id: cache-vorlage
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/godot/export_templates/${{ env.GODOT_VERSION }}.stable
+          key: godot-${{ env.GODOT_VERSION }}-vorlage-web-nothreads
+
+      - name: Export-Vorlage Web herunterladen
+        if: steps.cache-vorlage.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          name="Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable"
+          curl -fsSL -o /tmp/vorlagen.tpz "$base/$name"
+          curl -fsSL -o /tmp/SHA512-SUMS.txt "$base/SHA512-SUMS.txt"
+          (cd /tmp && grep " $name\$" SHA512-SUMS.txt | sed "s| $name\$| vorlagen.tpz|" | sha512sum -c -)
+          ziel="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$ziel"
+          # Nur die Vorlage ohne Fäden (die ganze Sammlung hat über 1 GB).
+          unzip -q -j /tmp/vorlagen.tpz "templates/web_nothreads_release.zip" "templates/version.txt" -d "$ziel"
+          rm /tmp/vorlagen.tpz
+          ls -la "$ziel"
+
+      - name: Exportieren
+        run: |
+          sh tools/export_web.sh
+          ls -la builds/web
+          # Größe des ersten Downloads im Bericht festhalten.
+          {
+            echo "### Web-Build"
+            echo ""
+            echo "| Datei | Bytes | gzip |"
+            echo "| --- | ---: | ---: |"
+            for f in index.wasm index.pck index.js index.html; do
+              echo "| $f | $(stat -c %s builds/web/$f) | $(gzip -c builds/web/$f | wc -c) |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Ganze Partie im Browser (Autoplay)
+        run: |
+          set -uo pipefail
+          google-chrome --version
+          python3 -m http.server 8391 --bind 127.0.0.1 --directory builds/web > /dev/null 2>&1 &
+          sleep 2
+          # Ohne Grafikkarte rechnet Chrome die Bilder selbst: kleines Bild, viel Geduld.
+          node tools/web/start_messen.mjs --breite=480 --hoehe=270 \
+            "--url=http://127.0.0.1:8391/?arg=--&arg=--qa-autoplay" \
+            --sekunden=2700 "--bis=RELEASE_AUTOPLAY (OK|FEHLER)" --kurz --erwarte="RELEASE_AUTOPLAY OK" | tee /tmp/web.txt
+          status=${PIPESTATUS[0]}
+          echo '```' >> "$GITHUB_STEP_SUMMARY"; tail -5 /tmp/web.txt >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"
+          exit $status

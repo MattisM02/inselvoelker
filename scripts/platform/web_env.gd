@@ -91,6 +91,14 @@ func _ready() -> void:
 	var doc := JavaScriptBridge.get_interface("document")
 	if doc != null:
 		doc.addEventListener("visibilitychange", _vis_cb)
+	_report_first_frame()
+
+
+## Das Ladebild der Seite (tools/web/shell.html) bleibt stehen, bis das Menü wirklich zu sehen ist.
+func _report_first_frame() -> void:
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	JavaScriptBridge.eval("if (window.ivBereit) { window.ivBereit(); }", true)  # i18n: aus
 
 
 func _process(delta: float) -> void:
