@@ -43,6 +43,8 @@ const FigPosen = preload("res://scripts/aufbau/inhalt/figuren/fig_posen.gd")
 const CHIPS := {"tree": Color("#c9a877"), "rock": Color("#b9b6ae"), "clay": Color("#c58a70"), "grain": Color("#e3c87a"), "schaf": Color("#f1ead6")}
 const BIRDS := 7
 const Wetter = preload("res://scripts/aufbau/inhalt/wetter/wetter.gd")
+const Look = preload("res://scripts/dorf/look.gd")
+var look: Node
 ## Vorräte am Dorfplatz und Trampelpfade kommen aus der Dekor-Bibliothek (scripts/aufbau/inhalt/dekor).
 const Dekor = preload("res://scripts/aufbau/inhalt/dekor/dekor.gd")
 ## Reihenfolge wie Res (Holz, Lehm, Wolle, Getreide, Erz).
@@ -196,6 +198,8 @@ func build(g: DGame) -> void:
 	cam_at = game.players[0].start
 	_place_camera(true)
 	sync()
+	# Weicher Boden, Kontaktschatten, Vignette (look.gd).
+	look = Look.setup(self)
 
 
 func _new_camera() -> Camera3D:
