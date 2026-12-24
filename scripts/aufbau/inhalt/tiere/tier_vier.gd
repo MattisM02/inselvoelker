@@ -1,0 +1,450 @@
+extends RefCounted
+## Vierbeiner der Tier-Bibliothek: Reh, Rehbock, Hirsch, Wildschwein, Fuchs, Ziege, Kuh, Schwein, Esel, Pferd.
+## Ein Körperbau, ein Satz Tätigkeiten; jede Art ist nur eine Zeile Maße und Farben (ARTEN).
+## Gerüst und Shader kommen aus der Figuren-Bibliothek (fig_rig.gd), gleiche INSTANCE_CUSTOM-Kanäle.
+## Vorzeichen: Bein x < 0 = nach vorn, Lauf (Unterbein) x > 0 = anwinkeln, Hals/Kopf x > 0 = senken,
+## Schwanz x > 0 = heben, Ohren x < 0 = anlegen.
+
+const FigRig = preload("res://scripts/aufbau/inhalt/figuren/fig_rig.gd")
+const N = preload("res://scripts/aufbau/inhalt/figuren/fig_netz.gd")
+
+const NAMEN: Array = ["stehen", "gehen", "aesen", "sichern", "liegen", "fliehen"]
+const STEHEN := 0
+const GEHEN := 1
+const AESEN := 2
+const SICHERN := 3
+const LIEGEN := 4
+const FLIEHEN := 5
+## Empfohlener Takt (Bogenmaß je Sekunde) bei takt = 1; je Art mal `takt`.
+const TEMPO: Array = [1.4, 6.2, 1.5, 1.1, 1.0, 13.0]
+const RUHE: Array = [STEHEN, AESEN, AESEN, SICHERN, LIEGEN]
+const GANG := GEHEN
+const FLUCHT := FLIEHEN
+const WACH := SICHERN
+const LUFT := false
+
+const RUMPF := 1
+const HALS := 2
+const KOPF := 3
+const VL := 4
+const VR := 5
+const HL := 6
+const HR := 7
+const SCHWANZ := 8
+const VL2 := 9
+const VR2 := 10
+const HL2 := 11
+const HR2 := 12
+const OHREN := 13
+
+const AUGE := Color("#2f2520")
+const HUF := Color("#3a2e27")
+const HORN := Color("#d8c9a6")
+const WEISS := Color("#f3ecdc")
+
+## Grundwerte; jede Art überschreibt, was abweicht. Längen in Metern.
+##   h = Beinlänge (Höhe der Hüfte), lang = Abstand Vorder- zu Hinterbein, breit = halber Beinabstand,
+##   rumpf = Halbachsen des Rumpfs, hals = Länge, hals_w = Winkel über der Waagerechten, hals_d = Dicke,
+##   kopf/schnauze = Breite, Höhe, Länge, kopf_w = Neigung, ohr = Länge und Breite, ohr_w = seitliche Neigung,
+##   w = Ausschlag der Beine im Gang, gal = im Galopp, sprung = Höhe des Galoppsprungs, takt = Faktor aufs Tempo.
+const GRUND := {
+	"h": 0.5, "lang": 0.5, "breit": 0.1, "rumpf": Vector3(0.16, 0.18, 0.38), "hals": 0.3, "hals_w": 1.0, "hals_d": 0.08,
+	"kopf": Vector3(0.11, 0.12, 0.16), "schnauze": Vector3(0.07, 0.07, 0.1), "kopf_w": 0.3, "ohr": Vector2(0.12, 0.06),
+	"ohr_w": 0.45, "bein_d": 0.05, "schwanz": "stummel", "schwanz_l": 0.1, "fell": Color("#a9744a"),
+	"bauch": Color("#d9c3a0"), "bein": Color("#8a5d3c"), "nase": Color("#3a2e27"), "schnauze_f": null, "hals_f": null,
+	"schwanz_f": null, "geweih": 0.0, "hoerner": 0.0, "horn_art": "bogen", "hauer": false, "kamm": false,
+	"flecken": null, "spiegel": false, "maehne": null, "bart": false, "brust": false, "euter": false, "blesse": false,
+	"w": 0.42, "gal": 0.8, "sprung": 0.1, "takt": 1.0, "aes": null, "sicher": -0.28, "heb": false, "wuehlt": false,
+	"kaut": false, "schwanz_flucht": 0.9, "scheu": 9.0, "zahm": false,
+}
+
+const ARTEN := {
+	"reh": {"spiegel": true, "heb": true, "sprung": 0.16, "scheu": 10.0},
+	"rehbock": {"spiegel": true, "heb": true, "sprung": 0.16, "geweih": 0.2, "fell": Color("#a06c44"), "scheu": 10.0},
+	"hirsch": {
+		"h": 0.85, "lang": 0.8, "breit": 0.15, "rumpf": Vector3(0.24, 0.27, 0.6), "hals": 0.5, "hals_d": 0.13,
+		"kopf": Vector3(0.16, 0.17, 0.24), "schnauze": Vector3(0.1, 0.1, 0.16), "ohr": Vector2(0.17, 0.07),
+		"bein_d": 0.075, "geweih": 0.62, "fell": Color("#8f6a48"), "hals_f": Color("#6f5038"), "bein": Color("#6f5038"),
+		"spiegel": true, "takt": 0.86, "sprung": 0.16, "scheu": 11.0,
+	},
+	"wildschwein": {
+		"h": 0.4, "lang": 0.62, "breit": 0.13, "rumpf": Vector3(0.23, 0.27, 0.5), "hals": 0.14, "hals_w": 0.15,
+		"hals_d": 0.2, "kopf": Vector3(0.2, 0.2, 0.22), "schnauze": Vector3(0.11, 0.11, 0.2), "kopf_w": 0.45,
+		"ohr": Vector2(0.09, 0.07), "ohr_w": 0.3, "bein_d": 0.07, "schwanz": "quaste", "schwanz_l": 0.2,
+		"fell": Color("#574a40"), "bauch": Color("#463b33"), "bein": Color("#3f332b"), "nase": Color("#8a6a5c"),
+		"hauer": true, "kamm": true, "w": 0.36, "gal": 0.65, "sprung": 0.05, "takt": 1.15, "aes": Vector2(0.62, 0.2), "sicher": -0.12,
+		"wuehlt": true, "schwanz_flucht": 1.6, "scheu": 6.0,
+	},
+	"fuchs": {
+		"h": 0.26, "lang": 0.36, "breit": 0.07, "rumpf": Vector3(0.1, 0.11, 0.28), "hals": 0.14, "hals_w": 0.75,
+		"hals_d": 0.065, "kopf": Vector3(0.12, 0.1, 0.11), "schnauze": Vector3(0.05, 0.045, 0.1), "kopf_w": 0.2,
+		"ohr": Vector2(0.09, 0.06), "ohr_w": 0.25, "bein_d": 0.035, "schwanz": "busch", "schwanz_l": 0.38,
+		"fell": Color("#c96f35"), "bauch": Color("#efe6d6"), "bein": Color("#3d2e26"), "brust": true,
+		"takt": 1.5, "sprung": 0.07, "schwanz_flucht": 0.45, "scheu": 8.0,
+	},
+	"ziege": {
+		"lang": 0.52, "breit": 0.11, "rumpf": Vector3(0.18, 0.2, 0.4), "hals": 0.24, "hals_w": 1.1, "hals_d": 0.09,
+		"kopf": Vector3(0.11, 0.13, 0.17), "schnauze": Vector3(0.07, 0.07, 0.09), "ohr": Vector2(0.09, 0.05),
+		"ohr_w": 1.2, "bein_d": 0.055, "schwanz": "kurz", "fell": Color("#e6dfd0"), "bauch": Color("#d6cdbb"),
+		"bein": Color("#a89d8a"), "hoerner": 0.24, "bart": true, "takt": 1.1, "scheu": 7.0,
+	},
+	"kuh": {
+		"h": 0.72, "lang": 1.0, "breit": 0.2, "rumpf": Vector3(0.33, 0.36, 0.75), "hals": 0.34, "hals_w": 0.4,
+		"hals_d": 0.18, "kopf": Vector3(0.22, 0.22, 0.26), "schnauze": Vector3(0.17, 0.14, 0.16), "kopf_w": 0.5,
+		"ohr": Vector2(0.14, 0.08), "ohr_w": 1.35, "bein_d": 0.09, "schwanz": "quaste", "schwanz_l": 0.62,
+		"fell": Color("#f0e8d8"), "bauch": Color("#e6dccb"), "bein": Color("#e0d6c4"), "schnauze_f": Color("#e2b3a6"),
+		"nase": Color("#b98478"), "flecken": Color("#6a4630"), "hoerner": 0.13, "horn_art": "kurz", "euter": true,
+		"w": 0.34, "gal": 0.5, "takt": 0.8, "sprung": 0.05, "kaut": true, "zahm": true, "scheu": 0.0, "aes": Vector2(1.25, -0.45),
+	},
+	"schwein": {
+		"h": 0.32, "lang": 0.6, "breit": 0.13, "rumpf": Vector3(0.22, 0.23, 0.48), "hals": 0.12, "hals_w": 0.15,
+		"hals_d": 0.18, "kopf": Vector3(0.18, 0.18, 0.2), "schnauze": Vector3(0.1, 0.09, 0.12), "kopf_w": 0.35,
+		"ohr": Vector2(0.1, 0.09), "ohr_w": 0.5, "bein_d": 0.065, "schwanz": "ringel", "fell": Color("#e7b3a3"),
+		"bauch": Color("#e9bfb0"), "bein": Color("#d9a394"), "nase": Color("#d08f84"), "w": 0.34, "gal": 0.55, "sprung": 0.04,
+		"takt": 1.2, "aes": Vector2(0.6, 0.2), "sicher": -0.1, "wuehlt": true, "zahm": true, "scheu": 0.0,
+	},
+	"esel": {
+		"h": 0.68, "lang": 0.7, "breit": 0.13, "rumpf": Vector3(0.2, 0.22, 0.5), "hals": 0.38, "hals_w": 0.9,
+		"hals_d": 0.12, "kopf": Vector3(0.13, 0.15, 0.24), "schnauze": Vector3(0.1, 0.1, 0.14), "kopf_w": 0.55,
+		"ohr": Vector2(0.24, 0.07), "ohr_w": 0.3, "bein_d": 0.06, "schwanz": "quaste", "schwanz_l": 0.45,
+		"fell": Color("#8d8478"), "bauch": Color("#d9d2c4"), "bein": Color("#7a7268"), "schnauze_f": Color("#e4dccd"),
+		"maehne": Color("#4a423b"), "gal": 0.68, "takt": 0.95, "sprung": 0.07, "zahm": true, "scheu": 0.0,
+	},
+	"pferd": {
+		"h": 0.95, "lang": 0.95, "breit": 0.16, "rumpf": Vector3(0.25, 0.28, 0.66), "hals": 0.55, "hals_w": 0.9,
+		"hals_d": 0.15, "kopf": Vector3(0.15, 0.17, 0.3), "schnauze": Vector3(0.11, 0.11, 0.18), "kopf_w": 0.6,
+		"ohr": Vector2(0.12, 0.06), "ohr_w": 0.2, "bein_d": 0.075, "schwanz": "schweif", "schwanz_l": 0.7,
+		"fell": Color("#7a5236"), "bauch": Color("#74492f"), "bein": Color("#4a3426"), "maehne": Color("#2e241d"),
+		"blesse": true, "takt": 0.82, "sprung": 0.12, "zahm": true, "scheu": 0.0,
+	},
+}
+
+static var _arten := {}
+static var _netze := {}
+
+
+## Alle Werte einer Art (Grundwerte + eigene).
+static func art(name: String) -> Dictionary:
+	if _arten.has(name):
+		return _arten[name]
+	var a := GRUND.duplicate()
+	a.merge(ARTEN[name], true)
+	a["name"] = name
+	if a.aes == null:
+		a.aes = Vector2(float(a.hals_w) + 1.12, -0.55)
+	_arten[name] = a
+	return a
+
+
+static func rig(name: String) -> Dictionary:
+	var a := art(name)
+	return FigRig.neu("tier_" + name, gelenke(a), NAMEN, pose.bind(a))
+
+
+static func tempo(name: String, nr: int) -> float:
+	return float(TEMPO[nr]) * float(art(name).takt)
+
+
+## Weg je Durchlauf (0 = Tätigkeit am Ort).
+static func schritt(name: String, nr: int) -> float:
+	var a := art(name)
+	if nr == GEHEN:
+		return 4.0 * float(a.h) * sin(float(a.w))
+	if nr == FLIEHEN:
+		return 6.4 * float(a.h) * sin(float(a.gal))
+	return 0.0
+
+
+## Schulterhöhe (für Abstände und Kamera).
+static func hoehe(name: String) -> float:
+	var a := art(name)
+	return _mitte(a) + float((a.rumpf as Vector3).y)
+
+
+## Länge von der Nase bis zum Schwanz.
+static func laenge(name: String) -> float:
+	var a := art(name)
+	return float((a.rumpf as Vector3).z) * 2.0 + float(a.hals) * cos(float(a.hals_w)) + float((a.kopf as Vector3).z)
+
+
+static func v(x: float, y := 0.0, z := 0.0) -> Vector3:
+	return Vector3(x, y, z)
+
+
+static func _mitte(a: Dictionary) -> float:
+	return float(a.h) + float((a.rumpf as Vector3).y) * 0.45
+
+
+static func _hals_fuss(a: Dictionary) -> Vector3:
+	var r: Vector3 = a.rumpf
+	return Vector3(0, _mitte(a) + r.y * 0.3, r.z * 0.72)
+
+
+static func _kopf_punkt(a: Dictionary) -> Vector3:
+	var w: float = a.hals_w
+	return _hals_fuss(a) + Vector3(0, sin(w), cos(w)) * float(a.hals)
+
+
+static func gelenke(a: Dictionary) -> Array:
+	var h: float = a.h
+	var r: Vector3 = a.rumpf
+	var b: float = a.breit
+	var zv: float = float(a.lang) * 0.5
+	var kopf: Vector3 = a.kopf
+	return [
+		["wurzel", -1, Vector3.ZERO],
+		["rumpf", 0, Vector3(0, _mitte(a), 0)],
+		["hals", 1, _hals_fuss(a)],
+		["kopf", 2, _kopf_punkt(a)],
+		["bein_vl", 0, Vector3(b, h, zv)],
+		["bein_vr", 0, Vector3(-b, h, zv)],
+		["bein_hl", 0, Vector3(b, h, -zv)],
+		["bein_hr", 0, Vector3(-b, h, -zv)],
+		["schwanz", 1, Vector3(0, _mitte(a) + r.y * 0.4, -r.z * 0.9)],
+		["lauf_vl", VL, Vector3(b, h * 0.5, zv)],
+		["lauf_vr", VR, Vector3(-b, h * 0.5, zv)],
+		["lauf_hl", HL, Vector3(b, h * 0.5, -zv)],
+		["lauf_hr", HR, Vector3(-b, h * 0.5, -zv)],
+		["ohren", KOPF, _kopf_punkt(a) + Vector3(0, kopf.y * 0.45, 0)],
+	]
+
+
+# --- Tätigkeiten --------------------------------------------------------------------
+
+static func pose(nr: int, t: float, p: FigRig.Pose, a: Dictionary) -> void:
+	var s := FigRig.s(t)
+	var k := FigRig.c(t)
+	var h: float = a.h
+	var zuck := FigRig.s(t * 5.0) * FigRig.puls(t, 0.3, 0.38, 0.5)
+	var wedel := FigRig.s(t * 6.0) * FigRig.puls(t, 0.55, 0.7, 0.95)
+	match nr:
+		STEHEN:
+			p.d[HALS] = v(0.04 * s, 0.22 * FigRig.puls(t, 0.1, 0.3, 0.5))
+			p.d[OHREN].z = 0.3 * zuck
+			p.d[SCHWANZ].y = 0.6 * wedel
+			p.d[RUMPF].x = 0.008 * s
+		GEHEN:
+			var w: float = a.w
+			p.d[VL].x = -w * s
+			p.d[HR].x = -w * s
+			p.d[VR].x = w * s
+			p.d[HL].x = w * s
+			# Der Lauf knickt in der ersten Hälfte des Vorschwungs (Bein noch hinten); danach streckt er sich,
+			# sonst tauchte der Huf unter den Boden.
+			var knick := maxf(0.0, -FigRig.s(t * 2.0))
+			var a_hoch := knick if k > 0.0 else 0.0
+			var b_hoch := knick if k < 0.0 else 0.0
+			p.d[VL2].x = 0.95 * a_hoch
+			p.d[HR2].x = 0.75 * a_hoch
+			p.d[VR2].x = 0.95 * b_hoch
+			p.d[HL2].x = 0.75 * b_hoch
+			p.ort.y = -h * (1.0 - cos(w * s))
+			p.d[RUMPF] = v(0.012 * FigRig.c(t * 2.0), 0, 0.022 * k)
+			p.d[HALS].x = 0.1 + 0.06 * FigRig.c(t * 2.0)
+			p.d[SCHWANZ].y = 0.22 * s
+		AESEN:
+			var aes: Vector2 = a.aes
+			var rupf := FigRig.s(t * 5.0)
+			p.d[RUMPF].x = 0.05
+			p.d[HALS] = v(aes.x + 0.05 * rupf, 0.22 * s)
+			p.d[KOPF].x = aes.y + 0.1 * rupf
+			if a.wuehlt:
+				# Wühlen: der Rüssel schiebt in langen Zügen durch den Boden.
+				p.d[KOPF].x += 0.22 * FigRig.s(t * 3.0)
+				p.d[HALS].y = 0.3 * s
+			p.d[VL].x = -0.12
+			p.d[VR].x = 0.07
+			p.d[SCHWANZ].y = 0.6 * wedel
+			p.d[OHREN].z = 0.25 * zuck
+			p.ort.y = -h * (1.0 - cos(0.12))
+		SICHERN:
+			# Kopf hoch, lauscht, schaut ruckartig nach links und rechts.
+			var blick := FigRig.puls(t, 0.1, 0.18, 0.45) - FigRig.puls(t, 0.55, 0.63, 0.9)
+			p.d[HALS] = v(float(a.sicher), 0.55 * blick)
+			p.d[KOPF] = v(-0.06, 0.3 * blick)
+			p.d[OHREN] = v(0.12, 0, 0.35 * FigRig.s(t * 4.0) * FigRig.puls(t, 0.45, 0.5, 0.6))
+			p.d[SCHWANZ].x = 0.5 * FigRig.puls(t, 0.2, 0.26, 0.4)
+			if a.heb:
+				var heb := FigRig.puls(t, 0.04, 0.16, 0.96)
+				p.d[VL].x = -0.55 * heb
+				p.d[VL2].x = 1.25 * heb
+		LIEGEN:
+			p.ort.y = -(h - 0.5 * float((a.rumpf as Vector3).y))
+			p.d[VL].x = -1.35
+			p.d[VR].x = -1.35
+			p.d[VL2].x = 2.7
+			p.d[VR2].x = 2.7
+			p.d[HL].x = -1.45
+			p.d[HR].x = -1.45
+			p.d[HL2].x = 2.5
+			p.d[HR2].x = 2.5
+			p.d[RUMPF] = v(0.01 * s, 0, 0.04)
+			p.d[HALS] = v(0.12 + 0.03 * s, 0.3 * FigRig.puls(t, 0.2, 0.4, 0.7))
+			p.d[OHREN].z = 0.3 * zuck
+			if a.kaut:
+				p.d[KOPF].z = 0.09 * FigRig.s(t * 6.0)
+		FLIEHEN:
+			var g: float = a.gal
+			var phasen := [[VL, VL2, 0.0], [VR, VR2, 0.08], [HL, HL2, 0.3], [HR, HR2, 0.38]]
+			for e in phasen:
+				p.d[e[0]].x = -g * FigRig.s(t + float(e[2]))
+				var knick := 1.1 if int(e[0]) == VL or int(e[0]) == VR else 0.7
+				p.d[e[1]].x = knick * maxf(0.0, FigRig.c(t + float(e[2])))
+			p.d[RUMPF].x = 0.11 * FigRig.c(t + 0.1)
+			p.ort.y = float(a.sprung) * maxf(0.0, FigRig.s(t + 0.6)) - h * (1.0 - cos(g * 0.62))
+			p.d[HALS].x = 0.22 + 0.09 * k
+			p.d[KOPF].x = -0.15
+			p.d[OHREN].x = -0.75
+			p.d[SCHWANZ].x = float(a.schwanz_flucht)
+
+
+# --- Mesh ---------------------------------------------------------------------------
+
+static func netz(name: String) -> ArrayMesh:
+	if _netze.has(name):
+		return _netze[name]
+	var a := art(name)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var h: float = a.h
+	var r: Vector3 = a.rumpf
+	var zv: float = float(a.lang) * 0.5
+	var yb := _mitte(a)
+	var fell: Color = a.fell
+	var bauch: Color = a.bauch
+	var st3 := N.MASKE_STOFF
+	# Rumpf mit Brust und Kruppe, heller Bauch
+	N.teil(st, N.ball(1.0, 7, 4), N.at(0, yb, 0, Vector3.ZERO, r), fell, RUMPF, st3)
+	N.teil(st, N.ball(1.0, 6, 3), N.at(0, yb + r.y * 0.06, zv * 0.8, Vector3.ZERO, Vector3(r.x * 1.02, r.y * 0.98, r.z * 0.5)), fell.darkened(0.04), RUMPF, st3)
+	N.teil(st, N.ball(1.0, 6, 3), N.at(0, yb + r.y * 0.04, -zv * 0.85, Vector3.ZERO, Vector3(r.x * 1.04, r.y * 0.96, r.z * 0.48)), fell.darkened(0.07), RUMPF, st3)
+	N.teil(st, N.ball(1.0, 6, 3), N.at(0, yb - r.y * 0.2, 0, Vector3.ZERO, Vector3(r.x * 0.86, r.y * 0.86, r.z * 0.9)), bauch, RUMPF)
+	if a.spiegel:
+		N.teil(st, N.ball(1.0, 5, 3), N.at(0, yb + r.y * 0.05, -r.z * 0.86, Vector3.ZERO, Vector3(r.x * 0.72, r.y * 0.62, r.z * 0.24)), WEISS, RUMPF)
+	if a.brust:
+		N.teil(st, N.ball(1.0, 5, 3), N.at(0, yb - r.y * 0.1, r.z * 0.8, Vector3.ZERO, Vector3(r.x * 0.78, r.y * 0.8, r.z * 0.3)), WEISS, RUMPF)
+	if a.kamm:
+		N.teil(st, N.box(0.05, r.y * 0.3, r.z * 1.3), N.at(0, yb + r.y * 0.98, r.z * 0.12, Vector3(-0.06, 0, 0)), fell.darkened(0.3), RUMPF)
+	if a.euter:
+		N.teil(st, N.ball(1.0, 5, 3), N.at(0, yb - r.y * 0.95, -zv * 0.6, Vector3.ZERO, Vector3(r.x * 0.45, r.y * 0.32, r.z * 0.24)), Color("#e2b3a6"), RUMPF)
+	if a.flecken != null:
+		var fl: Color = a.flecken
+		var orte := [[1.0, 0.2, 0.42, 0.34], [-1.0, 0.3, -0.1, 0.4], [1.0, 0.1, -0.55, 0.3], [-1.0, 0.05, 0.6, 0.26]]
+		for o in orte:
+			var gr: float = o[3]
+			N.teil(st, N.ball(1.0, 6, 3), N.at(float(o[0]) * r.x * 0.5, yb + r.y * float(o[1]), r.z * float(o[2]), Vector3.ZERO, Vector3(r.x * 0.58, r.y * (0.5 + gr), r.z * gr)), fl, RUMPF, st3)
+	_beine(st, a)
+	_hals_kopf(st, a)
+	_schwanz(st, a)
+	st.generate_normals()
+	var mesh := st.commit()
+	var weit := maxf(h + r.z, 1.0) * 1.9
+	mesh.custom_aabb = AABB(Vector3(-weit, -0.4, -weit), Vector3(weit * 2.0, weit * 2.0 + 0.6, weit * 2.0))
+	_netze[name] = mesh
+	return mesh
+
+
+static func _beine(st: SurfaceTool, a: Dictionary) -> void:
+	var h: float = a.h
+	var d: float = a.bein_d
+	var zv: float = float(a.lang) * 0.5
+	var fell: Color = a.fell
+	var bein: Color = a.bein
+	var huf := minf(0.07, h * 0.1)
+	var liste := [[1.0, zv, VL, VL2, 1.0], [-1.0, zv, VR, VR2, 1.0], [1.0, -zv, HL, HL2, 1.35], [-1.0, -zv, HR, HR2, 1.35]]
+	for e in liste:
+		var x: float = float(e[0]) * float(a.breit)
+		var z: float = e[1]
+		var dick: float = e[4]
+		N.teil(st, N.box(d * 1.3, h * 0.5 + 0.06, d * 1.4 * dick), N.at(x, h * 0.75 + 0.02, z), fell.darkened(0.08), e[2], N.MASKE_STOFF)
+		N.teil(st, N.box(d, h * 0.5 - huf + 0.01, d), N.at(x, h * 0.25 + huf * 0.5, z), bein, e[3])
+		N.teil(st, N.box(d * 1.15, huf, d * 1.3), N.at(x, huf * 0.5, z + d * 0.08), HUF, e[3])
+
+
+static func _hals_kopf(st: SurfaceTool, a: Dictionary) -> void:
+	var fell: Color = a.fell
+	var hals_f: Color = a.hals_f if a.hals_f != null else fell.darkened(0.05)
+	var hf := _hals_fuss(a)
+	var kp := _kopf_punkt(a)
+	var hw: float = a.hals_w
+	var hd: float = a.hals_d
+	var richtung := Vector3(0, sin(hw), cos(hw))
+	var fuss := hf - richtung * hd * 0.9
+	var lang := (kp - fuss).length() + hd * 0.4
+	N.teil(st, N.cyl(hd * 0.78, hd * 1.12, lang, 6), N.at(0, 0, 0, Vector3(PI * 0.5 - hw, 0, 0)).translated(fuss + richtung * lang * 0.5), hals_f, HALS, N.MASKE_STOFF)
+	var kopf: Vector3 = a.kopf
+	var schn: Vector3 = a.schnauze
+	var kxf := Transform3D(Basis.from_euler(Vector3(float(a.kopf_w), 0, 0)), kp)
+	var schn_f: Color = a.schnauze_f if a.schnauze_f != null else fell.lightened(0.12)
+	N.teil(st, N.box(kopf.x, kopf.y, kopf.z), kxf * N.at(0, 0, kopf.z * 0.28), fell.lightened(0.03), KOPF, N.MASKE_STOFF)
+	var sz := kopf.z * 0.78 + schn.z * 0.5 - 0.01
+	var sy := -(kopf.y - schn.y) * 0.5
+	N.teil(st, N.box(schn.x, schn.y, schn.z), kxf * N.at(0, sy, sz), schn_f, KOPF)
+	N.teil(st, N.box(schn.x * 0.72, schn.y * 0.5, 0.02), kxf * N.at(0, sy + schn.y * 0.22, sz + schn.z * 0.5), a.nase, KOPF)
+	if a.blesse:
+		N.teil(st, N.box(kopf.x * 0.36, 0.012, kopf.z * 0.9 + schn.z * 0.7), kxf * N.at(0, kopf.y * 0.5, kopf.z * 0.5, Vector3(0.12, 0, 0)), WEISS, KOPF)
+	if a.bart:
+		N.teil(st, N.box(0.03, 0.09, 0.035), kxf * N.at(0, sy - schn.y * 0.5 - 0.04, sz - schn.z * 0.2), fell.darkened(0.12), KOPF)
+	if a.maehne != null:
+		N.teil(st, N.box(0.045, lang * 0.95, hd * 0.75), N.at(0, 0, 0, Vector3(PI * 0.5 - hw, 0, 0)).translated(fuss + richtung * lang * 0.52 + Vector3(0, cos(hw), -sin(hw)) * hd * 0.85), a.maehne, HALS)
+		N.teil(st, N.box(kopf.x * 0.5, 0.04, kopf.z * 0.5), kxf * N.at(0, kopf.y * 0.52, kopf.z * 0.12), a.maehne, KOPF)
+	for side in [1.0, -1.0]:
+		var s: float = side
+		N.teil(st, N.box(0.02, kopf.y * 0.22, kopf.y * 0.22), kxf * N.at(s * kopf.x * 0.5, kopf.y * 0.14, kopf.z * 0.42), AUGE, KOPF)
+		var ohr: Vector2 = a.ohr
+		var ow: float = a.ohr_w
+		N.teil(st, N.box(ohr.y, ohr.x, 0.025), kxf * N.at(s * (kopf.x * 0.4 + sin(ow) * ohr.x * 0.5), kopf.y * 0.42 + cos(ow) * ohr.x * 0.5, 0.0, Vector3(0, 0, -ow * s)), fell.darkened(0.12), OHREN, N.MASKE_STOFF)
+		if a.hauer:
+			N.teil(st, N.box(0.022, 0.07, 0.022), kxf * N.at(s * schn.x * 0.52, sy + schn.y * 0.1, sz + schn.z * 0.18, Vector3(-0.3, 0, -0.3 * s)), HORN.lightened(0.3), KOPF)
+		var g: float = a.geweih
+		if g > 0.0:
+			var dg := 0.014 + 0.035 * g
+			var fuss_g := Vector3(s * kopf.x * 0.3, kopf.y * 0.48, kopf.z * 0.1)
+			var stange := Basis.from_euler(Vector3(-0.5, 0, -0.42 * s))
+			N.teil(st, N.box(dg, g, dg), kxf * Transform3D(stange, fuss_g + stange * Vector3(0, g * 0.5, 0)), HORN.darkened(0.28), KOPF)
+			var enden := [[0.18, 0.32, 1.25], [0.52, 0.3, 1.05], [0.95, 0.26, 0.7]] if g > 0.3 else [[0.5, 0.42, 1.1]]
+			for e in enden:
+				var ast := Basis.from_euler(Vector3(-0.5 + float(e[2]), 0, -0.3 * s))
+				var ab: Vector3 = fuss_g + stange * Vector3(0, g * float(e[0]), 0)
+				N.teil(st, N.box(dg * 0.8, g * float(e[1]), dg * 0.8), kxf * Transform3D(ast, ab + ast * Vector3(0, g * float(e[1]) * 0.5, 0)), HORN.darkened(0.2), KOPF)
+		var ho: float = a.hoerner
+		if ho > 0.0:
+			var fuss_h := Vector3(s * kopf.x * 0.26, kopf.y * 0.48, kopf.z * 0.12)
+			if a.horn_art == "kurz":
+				var quer := Basis.from_euler(Vector3(0.2, 0, -1.0 * s))
+				N.teil(st, N.box(0.035, ho, 0.035), kxf * Transform3D(quer, fuss_h + quer * Vector3(0, ho * 0.5, 0)), HORN, KOPF)
+			else:
+				# Bogen aus zwei Stücken: erst hoch, dann nach hinten.
+				var eins := Basis.from_euler(Vector3(-0.8, 0, -0.1 * s))
+				var zwei := Basis.from_euler(Vector3(-1.75, 0, -0.16 * s))
+				var knick: Vector3 = fuss_h + eins * Vector3(0, ho * 0.55, 0)
+				N.teil(st, N.box(0.04, ho * 0.6, 0.045), kxf * Transform3D(eins, fuss_h + eins * Vector3(0, ho * 0.28, 0)), HORN.darkened(0.25), KOPF)
+				N.teil(st, N.box(0.03, ho * 0.55, 0.035), kxf * Transform3D(zwei, knick + zwei * Vector3(0, ho * 0.25, 0)), HORN.darkened(0.15), KOPF)
+
+
+static func _schwanz(st: SurfaceTool, a: Dictionary) -> void:
+	var r: Vector3 = a.rumpf
+	var fuss := Vector3(0, _mitte(a) + r.y * 0.4, -r.z * 0.9)
+	var fell: Color = a.fell
+	var farbe: Color = a.schwanz_f if a.schwanz_f != null else fell.darkened(0.1)
+	var l: float = a.schwanz_l
+	match str(a.schwanz):
+		"stummel":
+			N.teil(st, N.ball(1.0, 5, 2), N.at(fuss.x, fuss.y - l * 0.3, fuss.z - l * 0.3, Vector3.ZERO, Vector3(l * 0.5, l * 0.7, l * 0.5)), WEISS if a.spiegel else farbe, SCHWANZ)
+		"kurz":
+			N.teil(st, N.box(0.045, l, 0.035), N.at(fuss.x, fuss.y + l * 0.3, fuss.z - l * 0.25, Vector3(-0.7, 0, 0)), farbe, SCHWANZ, N.MASKE_STOFF)
+		"busch":
+			# Nach hinten unten, zur Spitze dicker, weiße Spitze.
+			var neig := -(PI * 0.5 + 0.42)
+			var achse := Basis.from_euler(Vector3(neig, 0, 0)) * Vector3.UP
+			var dicke := r.x * 0.8
+			N.teil(st, N.cyl(dicke, dicke * 0.5, l * 0.8, 6), N.at(0, 0, 0, Vector3(neig, 0, 0)).translated(fuss + achse * l * 0.4), fell, SCHWANZ, N.MASKE_STOFF)
+			N.teil(st, N.ball(1.0, 6, 3), N.at(0, 0, 0, Vector3(neig, 0, 0), Vector3(dicke, l * 0.22, dicke)).translated(fuss + achse * l * 0.82), WEISS, SCHWANZ)
+		"quaste":
+			N.teil(st, N.box(0.03, l * 0.75, 0.03), N.at(fuss.x, fuss.y - l * 0.36, fuss.z - 0.03), farbe, SCHWANZ)
+			N.teil(st, N.box(0.06, l * 0.28, 0.05), N.at(fuss.x, fuss.y - l * 0.86, fuss.z - 0.03), fell.darkened(0.45), SCHWANZ)
+		"schweif":
+			var mf: Color = a.maehne if a.maehne != null else farbe
+			N.teil(st, N.box(0.1, l, 0.08), N.at(fuss.x, fuss.y - l * 0.46, fuss.z - 0.07, Vector3(0.16, 0, 0)), mf, SCHWANZ)
+		"ringel":
+			N.teil(st, N.box(0.03, 0.03, 0.08), N.at(fuss.x, fuss.y, fuss.z - 0.03), farbe, SCHWANZ)
+			N.teil(st, N.box(0.03, 0.07, 0.03), N.at(fuss.x, fuss.y + 0.03, fuss.z - 0.08), farbe, SCHWANZ)
