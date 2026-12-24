@@ -7,6 +7,12 @@ const DGame = preload("res://scripts/dorf/d_game.gd")
 const DMesh = preload("res://scripts/dorf/d_mesh.gd")
 ## Gebäude kommen aus der Inhalts-Bibliothek (scripts/aufbau/inhalt/gebaeude, eigene Bauart je Volk).
 const Gebaeude = preload("res://scripts/aufbau/inhalt/gebaeude/gebaeude.gd")
+## Quellen, Bewuchs, Bodenfarben und Wind kommen aus der Biom-Bibliothek (scripts/aufbau/inhalt/biome).
+const BiProps = preload("res://scripts/aufbau/inhalt/biome/bi_props.gd")
+const BiMesh = preload("res://scripts/aufbau/inhalt/biome/bi_mesh.gd")
+const BiFarben = preload("res://scripts/aufbau/inhalt/biome/bi_farben.gd")
+## Baumarten im Wald (Variante der Bibliothek): viel Tanne, dazu Laubbaum, Birke, junge Tanne.
+const TREE_MIX: Array = [0, 0, 0, 1, 0, 2, 1, 3]
 const KtArt = preload("res://scripts/ui/kt_art.gd")
 const Res = preload("res://scripts/core/res.gd")
 
@@ -18,15 +24,6 @@ const CLAY_TINT := Color("#ad6d57")
 const ROCK_TINT := Color("#9a988f")
 const PATH := Color("#cdb994")
 const MAX_PEOPLE := 80
-## Boden je Landschaft (Grundton, zweiter Ton für Flecken): an der Farbe erkennt man, was dort zu holen ist.
-const BIOME_GROUND := {
-	"wiese": [Color("#9db772"), Color("#b7b97c")],
-	"wald": [Color("#5d7a48"), Color("#526d40")],
-	"fels": [Color("#a3a097"), Color("#8b8982")],
-	"lehm": [Color("#b9795e"), Color("#a5664f")],
-	"korn": [Color("#dcc57c"), Color("#cdb466")],
-	"heide": [Color("#a9b980"), Color("#b295ac")],
-}
 ## Höhere Kamera (Mattis 24.12.2026): erhöhter, leicht schräger Blick über ein größeres Stück Land.
 const PITCH_MIN := 38.0
 const PITCH_MAX := 70.0
@@ -42,8 +39,8 @@ const BIRDS := 7
 var _tools: Array = []
 var _gear: Array = []
 var _banners: Array = []
-var _sway_tree: ShaderMaterial
-var _sway_grass: ShaderMaterial
+## Gezeigte Abbau-Stufe je Quelle (BiProps.VOLL / HALB / LEER).
+var _stage := {}
 var _shaken := {}
 var _sheep: Array = []
 var _birds: MultiMesh
@@ -67,7 +64,6 @@ var _loads: Array = []
 ## Je Art der Quelle: {"mm": MultiMesh, "ids": [Knoten-Nummer je Instanz]}; Bäume in zwei Formen.
 var _node_mm := {}
 var _node_slot := {}
-var _stumps: MultiMesh
 var _built := {}
 var _prev := {}
 var _face := {}
@@ -184,7 +180,9 @@ func _ground_color(x: float, z: float, i: int, j: int, k: int) -> Color:
 	var jx := (_jitter(i, j, k + 7) - 0.5) * game.cell * 1.3
 	var jz := (_jitter(j, i, k + 3) - 0.5) * game.cell * 1.3
 	var biome := game.biome_at(x + jx, z + jz)
-	var tones: Array = BIOME_GROUND[biome]
+	# Grundton und Fleck (Zweitmerkmal) je Landschaft aus der Biom-Bibliothek.
+	var pal: Array = BiFarben.palette(biome)
+	var tones: Array = [pal[0], pal[3]]
 	var fleck := game._noise(x * 0.16 + 11.0, z * 0.16 + 5.0)
 	var col: Color = (tones[0] as Color).lerp(tones[1], smoothstep(0.5, 0.72, fleck) if biome != "heide" else smoothstep(0.5, 0.6, game._noise(x * 0.3 + 3.0, z * 0.3 + 9.0)) * 0.8)
 	col = col.lerp(HILL, smoothstep(game.play_r * 0.92, game.play_r + 14.0, at.length()))
@@ -230,15 +228,6 @@ func ground(x: float, z: float) -> float:
 	return game.height(x, z)
 
 
-func _sway(bend: float) -> ShaderMaterial:
-	var sh := Shader.new()
-	sh.code = DMesh.SWAY_SHADER
-	var mat := ShaderMaterial.new()
-	mat.shader = sh
-	mat.set_shader_parameter("bend", bend)
-	return mat
-
-
 func _mm(mesh: Mesh, count: int, colors := false, custom := false, mat: Material = null) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -259,70 +248,96 @@ func _mm(mesh: Mesh, count: int, colors := false, custom := false, mat: Material
 func _node_xf(nd: Dictionary, scale := 1.0) -> Transform3D:
 	var v := int(nd["var"])
 	var s := scale
-	match str(nd.kind):
-		"tree":
-			s = (0.85 + 0.4 * float(v % 97) / 96.0) * scale
-		"rock":
-			s = 1.3 * scale
-		"grain":
-			s = 1.5 * scale
-	var basis := Basis.from_euler(Vector3(0, float(v % 628) * 0.01, 0)).scaled(Vector3(s, s * (0.9 + 0.25 * float(v % 13) / 12.0), s))
+	if str(nd.kind) == "tree":
+		s = (0.9 + 0.35 * float(v % 97) / 96.0) * scale
+	var basis := Basis.from_euler(Vector3(0, float(v % 628) * 0.01, 0)).scaled(Vector3(s, s * (0.92 + 0.2 * float(v % 13) / 12.0), s))
 	return Transform3D(basis, Vector3(nd.x, ground(nd.x, nd.z) - 0.05, nd.z))
 
 
+## Variante der Quelle in der Biom-Bibliothek.
+func node_variant(nd: Dictionary) -> int:
+	var v := int(nd["var"])
+	if str(nd.kind) == "tree":
+		return int(TREE_MIX[v % TREE_MIX.size()])
+	return v % BiProps.varianten(str(nd.kind))
+
+
+## Abbau-Stufe einer Quelle: voll, halb (ab der Hälfte: Baum liegt, Fels angebrochen, Korn halb gemäht), leer.
+func node_stage(nd: Dictionary) -> int:
+	var left := int(nd.left)
+	if left <= 0:
+		return BiProps.LEER
+	return BiProps.HALB if left * 2 <= int(game.cfg.nodes[nd.kind].amount) else BiProps.VOLL
+
+
+const HIDDEN := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3(0, -50, 0))
+
+
+## Je Art, Variante und Stufe ein MultiMesh; jede Quelle hat in allen drei Stufen denselben Platz und ist in genau
+## einer sichtbar.
 func _build_nodes() -> void:
-	var lists := {"pine": [], "leafy": [], "rock": [], "clay": [], "grain": [], "schaf": []}
-	_sway_tree = _sway(0.0035)
-	_sway_grass = _sway(0.09)
+	var lists := {}
 	for nd in game.nodes:
-		var key := str(nd.kind)
-		if key == "tree":
-			key = "leafy" if int(nd["var"]) % 4 == 0 else "pine"
+		var key := "%s|%d" % [nd.kind, node_variant(nd)]
+		if not lists.has(key):
+			lists[key] = []
+		_node_slot[int(nd.id)] = [key, (lists[key] as Array).size()]
 		lists[key].append(int(nd.id))
-	var meshes := {"pine": DMesh.pine(), "leafy": DMesh.leafy(), "rock": DMesh.rock(), "clay": DMesh.clay(), "grain": DMesh.grain(),
-		"schaf": DMesh.wild_sheep()}
+		if str(nd.kind) == "schaf":
+			_sheep.append(int(nd.id))
 	for key in lists:
-		var ids: Array = lists[key]
-		var wind: Material = _sway_tree if key == "pine" or key == "leafy" else (_sway_grass if key == "grain" else null)
-		var mm := _mm(meshes[key], ids.size(), key == "pine" or key == "leafy", false, wind)
-		mm.visible_instance_count = ids.size()
-		if key == "schaf":
-			_sheep = ids.duplicate()
-		for k in ids.size():
-			var nd: Dictionary = game.nodes[ids[k]]
-			_node_slot[int(nd.id)] = [key, k]
-			if mm.use_colors:
-				var t := float(int(nd["var"]) % 53) / 52.0
-				mm.set_instance_color(k, Color(0.9 + 0.2 * t, 0.92 + 0.14 * (1.0 - t), 0.88 + 0.1 * t))
-		_node_mm[key] = mm
-	_stumps = _mm(DMesh.stump(), lists.pine.size() + lists.leafy.size())
+		var parts: PackedStringArray = str(key).split("|")
+		var count: int = (lists[key] as Array).size()
+		var stages: Array = []
+		for stage in BiProps.STUFEN:
+			var mm := _mm(BiProps.mesh(parts[0], stage, int(parts[1])), count, false, false, BiMesh.material())
+			mm.visible_instance_count = count
+			for k in count:
+				mm.set_instance_transform(k, HIDDEN)
+			stages.append(mm)
+		_node_mm[key] = stages
 	_refresh_nodes()
 
 
-## Abgeerntete Quellen verschwinden (Baum: Stumpf bleibt), Fels und Grube schrumpfen mit dem Vorrat.
+func _node_set(id: int, stage: int, xf: Transform3D) -> void:
+	var slot: Array = _node_slot[id]
+	(_node_mm[slot[0]][stage] as MultiMesh).set_instance_transform(slot[1], xf)
+
+
+## Zeigt die Quelle in ihrer Stufe (und nur dort).
+func _show_stage(nd: Dictionary, stage: int) -> void:
+	var id := int(nd.id)
+	_stage[id] = stage
+	for k in BiProps.STUFEN:
+		_node_set(id, k, _node_xf(nd) if k == stage else HIDDEN)
+
+
+## Alle Quellen auf den Stand des Regelkerns bringen (Start, Laden, nach Ereignissen).
 func _refresh_nodes() -> void:
-	var stumps := 0
 	for nd in game.nodes:
-		var slot: Array = _node_slot[int(nd.id)]
-		var mm: MultiMesh = _node_mm[slot[0]]
-		var left := int(nd.left)
-		var full := float(game.cfg.nodes[nd.kind].amount)
-		if left <= 0 and str(nd.kind) == "schaf":
-			# Geschoren: das Schaf bleibt, schmal und ohne Wolle.
-			mm.set_instance_transform(slot[1], _node_xf(nd, 0.62))
-		elif left <= 0:
-			if not _is_falling(int(nd.id)):
-				mm.set_instance_transform(slot[1], Transform3D(Basis().scaled(Vector3.ZERO), Vector3(nd.x, -50, nd.z)))
-			if str(nd.kind) == "tree":
-				_stumps.set_instance_transform(stumps, _node_xf(nd))
-				stumps += 1
-		elif str(nd.kind) == "tree":
-			mm.set_instance_transform(slot[1], _node_xf(nd))
-		elif str(nd.kind) == "schaf":
-			mm.set_instance_transform(slot[1], _node_xf(nd))
-		else:
-			mm.set_instance_transform(slot[1], _node_xf(nd, 0.55 + 0.45 * left / full))
-	_stumps.visible_instance_count = stumps
+		var stage := node_stage(nd)
+		if int(_stage.get(int(nd.id), -1)) != stage and not _is_falling(int(nd.id)):
+			_show_stage(nd, stage)
+
+
+## Die Quelle hat eine Stufe gewechselt, während an ihr gearbeitet wird: Der Baum fällt, sonst staubt es kurz.
+func _restage(nd: Dictionary) -> void:
+	var id := int(nd.id)
+	var stage := node_stage(nd)
+	if int(_stage.get(id, -1)) == stage or _is_falling(id):
+		return
+	var at := Vector3(nd.x, ground(nd.x, nd.z) + 0.4, nd.z)
+	if str(nd.kind) == "tree" and int(_stage.get(id, -1)) == BiProps.VOLL and not reduced:
+		_falling.append({"id": id, "t": 0.0})
+		return
+	_show_stage(nd, stage)
+	match str(nd.kind):
+		"rock":
+			puff(at, Color("#b5b2aa"), 7)
+		"clay":
+			puff(at, Color("#c58a70"), 6)
+		"tree":
+			puff(at, Color("#c9b48a"), 6)
 
 
 func _is_falling(id: int) -> bool:
@@ -332,33 +347,30 @@ func _is_falling(id: int) -> bool:
 	return false
 
 
-## Ein gefällter Baum kippt um und versinkt.
+## Für den Bildschirm (Ereignis „gone“): Die Stufe folgt dem Regelkern.
 func fell(id: int) -> void:
-	if reduced or not _node_slot.has(id) or str(game.nodes[id].kind) != "tree":
-		return
-	_falling.append({"id": id, "t": 0.0})
-	var nd: Dictionary = game.nodes[id]
-	puff(Vector3(nd.x, ground(nd.x, nd.z) + 0.4, nd.z), Color("#c9b48a"), 10)
+	if _node_slot.has(id):
+		_restage(game.nodes[id])
 
 
+## Ein gefällter Baum kippt um; danach liegt der Stamm am Stumpf (oder nur noch der Stumpf).
 func _fall_tick(delta: float) -> void:
 	for k in range(_falling.size() - 1, -1, -1):
 		var f: Dictionary = _falling[k]
 		f.t = float(f.t) + delta
 		var nd: Dictionary = game.nodes[int(f.id)]
-		var slot: Array = _node_slot[int(f.id)]
-		var mm: MultiMesh = _node_mm[slot[0]]
 		var t := float(f.t)
-		if t >= 1.6:
+		if t >= 1.15:
 			_falling.remove_at(k)
-			mm.set_instance_transform(slot[1], Transform3D(Basis().scaled(Vector3.ZERO), Vector3(nd.x, -50, nd.z)))
+			_show_stage(nd, node_stage(nd))
+			puff(Vector3(nd.x, ground(nd.x, nd.z) + 0.4, nd.z), Color("#c9b48a"), 10)
 			continue
 		var xf := _node_xf(nd)
-		var tip := minf(1.0, t / 0.9)
-		var lean := Basis(Vector3(1, 0, 0.4).normalized(), tip * tip * 1.45)
+		var tip := minf(1.0, t / 1.0)
+		# Der Stamm der Bibliothek liegt längs +X: dorthin fällt der Baum.
+		var lean := Basis(xf.basis.z.normalized(), -tip * tip * 1.5)
 		xf.basis = lean * xf.basis
-		xf.origin.y -= maxf(0.0, t - 1.0) * 1.2
-		mm.set_instance_transform(slot[1], xf)
+		_node_set(int(f.id), BiProps.VOLL, xf)
 
 
 ## Wald jenseits der Lichtung (nur Kulisse): dichte Tannen auf den Höhen bis zum Horizont.
@@ -373,7 +385,7 @@ func _build_far_forest() -> void:
 		var at := Vector2.from_angle(rng.randf() * TAU) * r
 		if absf(at.x) < game.half - 1.0 and absf(at.y) < game.half - 1.0:
 			spots.append(at)
-	var mm := _mm(DMesh.pine(), spots.size(), true, false, _sway_tree)
+	var mm := _mm(BiProps.mesh("tree", BiProps.VOLL, 0), spots.size(), false, false, BiMesh.material())
 	mm.visible_instance_count = spots.size()
 	for k in spots.size():
 		var at: Vector2 = spots[k]
@@ -381,41 +393,43 @@ func _build_far_forest() -> void:
 		var s := 1.0 + far * 0.9 + rng.randf() * 0.45
 		mm.set_instance_transform(k, Transform3D(Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)).scaled(Vector3(s, s * 1.1, s)),
 			Vector3(at.x, ground(at.x, at.y) - 0.1, at.y)))
-		var t := rng.randf()
-		mm.set_instance_color(k, Color(0.78 + 0.2 * t, 0.86 + 0.12 * t, 0.8 + 0.12 * t))
 
 
-## Bewuchs je Landschaft (nur Ansicht): Geröll im Felsland, dürre Büsche am Lehm, Halme in der Kornaue,
-## Heidekraut und Blumen auf der Heide, wenige Blumen auf der Wiese.
+## Bewuchs je Landschaft (nur Ansicht) aus der Biom-Bibliothek: Steine im Felsland, Büsche am Lehm, Gras in der
+## Kornaue, Heidekraut auf der Heide, Blumen auf der Wiese, Farn im Wald.
 func _build_deco() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = game.seed_value + 311
-	var lists := {"fels": [], "lehm": [], "korn": [], "heide": [], "wiese": []}
-	var chance := {"fels": 0.75, "lehm": 0.4, "korn": 0.95, "heide": 0.7, "wiese": 0.1}
+	var kinds := {"fels": "stein", "lehm": "busch", "korn": "gras", "heide": "heidekraut", "wiese": "blume", "wald": "farn"}
+	var chance := {"fels": 0.75, "lehm": 0.4, "korn": 0.9, "heide": 0.75, "wiese": 0.12, "wald": 0.07}
+	var lists := {}
 	for k in 9000:
 		var at := Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * game.play_r
 		var biome := game.biome_at(at.x, at.y)
-		if not lists.has(biome) or rng.randf() > float(chance[biome]):
+		if rng.randf() > float(chance[biome]):
 			continue
 		var blocked := false
 		for pl in game.players:
 			if at.distance_to(pl.start) < 5.5:
 				blocked = true
-		if not blocked:
-			lists[biome].append(at)
-	var meshes := {"fels": DMesh.pebbles(), "lehm": DMesh.dry_bush(), "korn": DMesh.grass_tuft(), "heide": DMesh.heather(), "wiese": DMesh.flowers()}
-	for biome in lists:
-		var spots: Array = lists[biome]
-		var mm := _mm(meshes[biome], spots.size(), true, false, _sway_grass if biome == "korn" or biome == "wiese" else null)
+		if blocked:
+			continue
+		var kind := str(kinds[biome])
+		var key := "%s|%d" % [kind, rng.randi() % BiProps.varianten(kind)]
+		if not lists.has(key):
+			lists[key] = []
+		lists[key].append(at)
+	for key in lists:
+		var parts: PackedStringArray = str(key).split("|")
+		var spots: Array = lists[key]
+		var mm := _mm(BiProps.mesh(parts[0], BiProps.VOLL, int(parts[1])), spots.size(), false, false, BiMesh.material())
 		mm.visible_instance_count = spots.size()
 		(mm.get_meta("node") as MultiMeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for k in spots.size():
 			var at: Vector2 = spots[k]
-			var sc := (0.7 + rng.randf() * 0.7) * (0.65 if biome == "korn" else 1.0)
+			var sc := 0.8 + rng.randf() * 0.5
 			mm.set_instance_transform(k, Transform3D(Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)).scaled(Vector3(sc, sc, sc)),
 				Vector3(at.x, ground(at.x, at.y) - 0.03, at.y)))
-			var t := rng.randf()
-			mm.set_instance_color(k, Color(0.88 + 0.2 * t, 0.9 + 0.14 * t, 0.86 + 0.16 * t))
 
 
 # --- Insulaner --------------------------------------------------------------------
@@ -531,6 +545,8 @@ func _update_people(alpha: float, delta: float) -> void:
 		modes[id] = mode
 		if mode == DMesh.MODE_CHOP:
 			shake[int(isl.t)] = true
+		if st == "work" and str(isl.tk) == "n" and int(isl.t) >= 0:
+			_restage(game.nodes[int(isl.t)])
 		# Wer wartet, sieht sich um.
 		var look := 0.0
 		if not reduced and mode == DMesh.MODE_IDLE:
@@ -605,33 +621,30 @@ func _shake_trees(shake: Dictionary) -> void:
 		if not shake.has(id):
 			_shaken.erase(id)
 			var nd: Dictionary = game.nodes[int(id)]
-			if int(nd.left) > 0 and not _is_falling(int(id)):
-				var slot: Array = _node_slot[int(id)]
-				(_node_mm[slot[0]] as MultiMesh).set_instance_transform(slot[1], _node_xf(nd))
+			if not _is_falling(int(id)):
+				_show_stage(nd, int(_stage[int(id)]))
 	if reduced:
 		return
 	for id in shake:
 		var nd: Dictionary = game.nodes[int(id)]
-		if int(nd.left) <= 0 or _is_falling(int(id)):
+		if int(_stage[int(id)]) != BiProps.VOLL or _is_falling(int(id)):
 			continue
 		_shaken[id] = true
-		var slot: Array = _node_slot[int(id)]
 		var xf := _node_xf(nd)
 		var hit := maxf(0.0, sin(_clock * 5.5 + int(id)))
 		xf.basis = Basis(Vector3(1, 0, 0.3).normalized(), sin(_clock * 31.0) * 0.022 * hit * hit) * xf.basis
-		(_node_mm[slot[0]] as MultiMesh).set_instance_transform(slot[1], xf)
+		_node_set(int(id), BiProps.VOLL, xf)
 
 
 ## Wilde Schafe grasen: Sie drehen sich langsam und rücken ein Stück vor und zurück. Wer geschoren wird, hält still.
 func _graze() -> void:
 	if reduced:
 		return
-	var mm: MultiMesh = _node_mm["schaf"]
 	for k in _sheep.size():
 		var nd: Dictionary = game.nodes[int(_sheep[k])]
 		if game.workers_at("n", int(nd.id)) > 0:
 			continue
-		var xf := _node_xf(nd, 1.0 if int(nd.left) > 0 else 0.62)
+		var xf := _node_xf(nd)
 		var t := _clock * 0.22 + int(nd["var"]) * 0.01
 		var turn := sin(t) * 0.9
 		xf.basis = Basis(Vector3.UP, turn) * xf.basis
@@ -639,7 +652,7 @@ func _graze() -> void:
 		xf.basis = xf.basis * Basis(Vector3.RIGHT, maxf(0.0, sin(t * 5.0)) * 0.22)
 		xf.origin += Vector3(sin(t * 0.7), 0, cos(t * 0.9)) * 0.28
 		xf.origin.y = ground(xf.origin.x, xf.origin.z) - 0.05
-		mm.set_instance_transform(k, xf)
+		_node_set(int(nd.id), int(_stage[int(nd.id)]), xf)
 
 
 ## Vögel kreisen über dem Land (nur Ansicht).
@@ -1003,9 +1016,7 @@ func update(alpha: float, delta: float, running: bool) -> void:
 	_update_people(alpha, delta)
 	_graze()
 	_fly()
-	var amp := 0.0 if reduced else 1.0
-	_sway_tree.set_shader_parameter("amp", amp)
-	_sway_grass.set_shader_parameter("amp", amp)
+	BiMesh.setze_wind(0.0 if reduced else 1.0)
 	_place_camera(false, delta)
 	if _marker.visible:
 		var m := _marker.material_override as StandardMaterial3D

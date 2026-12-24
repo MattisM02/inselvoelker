@@ -46,6 +46,8 @@ Stück Land, nicht nah am Boden.
 | Kornaue | Weizengold, kurze Halme | Getreide | Wildkorn (14) |
 | Heide | Grün mit malvenfarbenem Heidekraut | Wolle | wildes Schaf (10, danach geschoren) |
 
+- Jede Quelle zeigt drei Stufen: voll, ab der Hälfte halb (der Baum liegt am Stumpf, der Fels ist angebrochen, das
+  Korn halb gemäht, das Schaf halb geschoren), am Ende leer (Stumpf, Geröll, Grube, Stoppeln, geschoren).
 - Jeder Dorfplatz hat alle vier Rohstoff-Landschaften in Laufweite rings um seine Wiese; weitere liegen tiefer im
   Wald. Wer dorthin will, baut ein Lager davor.
 - Kein Wasser: Das Dorf liegt im Binnenland. Eine Landschaft mit Wasser käme nur nach Rückfrage.
@@ -192,6 +194,7 @@ und werden dann in einem eigenen PR gelöscht. Bis dahin ist der alte Aufbau nur
 | Welt (Gelände, Wald, Gebäude, Insulaner, Kamera) | `scripts/dorf/d_world.gd` |
 | Modelle aus dem Code (Figuren, Quellen, Banner) | `scripts/dorf/d_mesh.gd` |
 | Gebäude (Bibliothek, Bauart je Volk) | `scripts/aufbau/inhalt/gebaeude/gebaeude.gd` |
+| Quellen mit Abbau-Stufen, Bewuchs, Bodenfarben, Wind (Bibliothek) | `scripts/aufbau/inhalt/biome/` |
 | Bildschirm (Eingaben, Uhr) | `scripts/dorf/d_screen.gd` |
 | Oberfläche | `scripts/dorf/d_hud.gd` |
 | Spielstand | `scripts/dorf/d_save.gd` |
