@@ -31,10 +31,13 @@ const STUCK_MS := 60000
 ## Leitungen der beiden Gäste: [Verzögerung, Schwankung (ms), Verlust].
 const PROFILES := [[70, 110, 0.06], [25, 40, 0.03]]
 ## Ablauf der Störungen (Zug -> was). Der Host löst die Leitungsstörungen aus, die Gäste ihr Gehen und Neustarten.
-const SHORT_CUT_TURN := 3     # Gast 0: 2,5 s nichts (ENet wartet, keine Trennung)
+const SHORT_CUT_TURN := 3     # Gast 0: 4,5 s nichts (ENet wartet, keine Trennung; der Gast zeigt „hakt“)
+## Länger als NetProto.STALL_MS (3 s), sonst zeigt der Gast nur manchmal „hakt“ (mit 2,5 s je nach Verzögerung und
+## ENet-Wiederholung); weit unter der ENet-Grenze (NetLink.GUEST_TIMEOUT_MAX_MS, 12 s), also keine Trennung.
+const SHORT_CUT_MS := 4500
 const LONG_CUT_TURN := 5      # Gast 1: 20 s nichts (beide Seiten trennen, Gast verbindet selbst neu)
 const BLUR_TURN := 7          # Host-Fenster ohne Fokus, 12 s auf 6 Bilder je Sekunde gedrosselt
-const LEAVE_TURN := 9         # Gast 0 geht (wie WLAN aus) und kommt nach 15 s zurück
+const LEAVE_TURN := 9         # Gast 0 geht (wie WLAN aus) und kommt nach 20 s zurück
 const BURST_TURN := 11        # Gast 1: 10 s lang 35 % Verlust
 const RESTART_TURN := 13      # Gast 1 schließt das Spiel; eine neue Instanz tritt mit demselben Code bei
 
@@ -77,8 +80,9 @@ func _ready() -> void:
 	if guest:
 		# Jeder Gast merkt sich seine Kennung wie auf einem eigenen Rechner; die neu gestartete Instanz liest sie.
 		OnlineSession.rejoin_path = "user://stress_rejoin_%d.json" % _guest
-		if not _second and FileAccess.file_exists(OnlineSession.rejoin_path):
-			DirAccess.remove_absolute(OnlineSession.rejoin_path)
+		if not _second:
+			# Samt Zwischendatei und Sicherung (safe_file.gd), sonst gälte eine Kennung vom letzten Lauf.
+			load("res://scripts/core/safe_file.gd").delete(OnlineSession.rejoin_path)
 	MainMenu.online_enabled = true
 	PlayerNames.path = ""
 	router = get_tree().root.get_node_or_null("InputRouter")
@@ -399,8 +403,8 @@ func drive_host(gs, s: OnlineSession, mine: int, remote: Array, seen: Dictionary
 				say("    Zug %d: Host meldet Aussetzer bei Gast-Kennung %d" % [t, gid])
 		if not seen.short and t >= SHORT_CUT_TURN:
 			seen.short = true
-			_links[0].cut(2500)
-			say("    Zug %d: Gast 0 kurz ohne Leitung (2,5 s)" % t)
+			_links[0].cut(SHORT_CUT_MS)
+			say("    Zug %d: Gast 0 kurz ohne Leitung (%.1f s)" % [t, SHORT_CUT_MS / 1000.0])
 		if not seen.long and t >= LONG_CUT_TURN:
 			seen.long = true
 			_links[1].cut(20000)
@@ -681,14 +685,15 @@ func drive_guest(c) -> bool:
 		var t := turn_of(g)
 		var cur: int = g.current if _archipel else g.active
 		if _guest == 0 and not left and t >= LEAVE_TURN and cur != seat and not c.waiting():
-			# Weg (wie WLAN aus) und nach 8 s zurück: Die Sitzung verbindet sich selbst neu.
+			# Weg (wie WLAN aus) und nach 20 s zurück: Die Sitzung verbindet sich selbst neu.
 			left = true
 			c.close()
 			c._on_down("Die Verbindung wurde getrennt.")
 			check(s.is_reconnecting(), "Gast: Sitzung versucht neu zu verbinden")
-			# Länger weg als der Zeitablauf von ENet (12 s): Auch wenn der Abschied in der schlechten Leitung verloren
-			# geht, merkt der Host es und lässt den Computer vertreten.
-			s._retry_next = Time.get_ticks_msec() + 15000
+			# Deutlich länger weg als der Zeitablauf von ENet am Host (NetLink.HOST_TIMEOUT_MAX_MS): Auch wenn der
+			# Abschied in der schlechten Leitung verloren geht, merkt der Host es und lässt den Computer vertreten.
+			# (Mit genau 15 s kam der Gast manchmal zurück, bevor der Host ihn aufgab: dann ersetzte er nur die Verbindung.)
+			s._retry_next = Time.get_ticks_msec() + preload("res://scripts/net/net_link.gd").HOST_TIMEOUT_MAX_MS + 5000
 			continue
 		if _guest == 1 and not _second and t >= RESTART_TURN and cur != seat:
 			# Spiel schließen; der Host startet eine neue Instanz mit demselben Code.

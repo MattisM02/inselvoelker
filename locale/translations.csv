@@ -1347,6 +1347,12 @@ X: Computer übernimmt,X: computer takes over
 Online ✓,Online ✓
 Computer übernimmt,Computer takes over
 Online – wartet,Online – waiting
+Touch,Touch
+Tippen,Tap
+Ziehen,Drag
+Zwei Finger,Two fingers
+Zum Mitspielen\ntippen,Tap\nto join
+%s (%s): zum Bestätigen tippen,%s (%s): tap to confirm
 Privates Fenster: Spielstände gehen beim Schließen verloren.,Private window: saved games are lost when you close it.
 Dieser Browser speichert nichts: Spielstände gehen beim Schließen verloren.,This browser stores nothing: saved games are lost when you close it.
 Bitte Gerät drehen,Please rotate your device

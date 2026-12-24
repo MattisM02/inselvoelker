@@ -82,7 +82,10 @@ func _render() -> void:
 		_hint.text = "Alle bereit – los geht's mit dem Startwurf!"
 	else:
 		var e: Dictionary = entries[open]
-		_hint.text = "%s (%s): %s drücken zum Bestätigen" % [e.name, e.device_text, str(e.get("accept_key", "A"))]
+		if bool(e.get("touch", false)):
+			_hint.text = "%s (%s): zum Bestätigen tippen" % [e.name, e.device_text]
+		else:
+			_hint.text = "%s (%s): %s drücken zum Bestätigen" % [e.name, e.device_text, str(e.get("accept_key", "A"))]
 
 
 func _card(i: int) -> Control:
@@ -118,7 +121,8 @@ func _card(i: int) -> Control:
 	dev.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	dev.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(dev)
-	var state := UITheme.label("Bereit ✓" if ok else "%s drücken" % str(e.get("accept_key", "A")), "body",
+	var press := tr("Tippen") if bool(e.get("touch", false)) else tr("%s drücken") % str(e.get("accept_key", "A"))
+	var state := UITheme.label("Bereit ✓" if ok else press, "body",
 		UITheme.OK if ok else UITheme.GOLD)
 	state.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
 	state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

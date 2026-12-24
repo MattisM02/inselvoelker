@@ -59,6 +59,11 @@ const BV := 1
 const WL := 2
 const SF := 3
 
+## Schwere Tests mit gemessener Dauer (s, 24.12.2026) für --teil=K/N; nur für die Aufteilung, nicht für die Auswahl.
+const HEAVY := {"test_board_extend_matches_build": 30.0, "test_board_nav_reachable": 27.0, "test_board_fair_many_seeds": 25.0,
+	"test_board_resource_fairness": 23.0, "test_smoke_sim": 16.0, "test_gains_archipel": 15.0, "test_save_old_builds": 13.0,
+	"test_archipel_board_fair_many_seeds": 8.0, "test_bot_thinker_same_moves": 7.0}
+
 var cfg: Dictionary
 var passed := 0
 var failed := 0
@@ -82,6 +87,9 @@ class ErrorCounter extends Logger:
 
 func _initialize() -> void:
 	OS.add_logger(_errlog)
+	# Fest Deutsch wie das Spiel ohne Optionsdatei: Sonst gilt die Sprache des Systems, und sobald ein Test die
+	# englische Tabelle lädt (I18n.english), übersetzt tr() in allen folgenden Tests – je nach Reihenfolge rot.
+	I18n.apply("de")
 	var saves := TestSaves.isolate("run_tests_saves")
 	cfg = Game.load_config()
 	var tests: Array[String] = [
@@ -102,7 +110,7 @@ func _initialize() -> void:
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_coin_flight", "test_coin_stack_cover", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
-		"test_mouse_scene", "test_archipel_input_scene", "test_sofa_scene", "test_controller_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_web_env", "test_volk_card", "test_i18n", "test_i18n_table", "test_achievements", "test_achievements_play", "test_victory_headline", "test_victory_stage_warm", "test_victory_wide_camera",
+		"test_mouse_scene", "test_touch_scene", "test_archipel_input_scene", "test_sofa_scene", "test_controller_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_web_env", "test_web_shell", "test_volk_card", "test_i18n", "test_i18n_table", "test_achievements", "test_achievements_play", "test_victory_headline", "test_victory_stage_warm", "test_victory_wide_camera",
 		"test_audio_mix",
 		"test_key_bindings", "test_hint_keys", "test_camera_stick", "test_accessibility_options",
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
@@ -117,14 +125,48 @@ func _initialize() -> void:
 		if arg.begins_with("--only="):
 			var only := arg.trim_prefix("--only=").split(",")
 			tests.assign(tests.filter(func(t): return t in only))
+		# Auslassen: -- --ohne=test_a,test_b (tools/alle_tests.py startet die Szenen-Tests als eigene Reihen).
+		elif arg.begins_with("--ohne="):
+			var ohne := arg.trim_prefix("--ohne=").split(",")
+			tests.assign(tests.filter(func(t): return not t in ohne))
 		failfast = failfast or arg == "--failfast"
 		timed = timed or arg == "--zeit"
+	# Teil K von N: jeder N-te Test ab K (tools/alle_tests.py startet die Teile zugleich).
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--teil="):
+			var k := int(arg.trim_prefix("--teil=").get_slice("/", 0))
+			var n := maxi(1, int(arg.get_slice("/", 1)))
+			# Die schweren Tests (gemessen, s) reihum nach Last, alle übrigen jeder N-te: die Teile dauern etwa gleich lang.
+			var load_of: Array = []
+			load_of.resize(n)
+			load_of.fill(0.0)
+			var owner := {}
+			for t in HEAVY:
+				var least := 0
+				for q in n:
+					if load_of[q] < load_of[least]:
+						least = q
+				owner[t] = least
+				load_of[least] += HEAVY[t]
+			var picked: Array[String] = []
+			var rest := 0
+			for t in tests:
+				if owner.has(t):
+					if owner[t] == k:
+						picked.append(t)
+				else:
+					if rest % n == k:
+						picked.append(t)
+					rest += 1
+			tests = picked
+	var slow: Array = []
 	for t in tests:
 		_current = t
 		var before := failed
 		var errors_before := _errlog.count
 		var t0 := Time.get_ticks_msec()
 		call(t)
+		slow.append([Time.get_ticks_msec() - t0, t])
 		if _errlog.count != errors_before:
 			check(false, "Laufzeitfehler, Test abgebrochen")
 		var ms := " (%d ms)" % (Time.get_ticks_msec() - t0) if timed else ""
@@ -135,6 +177,8 @@ func _initialize() -> void:
 			if failfast:
 				break
 	print("")
+	slow.sort_custom(func(a, b): return a[0] > b[0])
+	print("Langsamste: ", ", ".join(slow.slice(0, 8).map(func(x): return "%s %.1f s" % [x[1], x[0] / 1000.0])))
 	for f in _fails:
 		print("  - ", f)
 	TestSaves.clear(saves)
@@ -6814,6 +6858,20 @@ func test_mouse_scene() -> void:
 	eq(code, 0, "mouse_test.tscn Exit-Code")
 
 
+## Touch in eigenem Prozess (tests/touch_test.gd): Fingerereignisse über Input.parse_input_event, Geräteart Touch
+## und Brett-Gesten.
+func test_touch_scene() -> void:
+	var out: Array = []
+	var code := OS.execute(OS.get_executable_path(), ["--headless", "--audio-driver", "Dummy", "--path", ProjectSettings.globalize_path("res://"),
+		"res://tests/touch_test.tscn"], out, true)
+	var text := "\n".join(out)
+	check(text.contains("TOUCH_TEST Ergebnis"), "Touch-Test lief durch")
+	for line in text.split("\n"):
+		if line.contains("FEHLER") or line.contains("SCRIPT ERROR"):
+			check(false, "touch_test: " + line.strip_edges())
+	eq(code, 0, "touch_test.tscn Exit-Code")
+
+
 ## Archipel ganz ohne Maus in eigenem Prozess: je eine Partie nur mit Controllern und nur mit der Tastatur,
 ## vom Hauptmenü bis zur Siegtafel (tests/archipel_input_test.gd, etwa 10 s je Lauf).
 func test_archipel_input_scene() -> void:
@@ -7833,6 +7891,20 @@ func test_web_env() -> void:
 	n.set_shown(false)
 	check(not n.visible, "Tafel wieder aus")
 	n.free()
+
+
+## Die Seite des Web-Exports (Ladebild, Shader-Vorrat) hängt an festen Namen in Vorgabe, Seite und Spiel.
+func test_web_shell() -> void:
+	var shell := FileAccess.get_file_as_string("res://tools/web/shell.html")
+	check(shell != "", "tools/web/shell.html vorhanden")
+	for mark in ["$GODOT_CONFIG", "$GODOT_URL", "$GODOT_THREADS_ENABLED", "$GODOT_PROJECT_NAME", "$GODOT_HEAD_INCLUDE"]:
+		check(mark in shell, "Seite enthält den Platzhalter %s" % mark)
+	check("window.ivBereit" in shell, "Seite wartet auf das erste Bild des Spiels")
+	check("shader_vorrat.bin" in shell and "KHR_parallel_shader_compile" in shell, "Seite wärmt die Shader vor")
+	check("ivBereit" in FileAccess.get_file_as_string("res://scripts/platform/web_env.gd"), "Spiel meldet das erste Bild")
+	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
+	check('html/custom_html_shell="res://tools/web/shell.html"' in presets, "Vorgabe „Web“ nutzt die eigene Seite")
+	check("variant/thread_support=false" in presets, "Web-Export bleibt bei einem Faden (läuft ohne besondere Kopfzeilen)")
 
 
 func test_credits() -> void:
