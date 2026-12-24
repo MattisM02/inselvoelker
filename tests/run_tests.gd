@@ -352,7 +352,7 @@ func vertex_where(g, pred: Callable) -> int:
 
 func test_board_topology() -> void:
 	var raw: Dictionary = Game.load_config().get("board", {})
-	var presets := ["standard", "gross", "riesig"]
+	var presets := ["sehr_klein", "klein", "standard", "gross", "riesig"]
 	for preset in presets:
 		var bcfg := HexBoard.resolve_config(_raw_board(), preset)
 		eq(HexBoard.validate_config(bcfg), "", "Preset %s gültig" % preset)
@@ -369,7 +369,10 @@ func _raw_board() -> Dictionary:
 
 func _check_boards(bcfg: Dictionary, preset: String) -> void:
 	var r := int(bcfg.radius)
-	var land_n := HexBoard.land_count(r)
+	var trim := bool(bcfg.get("trim", false))
+	var land_n := HexBoard.land_count(r, trim)
+	var sea_n: int = HexBoard.coords(r, trim)[1].size()
+	var coast_n := HexBoard.coast_edge_count(HexBoard.coords(r, trim)[0])
 	var deserts_cfg := int(bcfg.terrain.get("desert", 0))
 	var expected_numbers := HexBoard.number_pool(land_n - deserts_cfg)
 	expected_numbers.sort()
@@ -401,19 +404,19 @@ func _check_boards(bcfg: Dictionary, preset: String) -> void:
 				sea += 1
 		nums.sort()
 		if land != land_n: problems.append("land %d" % land)
-		if sea != 6 * (r + 1): problems.append("meer %d" % sea)
+		if sea != sea_n or (not trim and sea != 6 * (r + 1)): problems.append("meer %d" % sea)
 		for t in bcfg.terrain:
 			if terrain_count.get(t, 0) != int(bcfg.terrain[t]): problems.append("anzahl %s" % t)
 		if b.desert_hex < 0 or b.hexes[b.desert_hex].terrain != "desert": problems.append("sturm nicht auf wüste")
 		storm_spots[b.desert_hex] = true
 		if nums != expected_numbers: problems.append("zahlen")
-		if b.vertices.size() != 6 * (r + 1) * (r + 1): problems.append("ecken %d" % b.vertices.size())
-		if b.edges.size() != 9 * r * r + 15 * r + 6: problems.append("kanten %d" % b.edges.size())
+		if not trim and b.vertices.size() != 6 * (r + 1) * (r + 1): problems.append("ecken %d" % b.vertices.size())
+		if not trim and b.edges.size() != 9 * r * r + 15 * r + 6: problems.append("kanten %d" % b.edges.size())
 		var coastal := 0
 		for e in b.edges:
 			if e.coastal:
 				coastal += 1
-		if coastal != 6 * (2 * r + 1): problems.append("küste %d" % coastal)
+		if coastal != coast_n: problems.append("küste %d" % coastal)
 		var coastal_v := 0
 		for v in b.vertices:
 			if v.coastal:
@@ -426,7 +429,7 @@ func _check_boards(bcfg: Dictionary, preset: String) -> void:
 				problems.append("ecke mit %d Feldern" % v.hexes.size())
 			if v.neighbors.size() < 2 or v.neighbors.size() > 3:
 				problems.append("ecke mit %d Nachbarn" % v.neighbors.size())
-		if coastal_v != 6 * (2 * r + 1): problems.append("küstenecken %d" % coastal_v)
+		if coastal_v != coast_n: problems.append("küstenecken %d" % coastal_v)
 		problems.append_array(_harbor_problems(b, bcfg, n_harbors))
 		# 6 und 8 nie benachbart
 		for hi in b.hexes.size():
@@ -488,7 +491,7 @@ func test_board_resource_fairness() -> void:
 	eq(HexBoard.pips(2), 1, "2 hat 1 Pip")
 	eq(HexBoard.pips(8), 5, "8 hat 5 Pips")
 	eq(HexBoard.pips(7), 0, "7 hat keine Pips")
-	for preset in ["standard", "gross", "riesig"]:
+	for preset in ["sehr_klein", "klein", "standard", "gross", "riesig"]:
 		var bcfg := HexBoard.resolve_config(_raw_board(), preset)
 		var unfair := 0
 		var worst := INF
@@ -2572,6 +2575,44 @@ func test_smoke_sim() -> void:
 	var big := Sim.run_games(5, 777, false, "gross")
 	eq(big.errors, [], "Simulationsfehler auf dem großen Brett")
 	eq(big.finished, 5, "alle Partien auf dem großen Brett beendet")
+
+
+## Klassisch „Klein“ (13 Felder, Ecken gekappt) und „Sehr klein“ (7 Felder, nur zu dritt): knappes, aber gewinnbares
+## Rennen. Jedes Brett hat alle fünf Rohstoffe, sieht nach dem Speichern gleich aus, und Computer spielen jede
+## Partie bis zum Siegziel (Sieg im eigenen Zug, kein Hänger, keine Zuggrenze).
+func test_small_boards() -> void:
+	var want := {"sehr_klein": [7, 6, 11, 3], "klein": [13, 8, 14, 4]}
+	for preset in want:
+		var bcfg := HexBoard.resolve_config(_raw_board(), preset)
+		eq(HexBoard.validate_config(bcfg), "", "%s: gültig" % preset)
+		eq(HexBoard.land_count(int(bcfg.radius), bool(bcfg.get("trim", false))), want[preset][0], "%s: Feldzahl" % preset)
+		var c := Game.load_config("res://data/balance.json", preset)
+		eq(int(c.win_points), want[preset][1], "%s: Vorgabe" % preset)
+		eq(Game.max_win_points(c), want[preset][2], "%s: höchstes Ziel" % preset)
+		var all_res := 0
+		for s in 300:
+			var b = HexBoard.new()
+			var rng := RandomNumberGenerator.new()
+			rng.seed = s
+			b.generate(bcfg, cfg.trade, rng)
+			var seen := {}
+			for h in b.hexes:
+				if h.land and Res.TERRAIN_RES.has(h.terrain):
+					seen[h.terrain] = true
+			if seen.size() == Res.COUNT:
+				all_res += 1
+		eq(all_res, 300, "%s: auf jedem Brett alle fünf Rohstoffe" % preset)
+		# Spielstand: Brett kommt unverändert zurück (Ecken gekappt bleiben gekappt).
+		var g = Game.new()
+		g.setup(c, Sim.PEOPLES.slice(0, want[preset][3]), 11)
+		var back: Dictionary = SaveGame.from_dict(SaveGame.decode(SaveGame.encode(SaveGame.to_dict(g))), c)
+		if check(back.err == "", "%s: Spielstand lädt (%s)" % [preset, str(back.get("err", ""))]):
+			var sig := func(bd): return [bd.radius, bd.trim, bd.hexes.map(func(h): return [h.coord, h.terrain, h.number, h.land]), bd.harbors.size()]
+			eq(sig.call(back.game.board), sig.call(g.board), "%s: Brett nach dem Laden gleich" % preset)
+		var r := Sim.run_games(30, 90 + want[preset][0], false, preset)
+		eq(r.errors, [], "%s: Computer-Partien ohne Fehler" % preset)
+		eq(r.finished, 30, "%s: alle 30 Partien beim Siegziel beendet" % preset)
+		check(r.max_turns < 400, "%s: keine endlose Partie (längste %d Züge)" % [preset, r.max_turns])
 
 
 # --- Ton -----------------------------------------------------------------------

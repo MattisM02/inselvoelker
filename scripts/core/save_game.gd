@@ -50,10 +50,14 @@ static func board_to_dict(b) -> Dictionary:
 	for h in b.hexes:
 		terrains.append(str(h.terrain))
 		numbers.append(int(h.number))
-	return {
+	var out := {
 		"radius": b.radius, "terrains": terrains, "numbers": numbers, "desert_hex": b.desert_hex,
 		"desert_hexes": Array(b.desert_hexes), "harbors": _copy(b.harbors),
 	}
+	# Nur bei gekappten Ecken („Klein“), damit Spielstände der übrigen Bretter unverändert bleiben.
+	if b.trim:
+		out["trim"] = true
+	return out
 
 
 ## Zustand einer älteren Version in die aktuelle umwandeln (Kopie). {} bei unbekannter oder neuerer Version.
@@ -196,16 +200,10 @@ static func _restore_board(b, bd: Dictionary) -> String:
 	b.harbors.clear()
 	b.desert_hexes.clear()
 	b.radius = radius
-	var land_coords: Array[Vector2i] = []
-	var sea_coords: Array[Vector2i] = []
-	for q in range(-radius - 1, radius + 2):
-		for r in range(-radius - 1, radius + 2):
-			var c := Vector2i(q, r)
-			var dist := HexBoard.hex_distance(c)
-			if dist <= radius:
-				land_coords.append(c)
-			elif dist == radius + 1:
-				sea_coords.append(c)
+	b.trim = bool(bd.get("trim", false)) and radius >= 2
+	var both := HexBoard.coords(radius, b.trim)
+	var land_coords: Array[Vector2i] = both[0]
+	var sea_coords: Array[Vector2i] = both[1]
 	if terrains.size() != land_coords.size() + sea_coords.size() or numbers.size() != terrains.size():
 		return "Brett passt nicht."
 	var i := 0
