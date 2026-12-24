@@ -334,6 +334,9 @@ func _launch_guest() -> void:
 	if str(c.kind) == "archipel":
 		_launch_guest_archipel(c)
 		return
+	if str(c.kind) == "aufbau":
+		_launch_guest_aufbau(c)
+		return
 	var seats: Array = []
 	var list: Array = c.info.get("seats", [])
 	for i in c.game.players.size():
@@ -389,6 +392,31 @@ func _launch_guest_archipel(c) -> void:
 	_game.start_net(seats, opts, c)
 
 
+## Gast im Aufbau: derselbe Bildschirm wie am Tisch, die Partie ist das Abbild, das die Mitschrift des Hosts nachspielt.
+func _launch_guest_aufbau(c) -> void:
+	var seats: Array = []
+	var list: Array = c.info.get("seats", [])
+	for i in c.game.players.size():
+		var e: Dictionary = list[i] if i < list.size() and list[i] is Dictionary else {}
+		var mine: bool = i == int(c.seat)
+		seats.append({"device": int(_plan.get("device", InputRouter.KEYBOARD)) if mine else TestSetup.BOT_DEVICE,
+			"people": str(c.game.players[i].people_id), "bot": bool(e.get("bot", false)) and not mine, "net": not mine,
+			"name": PlayerNames.clean(str(c.game.players[i].player_name))})
+	var opts: Dictionary = _with_speed({"mode": "aufbau"})
+	_clear_screens()
+	_free_backdrop()
+	_fade_in()
+	_game = load("res://scripts/aufbau/b_screen.gd").new()
+	add_child(_game)
+	_game.finished.connect(_show_lobby.call_deferred)
+	_game.quit_to_menu.connect(_show_menu.call_deferred)
+	_game.settings = settings
+	_game.settings_path = settings_path
+	_game.settings_changed.connect(func(v: Dictionary): settings = v)
+	_game.save_slot = 0
+	_game.start_net(seats, opts, c)
+
+
 ## Gast: Der Host hat die Partie beendet – zurück in die Lobby.
 func _guest_game_ended() -> void:
 	if _online != null and _online.role == "guest" and is_instance_valid(_game):
@@ -418,7 +446,8 @@ func _host_online(device: int, values := {}) -> void:
 		_show_menu()
 		return
 	_plan = {"mode": "online", "controllers": 1, "players": 1, "device": device,
-		"board": str(values.get("board", settings.board)), "archipel": str(values.get("mode", "")) == "archipel"}
+		"board": str(values.get("board", settings.board)), "archipel": str(values.get("mode", "")) == "archipel",
+		"aufbau": str(values.get("mode", "")) == "aufbau"}
 	if values.get("win") is int:
 		_plan["win"] = int(values.win)
 	_show_lobby()
@@ -592,10 +621,14 @@ func _show_lobby() -> void:
 		_online.end_game()
 	if archipel:
 		lobby.archipel = true
+	# Aufbau (dritter Modus, Vorschau): nur mit --dev wählbar.
+	lobby.aufbau_choice = MainMenu.dev_mode()
+	lobby.aufbau = str(_plan.get("mode", "")) == "aufbau"
 	if net and _online.role == "host":
 		# Online wählt der Gastgeber den Modus in der Lobby (Platz 1: ◀ ▶).
 		lobby.mode_choice = true
 		lobby.archipel = bool(_plan.get("archipel", false))
+		lobby.aufbau = bool(_plan.get("aufbau", false)) and not lobby.archipel
 	_lobby_layer.add_child(lobby)
 	if net:
 		lobby.net_device = int(_plan.get("device", InputRouter.KEYBOARD))
@@ -613,11 +646,13 @@ func _show_lobby() -> void:
 	lobby.start_requested.connect(func(seats: Array, options: Dictionary):
 		# Brettgröße und Tempo aus der Lobby gelten beim nächsten Mal als Vorbelegung.
 		_plan["archipel"] = str(options.get("mode", "")) == "archipel"
+		_plan["aufbau"] = str(options.get("mode", "")) == "aufbau"
 		if archipel or bool(_plan.archipel):
 			options["mode"] = "archipel"
 			options["board"] = settings.board
 		settings.board = str(options.get("board", settings.board))
-		_keep_seats(seats, str(options.get("mode", "")) == "archipel")
+		if str(options.get("mode", "")) != "aufbau":
+			_keep_seats(seats, str(options.get("mode", "")) == "archipel")
 		_keep_speed(str(options.get("speed", "")))
 		_start_game(seats, options))
 	lobby.back_requested.connect(func():

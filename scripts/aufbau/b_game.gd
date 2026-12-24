@@ -48,6 +48,16 @@ var guard_holder := -1
 var landmarks := {}  # Spieler -> Ecke
 ## Je Spieler: {charge (Tage), market_until, market_left, shaft_until, free_road, harvested}
 var px: Array = []
+## Mitschrift für die Leitung (null = aus): je ausgeführtem Befehl ["c", Name, Angaben, Zufall], je Zeitschritt
+## ["s", Zufall]. Wer dieselbe Mitschrift auf demselben Stand nachspielt (play), hat danach denselben Stand,
+## ohne den Zufall des Hosts zu kennen (scripts/net/net_aufbau.gd).
+var journal = null
+## Nachgespielte Partie (Gast): Der Zufall kommt aus der Mitschrift (feed), nie aus rng.
+var replica := false
+var feed: Array = []
+## Nachgespielt und nicht mehr gleich dem Host (Zufall fehlt, Befehl schlägt fehl, Prüfsumme anders).
+var desync := false
+var _drawn: Array = []
 
 
 static func load_aufbau(path := CONFIG_PATH) -> Dictionary:
@@ -65,6 +75,25 @@ func setup(config: Dictionary, aufbau: Dictionary, people_ids: Array, seed_value
 	acfg = aufbau
 	rng.seed = seed_value
 	board.generate(cfg.get("board", {}), cfg.get("trade", {}), rng)
+	_seat(people_ids)
+	var first := start if start >= 0 else rng.randi_range(0, players.size() - 1)
+	setup_order.clear()
+	for k in players.size():
+		setup_order.append((first + k) % players.size())
+	for k in range(players.size() - 1, -1, -1):
+		setup_order.append((first + k) % players.size())
+
+
+## Partie auf einem fertigen Brett (board ist schon gesetzt, z. B. aus einem Spielstand oder vom Host): Danach
+## restore() mit dem Stand. Hier fällt kein Zufall.
+func setup_on_board(config: Dictionary, aufbau: Dictionary, people_ids: Array) -> void:
+	cfg = config
+	acfg = aufbau
+	_seat(people_ids)
+	setup_order.clear()
+
+
+func _seat(people_ids: Array) -> void:
 	storm_hex = board.desert_hex
 	players.clear()
 	px.clear()
@@ -79,12 +108,6 @@ func setup(config: Dictionary, aufbau: Dictionary, people_ids: Array, seed_value
 		p.cities_left = int(pieces.get("city", 4))
 		players.append(p)
 		px.append({"charge": 0, "market_until": 0, "market_left": 0, "shaft_until": 0, "free_road": false, "harvested": 0})
-	var first := start if start >= 0 else rng.randi_range(0, players.size() - 1)
-	setup_order.clear()
-	for k in players.size():
-		setup_order.append((first + k) % players.size())
-	for k in range(players.size() - 1, -1, -1):
-		setup_order.append((first + k) % players.size())
 	setup_step = 0
 	phase = "setup"
 	tick = 0
@@ -112,6 +135,32 @@ func _fail(msg: String) -> Dictionary:
 
 func _emit(kind: String, data := {}) -> void:
 	event.emit(kind, data)
+
+
+## Zufallszahl 0 … n-1. Der Host schreibt sie mit, die nachgespielte Partie nimmt die mitgeschriebene.
+func _rand(n: int) -> int:
+	if replica:
+		if feed.is_empty():
+			desync = true
+			return 0
+		return clampi(int(feed.pop_front()), 0, maxi(0, n - 1))
+	var v := rng.randi_range(0, n - 1)
+	if journal != null:
+		_drawn.append(v)
+	return v
+
+
+func _take_drawn() -> Array:
+	var out := _drawn
+	_drawn = []
+	return out
+
+
+## Befehl ausgeführt: in die Mitschrift (args ohne den Spieler p).
+func _did(p: int, a: String, args: Array) -> Dictionary:
+	if journal != null:
+		journal.append(["c", p, a, args, _take_drawn()])
+	return _ok()
 
 
 func ticks(seconds: float) -> int:
@@ -439,7 +488,7 @@ func setup_place(p: int, v: int, ei: int) -> Dictionary:
 		for q in players.size():
 			_auto_assign(q)
 		_emit("start", {})
-	return _ok()
+	return _did(p, "setup_place", [v, ei])
 
 
 func _spawn(p: int, v: int) -> Dictionary:
@@ -515,10 +564,25 @@ func _auto_assign(p: int) -> void:
 
 ## Einen Insulaner aufs Feld schicken: zuerst einen freien, sonst den vom kargsten anderen Feld.
 func assign(p: int, hi: int) -> Dictionary:
+	var why := can_assign(p, hi)
+	if why != "":
+		return _fail(why)
+	var pick = _assign_pick(p, hi)
+	pick.manual = true
+	_send(pick, hi)
+	_emit("assigned", {"player": p, "hex": hi, "islander": int(pick.id)})
+	return _did(p, "assign", [hi])
+
+
+func can_assign(p: int, hi: int) -> String:
 	if phase != "run":
-		return _fail("phase")
+		return "phase"
 	if hi < 0 or hi >= board.hexes.size() or slots(p, hi) <= 0:
-		return _fail("spot")
+		return "spot"
+	return "" if _assign_pick(p, hi) != null else "full"
+
+
+func _assign_pick(p: int, hi: int):
 	var pick = null
 	var pick_score := INF
 	for isl in islanders:
@@ -530,12 +594,7 @@ func assign(p: int, hi: int) -> Dictionary:
 		if score < pick_score:
 			pick_score = score
 			pick = isl
-	if pick == null:
-		return _fail("full")
-	pick.manual = true
-	_send(pick, hi)
-	_emit("assigned", {"player": p, "hex": hi, "islander": int(pick.id)})
-	return _ok()
+	return pick
 
 
 ## Einen Insulaner vom Feld abrufen: Er wartet an seiner Siedlung, bis er wieder geschickt wird.
@@ -553,8 +612,14 @@ func recall(p: int, hi: int) -> Dictionary:
 				var hp := vertex_pos(int(isl.home))
 				_set_act(isl, "home", from, hp, _walk_ticks(from, hp))
 			_emit("recalled", {"player": p, "hex": hi, "islander": int(isl.id)})
-			return _ok()
+			return _did(p, "recall", [hi])
 	return _fail("none")
+
+
+func can_recall(p: int, hi: int) -> String:
+	if phase != "run":
+		return "phase"
+	return "" if hi >= 0 and hi < board.hexes.size() and workers(p, hi) > 0 else "none"
 
 
 ## Neuer Insulaner an einer eigenen Siedlung oder Stadt mit freiem Schlafplatz.
@@ -578,7 +643,7 @@ func grow(p: int, v: int) -> Dictionary:
 	var isl := _spawn(p, v)
 	_auto_assign(p)
 	_emit("grown", {"player": p, "at": v, "islander": int(isl.id)})
-	return _ok()
+	return _did(p, "grow", [v])
 
 
 ## Ein Insulaner dieser Siedlung wird Wächter (erntet nicht mehr, lenkt den Sturm ab).
@@ -619,7 +684,7 @@ func make_guard(p: int, v: int) -> Dictionary:
 	_update_titles()
 	_auto_assign(p)
 	_check_win()
-	return _ok()
+	return _did(p, "make_guard", [v])
 
 
 func hex_guarded(hi: int) -> bool:
@@ -706,10 +771,10 @@ func order(p: int, kind: String, at: int) -> Dictionary:
 	if kind == "road" and bool(px[p].free_road):
 		px[p].free_road = false
 		_finish(s)
-		return _ok()
+		return _did(p, "order", [kind, at])
 	sites.append(s)
 	_emit("site", {"player": p, "kind": kind, "at": at, "id": int(s.id)})
-	return _ok()
+	return _did(p, "order", [kind, at])
 
 
 func _finish(s: Dictionary) -> void:
@@ -792,20 +857,25 @@ func trade_rate(p: int, r: int) -> int:
 	return rate
 
 
-func trade(p: int, give: int, get_res: int) -> Dictionary:
+func can_trade(p: int, give: int, get_res: int) -> String:
 	if phase != "run":
-		return _fail("phase")
+		return "phase"
 	if give < 0 or give >= Res.COUNT or get_res < 0 or get_res >= Res.COUNT or give == get_res:
-		return _fail("spot")
+		return "spot"
+	return "" if int(players[p].res[give]) >= trade_rate(p, give) else "cost"
+
+
+func trade(p: int, give: int, get_res: int) -> Dictionary:
+	var why := can_trade(p, give, get_res)
+	if why != "":
+		return _fail(why)
 	var rate := trade_rate(p, give)
-	if int(players[p].res[give]) < rate:
-		return _fail("cost")
 	if market_open(p):
 		px[p].market_left = int(px[p].market_left) - 1
 	players[p].res[give] -= rate
 	players[p].res[get_res] += 1
 	_emit("trade", {"player": p, "give": give, "get": get_res, "rate": rate})
-	return _ok()
+	return _did(p, "trade", [give, get_res])
 
 
 func ability_id(p: int) -> String:
@@ -873,11 +943,11 @@ func use_ability(p: int) -> Dictionary:
 			data["from"] = q
 			data["res"] = r
 	_emit("ability", data)
-	return _ok()
+	return _did(p, "use_ability", [])
 
 
 func _random_res(p: int) -> int:
-	var n := rng.randi_range(0, players[p].card_count() - 1)
+	var n := _rand(players[p].card_count())
 	for r in Res.COUNT:
 		n -= int(players[p].res[r])
 		if n < 0:
@@ -908,7 +978,11 @@ func _plan_storm() -> void:
 	for hi in board.neighbors_of_hex(storm_hex):
 		if board.hexes[hi].land:
 			storm_plan.append(hi)
-	HexBoard.shuffle(storm_plan, rng)
+	for i in range(storm_plan.size() - 1, 0, -1):  # wie HexBoard.shuffle, aber mitgeschrieben
+		var j := _rand(i + 1)
+		var t = storm_plan[i]
+		storm_plan[i] = storm_plan[j]
+		storm_plan[j] = t
 	_emit("storm_forecast", {"hex": storm_target()})
 
 
@@ -1040,6 +1114,8 @@ func step() -> void:
 		if phase != "run":
 			break
 		_advance(isl)
+	if journal != null:
+		journal.append(["s", _take_drawn()])
 
 
 func run(seconds: float) -> void:
@@ -1069,12 +1145,34 @@ func snapshot() -> Dictionary:
 	for pl in players:
 		d.players.append({"res": pl.res.duplicate(), "roads_left": pl.roads_left, "settlements_left": pl.settlements_left,
 			"cities_left": pl.cities_left, "name": pl.player_name})
+	# Reihenfolge, in der gebaut wurde: Die Regeln gehen Gebäude und Wege in dieser Folge durch, und auf dem Weg
+	# durch eine Datei oder die Leitung (JSON) sortieren sich die Schlüssel um.
+	d["order"] = {"buildings": buildings.keys(), "roads": roads.keys(), "landmarks": landmarks.keys()}
 	return d
+
+
+## Schlüssel eines gespeicherten Wörterbuchs in der Folge von snapshot() (fehlt sie: wie sie kommen).
+static func _ordered(d: Dictionary, part: String) -> Array:
+	var src: Dictionary = d[part]
+	var out: Array = []
+	var seen := {}
+	var order = d.get("order", {}).get(part) if d.get("order") is Dictionary else null
+	if order is Array:
+		for k in order:
+			var key := str(int(k)) if (k is int or k is float) else str(k)
+			if not seen.has(key) and (src.has(key) or src.has(int(key))):
+				seen[key] = true
+				out.append(key if src.has(key) else int(key))
+	for k in src:
+		if not seen.has(str(k)):
+			out.append(k)
+	return out
 
 
 ## Stand übernehmen. Vorher setup() mit denselben Völkern und demselben Startwert (das Brett entsteht daraus).
 func restore(d: Dictionary) -> void:
-	rng.state = int(str(d.rng))
+	if d.has("rng"):
+		rng.state = int(str(d.rng))
 	for k in STATE_FIELDS:
 		var v = d[k]
 		if v is Array:
@@ -1084,13 +1182,13 @@ func restore(d: Dictionary) -> void:
 		else:
 			set(k, v)
 	buildings.clear()
-	for v in d.buildings:
+	for v in _ordered(d, "buildings"):
 		buildings[int(v)] = {"player": int(d.buildings[v].player), "city": bool(d.buildings[v].city)}
 	roads.clear()
-	for e in d.roads:
+	for e in _ordered(d, "roads"):
 		roads[int(e)] = int(d.roads[e])
 	landmarks.clear()
-	for p in d.landmarks:
+	for p in _ordered(d, "landmarks"):
 		landmarks[int(p)] = int(d.landmarks[p])
 	islanders = []
 	for src in d.islanders:
@@ -1117,3 +1215,132 @@ func restore(d: Dictionary) -> void:
 		players[i].settlements_left = int(pd.settlements_left)
 		players[i].cities_left = int(pd.cities_left)
 		players[i].player_name = str(pd.name)
+
+
+# --- Leitung ----------------------------------------------------------------------
+
+## Befehle, die über die Leitung gehen dürfen: Name -> Art jeder Angabe nach dem Spieler
+## ("v" Ecke, "e" Kante, "h" Feld, "r" Rohstoff, "k" Bauart).
+const COMMANDS := {"setup_place": ["v", "e"], "assign": ["h"], "recall": ["h"], "grow": ["v"], "make_guard": ["v"],
+	"order": ["k", "x"], "trade": ["r", "r"], "use_ability": []}
+
+
+## Passen die Angaben zu diesem Befehl (Zahl, Art, Bereich)? Ob er erlaubt ist, sagt why_not.
+func args_ok(a: String, args: Array) -> bool:
+	if not COMMANDS.has(a) or args.size() != COMMANDS[a].size():
+		return false
+	for i in args.size():
+		var v = args[i]
+		match str(COMMANDS[a][i]):
+			"k":
+				if not v is String or not KINDS.has(v):
+					return false
+			"v":
+				if not v is int or v < 0 or v >= board.vertices.size():
+					return false
+			"e":
+				if not v is int or v < 0 or v >= board.edges.size():
+					return false
+			"h":
+				if not v is int or v < 0 or v >= board.hexes.size():
+					return false
+			"r":
+				if not v is int or v < 0 or v >= Res.COUNT:
+					return false
+			_:
+				if not v is int or v < 0 or v >= maxi(board.vertices.size(), board.edges.size()):
+					return false
+	return true
+
+
+## Warum Spieler p den Befehl jetzt nicht geben kann ("" = geht), ohne ihn auszuführen.
+func why_not(p: int, a: String, args: Array) -> String:
+	if p < 0 or p >= players.size() or not args_ok(a, args):
+		return "spot"
+	match a:
+		"setup_place":
+			if p != setup_player():
+				return "turn"
+			if not _distance_ok(int(args[0])):
+				return "spot"
+			return "" if setup_roads(int(args[0])).has(int(args[1])) else "road"
+		"assign":
+			return can_assign(p, int(args[0]))
+		"recall":
+			return can_recall(p, int(args[0]))
+		"grow":
+			return can_grow(p, int(args[0]))
+		"make_guard":
+			return can_guard(p, int(args[0]))
+		"order":
+			return can_order(p, str(args[0]), int(args[1]))
+		"trade":
+			return can_trade(p, int(args[0]), int(args[1]))
+		"use_ability":
+			return ability_block(p)
+	return "spot"
+
+
+## Befehl von Spieler p prüfen und ausführen (derselbe Weg für Mensch, Computer und Leitung).
+func command(p: int, a: String, args: Array) -> Dictionary:
+	if p < 0 or p >= players.size() or not args_ok(a, args):
+		return _fail("spot")
+	return callv(a, [p] + args)
+
+
+## Einen Eintrag der Mitschrift nachspielen (nur replica). false = nicht mehr gleich dem Host.
+func play(op: Array) -> bool:
+	if op.is_empty():
+		return false
+	match str(op[0]):
+		"c":
+			if op.size() != 5 or not op[1] is int or not op[2] is String or not op[3] is Array or not op[4] is Array:
+				desync = true
+				return false
+			feed = op[4].duplicate()
+			if not bool(command(int(op[1]), str(op[2]), op[3]).ok):
+				desync = true
+		"s":
+			if op.size() != 2 or not op[1] is Array:
+				desync = true
+				return false
+			feed = op[1].duplicate()
+			step()
+		"h":
+			if op.size() != 3 or int(op[1]) != tick or int(op[2]) != checksum():
+				desync = true
+		_:
+			desync = true
+	if not feed.is_empty():
+		desync = true
+	feed = []
+	return not desync
+
+
+## Prüfsumme des ganzen Stands aus ganzen Zahlen (Orte auf Tausendstel): gleich auf jedem Rechner mit gleichem Stand.
+func checksum() -> int:
+	var a: Array = [tick, phase.hash(), winner, storm_hex, setup_step, next_id, storm_move_tick, longest_road_holder, guard_holder]
+	for x in setup_order:
+		a.append(int(x))
+	a.append(-7)
+	for x in storm_plan:
+		a.append(int(x))
+	for pl in players:
+		for r in Res.COUNT:
+			a.append(int(pl.res[r]))
+		a.append_array([int(pl.roads_left), int(pl.settlements_left), int(pl.cities_left)])
+	for v in buildings:
+		a.append_array([int(v), int(buildings[v].player), int(bool(buildings[v].city))])
+	for e in roads:
+		a.append_array([int(e), int(roads[e])])
+	for p in landmarks:
+		a.append_array([int(p), int(landmarks[p])])
+	for isl in islanders:
+		a.append_array([int(isl.id), int(isl.player), int(isl.home), str(isl.job).hash(), int(isl.hex), int(bool(isl.manual)),
+			str(isl.act).hash(), int(isl.t), int(isl.dur), int(isl.carry), int(isl.site), roundi(float(isl.x0) * 1000.0),
+			roundi(float(isl.y0) * 1000.0), roundi(float(isl.x1) * 1000.0), roundi(float(isl.y1) * 1000.0)])
+	for s in sites:
+		a.append_array([int(s.id), str(s.kind).hash(), int(s.at), int(s.player), int(s.worker), int(s.progress), int(s.need)])
+	for e in px:
+		a.append_array([int(e.charge), int(e.market_until), int(e.market_left), int(e.shaft_until), int(bool(e.free_road)), int(e.harvested)])
+	return a.hash()
