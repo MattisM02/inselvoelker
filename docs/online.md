@@ -260,6 +260,8 @@ Seit Version 4 verlässt sich das Spiel nicht mehr auf die Zustellgarantie von E
 Warum: ENet verdoppelt die Wartezeit mit jeder Wiederholung. Nach einem Ausfall von 10 s blieb eine Richtung lange
 stumm, und ENet trennte kurz nach der Rückkehr der Leitung, weil seine eigenen Lebenszeichen zu alt waren. Dieselbe
 Schicht passt später auf jeden anderen Transport (WebRTC, Relay), der nur einzelne Pakete trägt.
+Die ENet-Aufrufe selbst stecken seit dem 24.12. in `scripts/net/net_pipe_enet.gd`; `net_link.gd` spricht nur noch
+mit dieser Leitung (öffnen, Ereignisse, Paket senden, Ende trennen).
 `tests/net_sicher_test.gd` prüft sie ohne Netz (Verlust bis 40 %, Verdoppeln, Vertauschen, Ausfall 10 s, 300 KB,
 unsinnige Pakete).
 
@@ -456,7 +458,9 @@ mit. Hier hat jeder sein eigenes scharfes Bild, eigene Karten, und kann nur gül
 | `scripts/net/net_crypto.gd` | Verschlüsseln und Signieren mit dem Schlüssel aus dem Austausch |
 | `scripts/net/net_proto.gd` | Nachrichtenformat, Grenzen, Formprüfung |
 | `scripts/net/net_transport.gd` | festes DTLS-Schlüsselpaar (siehe oben) |
-| `scripts/net/net_link.gd` | Verbindung, Anmeldung, Limits, Sperre |
+| `scripts/net/net_pipe_enet.gd` | die Leitung: alles ENet-eigene (öffnen, Ereignisse, Pakete ohne Garantie, trennen, schließen); eine andere Leitung (WebRTC, Relay) bietet dieselbe Schnittstelle |
+| `scripts/net/net_sicher.gd` | Zustellsicherung über der Leitung (Nummern, Quittungen, Wiederholungen, Lebenszeichen) |
+| `scripts/net/net_link.gd` | Verbindung, Anmeldung, Limits, Sperre; kennt den Transport nur über die Leitung |
 | `scripts/net/net_view.gd` | Sicht eines Platzes (was verschickt werden darf) |
 | `scripts/net/net_rules.gd` | Wunsch prüfen und auf die echte Partie anwenden |
 | `scripts/net/net_host.gd` | Host: Gäste, Plätze, Ereignisse verteilen, Wiederverbinden |

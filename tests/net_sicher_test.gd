@@ -21,6 +21,10 @@ func _initialize() -> void:
 	_case("800 ms, 10 s Ausfall", {"loss": 0.15, "dup": 0.0, "delay": 800, "jitter": 100, "cut": [3000, 13000]}, 6)
 	_big()
 	_bad()
+	# Die Verbindung (net_link.gd) kennt den Transport nur über die Leitung: kein ENet-Aufruf mehr dort.
+	var link_src := FileAccess.get_file_as_string("res://scripts/net/net_link.gd")
+	for word in ["ENetConnection", "ENetPacketPeer", "peer_disconnect", "TLSOptions"]:
+		check(link_src != "" and not (word in link_src), "net_link.gd ohne %s (steckt in net_pipe_enet.gd)" % word)
 	print("\nErgebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	quit(1 if failed > 0 else 0)
 
