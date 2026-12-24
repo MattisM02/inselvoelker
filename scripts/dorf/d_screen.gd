@@ -147,7 +147,9 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 		for s in seats:
 			peoples.append(str(s.get("people", "bergvolk")))
 		game = DGame.new()
-		game.setup(DGame.load_config(), peoples, seed_value if seed_value >= 0 else int(randi()), str(options.get("wild", "mittel")))
+		var goal := str(options.get("goal", "frei"))
+		game.setup(DGame.load_config(), peoples, seed_value if seed_value >= 0 else int(randi()), str(options.get("wild", "mittel")),
+			goal.get_slice(":", 0), int(goal.get_slice(":", 1)) if ":" in goal else 0)
 	me = 0
 	bots = {}
 	for p in mini(seats.size(), game.players.size()):
@@ -234,6 +236,7 @@ func _begin() -> void:
 	add_child(ton)
 	ton.verbinde(game, me)
 	world.fog_for = [me]
+	hud.names = _names()
 	world.figur.connect(ton.melde_figur)
 	_listen()
 
@@ -560,6 +563,11 @@ func _on_pointer(pos: Vector2) -> void:
 		return
 	pos = _local(pos)
 	_mouse = true
+	# Die Siegertafel nimmt jeden Klick: Knopf oder nichts.
+	if hud.won >= 0:
+		hud.won_hover = hud.won_hit(pos)
+		InputRouter.claim_pointer(&"d_won" if hud.won_hover >= 0 else &"d_none")
+		return
 	var fb := hud.finger_hit(pos)
 	if fb >= 0:
 		InputRouter.claim_pointer(DHud.FINGER_CMDS[fb])
@@ -661,6 +669,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		return
 	if cmd == &"start":
 		open_pause(device)
+		return
+	if hud.won >= 0:
+		_won_pressed(cmd)
 		return
 	# Der Zeiger bleibt bei der Maus, solange sie klickt oder nur die Kamera geschwenkt wird; jede andere Taste und
 	# jeder Controller zeigt mit dem Fadenkreuz in der Bildmitte.
@@ -952,6 +963,65 @@ func _recall() -> void:
 	_cmd("recall", [str(hud.hover.tk), int(hud.hover.t)])
 
 
+## Namen der Plätze für die Siegertafel (Computer bleiben ohne Namen, sie zeigen nur ihr Wappen).
+func _names() -> Array:
+	var out: Array = []
+	for p in game.players.size():
+		var bot := p < seats.size() and bool(seats[p].get("bot", false))
+		out.append("" if bot else player_name(p))
+	return out
+
+
+## Jemand hat das Ziel erreicht: Siegertafel für jede Hälfte, Töne, offene Tafeln zu.
+func _show_won(p: int) -> void:
+	for scr in [self, pane]:
+		if scr == null or scr.hud == null:
+			continue
+		scr._stop_ghost()
+		scr._close_trade()
+		scr.hud.bar_sel = -1
+		scr.hud.pal_open = false
+		scr.hud.pal_sel = -1
+		scr.hud.names = _names()
+		scr.hud.won = p
+		scr.hud.won_sel = -1 if scr._mouse else 0
+	Audio.play("win" if _mine_p(p) else "notify")
+	if _mine_p(p):
+		ton.melde("sieg", {"p": p})
+
+
+func _won_pressed(cmd: StringName) -> void:
+	match cmd:
+		&"left", &"right":
+			hud.won_sel = 1 - maxi(0, hud.won_sel) if hud.won_sel >= 0 else 0
+			Audio.play("ui_move")
+		&"accept":
+			_choose_won(maxi(0, hud.won_sel))
+		&"d_won":
+			_choose_won(hud.won_hover)
+		&"back":
+			_choose_won(0)
+
+
+## 0: Weiterbauen (die Partie läuft frei weiter), 1: Hauptmenü (das Dorf bleibt gespeichert).
+func _choose_won(i: int) -> void:
+	if i < 0:
+		return
+	if host != null:
+		host._choose_won(i)
+		return
+	Audio.play("ui_confirm")
+	if i == 1:
+		if saves():
+			save_now()
+		quit_to_menu.emit()
+		return
+	for scr in [self, pane]:
+		if scr != null and scr.hud != null:
+			scr.hud.won = -1
+			scr.hud.won_hover = -1
+
+
 ## Gehört der Platz einem Menschen an diesem Bildschirm (auch der zweiten Hälfte)?
 func _mine_p(p: int) -> bool:
 	return p == me or (pane != null and p == pane.me)
@@ -980,6 +1050,8 @@ func _on_game_event(kind: String, data: Dictionary) -> void:
 		"raid_repelled":
 			if _mine_p(int(data.p)):
 				ton.melde("sieg", {"p": int(data.p)})
+		"won":
+			_show_won(int(data.p))
 		"camp_cleared":
 			var c := game.camp(int(data.camp))
 			if not c.is_empty():

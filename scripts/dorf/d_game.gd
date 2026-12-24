@@ -58,6 +58,13 @@ var patches: Array = []
 ## schicken ab und zu einen Trupp, der aus dem größten Vorrat stiehlt, und lassen sich mit Wachen am Banner räumen.
 var wild := "aus"
 var camps: Array = []
+## Siegziel: "frei" (kein Ende), "wahrzeichen" (zuerst fertig gebaut), "dorf" (zuerst goal_n Bewohner), "reich" (zuerst
+## goal_n im Vorrat), "raeuber" (alle Lager geräumt: wer die meisten geräumt hat). Weitere Ziele (etwa „letztes Volk“ mit
+## dem Kampf) kommen in GOALS und _goal_winner dazu. Gewonnen ist einmal; die Partie läuft danach frei weiter.
+const GOALS: Array = ["frei", "wahrzeichen", "dorf", "reich", "raeuber"]
+var goal := "frei"
+var goal_n := 0
+var winner := -1
 ## Nebel: je Spieler ein Raster (FOG_CELL Meter) mit 1 = erkundet. Was einmal gesehen ist, bleibt offen.
 ## Folgt nur aus dem Stand (Bewohner, Gebäude), Host und Gäste rechnen gleich. Computer sehen alles.
 const FOG_CELL := 4.0
@@ -96,7 +103,7 @@ static func load_config() -> Dictionary:
 
 # --- Aufbau der Welt --------------------------------------------------------------
 
-func setup(config: Dictionary, people_ids: Array, world_seed: int, wild_level := "aus") -> void:
+func setup(config: Dictionary, people_ids: Array, world_seed: int, wild_level := "aus", goal_name := "frei", goal_value := 0) -> void:
 	cfg = config
 	seed_value = world_seed
 	wild = wild_level if not bandit_level(wild_level).is_empty() else "aus"
@@ -115,6 +122,7 @@ func setup(config: Dictionary, people_ids: Array, world_seed: int, wild_level :=
 	_build_ground()
 	_scatter(rng)
 	_place_camps()
+	_set_goal(goal_name, goal_value)
 	_reset_fog()
 	for p in n:
 		var s: Vector2 = players[p].start
@@ -1115,6 +1123,11 @@ func step() -> void:
 	if tick % FOG_EVERY == 0:
 		for p in players.size():
 			_scout(p)
+	if winner < 0 and goal != "frei":
+		var w := _goal_winner()
+		if w >= 0:
+			winner = w
+			event.emit("won", {"p": w, "goal": goal})
 	for p in players.size():
 		if has_offer(p) and (tick >= int(players[p].offer[2]) or int(players[p].res[int(players[p].offer[0])]) < trade_lot()):
 			_end_offer(p)
@@ -1384,6 +1397,90 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 	return at.distance_to(to)
 
 
+# --- Siegziel ---------------------------------------------------------------------
+
+## Schwellen, die man vor der Partie wählen kann (leer: das Ziel hat keine).
+func goal_choices(name: String) -> Array:
+	var out: Array = []
+	for v in ((cfg.get("goals", {}) as Dictionary).get(name, {}) as Dictionary).get("choices", []):
+		out.append(int(v))
+	return out
+
+
+func _set_goal(name: String, value: int) -> void:
+	goal = name if name in GOALS else "frei"
+	if goal == "raeuber" and camps.is_empty():
+		goal = "frei"
+	var choices := goal_choices(goal)
+	goal_n = 0
+	if not choices.is_empty():
+		var spec: Dictionary = cfg.goals[goal]
+		goal_n = value if value in choices else int(spec.get("default", choices[0]))
+
+
+## Wohlstand: alles im Vorrat zusammen.
+func wealth(p: int) -> int:
+	var n := 0
+	for r in players[p].res:
+		n += int(r)
+	return n
+
+
+## Wie weit ein Spieler beim Ziel ist (für die Anzeige): [jetzt, Ziel].
+func goal_progress(p: int) -> Array:
+	match goal:
+		"dorf":
+			return [pop(p), goal_n]
+		"reich":
+			return [wealth(p), goal_n]
+		"wahrzeichen":
+			for b in buildings:
+				if int(b.p) == p and str(b.type) == "wahrzeichen":
+					var full := int(cfg.buildings.wahrzeichen.work)
+					return [full - int(b.work), full]
+			return [0, int(cfg.buildings.wahrzeichen.work)]
+		"raeuber":
+			var mine := 0
+			for c in camps:
+				if int(c.get("by", -1)) == p:
+					mine += 1
+			return [mine, camps.size()]
+	return [0, 0]
+
+
+## Wer das Ziel gerade erreicht hat (-1: noch niemand). Gleichstand: der kleinere Platz.
+func _goal_winner() -> int:
+	match goal:
+		"wahrzeichen":
+			for p in players.size():
+				for b in buildings:
+					if int(b.p) == p and str(b.type) == "wahrzeichen" and bool(b.done):
+						return p
+		"dorf":
+			for p in players.size():
+				if pop(p) >= goal_n:
+					return p
+		"reich":
+			for p in players.size():
+				if wealth(p) >= goal_n:
+					return p
+		"raeuber":
+			var count: Array = []
+			count.resize(players.size())
+			count.fill(0)
+			for c in camps:
+				if not bool(c.gone):
+					return -1
+				if int(c.get("by", -1)) >= 0:
+					count[int(c.by)] += 1
+			var best := 0
+			for p in players.size():
+				if int(count[p]) > int(count[best]):
+					best = p
+			return best
+	return -1
+
+
 # --- Nebel ------------------------------------------------------------------------
 
 func _reset_fog() -> void:
@@ -1493,7 +1590,7 @@ func _place_camps() -> void:
 			continue
 		var men := int(lv.men)
 		camps.append({"id": camps.size(), "x": at.x, "z": at.y, "men": men, "hp": men * int(b.hp_per_man), "born": tick,
-			"next": tick + int(lv.first) + camps.size() * 150, "raids": 0, "gone": false, "loot": Res.empty(),
+			"next": tick + int(lv.first) + camps.size() * 150, "raids": 0, "gone": false, "by": -1, "loot": Res.empty(),
 			"pt": -1, "px": at.x, "pz": at.y, "pb": false, "pr": -1, "pn": 0})
 
 
@@ -1636,6 +1733,7 @@ func _clear_camp(c: Dictionary, siege: Array) -> void:
 			loot[r] = int(loot[r]) + int(c.pn)
 		players[win].res[r] = int(players[win].res[r]) + int(loot[r])
 	c.gone = true
+	c.by = win
 	c.hp = 0
 	c.pt = -1
 	c.pn = 0
@@ -1670,7 +1768,7 @@ func checksum() -> int:
 	for b in buildings:
 		a.append_array([int(b.id), str(b.type).hash(), int(b.p), roundi(float(b.x) * 1000.0), roundi(float(b.z) * 1000.0),
 			int(b.done), int(b.work), int(b.queue), int(b.train)])
-	a.append(wild.hash())
+	a.append_array([wild.hash(), goal.hash(), goal_n, winner])
 	for c in camps:
 		a.append_array([int(c.men), int(c.hp), int(c.next), int(c.raids), int(c.gone), int(c.pt), roundi(float(c.px) * 1000.0),
 			roundi(float(c.pz) * 1000.0), int(c.pb), int(c.pr), int(c.pn)])
@@ -1691,7 +1789,7 @@ func to_dict() -> Dictionary:
 		ways.append([c.x, c.y, str(paths[c].art), int(paths[c].p)])
 	return {"v": 1, "seed": seed_value, "tick": tick, "phase": phase, "players": ps, "patches": patches.duplicate(true), "nodes": nodes.duplicate(true),
 		"buildings": buildings.duplicate(true), "islanders": islanders.duplicate(true), "next_b": _next_b, "next_i": _next_i,
-		"decor": decor.duplicate(true), "paths": ways, "next_d": _next_d, "wild": wild, "camps": camps.duplicate(true), "seen": _fog_out()}
+		"decor": decor.duplicate(true), "paths": ways, "next_d": _next_d, "wild": wild, "goal": goal, "goal_n": goal_n, "winner": winner, "camps": camps.duplicate(true), "seen": _fog_out()}
 
 
 ## Baut eine Partie aus einem Stand (Spielstand, Anfangsstand für Gäste). false, wenn der Stand nicht passt.
@@ -1795,9 +1893,19 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 		for r in Res.COUNT:
 			loot.append(maxi(0, int(c.loot[r])))
 		camps.append({"id": camps.size(), "x": float(c.x), "z": float(c.z), "men": maxi(1, int(c.men)), "hp": int(c.hp), "born": int(c.born),
-			"next": int(c.next), "raids": maxi(0, int(c.raids)), "gone": bool(c.gone), "loot": loot, "pt": pt, "px": float(c.px),
+			"next": int(c.next), "raids": maxi(0, int(c.raids)), "gone": bool(c.gone), "by": clampi(int(c.get("by", -1)), -1, players.size() - 1), "loot": loot, "pt": pt, "px": float(c.px),
 			"pz": float(c.pz), "pb": bool(c.pb), "pr": pr, "pn": maxi(0, int(c.pn))})
 	decor_rev += 1
+	# Siegziel (fehlt in älteren Ständen: frei).
+	goal = str(d.get("goal", "frei"))
+	if not goal in GOALS:
+		return false
+	goal_n = int(d.get("goal_n", 0))
+	if not goal_choices(goal).is_empty() and not goal_n in goal_choices(goal):
+		return false
+	winner = int(d.get("winner", -1))
+	if winner < -1 or winner >= players.size():
+		return false
 	_build_ground()
 	# Nebel (fehlt in älteren Ständen: dann vom Dorfplatz und vom heutigen Stand aus neu erkundet).
 	_reset_fog()

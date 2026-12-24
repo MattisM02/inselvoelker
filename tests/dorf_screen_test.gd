@@ -281,6 +281,7 @@ func _run() -> void:
 	await _sofa()
 	await _touch_play()
 	await _pad_play()
+	await _won_play()
 	scr.queue_free()
 	scr = null
 	await frames(2)
@@ -929,7 +930,7 @@ func _menu_neighbours(main) -> void:
 	t.kind = "dorf"
 	add_child(t)
 	t.setup({})
-	eq(t.rows(), ["humans", "opponents", "level", "wild", "people", "speed", "start"], "Zeilen der Aufbau-Tafel")
+	eq(t.rows(), ["humans", "opponents", "level", "wild", "goal", "people", "speed", "start"], "Zeilen der Aufbau-Tafel")
 	eq(int(t.values.opponents), 1, "Vorgabe: ein Nachbar")
 	eq(str(t.values.level), "medium", "Vorgabe: Mittel")
 	var seen := {}
@@ -1237,3 +1238,55 @@ func _pad_play() -> void:
 	eq(g.workers_at("n", int(tree.id), 0), 1, "A schickt an das Ziel im Fadenkreuz")
 	press(&"x", 0)
 	eq(g.workers_at("n", int(tree.id), 0), 0, "X ruft ab")
+
+
+## Siegertafel: erscheint beim Ziel, nimmt Klicks und Tasten, Weiterbauen spielt weiter, Hauptmenü verlässt das Dorf.
+func _won_play() -> void:
+	if scr != null:
+		scr.queue_free()
+		await frames(2)
+	scr = DScreen.new()
+	scr.settings = {"bot_speed": "normal", "reduce_motion": false}
+	add_child(scr)
+	scr.start([{"device": KB, "people": "waldlaeufer", "bot": false, "name": "Test"},
+		{"device": -10, "people": "bergvolk", "bot": true, "level": "medium"}], {"test": true, "goal": "reich:100", "wild": "aus"}, 7)
+	await frames(3)
+	var g: DGame = scr.game
+	eq([g.goal, g.goal_n], ["reich", 100], "Ziel aus dem Menü")
+	eq(scr.hud.won, -1, "noch keine Siegertafel")
+	g.players[0].res = [20, 20, 20, 20, 20]
+	g.step()
+	await frames(2)
+	eq(scr.hud.won, 0, "Siegertafel für den Sieger")
+	eq(scr.hud.names[0], "Test", "mit Namen")
+	eq(scr.hud.names[1], "", "Computer ohne Namen")
+	eq(scr.hud.layout_findings(), [], "Siegertafel passt ins Bild")
+	check(scr.hud.covers(scr.hud.won_panel().get_center()), "die Tafel deckt die Welt ab")
+	var r0: Rect2 = scr.hud.won_rect(0)
+	var r1: Rect2 = scr.hud.won_rect(1)
+	check(not r0.intersects(r1) and r0.size.y >= 44.0, "zwei feste Knöpfe, groß genug")
+	press(&"right", 0)
+	eq(scr.hud.won_sel, 1, "Controller: rechts wählt Hauptmenü")
+	eq(scr.hud.won_rect(1), r1, "die Knöpfe bewegen sich nicht")
+	press(&"left", 0)
+	eq(scr.hud.won_sel, 0, "links zurück auf Weiterbauen")
+	var before := g.buildings.size()
+	press(&"y", 0)
+	eq(scr.hud.bar_sel, -1, "solange die Tafel steht, öffnet nichts anderes")
+	press(&"accept", 0)
+	eq(scr.hud.won, -1, "Weiterbauen schließt die Tafel")
+	eq(g.winner, 0, "der Sieg bleibt")
+	var t0 := g.tick
+	g.step()
+	check(g.tick > t0 and g.buildings.size() == before, "die Partie läuft weiter")
+	# Maus: Klick auf Hauptmenü.
+	var left := [false]
+	scr.quit_to_menu.connect(func(): left[0] = true)
+	scr._show_won(0)
+	click(scr.hud.won_rect(1).get_center())
+	check(left[0], "Hauptmenü per Klick")
+	scr._show_won(0)
+	click(scr.hud.won_panel().position + Vector2(10, 10))
+	eq(scr.hud.won, 0, "Klick neben die Knöpfe tut nichts")
+	click(scr.hud.won_rect(0).get_center())
+	eq(scr.hud.won, -1, "Weiterbauen per Klick")

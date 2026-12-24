@@ -79,4 +79,7 @@ func _run() -> void:
 		c.px = float(c.x) + 5.3
 		await _frames(20)
 		await _shot("lager_trupp.png")
+	scr._show_won(0)
+	await _frames(4)
+	await _shot("sieg.png")
 	get_tree().quit()

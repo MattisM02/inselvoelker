@@ -32,6 +32,15 @@ var pal_open := false
 ## Mit Tasten gewählter Platz der Schmucktafel (-1 = keiner) und der unter dem Mauszeiger.
 var pal_sel := -1
 var pal_hover := -1
+## Siegertafel: Platz des Siegers (-1: keine Tafel), Wahl (0 Weiterbauen, 1 Hauptmenü), Zeiger darüber.
+var won := -1
+var won_sel := -1
+var won_hover := -1
+## Namen der Plätze (leer: Computer), für die Siegertafel.
+var names: Array = []
+const WON_SIZE := Vector2(560, 330)
+const WON_BTN := Vector2(220, 60)
+const WON_TEXT: Array = ["Weiterbauen", "Hauptmenü"]
 var _deny_pal := -1
 ## Bilder der Schmuckteile (aus ihren Modellen gerendert; ohne Fenster bleiben sie leer).
 var _thumbs := {}
@@ -169,7 +178,52 @@ func hit(pos: Vector2) -> int:
 ## Liegt der Punkt auf einer Tafel der Oberfläche? (Dann gilt ein Klick nicht der Welt.)
 func covers(pos: Vector2) -> bool:
 	return hit(pos) >= 0 or finger_hit(pos) >= 0 or STOCK.has_point(pos) or FOLK.has_point(pos) or WEHR.has_point(pos) or WAPPEN.has_point(pos) or (pal_open and pal_panel().has_point(pos)) \
-		or (tr_open and tr_panel().has_point(pos))
+		or (tr_open and tr_panel().has_point(pos)) or (won >= 0 and won_panel().has_point(pos))
+
+
+func won_panel() -> Rect2:
+	return Rect2((size - WON_SIZE) * 0.5, WON_SIZE)
+
+
+func won_rect(i: int) -> Rect2:
+	var p := won_panel()
+	var gap := 24.0
+	var x0 := p.position.x + (p.size.x - WON_BTN.x * 2.0 - gap) * 0.5
+	return Rect2(Vector2(x0 + i * (WON_BTN.x + gap), p.end.y - 28.0 - WON_BTN.y), WON_BTN)
+
+
+func won_hit(pos: Vector2) -> int:
+	if won < 0:
+		return -1
+	for i in 2:
+		if won_rect(i).has_point(pos):
+			return i
+	return -1
+
+
+## Siegertafel: großes Wappen des Siegers, darunter sein Name (Computer ohne Namen), zwei feste Knöpfe.
+func _won_panel() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.04, 0.02, 0.35))
+	var p := won_panel()
+	_box("tafel", p)
+	var id := str(game.players[won].people)
+	var c := Vector2(p.get_center().x, p.position.y + 100.0)
+	KtArt.draw(self, KtArt.shield(id, 110.0), Rect2(c - Vector2(55, 55), Vector2(110, 110)))
+	# Lorbeer: zwei Bögen aus Blättern um das Wappen.
+	for side in [-1.0, 1.0]:
+		for k in 6:
+			var a: float = PI * 0.5 + side * (0.55 + k * 0.32)
+			var at := c + Vector2(cos(a), sin(a)) * 74.0
+			draw_circle(at, 7.0 - k * 0.5, UITheme.GOLD_LIGHT, true, -1.0, true)
+	var fb := UITheme.font_bold()
+	var name := str(names[won]) if won < names.size() else ""
+	if name != "":
+		_txt(fb, Vector2(p.position.x, p.position.y + 208.0), tr("%s gewinnt") % name, 30,
+			Color(str(KtArt.PEOPLE_LIGHT.get(id, "#ecd08f"))), HORIZONTAL_ALIGNMENT_CENTER, p.size.x)
+	for i in 2:
+		var r := won_rect(i)
+		_box("neutral", r, "focus" if i == won_sel or i == won_hover else "")
+		_txt(fb, r.position + Vector2(0, r.size.y * 0.5 + 8.0), tr(WON_TEXT[i]), 20, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 
 
 func finger_rect(i: int) -> Rect2:
@@ -834,6 +888,8 @@ func _draw() -> void:
 		_finger_buttons()
 	elif not paused:
 		_hints()
+	if won >= 0:
+		_won_panel()
 
 
 ## Wartende Bildhälfte: eine Figur mit Plus und die Taste A – ohne Worte.
@@ -863,6 +919,12 @@ func layout_findings() -> Array[String]:
 	# Die Fingerknöpfe zählen immer mit (auch wenn gerade keiner zu sehen ist): Ihr Platz ist fest.
 	for i in FINGER_CMDS.size():
 		rects.append(finger_rect(i))
+	# Die Siegertafel liegt über allem, muss aber ganz ins Bild passen; ihre Knöpfe stehen fest in ihr.
+	if not Rect2(Vector2.ZERO, size).encloses(won_panel()):
+		out.append("Siegertafel ragt aus dem Bild")  # i18n: aus
+	for i in 2:
+		if not won_panel().encloses(won_rect(i)) or won_rect(i).size.y < 44.0:
+			out.append("Knopf der Siegertafel")  # i18n: aus
 	# Die Handelstafel steht am selben Ort und ist nie größer als die Schmucktafel.
 	if not pal_panel().encloses(tr_panel()):
 		out.append("Handelstafel größer als die Schmucktafel")  # i18n: aus

@@ -335,6 +335,21 @@ Bilder: `entwuerfe/abend_1712/dorf_kern/lager.png`, `lager_trupp.png`, `gelaende
 
 Bild: `entwuerfe/abend_1712/dorf_kern/nebel.png`.
 
+## Siegziel
+
+- Zeile „Ziel“ im Aufbau-Menü: Frei (Vorgabe, kein Ende), Wahrzeichen (wer es zuerst fertig baut), Großes Dorf 20/30/40
+  (zuerst so viele Bewohner), Reiches Dorf 100/150/200 (zuerst so viel im Vorrat), Räuber vertrieben (nur mit Räubern:
+  sind alle Lager geräumt, gewinnt, wer die meisten geräumt hat). Schwellen unter `goals` in `data/dorf.json`.
+- Regelkern (`d_game.gd`, „Siegziel“): `goal`, `goal_n`, `winner`; geprüft in jedem Schritt, Gleichstand: der kleinere
+  Platz. Gewonnen ist einmal, danach läuft die Partie frei weiter. Im Stand und in der Prüfsumme; online gleich.
+  Weitere Ziele (etwa „Letztes Volk übrig“ mit dem Kampf-Schalter) kommen in `GOALS`, `_goal_winner` und in die
+  Menüliste `test_setup.gd GOALS` dazu.
+- Siegertafel (`d_hud.gd`): großes Wappen mit Lorbeer, Name des Siegers (Computer nur mit Wappen), zwei feste Knöpfe
+  Weiterbauen und Hauptmenü (Maus, Finger, Controller: links/rechts, A; B heißt Weiterbauen). Solange sie steht, nimmt
+  sie jeden Klick und jede Taste.
+
+Bild: `entwuerfe/abend_1712/dorf_kern/sieg.png`.
+
 ## Was unter der Haube bleibt
 
 | Teil | Woher | Wie im Dorf |
