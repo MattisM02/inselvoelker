@@ -7,6 +7,8 @@ const DGame = preload("res://scripts/dorf/d_game.gd")
 const DorfTon = preload("res://scripts/dorf/ton/dorf_ton.gd")
 const Platzhalter = preload("res://scripts/dorf/ton/ton_platzhalter.gd")
 const FigPosen = preload("res://scripts/aufbau/inhalt/figuren/fig_posen.gd")
+const Geraeusche = preload("res://scripts/dorf/ton/ton_geraeusche.gd")
+const Atmo = preload("res://scripts/dorf/ton/dorf_atmo.gd")
 const ErrorGuard = preload("res://tests/error_guard.gd")
 
 var _fails := 0
@@ -16,8 +18,11 @@ var _log: Array = []
 
 func _initialize() -> void:
 	ErrorGuard.install()
+	# Erst nach dem ersten Bild gilt der Baum als aufgebaut (Knoten bekommen ihr _ready, der Boden-Bus entsteht).
+	await process_frame
 	for t in ["_test_alle_feuern", "_test_unbekannt", "_test_drossel", "_test_hoerbar", "_test_platzhalter",
-			"_test_partie", "_test_figuren", "_test_doku"]:
+			"_test_partie", "_test_figuren", "_test_doku", "_test_geraeusche", "_test_voelker", "_test_stimmen",
+			"_test_zoom", "_test_atmo"]:
 		var before := _fails
 		call(t)
 		print("%s %s" % ["ok  " if _fails == before else "FEHL", t])
@@ -109,7 +114,7 @@ func _test_platzhalter() -> void:
 		var arten: Array = [""]
 		arten.append_array((spec.get("arten", {}) as Dictionary).keys())
 		for art in arten:
-			var paar: Array = ton.ton_fuer(n, art, "bergvolk")
+			var paar: Array = ton.platzhalter_fuer(n, art)
 			var wav := paar[0] as AudioStreamWAV
 			if not check(bool(paar[1]) and wav != null, "%s/%s hat einen Platzhalter (noch kein echter Ton)" % [n, art]):
 				continue
@@ -193,3 +198,169 @@ func _test_doku() -> void:
 		check(text != "", "%s ist lesbar" % pfad)
 		for n in DorfTon.EREIGNISSE:
 			check(text.contains("`%s`" % n), "%s nennt `%s`" % [pfad, n])
+
+
+func _wav_ok(wav: AudioStreamWAV, msg: String, lang_max := 2.6) -> void:
+	if not check(wav != null, msg + " erzeugt"):
+		return
+	var l := wav.get_length()
+	check(l >= 0.1 and l <= lang_max, "%s Länge %.2f s" % [msg, l])
+	var spitze := Platzhalter.spitze(wav)
+	check(spitze > 0.05 and spitze <= 0.6, "%s Ausschlag %.2f" % [msg, spitze])
+	check(absi(wav.data.decode_s16(wav.data.size() - 2)) < 400, msg + " endet ohne Knacken")
+
+
+## Die Geräusche aus dem Code: jedes Rezept, jede Unterart, ohne Dateien.
+func _test_geraeusche() -> void:
+	var ton := _bus()
+	for r in Geraeusche.REZEPTE:
+		var teile: PackedStringArray = (r as String).split("/")
+		_wav_ok(Geraeusche.erzeuge(teile[0], teile[1] if teile.size() > 1 else "", ""), "Rezept " + r)
+	# Alle gewünschten Werkzeuge und Dinge haben ein Geräusch.
+	for was in ["abbau_treffer/holz", "abbau_treffer/stein", "abbau_treffer/lehm", "abbau_treffer/getreide",
+			"abbau_treffer/wolle", "bau_treffer", "waffe_fertig", "schritt", "quelle_erschoepft/holz", "tor", "markt",
+			"tier", "donner", "gebaeude_fertig"]:
+		check(Geraeusche.REZEPTE.has(was), "Rezept für %s" % was)
+	# Der Bus nimmt den Klang aus dem Code, wenn es keine Datei gibt.
+	var paar: Array = ton.ton_fuer("abbau_treffer", "holz", "bergvolk")
+	check(paar[2] == "code" and not bool(paar[1]), "Axt kommt aus dem Code, kein Platzhalter")
+	check(ton.ton_fuer("bewohner_gewaehlt", "", "bergvolk")[2] == "platzhalter", "reine Stimme bleibt Platzhalter, bis aufgenommen")
+	check(ton.ton_fuer("abbau_treffer", "holz", "bergvolk")[0] == paar[0], "Klang wird nur einmal erzeugt")
+	ton.free()
+
+
+## Je Volk anders: Werkzeuge und Gebäude klingen nach Baustil, aber stets gleich für dasselbe Volk.
+func _test_voelker() -> void:
+	var voelker: Array = Geraeusche.STIL.keys()
+	for was in [["abbau_treffer", "holz"], ["abbau_treffer", "stein"], ["bau_treffer", ""], ["gebaeude_fertig", ""]]:
+		var daten := {}
+		for v in voelker:
+			var w := Geraeusche.erzeuge(was[0], was[1], v)
+			daten[v] = w.data
+			check(w.data == Geraeusche.erzeuge(was[0], was[1], v).data, "%s/%s %s klingt immer gleich" % [was[0], was[1], v])
+		for i in voelker.size():
+			for j in range(i + 1, voelker.size()):
+				check(daten[voelker[i]] != daten[voelker[j]], "%s/%s: %s und %s klingen verschieden" % [was[0], was[1], voelker[i], voelker[j]])
+	var tief := Geraeusche.erzeuge("waffe_fertig", "", "bergvolk")
+	var hoch := Geraeusche.erzeuge("waffe_fertig", "", "waldlaeufer")
+	check(tief.data.size() != hoch.data.size() or tief.data != hoch.data, "Amboss je Volk eigen")
+
+
+## Echte Stimmen: Ordner je Volk, Namen, Auswahl; fehlt eine Datei, bleibt es beim Platzhalter.
+func _test_stimmen() -> void:
+	var ton := _bus()
+	for v in DorfTon.VOLK_LAGE:
+		check(DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(DorfTon.STIMMEN_DIR + v)), "Stimmen-Ordner für %s" % v)
+		check(ton.stimme_fuer("bewohner_gewaehlt", "", v) == null, "%s: noch keine Stimme, kein Fehler" % v)
+	check(ton.stimme_fuer("bewohner_gewaehlt", "", "gibt_es_nicht") == null, "unbekanntes Volk: keine Stimme")
+	check(ton.stimme_fuer("bewohner_gewaehlt", "", "") == null, "ohne Volk: keine Stimme")
+	check(ton.vorhandene_stimmen("bergvolk").is_empty(), "Liste der vorhandenen Stimmen leer, solange keine liegt")
+	# Eine Probe-Stimme einspeisen, so wie der Import sie finden würde.
+	var probe := "res://assets/sounds/aufbau/stimmen/bergvolk/probe_x_1.wav"
+	var wav := Platzhalter.erzeuge({"f": 440.0, "d": 0.2})
+	ton._toene[DorfTon.STIMMEN_DIR + "bergvolk/bewohner_gewaehlt"] = [wav]
+	check(ton.stimme_fuer("bewohner_gewaehlt", "", "bergvolk") == wav, "vorhandene Stimme wird gefunden")
+	check(ton.stimme_fuer("bewohner_gewaehlt", "", "waldlaeufer") == null, "andere Völker nehmen sie nicht")
+	check(probe != "", "Namensschema bekannt")
+	# Die Liste für Mattis nennt jeden Stimmen-Ereignisnamen, den der Bus kennt.
+	var liste := FileAccess.get_file_as_string("res://docs/aufbau_stimmen_aufnahme.md")
+	check(liste.length() > 1000, "Aufnahmeliste vorhanden")
+	for n in ["bewohner_gewaehlt", "befehl_bestaetigt", "befehl_zurueck", "einheit_gewaehlt", "ausbildung_fertig_bewohner",
+			"ausbildung_fertig_waechter", "ausbildung_start_waechter", "banner_gesetzt"]:
+		check(liste.contains(n), "Aufnahmeliste nennt %s" % n)
+		var teile: PackedStringArray = n.split("_")
+		var was: String = n
+		var art := ""
+		for e in ["_bewohner", "_waechter"]:
+			if n.ends_with(e):
+				was = n.trim_suffix(e)
+				art = e.trim_prefix("_")
+		check(DorfTon.EREIGNISSE.has(was) and bool(DorfTon.EREIGNISSE[was].get("volk", false)), "%s ist ein Stimmen-Ereignis des Busses" % was)
+		check(teile.size() > 0, "Name zerlegbar")
+		for v in DorfTon.VOLK_LAGE:
+			check(liste.contains("stimmen/%s/%s_1" % [v, n]), "Liste nennt Datei stimmen/%s/%s_1" % [v, n])
+	ton.free()
+
+
+## Weit herausgezoomt: Bodengeräusche leiser, in der Luft nur wenig; nah ändert sich nichts.
+func _test_zoom() -> void:
+	var ton := _bus()
+	var nah := ton.lautstaerke("abbau_treffer", {})
+	ton.kamera_dist = 30.0
+	check(is_equal_approx(ton.lautstaerke("abbau_treffer", {}), nah), "ab nah-Abstand unverändert")
+	ton.kamera_dist = 100.0
+	var mitte := ton.lautstaerke("abbau_treffer", {})
+	ton.kamera_dist = 175.0
+	var fern := ton.lautstaerke("abbau_treffer", {})
+	check(nah > mitte and mitte > fern, "je weiter oben, desto leiser (%.1f / %.1f / %.1f)" % [nah, mitte, fern])
+	check(fern <= nah - DorfTon.ZOOM_DB_BODEN + 0.01, "ganz oben um die Bodendämpfung leiser")
+	var luft := ton.lautstaerke("warnung", {})
+	check(luft > fern + 8.0, "Horn trägt weiter als der Boden (%.1f gegen %.1f)" % [luft, fern])
+	# Tiefpass auf dem Boden-Bus: dumpfer, je weiter oben.
+	var i := AudioServer.get_bus_index(DorfTon.BODEN_BUS)
+	check(i >= 0, "Bus für Bodengeräusche steht")
+	if i >= 0:
+		var f := AudioServer.get_bus_effect(i, 0) as AudioEffectLowPassFilter
+		check(f != null and f.cutoff_hz < 2000.0, "ganz oben dumpf (%.0f Hz)" % (f.cutoff_hz if f != null else -1.0))
+		ton.kamera_dist = 0.0
+		check(f.cutoff_hz > 15000.0, "ganz nah klar (%.0f Hz)" % f.cutoff_hz)
+	ton.umgebung(120.0, 12.0, "klar", 1.0, "wald")
+	check(ton.kamera_dist == 120.0 and ton.atmo.cam_dist == 120.0, "umgebung() reicht Kamera und Wetter weiter")
+	ton.free()
+	check(AudioServer.get_bus_index(DorfTon.BODEN_BUS) < 0, "Bus für Bodengeräusche wird wieder abgebaut")
+
+
+## Die ruhige Ebene: Wind wächst beim Rauszoomen, Vögel nur am Tag und nah, Grillen abends, Falke nur hoch oben.
+func _test_atmo() -> void:
+	var a := Atmo.new()
+	root.add_child(a)
+	a.zufall.seed = 5
+	a.setze(25.0, 12.0, "klar", 1.0, "wald")
+	var nah := a.ziele()
+	a.setze(170.0, 12.0, "klar", 1.0, "wald")
+	var fern := a.ziele()
+	check(float(fern.wind) > float(nah.wind) + 20.0, "Wind nimmt beim Rauszoomen zu (%.0f → %.0f dB)" % [nah.wind, fern.wind])
+	check(float(nah.wind) <= -48.0, "nah kaum Wind (%.0f dB)" % nah.wind)
+	check(float(fern.wind) <= -18.0, "oben leise, nicht aufdringlich (%.0f dB)" % fern.wind)
+	check(float(nah.vogel) > 0.2 and float(fern.vogel) < 0.01, "Vögel nur nah (%.2f / %.2f)" % [nah.vogel, fern.vogel])
+	check(float(nah.falke) == 0.0 and float(fern.falke) > 0.0 and float(fern.falke) < 0.03, "Falke nur hoch oben und selten")
+	a.setze(25.0, 22.0, "klar", 1.0, "wiese")
+	var nacht := a.ziele()
+	check(float(nacht.grillen) > -50.0 and float(nacht.vogel) == 0.0, "abends Grillen statt Vögel")
+	a.setze(25.0, 12.0, "klar", 1.0, "wiese")
+	check(float(a.ziele().grillen) <= -60.0, "tags keine Grillen")
+	a.setze(25.0, 12.0, "regen", 0.8, "wiese")
+	var regen := a.ziele()
+	check(float(regen.regen) > -45.0 and float(regen.vogel) == 0.0, "Regen: Regenrauschen, keine Vögel")
+	a.setze(25.0, 12.0, "sturm", 1.0, "wiese")
+	check(float(a.ziele().wind) > float(nah.wind) + 6.0, "Sturm: deutlich mehr Wind")
+	a.setze(25.0, 3.0, "klar", 1.0, "fels")
+	check(float(a.ziele().grillen) <= -60.0, "im Fels keine Grillen")
+	# Zeitschritte: Pegel gleiten, Rufe fallen, ohne Fenster nichts Hörbares.
+	a.setze(170.0, 12.0, "klar", 1.0, "wald")
+	for i in 40:
+		a.schritt(0.5)
+	check(float(a.pegel.wind) > -30.0, "Wind ist nach 20 s eingeblendet (%.0f dB)" % a.pegel.wind)
+	check(int(a.gerufen.vogel) == 0, "oben keine Vogelrufe")
+	a.setze(25.0, 12.0, "klar", 1.0, "wald")
+	for i in 120:
+		a.schritt(0.5)
+	check(int(a.gerufen.vogel) >= 5, "nah im Wald am Tag rufen Vögel (%d in 60 s)" % int(a.gerufen.vogel))
+	check(float(a.pegel.wind) < -45.0, "nah ist der Wind wieder fast weg (%.0f dB)" % a.pegel.wind)
+	a.hoerbar = false
+	for i in 40:
+		a.schritt(0.5)
+	check(float(a.pegel.wind) <= -79.0, "stumm geschaltet wird alles still")
+	# Die Klänge selbst: nahtlose Schleifen, Rufe enden still.
+	for k in ["wind", "regen", "grillen"]:
+		var w := Atmo.Atmo_Klang.schleife(k)
+		check(w.loop_mode == AudioStreamWAV.LOOP_FORWARD and w.loop_end > 0, "%s ist eine Schleife" % k)
+		var d := w.data
+		var sprung := absi(d.decode_s16(0) - d.decode_s16(d.size() - 2)) / 32767.0
+		check(sprung < 0.25, "%s: Naht ohne Sprung (%.2f)" % [k, sprung])
+		check(Platzhalter.spitze(w) > 0.3, "%s hat Inhalt" % k)
+	for k in ["vogel_0", "vogel_1", "vogel_2", "falke"]:
+		var w := Atmo.Atmo_Klang.ruf(k)
+		check(w.loop_mode == AudioStreamWAV.LOOP_DISABLED and w.get_length() > 0.3, "%s ist ein Einzelruf" % k)
+		check(absi(w.data.decode_s16(w.data.size() - 2)) < 600, "%s endet ohne Knacken" % k)
+	a.free()
