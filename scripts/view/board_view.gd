@@ -1752,6 +1752,16 @@ func _clear(n: Node) -> void:
 ## helles Umgebungslicht (weiche Kontraste), Filmic-Tonemapping, leicht entsättigt, sanftes Bloom und ein Hauch
 ## warmer Dunst. SSAO/SDFGI gibt es im Mobile-Renderer nicht: die Umgebungsverdeckung zeichnet der
 ## Gelände-Shader (Kontaktschatten unter Requisiten, dunklere Fugen), wie eingebacken und ohne Mehrkosten.
+## Web-Renderer (Compatibility, Godot 4.8): Mit beschatteter Sonne rechnet er Umgebungslicht, Nebel und
+## Flächennormalen falsch, das Bild wird deutlich heller und blass (W2, docs/web.md). Dort darum ohne
+## Sonnenschatten; nach einem Engine-Fix hier auf true stellen. Windows (Mobile-Renderer) immer mit Schatten.
+const WEB_SUN_SHADOWS := false
+
+
+static func sun_shadows() -> bool:
+	return WEB_SUN_SHADOWS or RenderingServer.get_current_rendering_method() != "gl_compatibility"
+
+
 func _build_environment() -> void:
 	var env := Environment.new()
 	var sky_mat := ProceduralSkyMaterial.new()
@@ -1798,7 +1808,7 @@ func _build_environment() -> void:
 	sun.name = "Sun"
 	sun.light_color = Color("#ffd3a3")  # warmes Nachmittagslicht
 	sun.light_energy = 2.15
-	sun.shadow_enabled = true
+	sun.shadow_enabled = sun_shadows()
 	sun.shadow_blur = 4.0  # sehr weiche Schattenkanten
 	sun.light_angular_distance = 3.0
 	sun.shadow_opacity = 0.9  # Schatten nie schwarz, Umgebungslicht hellt auf
