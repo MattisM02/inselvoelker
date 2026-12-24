@@ -592,10 +592,7 @@ func test_touch_keyboards() -> void:
 		if check(e != null, "Namenstafel offen (%s)" % ("Finger" if f == 1 else "Maus")):
 			eq(e.compact, f == 0, "Finger: große Tafel statt der kleinen in der Karte")
 			var k := _min_key(e._rows.slice(e.quick_rows().size()))
-			var fb = e.find_children("Einpassen", "", true, false)
-			if not fb.is_empty():
-				var pn: Control = fb[0].get_child(0)
-				print("touch_test: Namenstafel braucht %s, Faktor %.2f, Text %s, Zeilen %s" % [pn.get_combined_minimum_size(), fb[0].factor(), e._text_l.get_combined_minimum_size(), e._rows_box.get_combined_minimum_size()])
+			print("touch_test: Namenstasten %s: %s" % ["Finger" if f == 1 else "Maus", k])
 			if f == 1:
 				check(k.x >= 44.0 and k.y >= 36.0, "Finger: Namenstasten groß genug (%.0f × %.0f Punkte)" % [k.x, k.y])
 				var view := Rect2(Vector2.ZERO, Vector2(vp.size))
