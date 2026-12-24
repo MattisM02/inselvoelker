@@ -161,6 +161,31 @@ sind spielbar; Gegner und Kampf sind offen (siehe Entscheidungen).
 - **Geplant:** Wachturm, Gegner, Kampf (nach Mattis' Entscheidung), mehrere Trupps mit je eigenem Banner.
 - Befehle im Regelkern: `enlist []`, `rally [x, z]`; Arbeit an der Schmiede über `send ["b", id]`.
 
+## Nachbarn: Computer-Dörfer
+
+- Auf der Karte gründen bis zu vier Plätze je ein eigenes Dorf (Dorfplätze im Ring, jedes mit eigener Wiese und
+  eigenen Landschaften). Computer bauen ihres selbst auf: sammeln, Hütten, Acker und Pferch, wachsen
+  (`scripts/dorf/d_bot.gd`). Noch ohne Kampf und ohne Blick auf die Nachbarn.
+- Er spielt über dieselben Befehle wie ein Mensch, fragt vorher `why_not` und kennt keinen Zufall.
+- Drei Stufen, nur über Werte in `dorf.json` (`bot.<Wert>.<Stufe>`):
+
+| | Leicht | Mittel | Schwer |
+| --- | --- | --- | --- |
+| Dorfgröße (Bewohner) | 14 | 22 | 30 |
+| neuer Bewohner alle | 60 s | 40 s | 25 s |
+| denkt alle | 8 s | 4 s | 2 s |
+| Acker und Pferch ab | 9 | 7 | 6 Bewohnern |
+| zweites Lager | nein | nein | ja |
+| Schmiede, Kaserne, Wächter | keine | 2 Wächter | 4 Wächter |
+| schmückt sein Dorf | nein | ja | ja |
+
+- Er baut großzügig (Gassen zwischen den Häusern) und nur im eigenen Land. Volle Vorräte: Nur einer sammelt
+  weiter, die anderen warten am Dorfplatz.
+- Menü: „Aufbau (Vorschau)“ öffnet eine feste Tafel – Nachbarn (0 bis 3), Stufe der Nachbarn, Volk, Tempo,
+  „Neues Dorf gründen“; liegt ein Dorf im Spielstand, steht „Dorf fortsetzen“ oben und ist vorgewählt. Der
+  Spielstand merkt sich Nachbarn und Stufe.
+- Test: `tests/dorf_bot_test.gd` (Stufen in mehreren Welten, Laden, vier Dörfer); Messlauf: `tools/dorf_bot_sim.gd`.
+
 ## Speichern
 
 - Ein Spielstand je Gerät im eigenen Ordner (`saves/dorf/dorf.json`), getrennt von Klassisch, Archipel und dem

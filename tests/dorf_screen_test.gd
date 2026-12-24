@@ -273,6 +273,7 @@ func _run() -> void:
 	await _living_world()
 	await _decor()
 	await _music()
+	await _neighbours()
 	scr.queue_free()
 	scr = null
 	await frames(2)
@@ -536,6 +537,12 @@ func _menu_start(main) -> Node:
 	eq(menu._buttons[menu._index].id, "aufbau", "Eintrag erreichbar")
 	var before = main.get("_game")
 	press(&"accept")
+	await frames(2)
+	# Die Tafel „Aufbau“: vorgewählt ist „Dorf fortsetzen“ (wenn eines da ist), sonst „Neues Dorf gründen“.
+	eq(menu.page, "dorf", "der Eintrag öffnet die Aufbau-Tafel")
+	var panel = menu._widget
+	eq(panel.current_row(), "resume" if panel.can_resume else "start", "vorgewählt: fortsetzen oder gründen")
+	press(&"accept")
 	for i in 300:
 		var cur = main.get("_game")
 		if is_instance_valid(cur) and cur != before and cur.get("game") != null:
@@ -561,6 +568,7 @@ func _menu() -> void:
 	check(DSave.enabled(), "das Dorf hat einen eigenen Spielstand-Ordner")
 	check(str(DSave.dir).ends_with("dorf"), "getrennt von den anderen Spielständen")
 	DSave.delete()
+	MainMenu.dorf_values = {"opponents": 0}
 	var game_screen = await _menu_start(main)
 	if check(game_screen is DScreen, "der Eintrag startet das Dorf (Bodenansicht), nicht das Brett"):
 		eq(game_screen.game.players.size(), 1, "ein Dorf")
@@ -611,6 +619,8 @@ func _menu() -> void:
 			DirAccess.remove_absolute(DSave.path() + ".bak")
 			check(DSave.read().is_empty(), "beschädigter Stand wird nicht geladen")
 		DSave.delete()
+	await _menu_neighbours(main)
+	MainMenu.dorf_values = {}
 	MainMenu.force_dev = false
 	main.queue_free()
 	await frames(3)
@@ -793,3 +803,127 @@ func _decor() -> void:
 	scr.open_pause(KB)
 	check(not hud.pal_open, "die Pause schließt die Schmucktafel")
 	scr.close_pause()
+
+
+## Computer-Dörfer: Jeder Platz gründet sein Dorf, die Computer bauen ihres selbst; der Mensch spielt seins.
+func _neighbours() -> void:
+	if scr != null:
+		scr.queue_free()
+		await frames(2)
+	scr = DScreen.new()
+	scr.settings = {"bot_speed": "normal", "reduce_motion": false}
+	add_child(scr)
+	scr.start([{"device": -10, "people": "bergvolk", "bot": true, "level": "hard"},
+		{"device": KB, "people": "waldlaeufer", "bot": false, "name": "Test"},
+		{"device": -10, "people": "handelsliga", "bot": true, "level": "easy"}], {"test": true}, 7)
+	await frames(3)
+	var g: DGame = scr.game
+	eq(g.players.size(), 3, "drei Dörfer")
+	eq(scr.me, 1, "der Mensch spielt seinen Platz (nicht immer den ersten)")
+	eq(scr.hud.me, 1, "die Leiste gehört ihm")
+	eq(scr.bots.size(), 2, "zwei Computer-Dörfer")
+	eq(str(scr.bots[0].level), "hard", "Stufe je Platz")
+	eq(str(scr.bots[2].level), "easy", "Stufe je Platz (zweiter Computer)")
+	check(scr.world.cam_at.distance_to(g.players[1].start) < 0.5, "die Kamera beginnt über dem eigenen Dorf")
+	# Die Computer bauen über die Uhr des Bildschirms (wie im Spiel), der Mensch bleibt unberührt.
+	var own_before: int = g.buildings.filter(func(b): return int(b.p) == 1).size()
+	for k in 1500:
+		scr.world.remember()
+		g.step()
+		for p in scr.bots:
+			scr.bots[p].tick()
+	await frames(2)
+	check(g.buildings.filter(func(b): return int(b.p) == 0).size() > 1, "der schwere Computer hat gebaut")
+	check(g.pop(0) > g.pop(1), "und ist gewachsen")
+	eq(g.buildings.filter(func(b): return int(b.p) == 1).size(), own_before, "im Dorf des Menschen baut niemand sonst")
+	eq(int(scr.bots[0].refused) + int(scr.bots[2].refused), 0, "kein abgelehnter Befehl")
+	eq(scr.hud.layout_findings(), [] as Array[String], "feste Flächen bleiben im Bild")
+	# Bedienung: Der Mensch setzt weiter in seinem Dorf.
+	var at := Vector2(1e9, 1e9)
+	for ring in range(4, 20):
+		for k in 16:
+			var c: Vector2 = g.players[1].start + Vector2.from_angle(TAU * k / 16.0) * (ring * 1.5)
+			if at.x > 1e8 and g.why_not_place(1, "huette", c.x, c.y, false) == "":
+				at = c
+	g.players[1].res = [50, 50, 50, 50, 50]
+	check(g.cmd(1, "build", ["huette", at.x, at.y, 0]), "der Mensch baut in seinem Dorf")
+
+
+## Hauptmenü: Nachbarn und Stufe wählen, Dorf mit Computer-Nachbarn gründen, fortsetzen behält sie.
+func _menu_neighbours(main) -> void:
+	var MainMenu = load("res://scripts/ui/main_menu.gd")
+	var DSave = load("res://scripts/dorf/d_save.gd")
+	var TestSetup = load("res://scripts/ui/test_setup.gd")
+	# Die Tafel für sich: feste Zeilen, Nachbarn 0 bis 3, drei Stufen.
+	var t = TestSetup.new()
+	t.kind = "dorf"
+	add_child(t)
+	t.setup({})
+	eq(t.rows(), ["opponents", "level", "people", "speed", "start"], "Zeilen der Aufbau-Tafel")
+	eq(int(t.values.opponents), 1, "Vorgabe: ein Nachbar")
+	eq(str(t.values.level), "medium", "Vorgabe: Mittel")
+	var seen := {}
+	t._index = 0
+	for k in 4:
+		t.handle(&"right")
+		seen[int(t.values.opponents)] = true
+	eq(seen.size(), 4, "Nachbarn: 0 bis 3")
+	t._index = 1
+	var levels := {}
+	for k in 3:
+		t.handle(&"right")
+		levels[str(t.values.level)] = true
+	eq(levels.size(), 3, "Stufen: Leicht, Mittel, Schwer")
+	await frames(2)
+	var rows_h: float = t.size.y
+	t.can_resume = true
+	t.setup({})
+	eq(t.rows()[0], "resume", "mit Spielstand: „Dorf fortsetzen“ oben")
+	eq(t.current_row(), "resume", "und vorgewählt")
+	await frames(2)
+	check(absf(t.size.y - rows_h) < 1.0, "die Tafel bleibt gleich hoch (%.0f / %.0f)" % [t.size.y, rows_h])
+	t.queue_free()
+	for n in 4:
+		var built: Array = TestSetup.build(KB, {"mode": "dorf", "opponents": n, "level": "hard"})
+		eq(built[0].size(), n + 1, "%d Nachbarn: %d Plätze" % [n, n + 1])
+		for i in built[0].size():
+			eq(bool(built[0][i].bot), i > 0, "Platz %d: Mensch zuerst, dann Computer" % i)
+			if i > 0:
+				eq(str(built[0][i].level), "hard", "Stufe am Platz")
+	# Über das Menü: zwei schwere Nachbarn.
+	var running = main.get("_game")
+	if main.screen() != "menu" and is_instance_valid(running):
+		press(&"start")
+		running.pause_menu.quit_confirmed.emit()
+		for i in 300:
+			if main.screen() == "menu":
+				break
+			await get_tree().process_frame
+	DSave.delete()
+	MainMenu.dorf_values = {"opponents": 2, "level": "hard"}
+	var s = await _menu_start(main)
+	if not check(s is DScreen, "Dorf mit Nachbarn gestartet"):
+		return
+	eq(s.game.players.size(), 3, "drei Dörfer")
+	eq(s.bots.size(), 2, "zwei Computer")
+	eq(str(s.bots[1].level), "hard", "gewählte Stufe")
+	check(not s.resumed, "neu gegründet")
+	press(&"start")
+	s.pause_menu.quit_confirmed.emit()
+	for i in 300:
+		if main.screen() == "menu":
+			break
+		await get_tree().process_frame
+	var again = await _menu_start(main)
+	if check(again is DScreen and again.resumed, "fortgesetzt"):
+		eq(again.game.players.size(), 3, "die Nachbarn sind noch da")
+		eq(again.bots.size(), 2, "und werden weiter vom Computer gespielt")
+		eq(str(again.bots[2].level), "hard", "mit ihrer Stufe")
+		eq(again.me, 0, "der Mensch an seinem Platz")
+		press(&"start")
+		again.pause_menu.quit_confirmed.emit()
+		for i in 300:
+			if main.screen() == "menu":
+				break
+			await get_tree().process_frame
+	DSave.delete()

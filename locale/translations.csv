@@ -1389,3 +1389,7 @@ Gespeichert. Fortsetzen über das Hauptmenü.,Saved. Continue from the main menu
 "Aufbau (Vorschau): Baue auf der Lichtung ein Dorf. Zeige auf Baum, Fels, Lehmgrube oder Korn und schicke einen freien Insulaner; er trägt den Rohstoff ins Lager.","Build-Up (preview): build a village in the clearing. Point at a tree, rock, clay pit or grain and send a free islander; they carry the resource to the store."
 "Bauen: Gebäude in der Leiste wählen, Platz zeigen, setzen. Bezahlt wird sofort, ein Insulaner baut fertig.","Building: pick a building in the bar, point at a spot, place it. You pay at once, an islander finishes it."
 "Hütten geben Schlafplätze. Ein weiterer Insulaner kostet 1 Getreide und 1 Wolle. Acker und Pferch liefern Getreide und Wolle ohne Ende.","Huts give beds. Another islander costs 1 grain and 1 wool. Field and pen yield grain and wool without end."
+Dorf fortsetzen,Continue village
+Nachbarn,Neighbours
+Stufe der Nachbarn,Neighbour level
+Neues Dorf gründen,Found a new village
