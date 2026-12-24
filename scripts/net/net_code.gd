@@ -140,7 +140,8 @@ static func from_query(search: String) -> String:
 	for part in q.split("&", false):
 		if part.get_slice("=", 0).to_lower() != "code" or not part.contains("="):
 			continue
-		var v := part.substr(part.find("=") + 1).uri_decode().strip_edges().to_upper().replace("-", "")
+		# Nicht allgemein dekodieren (ein „%00“ würde den Rest abschneiden): nur der kodierte Strich ist erlaubt.
+		var v := part.substr(part.find("=") + 1).replace("%2D", "-").replace("%2d", "-").to_upper().replace("-", "")
 		if v.length() == SHORT_LENGTH and _all_code(v):
 			return v
 		return ""
