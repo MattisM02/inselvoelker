@@ -184,15 +184,16 @@ func test_lobby_footer() -> void:
 	await frames()
 	var started := []
 	lobby.start_requested.connect(func(st, _o): started.append(st))
-	click(center(lobby._cards[0].panel))
+	# Jede Karte hat ihre Knöpfe: „+ Spieler“ auf der freien Karte, „Bereit“ auf der eigenen.
+	click(center(lobby_chip(lobby, "slot:0:human")))
 	await frames()
-	click(center(lobby._cards[0].panel))
+	click(center(lobby_chip(lobby, "slot:0:ready")))
 	await frames()
 	check(lobby._seats.size() == 1 and lobby._seats[0].locked, "Maus: beigetreten und bereit")
-	check(await footer_click(lobby, &"x"), "Tastenzeile zeigt „+ Computer“")
-	eq(lobby._seats.size(), 2, "Klick auf „+ Computer“ setzt einen Computer dazu")
-	click(center(lobby._cards[1].panel))
+	click(center(lobby_chip(lobby, "slot:1:bot")))
 	await frames()
+	eq(lobby._seats.size(), 2, "Klick auf „+ Computer“ setzt einen Computer dazu")
+	check(lobby._seats[1].bot and lobby._seats[1].locked, "Computer ist sofort bereit")
 	check(await footer_click(lobby, &"start"), "Tastenzeile zeigt den Start")
 	await frames(10)
 	check(started.size() == 1 or lobby.all_ready(), "Klick auf den Start startet mit Computern")
@@ -249,6 +250,19 @@ func hint_click(hud, cmd: StringName) -> bool:
 			click(center(c))
 			return true
 	return false
+
+
+## Knopf einer Lobby-Karte mit diesem Befehl („slot:<Karte>:<Aktion>“); null = gibt es nicht.
+func lobby_chip(node: Node, cmd: String) -> Control:
+	for ch in node.get_children():
+		if ch.is_queued_for_deletion():
+			continue
+		if ch is Control and ch.has_meta("cmd") and str(ch.get_meta("cmd")) == cmd and ch.is_visible_in_tree():
+			return ch
+		var inner := lobby_chip(ch, cmd)
+		if inner != null:
+			return inner
+	return null
 
 
 func footer_click(lobby, cmd: StringName) -> bool:
