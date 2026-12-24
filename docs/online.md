@@ -481,6 +481,19 @@ Wunsch genau einmal beantwortet, Schritte des Hosts lückenlos und in Reihenfolg
 Entscheidung und am Ende, beide Seiten zeigen den Ausfall, danach geht es von selbst weiter. Tabelle mit Antwortzeit,
 Trennungen, Rückkehr und Nachrichtengröße; einzeln `-- --case=N`, mit Ablauf `-- --log`.)
 
+`godot --headless --audio-driver Dummy --path . -s res://tests/online_multi_test.gd [-- --quick]` (echte Partien in
+mehreren Prozessen ohne Bildschirm, 23.12.2026: je Fall ein Host-Prozess und 1–3 Gast-Prozesse über echte, verschlüsselte
+Verbindungen, teils über den Störer `tests/lossy_link.gd`. Computer spielen alle Plätze bis zum Sieg, klassisch und Archipel;
+die Plätze der Gäste spielt jeweils ihr eigener Prozess über den Spiegel. Nach jedem Schritt des Hosts hält jeder Prozess eine
+Prüfsumme des öffentlichen Stands fest, je Feld; am Ende vergleicht der Host alle – ein Desync nennt Schritt, Zug und die
+abweichenden Felder. Störungen: Leitung kurz weg, viel Verlust, Gast geht und kommt zurück, Gast schließt das Spiel und
+tritt mit seiner Kennung neu bei (neuer Prozess), Host ohne Fokus, Online fortsetzen mit neuem Code, ein Gast fehlt und der
+Computer übernimmt (der Fehlende wird danach abgewiesen), Wünsche außer der Reihe (jeder genau einmal beantwortet),
+Abwerfen alle zugleich, Handel über das Netz (klassisch und Handelstisch in beide Richtungen), Klau-Minispiel bei verdeckten
+Rohstoffen (der Gast zieht selbst; keine fremden Karten, kein Zufall, kein fremder Diebstahl in seinen Nachrichten).
+Ganze Reihe 6 Fälle, je zwei zugleich, etwa 3,5 Minuten; `--quick` 2 Fälle, etwa 35 Sekunden; einzeln `-- --case=N`, mit
+Ablauf `-- --log`.)
+
 `godot --headless --audio-driver Dummy --path . res://tests/online_stress_test.tscn [-- --archipel]` (lang, von
 Hand: Host und zwei Gäste als echte Instanzen, jeder Gast über einen Störer `tests/lossy_link.gd` mit
 Verzögerung, Schwankung und Paketverlust; unterwegs ein kurzer und ein langer Ausfall, ein Gast geht und kommt

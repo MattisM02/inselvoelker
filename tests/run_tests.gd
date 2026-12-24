@@ -86,7 +86,7 @@ func _initialize() -> void:
 		"test_board_topology", "test_board_numbers_and_config_errors", "test_board_resource_fairness", "test_setup_snake_order", "test_start_roll", "test_setup_rules",
 		"test_recap_sums", "test_recap_board", "test_gains_classic", "test_gains_archipel", "test_production", "test_storm_blocks_and_waldlaeufer", "test_production_shortage",
 		"test_seven_discard_storm_steal", "test_storm_must_move", "test_steal_pick", "test_steal_random", "test_steal_fan", "test_seven_single_victim_and_no_cards",
-		"test_seven_discard_long_sim", "test_seven_log_lines",
+		"test_seven_discard_long_sim", "test_seven_log_lines", "test_discard_suggestion", "test_road_start_spot",
 		"test_distance_rule_and_road_connectivity", "test_road_blocked_by_opponent",
 		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade", "test_debug_helpers",
 		"test_player_trade", "test_trade_edge_cases", "test_trade_counter", "test_dev_buy_and_timing", "test_dev_guard", "test_dev_road_building",
@@ -128,6 +128,7 @@ func _initialize() -> void:
 		print("  - ", f)
 	TestSaves.clear(saves)
 	print("Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
+	OS.remove_logger(_errlog)  # selbst abmelden, nicht erst beim Abbau der Skriptsprache (error_log.gd)
 	quit(0 if failed == 0 else 1)
 
 
@@ -2802,6 +2803,17 @@ func test_settings() -> void:
 	f.close()
 	eq(Settings.load_settings(TEST_SETTINGS), Settings.defaults(), "kaputte Datei -> Standard")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS))
+	# Wie zuletzt: Wahl aus „Neues Spiel“ und die letzte Runde je Modus überstehen Speichern und Laden.
+	var s2 := Settings.defaults()
+	s2.last_game = {"mode": "archipel", "controllers": 2, "players": 3, "board": "gross", "win": 12, "win_touched": true}
+	s2.last_seats = {"classic": [{"people": "bergvolk", "bot": false}, {"people": "handelsliga", "bot": true, "level": "hard"}]}
+	eq(Settings.save_settings(s2, TEST_SETTINGS), OK, "speichern mit letzter Runde")
+	eq(Settings.load_settings(TEST_SETTINGS), s2, "letzte Wahl und letzte Runde bleiben")
+	var odd := Settings.sanitize({"last_game": {"mode": "quatsch", "controllers": 9, "board": "winzig", "fremd": 1},
+		"last_seats": {"classic": [{"people": 3}, "x", {"people": "bergvolk", "bot": "ja"}], "fremd": [{"people": "a"}]}})
+	eq(odd.last_game, {"controllers": 4}, "letzte Wahl: nur gültige Felder, begrenzt")
+	eq(odd.last_seats, {"classic": [{"people": "bergvolk", "bot": false}]}, "letzte Runde: nur gültige Plätze bekannter Modi")
+	SafeFile.delete(TEST_SETTINGS)
 	check(Settings.volume_db(0) <= -60.0, "Stufe 0 = stumm")
 	check(is_equal_approx(Settings.volume_db(Settings.VOLUME_MAX), 0.0), "volle Stufe = 0 dB")
 	# Regler hörbar gleichmäßig: jede Stufe gleich viele Dezibel.
@@ -4641,7 +4653,7 @@ func test_piece_color_balance() -> void:
 		var lit := Color(l.r * BoardView.PIECE_LIGHT.r, l.g * BoardView.PIECE_LIGHT.g, l.b * BoardView.PIECE_LIGHT.b).linear_to_srgb()
 		var dh := absf(fposmod(lit.h - c.h + 0.5, 1.0) - 0.5) * 360.0
 		check(c.s < 0.15 or dh < 2.0, "%s: unter warmem Licht wieder der Farbton aus balance.json (Abweichung %.1f°)" % [id, dh])
-	check(BoardView.piece_color(Color("#6C2A92")).b > Color("#6C2A92").b, "Purpur bekommt mehr Blau gegen das warme Licht")
+	check(BoardView.piece_color(Color("#FFAEC9")).b > Color("#FFAEC9").b, "Rosa bekommt mehr Blau gegen das warme Licht")
 	var src := FileAccess.get_file_as_string("res://assets/shaders/toon.gdshader")
 	check(src.contains("mix(c, tint.rgb * (0.4 + 0.6 * shade), key)"), "Toon-Shader färbt nur die blaue Schlüsselfarbe um, aus dem Blau bleibt nur die Helligkeit")
 
@@ -8600,6 +8612,8 @@ func test_kritik_reste() -> void:
 	eq(UIT.balanced_lines("Computer – Waldläufer ist am Zug", title, fs, Hud.OVERLAY_TEXT_W - 12.0),
 		"Computer – Waldläufer\nist am Zug", "Zugwechsel: „ist am Zug“ bleibt beisammen")
 	eq(UIT.balanced_lines("Anna ist am Zug", title, fs, Hud.OVERLAY_TEXT_W - 12.0), "Anna ist am Zug", "kurzer Titel bleibt einzeilig")
+	var lost: String = UIT.balanced_lines("Controller von Spieler 1 getrennt", title, fs, Hud.OVERLAY_TEXT_W - 12.0)
+	check("Spieler 1" in lost, "Abdeckbild: Name „Spieler 1“ wird nicht umbrochen (%s)" % lost.c_escape())
 	var tally = load("res://scripts/ui/log_tally.gd").new()
 	var icon := PlaceholderTexture2D.new()
 	tally.head = "Ertrag"
@@ -8847,3 +8861,42 @@ func test_online_resume_seats() -> void:
 	h.end_game()
 	check(not h.resume and h.guests.is_empty(), "Fortsetzen: nach der Partie zählt nur, wer verbunden ist")
 	h.close()
+
+
+## Abwurf-Vorschlag (QoL): genau need Karten, immer vom größten Stapel, nie mehr als vorhanden.
+func test_discard_suggestion() -> void:
+	eq(TurnActionsScript.discard_suggestion([5, 1, 1, 1, 0], 4), [4, 0, 0, 0, 0], "erst der große Stapel, bis er so klein ist wie die anderen")
+	eq(TurnActionsScript.discard_suggestion([3, 3, 2, 0, 0], 4), [2, 2, 0, 0, 0], "gleich große Stapel abwechselnd")
+	eq(TurnActionsScript.discard_suggestion([1, 0, 0, 0, 0], 3), [1, 0, 0, 0, 0], "nie mehr als auf der Hand")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for k in 200:
+		var hand: Array = []
+		for r in Res.COUNT:
+			hand.append(rng.randi_range(0, 6))
+		var need := Res.total(hand) / 2
+		var plan: Array = TurnActionsScript.discard_suggestion(hand, need)
+		check(Res.total(plan) == need and range(Res.COUNT).all(func(r): return plan[r] >= 0 and plan[r] <= hand[r]),
+			"Vorschlag gültig für %s (%s)" % [str(hand), str(plan)])
+
+
+## Straßenwahl (QoL): Der Cursor beginnt am offenen Ende der zuletzt gebauten eigenen Straße.
+func test_road_start_spot() -> void:
+	var g = fresh()
+	var e0: int = 0
+	var a: int = g.board.edges[e0].a
+	var b: int = g.board.edges[e0].b
+	g.roads[e0] = 0
+	var at_a: Array = g.board.vertices[a].edges.filter(func(ei): return ei != e0)
+	var at_b: Array = g.board.vertices[b].edges.filter(func(ei): return ei != e0)
+	var spots: Array = at_a + at_b
+	eq(TurnActionsScript.road_start_spot(g, 0, spots, -1), -1, "noch keine Straße gebaut: keine Vorgabe")
+	eq(TurnActionsScript.road_start_spot(g, 1, spots, e0), -1, "fremde Straße: keine Vorgabe")
+	check(spots.has(TurnActionsScript.road_start_spot(g, 0, spots, e0)), "Vorgabe grenzt an die letzte Straße")
+	# An einem Ende geht es schon weiter: Die Vorgabe liegt am anderen, offenen Ende.
+	g.roads[at_a[0]] = 0
+	var open_end: Array = at_b
+	check(open_end.has(TurnActionsScript.road_start_spot(g, 0, at_a.slice(1) + at_b, e0)), "Vorgabe am offenen Ende der Strecke")
+	eq(TurnActionsScript.road_start_spot(g, 0, [], e0), -1, "kein Platz an der letzten Straße: keine Vorgabe")
+	g.roads.erase(e0)
+	eq(TurnActionsScript.road_start_spot(g, 0, spots, e0), -1, "zurückgenommene Straße: keine Vorgabe")

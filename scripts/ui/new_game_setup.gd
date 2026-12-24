@@ -48,6 +48,8 @@ static var last_values: Dictionary = {}
 ## nicht in values; start_requested bekommt ihn nur im Archipel-Modus als Schlüssel "mode" mit.
 var mode := "classic"
 static var last_mode := "classic"
+## Die gemerkten Werte stammen aus der Optionsdatei (recall): Die Geräte können seitdem andere sein.
+static var _recalled := false
 var _index := 0
 ## Tafel für „Online hosten“ (vor setup() setzen): nur Modus, Brett, Weiter.
 var online := false
@@ -95,6 +97,9 @@ func setup(connected_pads: int, board := "standard") -> void:
 	win_touched = last_win_touched and last_values.has("win")
 	if not last_values.is_empty():
 		values.controllers = clampi(int(last_values.get("controllers", c)), 1, MAX_PLAYERS)
+		if _recalled:
+			# Vom letzten Mal: nie mehr Geräte vorschlagen, als jetzt da sind (Controller plus Tastatur).
+			values.controllers = mini(values.controllers, clampi(connected_pads + 1, 1, MAX_PLAYERS))
 		values.players = clampi(int(last_values.get("players", c)), values.controllers, MAX_PLAYERS)
 		values.board = str(last_values.get("board", board))
 	if online:
@@ -107,6 +112,27 @@ func setup(connected_pads: int, board := "standard") -> void:
 	mode = last_mode if MODES.has(last_mode) else "classic"
 	_index = rows.find("start")
 	_render()
+
+
+## Zuletzt gewählte Werte für die Optionsdatei (Settings "last_game").
+static func remembered() -> Dictionary:
+	var out := last_values.duplicate()
+	out["mode"] = last_mode
+	out["win_touched"] = last_win_touched
+	return out
+
+
+## Werte vom letzten Spielstart aus der Optionsdatei übernehmen, solange in dieser Sitzung noch nichts gewählt wurde.
+static func recall(saved: Dictionary) -> void:
+	if not last_values.is_empty() or saved.is_empty():
+		return
+	for key in ["controllers", "players", "board", "win"]:
+		if saved.has(key):
+			last_values[key] = saved[key]
+	last_win_touched = bool(saved.get("win_touched", false)) and last_values.has("win")
+	if MODES.has(str(saved.get("mode", ""))):
+		last_mode = str(saved.mode)
+	_recalled = not last_values.is_empty()
 
 
 func current_row() -> String:
@@ -132,6 +158,7 @@ func handle(cmd: StringName) -> void:
 					last_values = values.duplicate()
 				last_win_touched = win_touched
 				last_mode = "archipel" if mode in ["archipel_load", "archipel_online_load"] else mode
+				_recalled = false
 				var out := values.duplicate()
 				if mode != "classic":
 					out["mode"] = mode

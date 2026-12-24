@@ -165,17 +165,14 @@ func test_save_continue_to_win() -> void:
 	await frames(2)
 	var menu = _menu()
 	menu.settings["bot_speed"] = "slow"  # inzwischen in den Optionen geändert
-	eq(menu._items.map(func(it): return it.id), ["new", "load", "tutorial", "options", "quit"], "mit Spielstand: Spiel laden unter Neues Spiel")
+	eq(menu._items.map(func(it): return it.id), ["continue", "new", "load", "tutorial", "options", "quit"], "mit Spielstand: Fortsetzen ganz oben, Spiel laden unter Neues Spiel")
+	eq(menu.continue_target(), {"slot": SaveSlots.latest()}, "Fortsetzen meint den jüngsten Spielstand")
+	press(&"down")
 	press(&"down")
 	press(&"accept")  # Spiel laden
 	eq(menu.page, "load", "Spiel laden offen")
 	eq(menu._widget.index + 1, SaveSlots.latest(), "Auswahl auf dem jüngsten Spielstand")
-	press(&"accept")  # laden
-	if not check(await wait_screen("lobby"), "Zuordnungs-Tafel"):
-		return
-	await frames(2)
-	press(&"accept")  # Tastatur nimmt das Menschen-Volk
-	press(&"accept")  # bestätigt
+	press(&"accept")  # laden: nur ein Mensch am Tisch, die Tastatur bekommt ihn ohne Zuordnungs-Tafel (QoL)
 	if not check(await wait_screen("game"), "geladene Partie läuft"):
 		return
 	gs = _main.get("_game")
@@ -297,6 +294,18 @@ func test_resigned_after_load() -> void:
 	check(gs.is_cpu(1), "geladen: der Computer spielt Platz 2")
 	eq(gs.game.players[1].player_name, name, "geladen: Name des Menschen bleibt")
 	check(gs._who(1).contains("(Computer)"), "„… ist am Zug“ mit „(Computer)“ (%s)" % gs._who(1))
+	# Fortsetzen (QoL, Mattis 24.12.2026): ein Druck im Hauptmenü lädt die jüngste Partie; sitzt nur ein Mensch
+	# am Tisch, entfällt „Wer spielt welches Volk?“.
+	eq(gs.save_now(), "", "gespeichert")
+	_main._show_menu()
+	await frames(3)
+	var m2 = _menu()
+	eq(str(m2._items[m2._index].id), "continue", "Hauptmenü: Auswahl steht auf Fortsetzen")
+	press(&"accept")
+	await frames(3)
+	if check(await wait_screen("game"), "Fortsetzen: direkt in der Partie, ohne Platzwahl"):
+		gs = _main.get("_game")
+		check(not gs.is_cpu(0) and gs.is_cpu(1), "Fortsetzen: Mensch auf Platz 1, Computer auf Platz 2")
 	_main.queue_free()
 	await frames(2)
 

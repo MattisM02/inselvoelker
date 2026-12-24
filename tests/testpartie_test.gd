@@ -31,7 +31,7 @@ var _script_log = preload("res://tests/error_log.gd").new()
 
 
 func _ready() -> void:
-	OS.add_logger(_script_log)
+	preload("res://tests/error_log.gd").add(_script_log)
 	var saves := TestSaves.isolate("testpartie_saves")
 	# Testpartie steht nur mit --dev im Hauptmenü.
 	load("res://scripts/ui/main_menu.gd").force_dev = true
@@ -93,6 +93,7 @@ func _ready() -> void:
 	_check_no_script_errors()
 	print("TESTPARTIE_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
 	TestSaves.clear(saves)
+	preload("res://tests/error_log.gd").release_all()
 	Audio.quit_game(0 if failed == 0 else 1)
 
 
@@ -257,6 +258,7 @@ func test_lobby_bots() -> void:
 		eq(str(s.get("level", "")), "medium", "add_bot ohne Gerät: bereit mit Stufe Mittel")
 	_test_bots_keep_human_people(lobby)
 	_test_keyboard_join_any_key(lobby)
+	_test_like_last_time(lobby)
 	lobby.queue_free()
 
 
@@ -279,6 +281,47 @@ func _test_keyboard_join_any_key(lobby) -> void:
 	_key(KEY_K)
 	_key(KEY_L)
 	eq(lobby._seats.size(), 1, "weitere Taste belegt keinen zweiten Platz")
+	lobby.reset()
+
+
+## Wie zuletzt (QoL): Die Lobby schlägt das Volk der letzten Runde vor, Computer kommen mit ihrer Stufe von
+## damals, und Start füllt wieder auf so viele Plätze auf wie beim letzten Mal.
+func _test_like_last_time(lobby) -> void:
+	var ids: Array = lobby._people_ids
+	lobby.defaults["last_seats"] = [{"people": ids[2], "bot": false}, {"people": ids[0], "bot": true, "level": "hard"},
+		{"people": ids[1], "bot": true, "level": "easy"}, {"people": ids[3], "bot": true, "level": "hard"}]
+	lobby.reset()
+	lobby._started = false
+	InputRouter.pressed.emit(0, &"accept")
+	eq(lobby._seats[0].idx, 2, "Beitritt: Volk vom letzten Mal")
+	InputRouter.pressed.emit(0, &"accept")
+	var started: Array = []
+	var on_start := func(seats: Array, _o: Dictionary): started.append(seats)
+	lobby.start_requested.connect(on_start)
+	InputRouter.pressed.emit(0, &"start")
+	lobby.start_requested.disconnect(on_start)
+	if eq(started.size(), 1, "allein mit Start") and eq(started[0].size(), 4, "wie zuletzt: drei Computer statt zwei"):
+		eq(started[0].slice(1).map(func(s): return s.level), ["hard", "easy", "hard"], "Computer mit den Stufen vom letzten Mal")
+		eq(started[0][0].people, ids[2], "Mensch behält sein Volk")
+		var all: Array = started[0].map(func(s): return s.people)
+		check(all.all(func(p): return all.count(p) == 1), "jedes Volk nur einmal (%s)" % str(all))
+	# Zwei Menschen statt einem: Die Runde ist eine andere, Start füllt nur auf die kleinste Runde auf.
+	lobby.reset()
+	lobby._started = false
+	InputRouter.pressed.emit(0, &"accept")
+	InputRouter.pressed.emit(1, &"accept")
+	eq(lobby._seats[0].idx, 2, "erster Mensch: Volk vom letzten Mal")
+	check(lobby._seats[1].idx != 2, "zweiter Mensch: ein anderes, freies Volk")
+	eq(lobby._fill_seats(), lobby.min_seats(), "andere Zahl Menschen: kleinste Runde")
+	# Volk vom letzten Mal schon vergeben: wie bisher das erste freie.
+	lobby.defaults["last_seats"] = [{"people": ids[1], "bot": false}, {"people": ids[1], "bot": false}]
+	lobby.reset()
+	lobby._started = false
+	InputRouter.pressed.emit(0, &"accept")
+	InputRouter.pressed.emit(1, &"accept")
+	eq(lobby._seats[0].idx, 1, "erster Mensch: sein Volk")
+	check(lobby._seats[1].idx != 1, "vergebenes Volk wird nicht doppelt vorgeschlagen")
+	lobby.defaults.erase("last_seats")
 	lobby.reset()
 
 

@@ -334,6 +334,7 @@ Erste Partie %d/%d,First game %d/%d
 Tutorial %d/%d,Tutorial %d/%d
 Los geht's,Let's go
 Weiter,Continue
+Fortsetzen,Continue
 Von %s ziehen (%s),Draw from %s (%s)
 Zum Hauptmenü,To main menu
 "Erste Partie: Du spielst die %s gegen den Computer (%s). Wer zuerst %d Siegpunkte hat, gewinnt.",First game: you play the %s against the computer (%s). The first to reach %d victory points wins.
@@ -711,7 +712,7 @@ Bankhandel 3:1 statt 4:1,Bank trade 3:1 instead of 4:1
 Weinrot,Wine red
 Früh auf Städte gehen,Go for cities early
 Städte kosten 2 Erz statt 3,Cities cost 2 Ore instead of 3
-Purpur,Purple
+Rosa,Pink
 "Breit ausdehnen, Sturm aushalten","Spread wide, weather the storm"
 Ein Feld mit Sturm liefert trotzdem 1 Karte pro Gebäude,A tile with the storm still gives 1 card per building
 Königsblau,Royal blue

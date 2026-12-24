@@ -798,7 +798,7 @@ func _tile_set_active(tile: Control, p, is_active: bool) -> void:
 	tile.queue_redraw()
 
 
-## Rahmenfarbe der Tafel am Zug: die Volksfarbe, bei dunklen Völkern (Bergvolk 1,3:1, Waldläufer 1,6:1 auf Holz)
+## Rahmenfarbe der Tafel am Zug: die Volksfarbe, bei dunklen Völkern (Bergvolk 1,3:1 auf Holz)
 ## so weit aufgehellt, dass der Rahmen deutlicher ist als der matte Messingrand der anderen Tafeln (2,0:1).
 static func _turn_frame(col: Color) -> Color:
 	return UITheme.people_text(col, UITheme.WOOD, 0.0, TURN_FRAME_CONTRAST)
