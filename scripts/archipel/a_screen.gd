@@ -2297,7 +2297,8 @@ func _on_pointer(pos: Vector2) -> void:
 		if cmd != &"":
 			InputRouter.claim_pointer(cmd)
 		return
-	if hud.base.is_history_open() or hud.base.log_rect().has_point(pos):
+	# Bei offener Werkbank liegt das Protokoll unter ihrer Tafel: dort öffnet ein Klick den Verlauf nicht.
+	if hud.base.is_history_open() or (mode != "craft" and hud.base.log_rect().has_point(pos)):
 		InputRouter.claim_pointer(&"history")
 		return
 	_volk_hover(pos)

@@ -164,6 +164,8 @@ func _ready() -> void:
 	if not pads.is_empty():
 		_kind = InputRouter.device_kind(int(pads[0]))
 	_build_ui()
+	if is_inside_tree() and not get_viewport().size_changed.is_connected(_refit):
+		get_viewport().size_changed.connect(_refit, CONNECT_DEFERRED)
 	if settings_path != "" and not settings.get("welcomed", true):
 		_show_welcome()
 	else:
@@ -270,13 +272,30 @@ func _draw_title_art(title: Label) -> void:
 	KtArt.draw(title, div, Rect2(cx - dw * 0.5, bottom + 12.0, dw, 13.33))
 
 
-func _set_widget(w: Control) -> void:
+## Rand und Tastenhinweise nach Finger (mit Finger auf kleinem Bild schmaler Rand, 44 Punkte hohe Hinweise).
+func _apply_frame() -> void:
 	if _hints != null:
-		# Mit Finger auf kleinem Bild: Tastenhinweise (Zurück, Weiter …) 44 Punkte hoch, am PC wie bisher.
 		_hints.custom_minimum_size.y = TouchScale.pitch_px(get_tree().root if is_inside_tree() else null) if TouchScale.finger() else 0.0
 	if _margin != null:
 		_margin.add_theme_constant_override("margin_top", int(margin_top()))
 		_margin.add_theme_constant_override("margin_bottom", int(margin_bottom()))
+
+
+## Neue Bildgröße (Fenster, Handy gedreht): die offene Tafel neu auf den Platz einpassen, wie beim Öffnen.
+func _refit() -> void:
+	if not is_inside_tree() or not is_instance_valid(_widget):
+		return
+	_apply_frame()
+	var room := page_room()
+	if _widget.has_method("fit_room"):
+		_widget.fit_room(room)
+	var p := _widget.get_parent()
+	if p != null and p.has_method("factor"):
+		p.max_size = room
+
+
+func _set_widget(w: Control) -> void:
+	_apply_frame()
 	# Die Optionen sind die höchste Tafel (eigene Überschrift „Optionen“): dort entfällt der Titelblock,
 	# damit Tafel und Fußzeile auch bei 1280×720 ganz im Bild bleiben.
 	if _title_box != null:

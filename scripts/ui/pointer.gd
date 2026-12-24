@@ -45,6 +45,32 @@ static func index_at(container: Control, pos: Vector2) -> int:
 	return -1
 
 
+## Wie index_at, aber für eine Reihe nebeneinander: die waagrecht nächste Zelle (Lücken zählen zur näheren).
+## -1, wenn pos nicht auf der Höhe der Reihe liegt.
+static func nearest_in_row(container: Control, pos: Vector2) -> int:
+	if container == null or not container.is_visible_in_tree():
+		return -1
+	if not container.get_global_rect().has_point(pos):
+		return -1
+	var all: Array = []
+	var live := 0
+	for c in container.get_children():
+		if c is Control:
+			all.append(c)
+			if not c.is_queued_for_deletion():
+				live += 1
+	var rows := all.slice(0, live) if live > 0 and all.size() % live == 0 else all.slice(all.size() - live)
+	var best := -1
+	var dist := INF
+	for i in rows.size():
+		var r: Rect2 = (rows[i] as Control).get_global_rect()
+		var d := absf(pos.x - clampf(pos.x, r.position.x, r.end.x))
+		if d < dist:
+			dist = d
+			best = i
+	return best
+
+
 ## Zeile „Name … ⯇ Wert ⯈“ (Optionen, Testpartie): Klick auf die linke Hälfte des Werts heißt „links“
 ## (verringern), sonst „accept“ (wie A: erhöhen, umschalten, auslösen).
 ## Finger: Der Wert (mit Pfeilen) trifft über die ganze Zeilenhöhe, nicht nur über seinen Text (Zeilen sind mit

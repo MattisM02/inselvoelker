@@ -1497,7 +1497,15 @@ func _log_row(e: Dictionary, font: int, clip: bool, lines := 1) -> Control:
 
 ## Bildschirmfläche des Protokolls (Maus: Klick öffnet den Verlauf).
 func log_rect() -> Rect2:
-	return _log_panel.get_global_rect() if _log_panel != null else Rect2()
+	if _log_panel == null:
+		return Rect2()
+	var r := _log_panel.get_global_rect()
+	# Mit Finger trifft das Protokoll (öffnet den Verlauf) mindestens 44 Punkte hoch, auch mit nur einer Zeile:
+	# nach unten verlängert, dort liegt nichts anderes Antippbares. Am PC die Tafel selbst.
+	var px := TouchScale.pitch_px(get_tree().root) if is_inside_tree() else 0.0
+	if r.size.y < px:
+		r.size.y = px
+	return r
 
 
 # --- Verlauf -----------------------------------------------------------------------
