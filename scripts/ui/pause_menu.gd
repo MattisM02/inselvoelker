@@ -117,7 +117,8 @@ func _init() -> void:
 	_center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(_center)
 	var hint_row := CenterContainer.new()
-	hint_row.custom_minimum_size.y = UITheme.KEY_GLYPH_LARGE + 4.0
+	# Mit Finger auf kleinem Bild 44 Punkte hoch (Tippen auf „Weiter“ / „Zurück“), am PC wie bisher.
+	hint_row.custom_minimum_size.y = maxf(UITheme.KEY_GLYPH_LARGE + 4.0, load("res://scripts/ui/touch_scale.gd").pitch_px((Engine.get_main_loop() as SceneTree).root))
 	root.add_child(hint_row)
 	# Unten liegen Hand und Aktionsleiste: die Tastenzeile bekommt eine eigene Holzleiste, sonst steht sie
 	# mitten auf den Münzen und Kacheln des Spiels.

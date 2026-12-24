@@ -49,6 +49,8 @@ func _ready() -> void:
 	super._ready()
 	# Hand und Aktionsleiste des klassischen Spiels gibt es hier nicht (eigene Leiste in a_hud.gd).
 	_hand_panel.visible = false
+	# Die Archipel-Leiste reicht über die ganze Breite bis an die Spielerspalte: kein Anheben für den Finger.
+	lift_for_finger = false
 	goal = AGoal.new()
 	add_child(goal)
 	move_child(goal, _log_panel.get_index())

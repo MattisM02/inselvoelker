@@ -229,12 +229,19 @@ func release(cmd: StringName) -> void:
 		_hold = false
 
 
+## Höhe von „Rückgängig“ und „Fertig“: mit Finger auf kleinem Bild mindestens 44 Punkte (die Tafel hat darunter Platz
+## bis PANEL.end.y - 6), am PC BUTTON_H.
+func button_h() -> float:
+	var px: float = load("res://scripts/ui/touch_scale.gd").pitch_px(get_tree().root) / maxf(scale.x, 0.01) if is_inside_tree() else 0.0
+	return clampf(px, BUTTON_H, PANEL.end.y - 6.0 - BUTTON_Y)
+
+
 func _card_rect(r: int) -> Rect2:
 	return Rect2(CARD_POS + Vector2(r * CARD_STEP, 0), CARD)
 
 
 func _button_rect(i: int) -> Rect2:
-	return Rect2(BUTTONS[i][1], BUTTON_Y, BUTTONS[i][2], BUTTON_H)
+	return Rect2(BUTTONS[i][1], BUTTON_Y, BUTTONS[i][2], button_h())
 
 
 ## Zeiger über dem Fenster: markiert, was darunter liegt, und liefert den Befehl für einen Klick ("" = nichts).
@@ -534,7 +541,7 @@ func _draw_buttons() -> void:
 		var role := "haupt" if i == 1 and nothing else "neutral"
 		draw_style_box(UITheme.button_box(state, UITheme.R_M, role), Rect2(_o + rect.position, rect.size))
 		var glyph: Control = _glyphs[i]
-		glyph.position = _o + rect.position + Vector2(16, (BUTTON_H - glyph.size.y) * 0.5)
+		glyph.position = _o + rect.position + Vector2(16, (rect.size.y - glyph.size.y) * 0.5)
 		glyph.modulate.a = 1.0 if enabled[i] else 0.45
 		_txt(Vector2(rect.get_center().x + 22, rect.get_center().y), texts[i], rect.size.x - 76, UITheme.FS_SUBHEAD, UITheme.button_text(state, role))
 

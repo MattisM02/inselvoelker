@@ -9,6 +9,22 @@ static func over(c: Control, pos: Vector2) -> bool:
 	return (c.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, c.size)).has_point(pos)
 
 
+## Wie over, mit Finger aber mindestens so groß wie die Fingerfläche (44 Punkte um die Mitte, unsichtbar): für kleine
+## Ziele auf einer Fläche, die selbst einen Klick annimmt (dort greift die Fingerkuppe des InputRouters nicht).
+static func over_target(c: Control, pos: Vector2) -> bool:
+	if over(c, pos):
+		return true
+	if c == null or not is_instance_valid(c) or not c.is_visible_in_tree() or not c.is_inside_tree():
+		return false
+	var router := c.get_tree().root.get_node_or_null("InputRouter")
+	if router == null or not bool(router.touch_pointer):
+		return false
+	var px: float = load("res://scripts/ui/touch_scale.gd").pitch_px(c.get_tree().root)
+	var r := c.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, c.size)
+	var grow := (Vector2(px, px) - r.size).max(Vector2.ZERO) * 0.5
+	return r.grow_individual(grow.x, grow.y, grow.x, grow.y).has_point(pos)
+
+
 ## Index des Kind-Controls unter pos, -1 = keins. Neu aufgebaute Zeilen sind erst im nächsten Frame
 ## angeordnet: bis dahin gilt die älteste noch vorhandene (angezeigte) Generation, auch nach mehreren
 ## Neuaufbauten im selben Frame. Alle Generationen haben gleich viele Zeilen.

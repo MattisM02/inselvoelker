@@ -76,6 +76,28 @@ static func apply(root: Window) -> void:
 		root.content_scale_factor = f
 
 
+## Mindest-Trefferfläche für den Finger (Apple/Android: 44 Punkte).
+const TARGET_PT := 44.0
+## Reserve gegen Rundung und leichtes Verkleinern (fit_box) beim Abstand für den Finger.
+const RESERVE_PT := 2.0
+
+
+## CSS-Punkte je Canvas-Punkt im Hauptfenster (wie die Oberfläche gerade gezeichnet wird).
+static func pt_per_px(root: Window) -> float:
+	if root == null or DisplayServer.get_name() == "headless" and window_override == Vector2.ZERO:
+		return 1.0
+	var w := _window(root)
+	return base_css(w, dpr()) * factor_for(w, dpr(), finger())
+
+
+## Mit Finger: Mindestabstand (Canvas-px) von Zeile zu Zeile bzw. Taste zu Taste, damit jede mindestens TARGET_PT
+## Punkte trifft (die Fingerkuppe teilt die Lücke zwischen zwei Zielen). Ohne Finger 0: am PC bleibt alles, wie es ist.
+static func pitch_px(root: Window) -> float:
+	if not finger():
+		return 0.0
+	return ceilf((TARGET_PT + RESERVE_PT) / maxf(pt_per_px(root), 0.01))
+
+
 ## Nach Fingerwechsel oder Größenänderung: nur eingreifen, wenn ein Finger spielt oder die Anhebung zurück muss
 ## (Bild-Werkzeuge setzen content_scale_factor selbst und ändern danach die Fenstergröße).
 static func refresh(root: Window) -> void:

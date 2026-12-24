@@ -24,6 +24,7 @@ const Crest = preload("res://scripts/ui/crest.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
+const TouchScale = preload("res://scripts/ui/touch_scale.gd")
 const CardSlot = preload("res://scripts/ui/card_slot.gd")
 const EventRibbon = preload("res://scripts/ui/event_ribbon.gd")
 const KtArt = preload("res://scripts/ui/kt_art.gd")
@@ -1586,6 +1587,9 @@ func hide_toast() -> void:
 ## kind gesetzt (Controller-Typ): Die Taste vor dem Doppelpunkt („Enter: Würfeln“) erscheint als Tastenbild.
 ## Finger bzw. Taste/Maus gewechselt: Schild unter den Würfeln des Tastatur-Geräts neu („Tippen“ oder „Enter“).
 func _on_touch_mode(_on: bool) -> void:
+	# Finger kommt oder geht: Aktionsleiste und Hinweiszeile einmal neu legen (danach fest).
+	_fit_rooms.call_deferred()
+	_place_action_area.call_deferred()
 	if _dice_call != null and _dice_call.visible and _dice_call_kind in ["keyboard", "touch"]:
 		var DiceInput = load("res://scripts/game/dice_input.gd")
 		show_dice_call(DiceInput.roll_call(DiceInput.KEYBOARD, false, _dice_call_kind), _dice_call_anchor, _dice_call_kind)
@@ -1663,7 +1667,7 @@ func toast(text: String, seconds := 2.5, quiet := false) -> void:
 
 func _place_toast() -> void:
 	var vp := _vp_size()
-	var at := Vector2(vp.x * 0.5, vp.y + BAR_TOP - TOAST_LIFT)
+	var at := Vector2(vp.x * 0.5, vp.y + BAR_TOP - finger_lift() - TOAST_LIFT)
 	# Offenes Fenster unten rechts (Handel, Karten, Auswahl), das bis unter das Band reicht: Das Band steht dann
 	# über dem Fenster statt auf seinem Text.
 	var top := _action_window_top(vp.x * 0.5 + TOAST_HALF_W)
@@ -1707,7 +1711,7 @@ func _fit_rooms() -> void:
 		return
 	var w := 360.0 if dialogs_right else vp.x - (22.0 + HAND_W) - 12.0
 	var top := (LOG_TOP + LOG_SIZE.y + 8.0) if dialogs_right else 12.0
-	var h := vp.y - top - absf(BAR_BOTTOM) - 8.0
+	var h := vp.y - top - absf(BAR_BOTTOM) - finger_lift() - 8.0
 	for c in area.get_children():
 		if c.has_method("factor"):
 			c.max_size = Vector2(w, h)
@@ -1716,9 +1720,27 @@ func _fit_rooms() -> void:
 ## Hand und Aktionsleiste brauchen nebeneinander 1280 (UITheme.HUD_MIN_W). Ist die Oberfläche schmaler (UI-Größe
 ## 110/125 % bei 16:9, 16:10, 4:3), werden beide zusammen verkleinert, statt dass „Zug beenden“ rechts aus dem Bild
 ## ragt. Feste Lage je Bildgröße; Hover und Fokus ändern daran nichts.
+## Mit Finger auf kleinem Bild: so viel höher stehen Aktionsleiste und Hinweiszeile, damit die Hinweisknöpfe
+## (Handeln, Zugende, Pause, Volk) mindestens 44 Punkte hoch sind (Canvas-px; 0 am PC). Gilt fest, solange der
+## Finger spielt (gesetzt beim ersten Tippen bzw. im Browser mit Touchscreen von Anfang an).
+func finger_lift() -> float:
+	if not is_inside_tree() or not lift_for_finger:
+		return 0.0
+	return maxf(0.0, TouchScale.pitch_px(get_tree().root) - HINT_ROW_H)
+
+
+## Höhe der Hinweiszeile am unteren Rand (über 4 px Rand), am PC.
+const HINT_ROW_H := 30.0
+## Archipel: eigene Leiste über die ganze Breite, dort hebt sich nichts (a_base_hud).
+var lift_for_finger := true
+
+
 func _fit_bottom(w: float) -> void:
 	if _hand_panel == null or _bar_area == null:
 		return
+	var lift := finger_lift()
+	_hint_row.offset_top = -4.0 - HINT_ROW_H - lift
+	_hint.offset_top = -30.0 - lift
 	var k := minf(1.0, w / UITheme.HUD_MIN_W)
 	var h := BAR_BOTTOM - BAR_TOP
 	_hand_panel.scale = Vector2(k, k)
@@ -1730,8 +1752,8 @@ func _fit_bottom(w: float) -> void:
 	_bar_area.scale = Vector2(k, k)
 	_bar_area.offset_left = (22.0 + HAND_W) * k
 	_bar_area.offset_right = _bar_area.offset_left + (w - 12.0 - _bar_area.offset_left) / k - w
-	_bar_area.offset_bottom = _hand_panel.offset_bottom
-	_bar_area.offset_top = _hand_panel.offset_top
+	_bar_area.offset_bottom = _hand_panel.offset_bottom - lift
+	_bar_area.offset_top = _hand_panel.offset_top - lift
 	if _hand_plate != null:
 		_hand_plate.scale = Vector2(k, k)
 	_place_hand_plate()
@@ -1844,8 +1866,8 @@ func _place_action_area() -> void:
 		_action_area.anchor_bottom = 1.0
 		_action_area.offset_left = 22 + HAND_W
 		_action_area.offset_right = -12
-		_action_area.offset_top = BAR_BOTTOM
-		_action_area.offset_bottom = BAR_BOTTOM
+		_action_area.offset_top = BAR_BOTTOM - finger_lift()
+		_action_area.offset_bottom = BAR_BOTTOM - finger_lift()
 		_action_area.grow_vertical = Control.GROW_DIRECTION_BEGIN
 		_action_area.alignment = BoxContainer.ALIGNMENT_END
 		_action_area.grow_horizontal = Control.GROW_DIRECTION_END

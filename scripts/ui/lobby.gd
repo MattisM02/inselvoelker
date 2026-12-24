@@ -1114,20 +1114,20 @@ func handle_pointer(pos: Vector2) -> void:
 		return
 	var c: Dictionary = _cards[seat]
 	if c.detail.visible:
-		if Pointer.over(c.d_arrow_l, pos):
+		if Pointer.over_target(c.d_arrow_l, pos):
 			InputRouter.claim_pointer(&"left")
-		elif Pointer.over(c.d_arrow_r, pos):
+		elif Pointer.over_target(c.d_arrow_r, pos):
 			InputRouter.claim_pointer(&"right")
 		elif Pointer.over(c.panel, pos):
 			InputRouter.claim_pointer(&"back")
 		return
-	if Pointer.over(c.info_btn, pos):
+	if Pointer.over_target(c.info_btn, pos):
 		InputRouter.claim_pointer(&"info")
 		return
 	if not _seats[seat].locked:
-		if Pointer.over(c.arrow_l, pos):
+		if Pointer.over_target(c.arrow_l, pos):
 			InputRouter.claim_pointer(&"left")
-		elif Pointer.over(c.arrow_r, pos):
+		elif Pointer.over_target(c.arrow_r, pos):
 			InputRouter.claim_pointer(&"right")
 		elif _seats[seat].get("bot", false) and Pointer.over(c.device, pos):
 			# Klick auf „Stufe: …“: nächste Stufe (nach Schwer wieder Leicht).

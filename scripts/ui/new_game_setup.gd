@@ -35,6 +35,7 @@ const LABELS := {
 	"start": "Weiter",
 }
 const ROW_H := UITheme.ROW_H
+const TouchScale = preload("res://scripts/ui/touch_scale.gd")
 const ROW_FONT := UITheme.FS_SUBHEAD
 
 ## {controllers, players, board, win}
@@ -327,6 +328,12 @@ func note_text() -> String:
 	return " ".join(parts)
 
 
+## Zeilenhöhe: mit Finger auf kleinem Bild so hoch, dass jede Zeile mindestens 44 Punkte trifft (am PC ROW_H).
+func row_h() -> float:
+	var px: float = TouchScale.pitch_px((Engine.get_main_loop() as SceneTree).root)
+	return maxf(ROW_H, px - float(_list.get_theme_constant("separation")))
+
+
 func _render() -> void:
 	for c in _list.get_children():
 		_list.remove_child(c)
@@ -336,7 +343,7 @@ func _render() -> void:
 		var row := PanelContainer.new()
 		row.add_theme_stylebox_override("panel", UITheme.row_button_box(i == _index) if key == "start" else UITheme.row_box(i == _index))
 		var line := HBoxContainer.new()
-		row.add_child(UITheme.fixed_slot(line, ROW_H - 8.0))
+		row.add_child(UITheme.fixed_slot(line, row_h() - 8.0))
 		var name_l := Label.new()
 		name_l.text = LABELS[key]
 		name_l.add_theme_font_size_override("font_size", ROW_FONT)

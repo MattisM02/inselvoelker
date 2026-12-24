@@ -15,6 +15,7 @@ const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 const Medallion = preload("res://scripts/ui/medallion.gd")
 const GameCard = preload("res://scripts/ui/game_card.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
+const TouchScale = preload("res://scripts/ui/touch_scale.gd")
 const PressFlash = preload("res://scripts/ui/press_flash.gd")
 
 ## Controller-Typ für Tastenbilder in „keys“.
@@ -119,7 +120,9 @@ func _render() -> void:
 	for i in _items.size():
 		var it: Dictionary = _items[i]
 		var row := PanelContainer.new()
-		row.custom_minimum_size.y = UITheme.ROW_H_ICON
+		# Mit Finger auf kleinem Bild trifft jede Zeile mindestens 44 Punkte (am PC ROW_H_ICON).
+		var touch_px: float = TouchScale.pitch_px((Engine.get_main_loop() as SceneTree).root)
+		row.custom_minimum_size.y = maxf(UITheme.ROW_H_ICON, touch_px - float(_list.get_theme_constant("separation")))
 		var enabled: bool = it.get("enabled", true)
 		# role "nein" (Gefahr, Siegellack) bzw. "ja" (Bestätigen, Moos): Zeile wie ein Knopf dieser Rolle.
 		var role := str(it.get("role", "neutral"))

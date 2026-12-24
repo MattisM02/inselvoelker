@@ -5,7 +5,8 @@ extends Node
 ## abgeschnittene Texte (TextFit) und echte Touch-Ereignisse (InputEventScreenTouch/Drag über Input.parse_input_event).
 ##   godot --path . --audio-driver Dummy --screen 1 res://tools/touch_mess.tscn -- --out=<ordner>
 ##     [--bilder=<ordner>] [--step=4] [--sizes=1280x720,844x390] [--only=lobby,handel] [--touch]
-## --touch: wie mit Finger (T3): UI-Größe für Finger (TouchScale) und Fingerkuppe (InputRouter._probe mit Ringen).
+## --touch: wie mit Finger (T3): UI-Größe für Finger (TouchScale) und Fingerkuppe (InputRouter._probe mit Ringen);
+## die Größe ist dann die wirksame Trefferfläche (sichtbar plus Kuppe, aus dem Raster nachgerechnet).
 ## Ein Ziel = alle Probepunkte mit demselben Klick-Befehl und demselben Auswahlzustand der UI (Index, Auswahl,
 ## Hover-Ziel). Größe = Rahmen dieser Punkte (Genauigkeit ± step Canvas-px).
 
@@ -37,6 +38,8 @@ var _main: Node
 var _gs
 var _holder_log := false
 var _touch := false
+## Letzte Abtastung: Rasterzelle -> Kennung des Ziels unter der Fingermitte (für die Fingerkuppe).
+var _cells := {}
 
 
 func _ready() -> void:
@@ -481,6 +484,7 @@ func _measure(name: String, sizes: Array = []) -> void:
 			img.save_png(_img.path_join("%s_%dx%d.png" % [name, sz.x, sz.y]))
 		var t0 := Time.get_ticks_msec()
 		var regions: Dictionary = await _probe(vis)
+		var eff := _kuppe(vis, f) if _touch else {}
 		var ctrls := _controls()
 		var small := 0
 		var total := 0
@@ -494,6 +498,10 @@ func _measure(name: String, sizes: Array = []) -> void:
 			total += 1
 			var w: float = (r.max.x - r.min.x + _step) * f
 			var h: float = (r.max.y - r.min.y + _step) * f
+			# Mit Finger zählt die wirksame Fläche: sichtbar plus Fingerkuppe (InputRouter._probe).
+			if eff.has(sig):
+				w = maxf(w, (eff[sig].max.x - eff[sig].min.x + _step) * f)
+				h = maxf(h, (eff[sig].max.y - eff[sig].min.y + _step) * f)
 			var share: float = r.n * _step * _step / (vis.x * vis.y)
 			var rect := Rect2(r.min - Vector2.ONE * _step * 0.5, r.max - r.min + Vector2.ONE * _step)
 			var nm := "Brettziel" if r.cmd == &"accept" and str(sig).contains("_board_sel") and is_instance_valid(_gs) and _gs.mode == "board" else _name_for(rect, ctrls)
@@ -516,6 +524,38 @@ func _measure(name: String, sizes: Array = []) -> void:
 		for k in mini(fit.size(), 6):
 			_log("    TextFit: " + fit[k])
 		_save()
+
+
+## Fingerkuppe nachrechnen (wie InputRouter._probe): Trifft die Fingermitte nichts, gewinnt der erste Probepunkt der
+## Ringe (r/3, 2r/3, r; erst senkrecht/waagrecht, dann schräg), der ein Ziel trifft. Ergebnis je Kennung: Rahmen
+## aller Rasterzellen, die beim Tippen dieses Ziel auslösen (sichtbar plus Kuppe). r = 22 Punkte in Canvas-px.
+func _kuppe(vis: Vector2, f: float) -> Dictionary:
+	var r := InputRouter.TOUCH_TARGET_PX * 0.5 / maxf(f, 0.01)
+	var out := {}
+	var y := _step * 0.5
+	while y < vis.y:
+		var x := _step * 0.5
+		while x < vis.x:
+			var c := Vector2i(int(x / _step), int(y / _step))
+			var sig = _cells.get(c)
+			if sig == null:
+				for q in InputRouter._ring_points(Vector2(x, y), r):
+					if q.x < 0.0 or q.y < 0.0 or q.x >= vis.x or q.y >= vis.y:
+						continue
+					sig = _cells.get(Vector2i(int(q.x / _step), int(q.y / _step)))
+					if sig != null:
+						break
+			if sig != null and sig != "":
+				var p := Vector2(x, y)
+				var e = out.get(sig)
+				if e == null:
+					out[sig] = {"min": p, "max": p}
+				else:
+					e.min = (e.min as Vector2).min(p)
+					e.max = (e.max as Vector2).max(p)
+			x += _step
+		y += _step
+	return out
 
 
 ## Rastert den Canvas ab und sammelt je Ziel (Befehl + Auswahlzustand) den Rahmen der Treffer.
@@ -543,6 +583,7 @@ func _probe(vis: Vector2) -> Dictionary:
 			names.append("%s.%s" % [e[0].name, e[1]])
 		_log("    Kennung aus: " + ", ".join(names).substr(0, 600) + " (zeitabhängig verworfen: %d)" % noisy.size())
 	var regions := {}
+	_cells = {}
 	var y := _step * 0.5
 	while y < vis.y:
 		var x := _step * 0.5
@@ -565,9 +606,13 @@ func _probe(vis: Vector2) -> Dictionary:
 				InputRouter._pointer_alt = &""
 				InputRouter.pointer_moved.emit(p)
 				cmd = InputRouter._pointer_cmd
-			# wb_none: Klick auf den Hintergrund einer Leiste/Karte wird nur verschluckt (kein Ziel).
+			# wb_none: Klick auf den Hintergrund einer Leiste/Karte wird nur verschluckt (kein Ziel, aber auch
+			# keine Fingerkuppe dort: InputRouter._probe hält bei jedem Befehl an).
+			if cmd == &"wb_none":
+				_cells[Vector2i(int(x / _step), int(y / _step))] = ""
 			if cmd != &"" and cmd != &"wb_none":
 				var sig := str(cmd) + "|" + _snap(holders)
+				_cells[Vector2i(int(x / _step), int(y / _step))] = sig
 				var r = regions.get(sig)
 				if r == null:
 					regions[sig] = {"cmd": cmd, "min": p, "max": p, "n": 1}

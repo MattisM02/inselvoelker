@@ -499,6 +499,10 @@ func test_touch_scale() -> void:
 	TouchScale.refresh(root)
 	check(is_equal_approx(root.content_scale_factor, 1.25), "mit Finger am Handy: UI-Größe 125 %% angewandt (%.2f)" % root.content_scale_factor)
 	check(TouchScale.text_for(1.0, root) > 1.1, "mit Finger am Handy: Schrift 115 %")
+	# 844×390 zeigt 1246×576 Canvas-Punkte: 0,677 CSS-Punkte je Canvas-Punkt, 44 + 2 Punkte = 68 Canvas-Punkte.
+	var ppp := TouchScale.pt_per_px(root)
+	check(absf(ppp - 844.0 / 1246.0) < 0.01, "Handy: CSS-Punkte je Canvas-Punkt %.3f (erwartet 0,677)" % ppp)
+	check(TouchScale.pitch_px(root) == 68.0, "Handy: 44 Punkte samt Reserve = %d Canvas-Punkte (erwartet 68)" % int(TouchScale.pitch_px(root)))
 	TouchScale.force = 0
 	TouchScale.refresh(root)
 	check(is_equal_approx(root.content_scale_factor, keep_f), "Finger weg (Maus): zurück auf die eingestellte Größe")
@@ -597,6 +601,18 @@ func _min_key(rows: Array) -> Vector2:
 	return m * (390.0 / 576.0)
 
 
+## Kleinster Abstand (Punkte) von Taste zu Taste in einer Reihe und von Reihe zu Reihe, Handy quer wie _min_key.
+func _min_pitch(rows: Array) -> Vector2:
+	var m := Vector2(INF, INF)
+	for i in rows.size():
+		var line: Array = rows[i]
+		for j in range(1, line.size()):
+			m.x = minf(m.x, (line[j] as Control).get_global_rect().position.x - (line[j - 1] as Control).get_global_rect().position.x)
+		if i > 0:
+			m.y = minf(m.y, (line[0] as Control).get_global_rect().position.y - (rows[i - 1][0] as Control).get_global_rect().position.y)
+	return m * (390.0 / 576.0)
+
+
 ## T5: Namens- und Code-Tastatur mit Finger am Handy quer: große Tafel mittig, Tasten rund 44 Punkte, ganz im Bild.
 func test_touch_keyboards() -> void:
 	var keep_text := preload("res://scripts/ui/ui_theme.gd").text_scale
@@ -620,6 +636,9 @@ func test_touch_keyboards() -> void:
 			print("touch_test: Namenstasten %s: %s" % ["Finger" if f == 1 else "Maus", k])
 			if f == 1:
 				check(k.x >= 44.0 and k.y >= 36.0, "Finger: Namenstasten groß genug (%.0f × %.0f Punkte)" % [k.x, k.y])
+				var np := _min_pitch(e._rows.slice(e.quick_rows().size()))
+				print("touch_test: Namenstasten Abstand Finger: ", np)
+				check(np.x >= 44.0 and np.y >= 44.0, "Finger: Namenstasten treffen 44 Punkte (%.1f × %.1f)" % [np.x, np.y])
 				var view := Rect2(Vector2.ZERO, Vector2(vp.size))
 				for line in e._rows:
 					for b in line:
@@ -639,6 +658,15 @@ func test_touch_keyboards() -> void:
 		var ck := _min_key(c._rows)
 		if f == 1:
 			check(ck.x >= 44.0 and ck.y >= 32.0, "Finger: Code-Tasten groß (%.0f × %.0f Punkte)" % [ck.x, ck.y])
+			# Fingerkuppe teilt die Lücke: Abstand von Reihe zu Reihe und Taste zu Taste mindestens 44 Punkte.
+			var pitch := _min_pitch(c._rows)
+			check(pitch.x >= 44.0 and pitch.y >= 44.0, "Finger: Code-Tasten treffen 44 Punkte (%.1f × %.1f)" % [pitch.x, pitch.y])
+			eq(c.key_rows.size(), 4, "Finger: Code-Tastatur in vier Reihen")
+			var all_keys: Array = []
+			for line in c.key_rows:
+				all_keys.append_array(line)
+			for dead in CodeEntry.DEAD_KEYS + ["-"]:
+				check(not dead in all_keys, "Finger: keine graue Taste „%s“" % dead)
 		else:
 			check(not c.finger, "ohne Finger: Code-Tastatur wie bisher")
 		check(Rect2(Vector2.ZERO, Vector2(vp.size)).encloses(c.get_global_rect()), "Code-Tafel ganz im Bild")
