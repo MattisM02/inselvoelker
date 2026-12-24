@@ -229,7 +229,7 @@ func _ready() -> void:
 		resized.connect(_fit_rooms)
 	if is_inside_tree() and not get_viewport().size_changed.is_connected(_apply_inset):
 		get_viewport().size_changed.connect(_apply_inset)
-	var router := get_node_or_null("/root/InputRouter")
+	var router := get_node_or_null("/root/InputRouter") if is_inside_tree() else null
 	if router != null and not router.touch_mode_changed.is_connected(_on_touch_mode):
 		router.touch_mode_changed.connect(_on_touch_mode)
 
