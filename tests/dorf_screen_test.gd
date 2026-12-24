@@ -369,7 +369,8 @@ func _military() -> void:
 	var i_guard: int = hud.slots.find("waechter")
 	var i_flag: int = hud.slots.find("banner")
 	check(hud.slots.has("schmiede") and hud.slots.has("kaserne"), "Schmiede und Kaserne in der Leiste")
-	check(hud.slot_locked(i_guard) and hud.slot_locked(i_flag), "ohne Kaserne gesperrt")
+	check(hud.slot_locked(i_guard), "ohne Kaserne gesperrt")
+	check(not hud.slot_locked(i_flag), "das Banner geht schon mit dem Anführer")
 	check(hud.layout_findings().is_empty(), "Flächen sauber: %s" % str(hud.layout_findings()))
 	check(hud.covers(hud.WEHR.get_center()), "Tafel für Waffen und Wächter")
 	for i in hud.slots.size():
@@ -932,7 +933,7 @@ func _menu_neighbours(main) -> void:
 	t.kind = "dorf"
 	add_child(t)
 	t.setup({})
-	eq(t.rows(), ["humans", "opponents", "level", "wild", "goal", "people", "speed", "start"], "Zeilen der Aufbau-Tafel")
+	eq(t.rows(), ["humans", "opponents", "level", "fight", "wild", "goal", "people", "speed", "start"], "Zeilen der Aufbau-Tafel")
 	eq(int(t.values.opponents), 1, "Vorgabe: ein Nachbar")
 	eq(str(t.values.level), "medium", "Vorgabe: Mittel")
 	var seen := {}

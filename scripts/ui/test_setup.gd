@@ -31,10 +31,12 @@ const LABELS := {
 }
 ## Aufbau (kind = "dorf"): eigene, kürzere Tafel – Nachbarn (0–3 Computer-Dörfer), ihre Stufe, Volk, Tempo.
 ## „Spieler“: 1 oder 2 Menschen an diesem Rechner (zu zweit mit geteiltem Bildschirm, d_screen.gd).
-const DORF_ROWS: Array = ["resume", "humans", "opponents", "level", "wild", "goal", "people", "speed", "start"]
-const DORF_LABELS := {"resume": "Dorf fortsetzen", "humans": "Spieler", "opponents": "Nachbarn", "level": "Stufe der Nachbarn", "wild": "Räuber", "goal": "Ziel", "start": "Neues Dorf gründen"}
+const DORF_ROWS: Array = ["resume", "humans", "opponents", "level", "fight", "wild", "goal", "people", "speed", "start"]
+const DORF_LABELS := {"resume": "Dorf fortsetzen", "humans": "Spieler", "opponents": "Nachbarn", "level": "Stufe der Nachbarn", "fight": "Kampf", "wild": "Räuber", "goal": "Ziel", "start": "Neues Dorf gründen"}
 ## Räuberlager im Aufbau (d_game.gd wild).
 const WILDS: Array = [["aus", "Keine"], ["leicht", "Leicht"], ["mittel", "Mittel"], ["schwer", "Schwer"]]
+## Kampf-Schalter im Aufbau (d_game.gd fight): friedlich, nur Räuber, Räuber und Nachbarn.
+const FIGHTS: Array = [["friedlich", "Friedlich"], ["raeuber", "Räuber"], ["alle", "Räuber und Nachbarn"]]
 ## Siegziel im Aufbau (d_game.gd goal), mit Schwelle hinter dem Doppelpunkt. Weitere Ziele kommen hier dazu.
 const GOALS: Array = [["frei", "Frei"], ["wahrzeichen", "Wahrzeichen"], ["dorf:20", "Großes Dorf"], ["dorf:30", "Großes Dorf"],
 	["dorf:40", "Großes Dorf"], ["reich:100", "Reiches Dorf"], ["reich:150", "Reiches Dorf"], ["reich:200", "Reiches Dorf"],
@@ -85,6 +87,7 @@ func setup(current: Dictionary) -> void:
 		values["level"] = "medium"
 		values["wild"] = "mittel"
 		values["goal"] = "frei"
+		values["fight"] = "raeuber"
 		values["opponents"] = 1
 		values["humans"] = 1
 		_head.text = "Aufbau (Vorschau)"
@@ -212,6 +215,8 @@ func _change(step: int) -> void:
 			values.wild = _next(WILDS, str(values.get("wild", "mittel")), step)
 		"goal":
 			values.goal = _next(GOALS, str(values.get("goal", "frei")), step)
+		"fight":
+			values.fight = _next(FIGHTS, str(values.get("fight", "raeuber")), step)
 		"humans":
 			values.humans = 3 - clampi(int(values.humans), 1, 2)
 		"name", "name2":
@@ -257,6 +262,8 @@ func value_text(key: String) -> String:
 			return "⯇ %s ⯈" % tr(_name_of(LEVELS, str(values.level)))
 		"wild":
 			return "⯇ %s ⯈" % tr(_name_of(WILDS, str(values.get("wild", "mittel"))))
+		"fight":
+			return "⯇ %s ⯈" % tr(_name_of(FIGHTS, str(values.get("fight", "raeuber"))))
 		"goal":
 			var g := str(values.get("goal", "frei"))
 			var shown := tr(_name_of(GOALS, g))
@@ -378,4 +385,5 @@ static func build(device: int, v: Dictionary, rng: RandomNumberGenerator = null)
 	if mode == "dorf":
 		options["wild"] = str(v.get("wild", "mittel"))
 		options["goal"] = str(v.get("goal", "frei"))
+		options["fight"] = str(v.get("fight", "raeuber"))
 	return [seats, options]

@@ -148,8 +148,9 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 			peoples.append(str(s.get("people", "bergvolk")))
 		game = DGame.new()
 		var goal := str(options.get("goal", "frei"))
+		var fight := str(options.get("fight", "raeuber"))
 		game.setup(DGame.load_config(), peoples, seed_value if seed_value >= 0 else int(randi()), str(options.get("wild", "mittel")),
-			goal.get_slice(":", 0), int(goal.get_slice(":", 1)) if ":" in goal else 0)
+			goal.get_slice(":", 0), int(goal.get_slice(":", 1)) if ":" in goal else 0, fight, fight != "friedlich")
 	me = 0
 	bots = {}
 	for p in mini(seats.size(), game.players.size()):
@@ -397,7 +398,8 @@ const MARKET_BUILDINGS := 5
 
 
 func music_mood() -> String:
-	if not game.guards(me).is_empty():
+	# Wehrmusik erst mit eigenen Wächtern (der Anführer allein zählt nicht).
+	if game.guards(me).any(func(i): return not bool(i.get("hero", false))):
 		return "dorf_wehr"
 	var done := 0
 	for b in game.buildings:
@@ -1052,6 +1054,15 @@ func _on_game_event(kind: String, data: Dictionary) -> void:
 				ton.melde("sieg", {"p": int(data.p)})
 		"won":
 			_show_won(int(data.p))
+		# Kampf: Wer einen Wächter verliert oder geplündert wird, hört es.
+		"guard_lost":
+			if _mine_p(int(data.p)):
+				ton.melde("rueckzug", {"p": int(data.p)})
+		"plundered":
+			if _mine_p(int(data.from)):
+				ton.melde("warnung", {"p": int(data.from)})
+			elif _mine_p(int(data.p)):
+				ton.melde("sieg", {"p": int(data.p)})
 		"camp_cleared":
 			var c := game.camp(int(data.camp))
 			if not c.is_empty():

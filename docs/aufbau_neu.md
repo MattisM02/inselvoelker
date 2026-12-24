@@ -359,6 +359,27 @@ Bild: `entwuerfe/abend_1712/dorf_kern/sieg.png`.
 - Leichte Wirkungen, für alle gleich: nachts dauert jeder Arbeitsgang 15 % länger, im Regen geht man 10 % langsamer,
   im Nebel sieht man 20 % weniger weit.
 
+## Kampf-Schalter und Anführer
+
+- Zeile „Kampf“ im Aufbau-Menü: Friedlich (keine Räuber, keine Anführer), Räuber (Vorgabe), Räuber und Nachbarn.
+  `d_game.gd fight`, Werte unter `combat` in `data/dorf.json`. Die Zeile „Räuber“ wählt weiter die Stufe.
+- Mit Kampf hat jedes Volk genau einen Anführer (Helden-Bibliothek `scripts/aufbau/inhalt/helden`: `Held.mesh`,
+  `Held.staerke`, `Held.transform`). Er steht bei den Wächtern, folgt dem Banner (so lässt sich auch ohne Kaserne
+  erkunden), braucht kein Bett und fällt nie. Seine Stärke wirkt in seinem Umkreis, gleiche Stärken zählen nicht
+  doppelt: Schildwart (Bergvolk) – Wächter wehren 25 % stärker ab; Fahrtenführer (Seefahrerbund) – Wächter greifen
+  20 % stärker an; Pfadmeister (Waldläufer) – selbst 20 % schneller und 30 % weitsichtiger; Marktmeister
+  (Handelsliga) – ein Bau, der in seiner Nähe fertig wird, gibt 15 % der Kosten zurück.
+- Kraft: Wächter 10, Anführer 15. Räuber wehren sich: Alle fünf Sekunden fällt ein Belagerer zurück (wird wieder
+  freier Bewohner, die Waffe ist weg), solange die Räuber (10 je Mann) stärker sind als die Abwehr der Belagerer. Ein
+  Trupp zieht leer ab, wenn die Abwehr zu Hause mindestens so stark ist wie er.
+- Räuber und Nachbarn: Steht das Banner nah am Dorfplatz eines Nachbarn, wandern alle zehn Sekunden zwei Waren von
+  seinem größten Vorrat herüber – wenn die Angreifer stärker sind als seine Wächter zu Hause; sonst fällt ein
+  Angreifer zurück. Niemand verliert sein Dorf; ein Ziel „Letztes Volk übrig“ hat in `GOALS` Platz, wenn es später
+  Eroberung gibt.
+- Ton: Rückzug, wenn ein eigener Wächter fällt; Warnung, wenn man geplündert wird; Sieg beim Plündern.
+
+Bild: `entwuerfe/abend_1712/dorf_kern/anfuehrer.png`.
+
 ## Was unter der Haube bleibt
 
 | Teil | Woher | Wie im Dorf |
