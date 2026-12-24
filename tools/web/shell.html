@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="de">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<title>$GODOT_PROJECT_NAME</title>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: #f1e6c8;
+	background-color: #221a11;
+	overflow: hidden;
+	touch-action: none;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+/* Ladebild im Stil des Spiels (Kartentisch: dunkles Holz, Gold). Bleibt stehen, bis das Menü sein erstes Bild zeigt. */
+#lade {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	background: radial-gradient(ellipse at center, #30261a 0%, #221a11 70%);
+	font-family: Georgia, 'Times New Roman', serif;
+	transition: opacity 0.25s ease-out;
+}
+
+#lade.weg {
+	opacity: 0;
+	pointer-events: none;
+}
+
+#lade h1 {
+	margin: 0 0 4vh 0;
+	font-size: min(9vw, 64px);
+	font-weight: normal;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: #ecd08f;
+	text-shadow: 0 2px 0 #16110b;
+}
+
+#lade-rahmen {
+	width: min(60vw, 420px);
+	height: 10px;
+	border: 1px solid #c9a45c;
+	border-radius: 6px;
+	background: #16110b;
+	overflow: hidden;
+	position: relative;
+}
+
+#lade-balken {
+	width: 100%;
+	height: 100%;
+	background: #c9a45c;
+	transform-origin: left center;
+	transform: scaleX(0);
+	transition: transform 0.2s linear;
+}
+
+/* Lichtschein über dem Balken: läuft auf der Grafikkarte weiter, auch wenn die Seite kurz rechnet. */
+#lade-schein {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 30%;
+	background: linear-gradient(90deg, rgba(248, 236, 198, 0), rgba(248, 236, 198, 0.55), rgba(248, 236, 198, 0));
+	animation: schein 1.4s linear infinite;
+	will-change: transform;
+}
+
+@keyframes schein {
+	from { transform: translateX(-100%); }
+	to { transform: translateX(434%); }
+}
+
+#lade-text {
+	margin-top: 2.2vh;
+	min-height: 1.4em;
+	font-size: min(4vw, 18px);
+	color: #c4b494;
+	text-align: center;
+	padding: 0 1rem;
+}
+
+#lade.fehler #lade-rahmen {
+	display: none;
+}
+
+#lade.fehler #lade-text {
+	color: #dc9a84;
+}
+		</style>
+		$GODOT_HEAD_INCLUDE
+	</head>
+	<body>
+		<canvas id="canvas">
+			Dein Browser kann das Spiel nicht anzeigen.
+		</canvas>
+
+		<noscript>
+			Für das Spiel muss JavaScript eingeschaltet sein.
+		</noscript>
+
+		<div id="lade">
+			<h1>$GODOT_PROJECT_NAME</h1>
+			<div id="lade-rahmen"><div id="lade-balken"></div><div id="lade-schein"></div></div>
+			<div id="lade-text"></div>
+		</div>
+
+		<script src="$GODOT_URL"></script>
+		<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const lade = document.getElementById('lade');
+	const balken = document.getElementById('lade-balken');
+	const text = document.getElementById('lade-text');
+	const deutsch = (navigator.language || 'de').toLowerCase().startsWith('de');
+	const T = deutsch
+		? { laden: 'Lädt …', start: 'Startet …', fehler: 'Das Spiel konnte nicht starten.', alt: 'Dieser Browser kann das Spiel nicht starten. Es fehlt:' }
+		: { laden: 'Loading …', start: 'Starting …', fehler: 'The game could not start.', alt: 'This browser cannot run the game. Missing:' };
+	if (!deutsch) {
+		document.documentElement.lang = 'en';
+	}
+
+	// Fortschritt: Herunterladen (Anteil 0,55), Shader vorwärmen (0,35), Start des Spiels (Rest).
+	const teil = { daten: 0, shader: 0, start: 0 };
+	function zeige() {
+		const p = teil.daten * 0.55 + teil.shader * 0.35 + teil.start * 0.1;
+		balken.style.transform = 'scaleX(' + Math.max(0.02, Math.min(1, p)).toFixed(3) + ')';
+		text.textContent = teil.daten >= 1 && teil.shader >= 1 ? T.start : T.laden;
+	}
+
+	let fertig = false;
+	function weg() {
+		if (fertig) {
+			return;
+		}
+		fertig = true;
+		lade.classList.add('weg');
+		setTimeout(() => lade.remove(), 400);
+	}
+	// Das Spiel meldet sein erstes Bild (web_env.gd); bis dahin bleibt das Ladebild stehen.
+	window.ivBereit = weg;
+
+	function fehler(err) {
+		console.error(err);
+		const msg = err instanceof Error ? err.message : (typeof err === 'string' ? err : '');
+		lade.classList.add('fehler');
+		text.textContent = T.fehler + (msg ? ' ' + msg : '');
+	}
+
+	// Shader-Vorrat: Der erste Start stand sonst rund 35 s still, weil der Browser über 100 Shader-Programme
+	// nacheinander übersetzt. Hier übersetzt er dieselben Programme vorab und gleichzeitig (ohne die Seite
+	// anzuhalten); das Spiel findet sie danach fertig im Speicher des Browsers. Fehlt die Datei oder kann der
+	// Browser das nicht, startet das Spiel wie bisher. Erzeugt von tools/web/shader_vorrat.mjs.
+	async function vorwaermen() {
+		const HOECHSTENS_MS = 25000;
+		try {
+			if (typeof DecompressionStream === 'undefined') {
+				return;
+			}
+			const probe = document.createElement('canvas').getContext('webgl2');
+			if (!probe || !probe.getExtension('KHR_parallel_shader_compile')) {
+				return;
+			}
+			const res = await fetch('shader_vorrat.bin');
+			if (!res.ok || !res.body) {
+				return;
+			}
+			const d = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).json();
+			const gl = document.createElement('canvas').getContext('webgl2', d.attr || {});
+			for (const n of d.erw || []) {
+				gl.getExtension(n);
+			}
+			const ext = gl.getExtension('KHR_parallel_shader_compile');
+			const progs = [];
+			for (const p of d.progs) {
+				const pr = gl.createProgram();
+				for (const [k, typ] of [['v', gl.VERTEX_SHADER], ['f', gl.FRAGMENT_SHADER]]) {
+					const s = gl.createShader(typ);
+					gl.shaderSource(s, d.texte[p[k]]);
+					gl.compileShader(s);
+					gl.attachShader(pr, s);
+				}
+				for (const [i, n] of p.a) {
+					gl.bindAttribLocation(pr, i, n);
+				}
+				if (p.t) {
+					gl.transformFeedbackVaryings(pr, p.t, p.m ? gl.INTERLEAVED_ATTRIBS : gl.SEPARATE_ATTRIBS);
+				}
+				gl.linkProgram(pr);
+				progs.push(pr);
+			}
+			const t0 = performance.now();
+			await new Promise((ok) => {
+				const tick = () => {
+					let n = 0;
+					for (const pr of progs) {
+						if (gl.getProgramParameter(pr, ext.COMPLETION_STATUS_KHR)) {
+							n += 1;
+						}
+					}
+					teil.shader = progs.length ? n / progs.length : 1;
+					zeige();
+					if (n >= progs.length || performance.now() - t0 > HOECHSTENS_MS) {
+						ok();
+					} else {
+						setTimeout(tick, 60);
+					}
+				};
+				tick();
+			});
+		} catch (e) {
+			console.warn('Shader-Vorrat übersprungen:', e);
+		}
+	}
+
+	const missing = Engine.getMissingFeatures({
+		threads: GODOT_THREADS_ENABLED,
+	});
+	if (missing.length !== 0) {
+		fehler(T.alt + ' ' + missing.join(', '));
+		return;
+	}
+
+	// Nur beim lokalen Testen: Startargumente über die Adresse (?arg=--&arg=--qa-autoplay).
+	const lokal = ['127.0.0.1', 'localhost'].includes(location.hostname);
+	const args = lokal ? new URLSearchParams(location.search).getAll('arg') : [];
+
+	zeige();
+	const exe = GODOT_CONFIG.executable;
+	const pack = GODOT_CONFIG.mainPack || (exe + '.pck');
+	engine.config.update({
+		'args': ['--main-pack', pack].concat(GODOT_CONFIG.args || [], args),
+		'onProgress': function (current, total) {
+			if (current > 0 && total > 0) {
+				teil.daten = Math.min(1, current / total);
+				zeige();
+			}
+		},
+	});
+	Promise.all([
+		engine.init(exe),
+		engine.preloadFile(pack, pack),
+		vorwaermen().then(() => { teil.shader = 1; zeige(); }),
+	]).then(() => {
+		teil.daten = 1;
+		zeige();
+		return engine.start();
+	}).then(() => {
+		teil.start = 1;
+		zeige();
+		// Meldet sich das Spiel nicht (ältere Fassung, Fehler im ersten Bild), das Ladebild trotzdem wegnehmen.
+		setTimeout(weg, 20000);
+	}, fehler);
+}());
+		</script>
+	</body>
+</html>
