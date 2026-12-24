@@ -88,6 +88,7 @@
       "cost": {}
     },
     "huette": {
+      "up": {"beds": 2, "look": ["wohnhaus_mittel", "wohnhaus_gross"]},
       "radius": 2.0,
       "beds": 3,
       "work": 70,
@@ -105,6 +106,7 @@
       }
     },
     "acker": {
+      "up": {"slots": 1},
       "radius": 2.8,
       "work": 45,
       "cost": {
@@ -115,6 +117,7 @@
       "ticks": 34
     },
     "pferch": {
+      "up": {"slots": 1},
       "radius": 2.8,
       "work": 45,
       "cost": {
@@ -125,6 +128,7 @@
       "ticks": 38
     },
     "schmiede": {
+      "up": {"slots": 1},
       "radius": 2.2,
       "work": 70,
       "cost": {
@@ -166,6 +170,7 @@
     "waldlaeufer": [["holzstapel", -5.4, 3.2, 2], ["lagerfeuer", 5.2, 4.2, 0], ["bank", 6.6, 3.0, 6]],
     "seefahrerbund": [["fahne", -4.8, 4.4, 0], ["laterne", 4.8, 4.4, 0], ["faesser", -5.8, 2.6, 0]]
   },
+  "upgrade": {"cost": [1.0, 1.5], "raze_refund": 0.5},
   "build_menu": {
     "zivil": ["huette", "lager", "acker", "pferch"],
     "militaer": ["schmiede", "kaserne"],

@@ -121,6 +121,7 @@ const EREIGNISSE := {
 const SPIEL := {
 	"placed": ["bau_gesetzt", ""],
 	"built": ["gebaeude_fertig", ""],
+	"upgraded": ["gebaeude_fertig", ""],
 	"canceled": ["bau_abgebrochen", ""],
 	"path": ["weg_gelegt", ""],
 	"decor": ["schmuck_gesetzt", ""],

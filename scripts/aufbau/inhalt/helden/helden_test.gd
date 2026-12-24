@@ -61,8 +61,8 @@ func _test_meshes() -> void:
 		_ok(Held.mesh(volk, farbe) == m, "%s: Mesh wird gemerkt" % volk)  # i18n: aus
 		ids[m.get_rid()] = true
 		var n := FigNetz.flaechen(m)
-		# Seit Figuren 2 haben auch die normalen Figuren ein feines Mesh: kein Vergleich mehr mit dem Wächter.
-		_ok(n > 600 and n < 3000, "%s: %d Flächen (Wächter %d), muss zwischen 600 und 3000 liegen" % [volk, n, wacht_flaechen])  # i18n: aus
+		# Held auf dem Niveau der neuen Figuren: mindestens so fein wie ein Wächter, aber im Rahmen für Web/iPad.
+		_ok(n >= int(wacht_flaechen * 1.1) and n <= 3000, "%s: %d Flächen (Wächter %d), muss mindestens 1,1-mal so viele haben und höchstens 3000" % [volk, n, wacht_flaechen])  # i18n: aus
 		var arrays := m.surface_get_arrays(0)
 		_ok((arrays[Mesh.ARRAY_COLOR] as PackedColorArray).size() > 0, "%s: Farbe je Ecke" % volk)  # i18n: aus
 		var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
@@ -84,11 +84,33 @@ func _test_meshes() -> void:
 			if v.z < -0.26 and v.y > 0.4 and v.y < 1.1:
 				hinten += 1
 		_ok(hinten > 12, "%s: Umhang hinter dem Rücken (%d Ecken)" % [volk, hinten])  # i18n: aus
+		_erkennung(volk, arrays)
 	_ok(ids.size() == Held.VOELKER.size(), "jedes Volk hat ein eigenes Mesh")  # i18n: aus
 	# Sichtbar anders als der Wächter: Mehr Fläche, höher oder breiter
 	var mat := Held.material()
 	_ok(mat is ShaderMaterial and mat.shader != null, "Material mit Shader")  # i18n: aus
 	_ok(Held.mesh("unbekannt", Color.WHITE) != null, "unbekanntes Volk liefert ein Ersatz-Mesh")  # i18n: aus
+
+
+## Erkennungsmerkmale eines Anführers: Zier über dem Kopf, Volkszeichen groß auf dem Schild (weit außen am
+## linken Unterarm) und auf dem Umhang (Rumpf, hinter dem Rücken).
+func _erkennung(volk: String, arrays: Array) -> void:
+	var vs: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var kopf := 0.0
+	var schild_x := 0.0
+	var rueck := 0
+	for i in vs.size():
+		var g := int(uv[i].x)
+		if g == P.K:
+			kopf = maxf(kopf, vs[i].y)
+		elif g == P.UL:
+			schild_x = maxf(schild_x, vs[i].x)
+		elif g == P.R and vs[i].z < -0.3:
+			rueck += 1
+	_ok(kopf > 1.64, "%s: Zier über dem Kopf (%.2f m)" % [volk, kopf])  # i18n: aus
+	_ok(schild_x > 0.42, "%s: Schild mit Volkszeichen steht weit genug heraus (%.2f m)" % [volk, schild_x])  # i18n: aus
+	_ok(rueck > 80, "%s: Volkszeichen und Umhang auf dem Rücken (%d Ecken)" % [volk, rueck])  # i18n: aus
 
 
 func _test_staerken() -> void:

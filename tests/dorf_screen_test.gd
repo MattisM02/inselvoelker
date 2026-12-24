@@ -315,6 +315,7 @@ func _run() -> void:
 	check(scr.hud.reticle, "Fadenkreuz in der Bildmitte")
 	_animations()
 	await _military()
+	await _profile()
 	await _living_world()
 	await _decor()
 	await _music()
@@ -1395,3 +1396,130 @@ func _won_play() -> void:
 	eq(scr.hud.won, 0, "Klick neben die Knöpfe tut nichts")
 	click(scr.hud.won_rect(0).get_center())
 	eq(scr.hud.won, -1, "Weiterbauen per Klick")
+
+
+## Gebäude wählen: Klick oder A auf ein eigenes Haus zeigt sein Profil (Name, Stufe, Zustand) mit festen Knöpfen;
+## Ausbauen, Einsatz und Abreißen (zweimal) wirken; B, Klick ins Leere oder ✕ wählt ab. Nichts verschiebt sich.
+func _profile() -> void:
+	await open(7)
+	var g: DGame = scr.game
+	var hud = scr.hud
+	var rects := bar_rects()
+	g.players[0].res = [60, 60, 60, 60, 60]
+	var at := free_spot("huette")
+	check(g.cmd(0, "build", ["huette", at.x, at.y, 0]), "Hütte gesetzt")
+	var hut: Dictionary = g.buildings[-1]
+	hut.done = true
+	hut.work = 0
+	for isl in g.islanders:
+		if str(isl.task) == "build":
+			g.cmd(0, "recall", ["b", int(hut.id)])
+	scr.world.sync()
+	await frames(2)
+	# Tasten: Fadenkreuz auf die Hütte, A wählt sie (fertige Hütten haben keine Arbeitsplätze: nur wählen).
+	look_at(Vector2(hut.x, hut.z))
+	eq(hud.hover, {"tk": "b", "t": int(hut.id)}, "die fertige Hütte ist ein Ziel")
+	var idle := g.idle_count(0)
+	press(&"accept")
+	eq(hud.sel, int(hut.id), "A wählt die Hütte")
+	eq(g.idle_count(0), idle, "niemand wird geschickt")
+	check(hud.layout_findings().is_empty(), "Profil: feste Flächen sauber %s" % str(hud.layout_findings()))
+	check(hud.covers(hud.prof_panel().get_center()), "das Profil verdeckt die Welt")
+	var panel: Rect2 = hud.prof_panel()
+	var buttons: Array = []
+	for k in 4:
+		buttons.append(hud.prof_rect(k))
+		check(hud.prof_rect(k).size.x >= 44.0 and hud.prof_rect(k).size.y >= 44.0, "Knopf %d groß genug" % k)
+	eq(hud.prof_act(0), "upgrade", "Hütte: Ausbauen")
+	eq(hud.prof_act(1), "", "Hütte: kein Einsatz")
+	eq(hud.prof_act(2), "raze", "Hütte: Abreißen")
+	check(hud.prof_locked(1), "der leere Knopf ist grau")
+	# Mit Tasten: hoch in die Knöpfe, A baut aus.
+	var beds := g.beds(0)
+	press(&"up")
+	eq(hud.prof_sel, 0, "hoch: erster Knopf")
+	var cam: Vector2 = scr.world.cam_at
+	scr._camera_input(0.1)
+	eq(scr.world.cam_at, cam, "die Knöpfe halten die Kamera still")
+	press(&"accept")
+	eq(g.level(hut), 2, "A baut aus: Stufe 2")
+	check(g.beds(0) > beds, "mehr Schlafplätze")
+	scr.world.sync()
+	await frames(2)
+	eq(hud.prof_panel(), panel, "das Profil steht, wo es stand")
+	var now: Array = []
+	for k in 4:
+		now.append(hud.prof_rect(k))
+	eq(now, buttons, "die Knöpfe bleiben, wo sie sind")
+	# Ohne Vorrat: gesperrt, der Druck baut nicht aus.
+	g.players[0].res = [0, 0, 0, 0, 0]
+	check(hud.prof_locked(0), "zu teuer: grau")
+	press(&"accept")
+	eq(g.level(hut), 2, "gesperrt: keine Stufe mehr")
+	g.players[0].res = [60, 60, 60, 60, 60]
+	# Abreißen braucht zwei Drücke.
+	press(&"right")
+	press(&"right")
+	eq(hud.prof_sel, 2, "rechts: Abreißen")
+	press(&"accept")
+	check(hud.prof_armed and not g.building(int(hut.id)).is_empty(), "erster Druck macht scharf, das Haus steht")
+	press(&"back")
+	check(not hud.prof_armed and hud.prof_sel == -1 and hud.sel == int(hut.id), "B verlässt die Knöpfe, die Wahl bleibt")
+	press(&"back")
+	eq(hud.sel, -1, "noch einmal B wählt ab")
+	check(scr.pause_menu == null, "und öffnet keine Pause")
+	# Maus: Klick wählt, Klick auf den Knopf, Klick ins Leere wählt ab.
+	click(scr.world.screen_of(Vector2(hut.x, hut.z), 1.0))
+	eq(hud.sel, int(hut.id), "Klick wählt die Hütte")
+	eq(hud.prof_sel, -1, "mit der Maus steht keine Tastenwahl")
+	click(hud.prof_rect(2).get_center())
+	check(hud.prof_armed, "Klick auf Abreißen macht scharf")
+	var wood := int(g.players[0].res[Res.WOOD])
+	var back := g.raze_refund(hut)
+	click(hud.prof_rect(2).get_center())
+	check(g.building(int(hut.id)).is_empty(), "zweiter Klick reißt ab")
+	eq(int(g.players[0].res[Res.WOOD]), wood + int(back[Res.WOOD]), "die Hälfte kommt zurück")
+	eq(hud.sel, -1, "abgerissen: nichts mehr gewählt")
+	await frames(2)
+	# Kaserne: Einsatz bildet einen Wächter aus; Acker: Einsatz schickt einen Insulaner.
+	var at2 := free_spot("kaserne")
+	check(g.cmd(0, "build", ["kaserne", at2.x, at2.y, 0]), "Kaserne gesetzt")
+	var kas: Dictionary = g.buildings[-1]
+	kas.done = true
+	kas.work = 0
+	for isl in g.islanders:
+		if str(isl.task) == "build":
+			g.cmd(0, "recall", ["b", int(kas.id)])
+	g.players[0].arms = 1
+	scr.world.sync()
+	scr._select(int(kas.id))
+	eq(hud.prof_act(1), "enlist", "Kaserne: Einsatz bildet aus")
+	eq(hud.prof_act(0), "", "Kaserne: kein Ausbau")
+	click(hud.prof_rect(1).get_center())
+	eq(g.arms(0), 0, "die Waffe ist ausgegeben")
+	check(g.islanders.any(func(i): return str(i.task) == "drill"), "einer rückt ein")
+	click(hud.prof_rect(DHud.PROF_CLOSE).get_center())
+	eq(hud.sel, -1, "✕ wählt ab")
+	# Tippen mit dem Finger wählt sofort; Tippen ins Leere wählt ab.
+	var at3 := free_spot("acker")
+	check(g.cmd(0, "build", ["acker", at3.x, at3.y, 0]), "Acker gesetzt")
+	var farm: Dictionary = g.buildings[-1]
+	farm.done = true
+	farm.work = 0
+	scr.world.sync()
+	InputRouter.set_touch_mode(true)
+	await get_tree().create_timer(0.45).timeout
+	look_at(Vector2(farm.x, farm.z))
+	await _tap(scr.world.screen_of(Vector2(farm.x, farm.z), 0.0))
+	eq(hud.sel, int(farm.id), "Tippen wählt den Acker")
+	eq(hud.prof_act(1), "send", "Acker: Einsatz schickt")
+	var busy := g.workers_at("b", int(farm.id))
+	await _tap(hud.prof_rect(1).get_center())
+	eq(g.workers_at("b", int(farm.id)), busy + 1, "Einsatz schickt einen Insulaner")
+	check(hud.finger_shown(DHud.FINGER_CMDS.find(&"back")), "Zurück-Knopf ist da")
+	look_at(g.players[0].start)
+	await _tap(scr.world.screen_of(g.players[0].start, 0.0))
+	eq(hud.sel, -1, "Tippen anderswohin wählt ab")
+	InputRouter.set_touch_mode(false)
+	await get_tree().create_timer(0.45).timeout
+	eq(bar_rects(), rects, "Plätze der Leiste unverändert")
