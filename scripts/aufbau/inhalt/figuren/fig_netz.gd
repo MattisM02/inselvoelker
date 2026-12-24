@@ -607,7 +607,8 @@ static func _helm(st: SurfaceTool, col: Color, form: String) -> void:
 			teil(st, cyl(0.0, 0.215, 0.32, 8), at(0, 1.53, 0), STEEL, P.K)
 			teil(st, cyl(0.222, 0.225, 0.04, 8), at(0, 1.38, 0), STEEL.darkened(0.2), P.K)
 			teil(st, box(0.04, 0.13, 0.03), at(0, 1.31, 0.205), STEEL.darkened(0.2), P.K)
-			teil(st, cyl(0.0, 0.05, 0.12, 4), at(0, 1.73, 0), col, P.K)
+			# Zier oben auf dem Helm; der Wächter bleibt kleiner als die Helden (helden_test).
+			teil(st, cyl(0.0, 0.05, 0.1, 4), at(0, 1.69, 0), col, P.K)
 		"diamond":
 			teil(st, cyl(0.15, 0.215, 0.16, 8), at(0, 1.44, 0), LEATHER.darkened(0.1), P.K)
 			teil(st, cyl(0.218, 0.222, 0.035, 8), at(0, 1.365, 0), col.darkened(0.15), P.K)

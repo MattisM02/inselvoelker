@@ -168,11 +168,11 @@ func _boegen() -> void:
 		_figur(FigNetz.waechter(v[1], v[2]), Vector3(x + 0.7, 0, 0), -0.25, P.WACHE, 0.1, 0.0)
 	_blick(Vector3(0, 0.9, 0), 12.0, 0.1, 0.18)
 	_text.text = "%s · Völker: Handelsliga · Bergvolk · Waldläufer · Seefahrerbund (Insulaner, Insulanerin, Wächter)" % _name  # i18n: aus
-	await _foto("%s_00_voelker" % _name)
+	await _foto("%s_00_voelker" % _name)  # i18n: aus
 	# 2. Nahaufnahme der Köpfe.
 	_blick(Vector3(-2.4, 1.2, 0), 6.0, 0.06, 0.25)
 	_text.text = "%s · Nahaufnahme: Handelsliga und Bergvolk" % _name  # i18n: aus
-	await _foto("%s_01_nah" % _name)
+	await _foto("%s_01_nah" % _name)  # i18n: aus
 	# 3. Vielfalt aus dem Keim: dieselbe Figur, acht Keime.
 	_leeren()
 	for i in 8:
@@ -181,7 +181,7 @@ func _boegen() -> void:
 		_figur(FigNetz.insulaner(v[1], v[2], "kleid" if i % 3 == 2 else "kittel"), Vector3((i - 3.5) * 1.05, 0, 0), 0.2, P.WARTEN, 0.13 * i, keim)
 	_blick(Vector3(0, 0.9, 0), 10.5, 0.08, 0.12)
 	_text.text = "%s · Vielfalt aus dem Keim (INSTANCE_CUSTOM.z): Haut, Haar, Stoff, Körperbau" % _name  # i18n: aus
-	await _foto("%s_02_vielfalt" % _name)
+	await _foto("%s_02_vielfalt" % _name)  # i18n: aus
 	# 4. Jede Tätigkeit in sechs Phasen.
 	var v0: Array = VOELKER[0]
 	for nr in P.NAMEN.size():
@@ -235,7 +235,7 @@ func _filmen() -> void:
 			f["gang"] = gang
 		_blick(Vector3(0, 0.8, 0), 10.0 if gang > 0.0 else 12.5, 0.13, 0.55)
 		var lupe := float(szene[5])
-		_text.text = str(szene[0]) + ("" if lupe >= 1.0 else " (Zeitlupe %d %%)" % int(lupe * 100.0))
+		_text.text = str(szene[0]) + ("" if lupe >= 1.0 else " (Zeitlupe %d %%)" % int(lupe * 100.0))  # i18n: aus
 		var bilder := int(float(szene[4]) * 30.0)
 		for b in bilder:
 			var dt := lupe / 30.0

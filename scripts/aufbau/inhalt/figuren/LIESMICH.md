@@ -8,12 +8,14 @@ Konturen. Eigenständig; hängt an keiner Spiel-Datei und ändert keine.
 | `fig_rig.gd` | Gerüst, gebackene Posen-Textur, der eine Shader, `material(rig)` |
 | `fig_posen.gd` | Gelenke und Tätigkeiten der Menschen, Nummern, Tempo, Schrittlängen, Ereignisse, Treffpunkte |
 | `fig_arbeit.gd` | Abbau und Arbeit (Axt, Hacke, Spaten, Sichel, Schere, Hammer, Tragen) aus Werkzeugbahn und Standfüßen |
+| `fig_gang.gd` | Gang, Laufen, Marsch, Säen, Ruhe, Feierabend, Jubel und Kampf mit demselben Löser (Füße, die stehen bleiben) |
 | `fig_tiere.gd` | dasselbe für Schaf und Vogel |
 | `fig_netz.gd` | Meshes: `insulaner`, `waechter`, `last`, `schaf`, `vogel` |
 | `fig_schar.gd` | Schau-Variante: verwaltet und zeichnet beliebig viele Figuren |
 | `fig_heide.gd` | Herde und Vögel, die von selbst leben |
 | `demo_figuren.gd`, `scenes/aufbau/demo_figuren.tscn` | Vorschau |
 | `abbau_schau.gd` | Schau der Arbeits-Bewegungen mit Rohstoff: Standbilder und Film |
+| `figuren_bogen.gd` | Kontaktbögen (Völker, Nah, Vielfalt, jede Tätigkeit in sechs Phasen) und Film der Hauptbewegungen |
 | `figuren_test.gd` | Test |
 
 ## Maße
@@ -49,18 +51,35 @@ mm.set_instance_custom_data(i, Color(takt, P.AXT, keim, 0.0))
 | --- | --- |
 | x | Takt: Phase im Bogenmaß, ein Durchlauf = TAU. Bitte auf 0..TAU begrenzen (`fposmod`). |
 | y | Tätigkeit als Zahl (Tabelle unten) |
-| z | Keim 0..1 für kleine Farbunterschiede (Haut, Haar, Stoff). 0 = Grundfarben. |
+| z | Keim 0..1: Farbunterschiede (Haut, Haar, Stoff), Körperbau, Frisur und Bart. 0 = Grundform und Grundfarben. |
 | w | Überblenden: alte Tätigkeit + ihr Anteil 0..0,99. 0 = hart umschalten. |
 
 Das Werkzeug steckt im Mesh und erscheint von selbst mit der passenden Tätigkeit. Der Wächter
 (`FigNetz.waechter(farbe, form)`) trägt Speer und Schild immer.
 
+### Tracht je Volk
+
+Jedes Volk hat eigene Kleidung, nicht nur eine andere Hutfarbe (Fassung 2, höchstens 1500 Dreiecke je Mesh):
+
+| Form | Volk | Insulaner | Wächter |
+| --- | --- | --- | --- |
+| circle | Handelsliga | Krempenhut mit Feder, Schärpe, Geldbeutel, Halskrause | Eisenhut mit Krempe |
+| triangle | Bergvolk | Gugel mit Schulterkragen, Lederschurz, kräftiger | spitzer Nasalhelm |
+| diamond | Waldläufer | moosgrüner Kittel, Umhang, Kapuze im Nacken, Messer | Lederkappe mit Blatt |
+| square | Seefahrerbund | Streifenhemd, Halstuch, gekrempelte Hose, flache Mütze | flacher Topfhelm |
+
+Der Wächter trägt einen Waffenrock in der Volksfarbe; die Form des Volks steht auf Brust und Schild. `"kleid"`
+gibt Kleid mit Mieder, Schürze und Kopftuch (Zopf oder Knoten). Aus dem Keim wählt der Shader Körperbau (Bauch,
+Brust), eine von vier Frisuren und einen von vier Bärten: Teile mit `UV2.y` = Gruppe (1 Bauch, 2 Brust, 10..13
+Frisur, 20..23 Bart), nicht gewählte fallen auf ihr Gelenk zusammen. Beim Bauen setzt `FigNetz.gruppe` die Gruppe
+der folgenden `teil()`-Aufrufe. Helden und Räuber nutzen weiter die alten Bausteine (`_beine`, `_arme`, `_kopf`).
+
 ### Tätigkeiten der Menschen
 
 | Nr. | Name | Zeigt | Tempo (rad/s) | Weg je Durchlauf |
 | --- | --- | --- | --- | --- |
-| 0 | warten | steht, atmet | 1,6 | |
-| 1 | gehen | | 8,6 | 1,26 |
+| 0 | warten | steht, atmet, Gewicht auf einem Bein | 1,6 | |
+| 1 | gehen | Ferse, Abrollen, Gewicht wandert, Arme schwingen gegen | 8,6 | 1,26 |
 | 2 | axt | Holzen: über die Schulter ausholen, Schlag in den Stamm, die Axt steckt, freihebeln | 3,3 | |
 | 3 | tragen | Kiepe auf dem Rücken, schwer, vorgebeugt, schwankend | 6,0 | 0,74 |
 | 4 | hacke | Stein und Erz: Spitzhacke hoch, Einschlag, Abprall, Zwischenatmer | 2,85 | |
@@ -69,19 +88,21 @@ Das Werkzeug steckt im Mesh und erscheint von selbst mit der passenden Tätigkei
 | 7 | schere | Schafe scheren: kniend, drei Züge mit Schnippeln, Vlies abnehmen | 1,96 | |
 | 8 | hammer | Bauen: fester Schlag, leichterer Schlag, nachfassen | 3,93 | |
 | 9 | wache | Wächter: Speer bei Fuß | 1,2 | |
-| 10 | marsch | Wächter: Gleichschritt | 7,4 | 1,2 |
-| 11 | ueben | Wächter: Stoß und Deckung | 4,4 | |
-| 12 | saeen | Säen im Gehen, Saatbeutel | 4,2 | 0,86 |
-| 13 | jubeln | zwei Hüpfer, Arme hoch | 7,0 | |
-| 14 | umsehen | Ruhe-Variante | 1,3 | |
-| 15 | strecken | Ruhe-Variante | 1,5 | |
-| 16 | stirn | Ruhe-Variante: Stirn wischen | 1,7 | |
+| 10 | marsch | Wächter: Gleichschritt, stampfend | 7,4 | 1,2 |
+| 11 | ueben | Wächter: zwei Stöße und Deckung | 4,4 | |
+| 12 | saeen | Säen im Gehen, Saatbeutel, Wurf aus der Hand | 4,2 | 0,86 |
+| 13 | jubeln | zwei Hüpfer mit Ausholen und Landung, Arme hoch | 7,0 | |
+| 14 | umsehen | Ruhe: Hand über die Augen, Blick wandert | 1,3 | |
+| 15 | strecken | Ruhe: auf die Zehen, Arme hoch | 1,5 | |
+| 16 | stirn | Ruhe: Stirn wischen, andere Hand in der Hüfte | 1,7 | |
 | 17 | sitzen | Ausruhen am Boden | 1,0 | |
-| 18 | laufen | | 12,0 | 2,1 |
+| 18 | laufen | mit Flugphase | 12,0 | 2,1 |
 | 19 | waffe_tragen | Wächter: locker unterwegs | 7,6 | 1,2 |
-| 20 | angriff | Wächter: Stoß | 5,0 | |
-| 21 | block | Wächter: hinter dem Schild | 2,4 | |
-| 22 | winken | | 6,0 | |
+| 20 | angriff | Wächter: ausholen, Ausfallschritt, Stoß, zurück | 5,0 | |
+| 21 | block | Wächter: Schild hoch, Stoß abfangen | 2,4 | |
+| 22 | winken | (Tempo seit Fassung 2: 2,1, vorher 6,0) | 2,1 | |
+| 23 | reden | Ruhe: im Gespräch, Hände erzählen | 2,0 | |
+| 24 | feierabend | Hände in die Hüften, durchstrecken | 1,4 | |
 
 Die Nummern 0 bis 11 sind abgestimmt und fest (der Test prüft sie); neue kommen hinten an. Als Konstanten:
 `P.WARTEN`, `P.GEHEN`, … Tempo und Weg stehen in `P.TEMPO` und `P.SCHRITT`.
@@ -89,6 +110,8 @@ Die Nummern 0 bis 11 sind abgestimmt und fest (der Test prüft sie); neue kommen
 - Arbeit und Ruhe: `takt += P.TEMPO[nr] * delta`.
 - Gehen und Tragen: `takt += strecke / P.SCHRITT[nr] * TAU`, dann rutschen die Füße nicht.
 - Jede Pose steht mit der tiefsten Sohle genau auf dem Boden.
+- `P.RUHE` (Folge der Ruhe-Varianten) enthält jetzt auch `reden`; `P.nummer(name)` gibt die Nummer zu einem Namen.
+- Ruhe- und Kampfbewegungen mischen mit `INSTANCE_CUSTOM.w` weich ineinander wie bisher.
 
 ### Abbau und Arbeit: Aufprall, Ereignisse, Treffpunkt
 
@@ -131,6 +154,19 @@ Die Figur so stellen, dass der Rohstoff bei `figur_xf * P.TREFFER[nr]` liegt. F�
 `figur_ort = ort - Basis(Vector3.UP, gier) * (P.TREFFER[P.AXT] + Vector3(0, 0, r))` (Höhe danach auf den Boden).
 
 Die Schar meldet dasselbe als Signal: `schar.ereignis.connect(func(id, name): …)`.
+
+Weitere Augenblicke (Fassung 2) für Schritt-, Stoß- und Landungs-Töne stehen getrennt in `P.MEHR_AUGENBLICKE`,
+damit `P.EREIGNISSE` und damit die Ton-Zuordnung im Kern unverändert bleiben. `P.augenblicke(nr, alt, neu)` gibt
+`ereignisse` plus diese zurück, `P.alle_augenblicke(nr)` die ganze Liste:
+
+| Nr. | Tätigkeit | Phase | Name |
+| --- | --- | --- | --- |
+| 1, 10, 18, 19 | gehen, marsch, laufen, waffe_tragen | 0 und 0,5 | `tritt` (linke, rechte Ferse) |
+| 12 | saeen | 0 und 0,5 `tritt`, 0,40625 | `wurf` |
+| 13 | jubeln | 0,34375 und 0,84375 | `landung` |
+| 20 | angriff | 0,5 | `stoss` |
+| 21 | block | 0,4375 | `parade` |
+| 11 | ueben | 0,25 und 0,40625 | `stoss` |
 
 ### Last
 
@@ -189,15 +225,24 @@ Beine, `FL`/`FR` Füße (die Stiefel bleiben flach am Boden, auch wenn das Knie 
 - Die Posen-Textur hält je Tätigkeit 64 Stützstellen (Tiere 24), dazwischen mischt der Shader. Gespeichert sind
   Drehvektoren (Achse mal Winkel): Sie lassen sich auch bei schnellen Schwüngen ohne Sprung mischen und kosten im
   Shader weniger als drei Euler-Drehungen.
-- Die Arbeiten rechnet `fig_arbeit.gd` einmal beim ersten Gebrauch durch (zusammen etwa 0,1 s), danach kostet
-  eine Figur dasselbe wie vorher: ein Mesh, ein Material, MultiMesh.
+- Die Arbeiten rechnet `fig_arbeit.gd` einmal beim ersten Gebrauch durch (zusammen etwa 0,1 s), ebenso
+  `fig_gang.gd` alle übrigen Tätigkeiten außer `sitzen` (`P.LOESER`); danach kostet eine Figur dasselbe wie
+  vorher: ein Mesh, ein Material, MultiMesh.
+- Web und iPad (GLES3/Kompatibilität): Dort multipliziert Godot `COLOR` mit der Instanzfarbe des MultiMesh (ohne
+  `use_colors` = 0, schwarz) und beleuchtet im sRGB-Raum. Darum legt `teil()` die Farbe zusätzlich roh in CUSTOM0,
+  und der Shader rechnet nur außerhalb von `RENDERER_COMPATIBILITY` nach linear um. Eigene Meshes für dieses
+  Material über `FigNetz.teil()` bauen, dann stimmt das von selbst.
+- Kontaktbögen und Film: `godot --audio-driver Dummy --screen 1 --path . -s res://scripts/aufbau/inhalt/figuren/figuren_bogen.gd -- --bilder=<ordner> --name=<vorsilbe>`,
+  Film mit `--write-movie <datei.avi> --fixed-fps 30 … -- --film`.
 - Schau mit Rohstoff, Splittern und Rütteln genau im Aufprall:
   `godot --audio-driver Dummy --screen 1 --path . -s res://scripts/aufbau/inhalt/figuren/abbau_schau.gd -- --bilder=<ordner>`
   (Bögen mit acht Phasen) oder mit `--write-movie <datei.avi> --fixed-fps 30 … -- --film`.
 
 ## Neue Tätigkeit
 
-In `fig_posen.gd` hinten an `NAMEN` und `TEMPO` anhängen, Konstante vergeben, in `_roh` einen Zweig schreiben.
+In `fig_posen.gd` hinten an `NAMEN` und `TEMPO` anhängen, Konstante vergeben, in `P.LOESER` aufnehmen und in
+`fig_gang.gd` (`_stelle`) eine Funktion schreiben: Becken, Rumpf, Kopf als Drehungen, Hände und Füße als Ziele
+(`_stand`, `_greif`, `A._arm`), der Löser rechnet die Glieder. `FigGang.messung(nr)` muss unter 3 cm bleiben.
 Die Textur backt sich beim Start neu.
 
 Eine Arbeit mit Werkzeug und Standfüßen: in `fig_arbeit.gd` zwei Tabellen schreiben (Körper und Werkzeugbahn, Zeilen
