@@ -432,6 +432,8 @@ func _living_world() -> void:
 	check(w.wetter != null, "das Wetter hängt in der Welt")
 	eq(w.find_children("*", "WorldEnvironment", true, false).size(), 1, "genau eine Lichtstimmung")
 	var hour: float = w.hour
+	for k in 20:
+		g.step()
 	w.update(1.0, 2.0, true)
 	check(w.hour > hour, "die Uhr läuft")
 	var paused: float = w.hour

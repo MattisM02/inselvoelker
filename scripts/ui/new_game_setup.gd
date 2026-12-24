@@ -115,6 +115,7 @@ func setup(connected_pads: int, board := "standard") -> void:
 	values.win = int(last_values.get("win", 0)) if win_touched else _board_win()
 	_fit_win()
 	mode = last_mode if MODES.has(last_mode) else "classic"
+	_fit_players()
 	_index = rows.find("start")
 	_render()
 
@@ -200,12 +201,13 @@ func _change(step: int) -> void:
 			if online:
 				modes = base
 			mode = modes[posmod(modes.find(mode) + step, modes.size())]
+			_fit_players()
 		"controllers":
-			values.controllers = posmod(int(values.controllers) - 1 + step, MAX_PLAYERS) + 1
+			values.controllers = posmod(int(values.controllers) - 1 + step, max_players()) + 1
 			values.players = maxi(int(values.players), int(values.controllers))
 		"players":
 			var lo := int(values.controllers)
-			var span := MAX_PLAYERS - lo + 1
+			var span := max_players() - lo + 1
 			values.players = lo + posmod(int(values.players) - lo + step, span)
 		"board":
 			if _archipel():
@@ -220,6 +222,7 @@ func _change(step: int) -> void:
 					values.win = _board_win()
 					win_touched = false
 					_fit_win()
+					_fit_players()
 					return
 		"win":
 			if _archipel():
@@ -255,6 +258,16 @@ func _board_win() -> int:
 	var i := _board_index()
 	var info: Dictionary = _boards[i] if _board_ok(i) else {}
 	return clampi(int(info.get("win_points", 10)), Lobby.WIN_MIN, win_max())
+
+
+## Höchstzahl Spieler: auf dem Brett „Sehr klein“ nur 3 (siehe Lobby.max_seats), sonst 4.
+func max_players() -> int:
+	return Lobby.SEATS_SEHR_KLEIN if str(values.get("board", "")) == "sehr_klein" and not _archipel() else MAX_PLAYERS
+
+
+func _fit_players() -> void:
+	values.controllers = mini(int(values.controllers), max_players())
+	values.players = clampi(int(values.players), int(values.controllers), max_players())
 
 
 func _fit_win() -> void:

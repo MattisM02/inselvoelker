@@ -53,6 +53,8 @@ const TouchScale := preload("res://scripts/ui/touch_scale.gd")
 
 const BALANCE_PATH := "res://data/balance.json"
 const MAX_SEATS := 4
+## Plätze auf dem Brett „Sehr klein“ (siehe max_seats).
+const SEATS_SEHR_KLEIN := 3
 ## Kleinste Runde: klassisch 3, im Archipel 2 (Werte je Spielerzahl in data/archipel.json).
 const MIN_SEATS := 3
 const MIN_SEATS_ARCHIPEL := 2
@@ -68,7 +70,7 @@ const COUNTDOWN := 1.5
 ## Befehle, mit denen ein freies Gerät beitritt (alles außer Zurück und Richtungen).
 const JOIN_CMDS: Array[StringName] = [&"accept", &"x", &"y", &"lb", &"rb", &"lt", &"rt", &"start", &"volk"]
 ## Wählbare Brettgrößen: Preset aus balance.json und Name in der Lobby. Der erste Eintrag ist Standard.
-const BOARD_SIZES: Array = [["standard", "Normal"], ["gross", "Groß"], ["riesig", "Sehr groß"]]
+const BOARD_SIZES: Array = [["sehr_klein", "Sehr klein"], ["klein", "Klein"], ["standard", "Normal"], ["gross", "Groß"], ["riesig", "Sehr groß"]]
 const Settings := preload("res://scripts/core/settings.gd")
 const Game := preload("res://scripts/core/game.gd")
 const AGame := preload("res://scripts/archipel/a_game.gd")
@@ -96,7 +98,7 @@ var speed := "normal"
 ## Siegpunkt-Ziel der klassischen Partie (WIN_MIN–WIN_MAX). Gewählt wird es in „Neues Spiel“ bzw. „Online
 ## hosten“ (defaults.win_points, Mattis 23.12.2026); die Lobby zeigt es nur an, Gäste übernehmen den Wert des Hosts.
 var win_points := 10
-const WIN_MIN := 5
+const WIN_MIN := 4
 const WIN_MAX := 25
 ## Plätze je Gerät in Beitrittsreihenfolge (apply_plan); leer = je Gerät ein Platz.
 var _shares: Array = []
@@ -248,7 +250,7 @@ func local_humans() -> int:
 func net_add(gid: int, guest_name: String) -> bool:
 	if _net_seat(gid) >= 0:
 		return true
-	if _seats.size() >= MAX_SEATS and not remove_bot():
+	if _seats.size() >= max_seats() and not remove_bot():
 		return false
 	_join_one(NET_DEVICE - gid)
 	_seats[-1]["name"] = guest_name
@@ -307,7 +309,7 @@ func net_apply(d: Dictionary) -> void:
 		return
 	var seats: Array = []
 	for e in list:
-		if seats.size() >= MAX_SEATS or not e is Dictionary or not e.get("i") is int or not e.get("g") is int:
+		if seats.size() >= max_seats() or not e is Dictionary or not e.get("i") is int or not e.get("g") is int:
 			continue
 		if e.i < 0 or e.i >= _people_ids.size():
 			continue
@@ -401,8 +403,8 @@ func mode_id() -> String:
 ## Plan aus „Neues Spiel“: players Menschen auf controllers Geräte verteilen (die ersten Geräte bekommen die
 ## übrigen Plätze) und device gleich beitreten lassen.
 func apply_plan(controllers: int, players: int, device: int) -> void:
-	controllers = clampi(controllers, 1, MAX_SEATS)
-	players = clampi(players, controllers, MAX_SEATS)
+	controllers = clampi(controllers, 1, max_seats())
+	players = clampi(players, controllers, max_seats())
 	_shares.clear()
 	for k in controllers:
 		_shares.append(players / controllers + (1 if k < players % controllers else 0))
@@ -437,6 +439,15 @@ func _board_win_points() -> int:
 func cycle_speed(step: int) -> void:
 	var i := posmod(Settings.speed_index(speed) + step, Settings.BOT_SPEEDS.size())
 	speed = Settings.BOT_SPEEDS[i][0]
+
+
+## Höchstzahl der Plätze: auf dem „Sehr kleinen“ Brett (7 Felder) nur 3. Bei vier Spielern könnten sich die
+## Startsiedlungen gegenseitig so verbauen, dass die Aufbauphase nicht zu Ende geht (bei drei geht das nie).
+func max_seats() -> int:
+	if not (archipel or aufbau or dorf) and _board_idx >= 0 and _board_idx < BOARD_SIZES.size() \
+			and str(BOARD_SIZES[_board_idx][0]) == "sehr_klein":
+		return SEATS_SEHR_KLEIN
+	return MAX_SEATS
 
 
 func min_seats() -> int:
@@ -581,7 +592,7 @@ func _focus_index(device: int) -> int:
 		return -1
 	var f = _focus[device]
 	if f is String:
-		if _seats.size() < MAX_SEATS:
+		if _seats.size() < max_seats():
 			return -2
 	else:
 		for i in _seats.size():
@@ -635,7 +646,7 @@ func _focus_input(device: int, cmd: StringName) -> bool:
 	var f := _focus_index(device)
 	if cmd == &"down":
 		var opts: Array = own.duplicate()
-		if _seats.size() < MAX_SEATS:
+		if _seats.size() < max_seats():
 			opts.append(-2)
 		if opts.size() < 2:
 			return false
@@ -671,8 +682,8 @@ func _focus_input(device: int, cmd: StringName) -> bool:
 ## Nächsten freien Platz mit einem Computer füllen: zufälliges Volk, das noch niemand hat, Stufe Mittel.
 ## editor = Gerät, das ihn gleich einstellt (Platz noch nicht bereit); ohne editor gleich bereit.
 func add_bot(editor := BOT_DEVICE) -> bool:
-	if _seats.size() >= MAX_SEATS:
-		_show_hint("Alle %d Plätze sind belegt." % MAX_SEATS)
+	if _seats.size() >= max_seats():
+		_show_hint("Alle %d Plätze sind belegt." % max_seats())
 		Audio.play("trade_no", -10.0)
 		return false
 	# Nur Völker, die kein anderer Platz hat oder ansieht: eine menschliche Wahl bleibt unangetastet.
@@ -729,7 +740,7 @@ func _fill_seats() -> int:
 			humans += 1
 	if humans != human_count() or humans == last.size():
 		return min_seats()
-	return clampi(last.size(), min_seats(), MAX_SEATS)
+	return clampi(last.size(), min_seats(), max_seats())
 
 
 ## Letzten Bot entfernen.
@@ -960,7 +971,7 @@ static func board_infos(data: Dictionary = {}) -> Array:
 		else:
 			var rules := {"pieces": data.get("pieces", {}).duplicate(), "bonus_points": data.get("bonus_points", 2)}
 			rules.pieces.merge(bcfg.get("pieces", {}), true)
-			out.append({"fields": HexBoard.land_count(int(bcfg.radius)), "harbors": HexBoard.harbor_count(bcfg),
+			out.append({"fields": HexBoard.land_count(int(bcfg.radius), bool(bcfg.get("trim", false))), "harbors": HexBoard.harbor_count(bcfg),
 				"win_points": int(bcfg.get("win_points", data.get("win_points", 10))), "win_max": GameRules.max_win_points(rules)})
 	return out
 
@@ -1204,9 +1215,9 @@ func _join(device: int) -> void:
 	if not seated:
 		count = _next_share()
 	for k in count:
-		if _seats.size() >= MAX_SEATS:
+		if _seats.size() >= max_seats():
 			if k == 0:
-				_show_hint("Alle %d Plätze sind belegt." % MAX_SEATS)
+				_show_hint("Alle %d Plätze sind belegt." % max_seats())
 				Audio.play("trade_no", -10.0)
 			return
 		_join_one(device)
@@ -1311,6 +1322,9 @@ func _board_valid(idx: int) -> bool:
 
 ## Erste gültige Brettgröße (Normal, wenn vorhanden); 0, wenn keine gültig ist (Start ist dann gesperrt).
 func _first_valid_board() -> int:
+	for i in BOARD_SIZES.size():
+		if BOARD_SIZES[i][0] == "standard" and _board_valid(i):
+			return i
 	for i in BOARD_SIZES.size():
 		if _board_valid(i):
 			return i
@@ -1831,6 +1845,7 @@ func _refresh() -> void:
 		return
 	_place_name_entries()
 	for i in MAX_SEATS:
+		_cards[i].panel.visible = i < max_seats()
 		_refresh_card(i)
 	_board_label.text = _board_text()
 	_who_label.text = _who_text()
@@ -1864,9 +1879,9 @@ func _refresh() -> void:
 ## Fußzeile mit Tastenbildern; Geräteart des ersten Platzes (sonst Tastatur/erstes Gamepad).
 func _refresh_footer() -> void:
 	var kind := _footer_kind()
-	var can_bot := human_count() > 0 and _seats.size() < MAX_SEATS and net_role != "guest"
+	var can_bot := human_count() > 0 and _seats.size() < max_seats() and net_role != "guest"
 	var has_bot := human_count() < _seats.size() and net_role != "guest"
-	var can_human := human_count() > 0 and _seats.size() < MAX_SEATS
+	var can_human := human_count() > 0 and _seats.size() < max_seats()
 	var shared := _shares_device()
 	var key := "%s|%s|%s|%s|%s|%s|%s|%s|%s" % [kind, all_ready(), _seats.is_empty(), can_bot, has_bot, can_human, shared, _humans_ready() and _seats.size() < min_seats(), _can_copy()]
 	if _footer.get_meta("key", "") == key:

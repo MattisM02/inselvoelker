@@ -350,6 +350,15 @@ Bild: `entwuerfe/abend_1712/dorf_kern/nebel.png`.
 
 Bild: `entwuerfe/abend_1712/dorf_kern/sieg.png`.
 
+## Tag, Nacht und Wetter
+
+- Die Uhr gehört dem Regelkern (`d_game.gd`, „Himmel“): Tageszeit und Wetter folgen aus dem Takt (`sky` in
+  `data/dorf.json`: Morgen 6 Uhr, Abend 21 Uhr, 10 Minuten Tag, 1,5 Minuten Nacht, feste Wetterfolge). So sehen alle
+  an allen Geräten denselben Himmel, und im Stand geht er weiter. Die Ansicht (`d_world.gd hour`) liest nur ab;
+  Stellen (`hour = …`, `weather_load`) stellt die Uhr der Partie. In der Pause steht die Zeit.
+- Leichte Wirkungen, für alle gleich: nachts dauert jeder Arbeitsgang 15 % länger, im Regen geht man 10 % langsamer,
+  im Nebel sieht man 20 % weniger weit.
+
 ## Was unter der Haube bleibt
 
 | Teil | Woher | Wie im Dorf |

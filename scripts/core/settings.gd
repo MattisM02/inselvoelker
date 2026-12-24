@@ -20,7 +20,7 @@ const BUS_SFX := "Effekte"
 ## Meer, Wind und Möwen (Audio-Autoload), leise unter der Musik.
 const BUS_AMBIENT := "Umgebung"
 ## Brettgrößen wie in der Lobby: [Preset, Anzeigename].
-const BOARD_SIZES: Array = [["standard", "Normal"], ["gross", "Groß"], ["riesig", "Sehr groß"]]
+const BOARD_SIZES: Array = [["sehr_klein", "Sehr klein"], ["klein", "Klein"], ["standard", "Normal"], ["gross", "Groß"], ["riesig", "Sehr groß"]]
 ## Spielgeschwindigkeit (Schlüssel „bot_speed“): [Wert, Anzeigename]; die Faktoren stehen in tempo.gd.
 const BOT_SPEEDS: Array = [["slow", "Langsam"], ["normal", "Normal"], ["fast", "Schnell"], ["very_fast", "Sehr schnell"]]
 ## Ertragstafel: immer (ausführlich, wartet auf A), nur bei Sturm (kurz, schließt von selbst), nie.

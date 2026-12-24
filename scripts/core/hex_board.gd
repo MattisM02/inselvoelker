@@ -26,12 +26,17 @@ var deco_boats := true
 var desert_hex := -1
 var desert_hexes: Array[int] = []
 var radius := 0
+## Ecken des äußeren Rings gekappt (Preset „Klein“): siehe coords().
+var trim := false
 
 ## Reihenfolge, in der die Zahlen 3..11 (ohne 7) reihum verteilt werden: Jede Zahl kommt gleich oft vor,
 ## übrige Chips gehen zuerst an die mittleren Zahlen, 6 und 8 zuletzt (weniger heiße Felder).
 const NUMBER_ORDER: Array[int] = [5, 9, 4, 10, 3, 11, 6, 8]
 ## Ab so vielen Zahlenchips kommen 2 und 12 je einmal dazu.
 const EDGE_NUMBERS_FROM := 10
+## Bei wenigen Chips (Brett „Sehr klein“, 6 Felder) die besten Zahlen zuerst: Mit NUMBER_ORDER kämen nur 3 bis 11
+## ohne 6 und 8, und ein Rohstoff mit nur einem Feld läge fast sicher auf 3 oder 11.
+const SMALL_NUMBER_ORDER: Array[int] = [6, 8, 5, 9, 4, 10, 3, 11]
 ## Fairness: Jeder Rohstoff braucht mindestens diesen Anteil der durchschnittlichen Pips aller Rohstoffe
 ## (Vorgabe; überschreibbar mit board.min_resource_pip_share in balance.json).
 const MIN_RESOURCE_PIP_SHARE := 0.6
@@ -68,12 +73,13 @@ static func resolve_config(board_cfg: Dictionary, preset_name := "") -> Dictiona
 	var r := int(out.get("radius", -1))
 	if r < 1:
 		return out
+	var trim := bool(out.get("trim", false))
 	if not out.has("terrain"):
-		out["terrain"] = derive_terrain(land_count(r), out.get("terrain_ratio", {}), float(out.get("fields_per_desert", 19)))
+		out["terrain"] = derive_terrain(land_count(r, trim), out.get("terrain_ratio", {}), float(out.get("fields_per_desert", 19)))
 	if not out.has("harbors_generic") or not out.has("harbors_per_resource"):
 		if float(out.get("harbor_ratio", {}).get("coast_edges", 30)) <= 0.0:
 			return {"error": "Brett: harbor_ratio.coast_edges muss größer als 0 sein"}
-		var h := derive_harbors(r, out.get("harbor_ratio", {}))
+		var h := derive_harbors(r, out.get("harbor_ratio", {}), trim)
 		out["harbors_generic"] = h.generic
 		out["harbors_per_resource"] = h.per_resource
 	return out
@@ -120,16 +126,61 @@ static func derive_terrain(land: int, ratio: Dictionary, fields_per_desert: floa
 
 ## Häfen proportional zur Küstenlänge: ratio {"coast_edges": 30, "generic": 4, "per_resource": 1} heißt
 ## 4 Häfen 3:1 und je 1 Hafen 2:1 pro Rohstoff auf 30 Küstenkanten (= Radius 2). Je Rohstoff mindestens 1.
-static func derive_harbors(r: int, ratio: Dictionary) -> Dictionary:
-	var scale := 6.0 * (2 * r + 1) / float(ratio.get("coast_edges", 30))
+static func derive_harbors(r: int, ratio: Dictionary, trim := false) -> Dictionary:
+	var scale := float(coast_edge_count(coords(r, trim)[0])) / float(ratio.get("coast_edges", 30))
 	return {
 		"generic": maxi(0, roundi(float(ratio.get("generic", 4)) * scale)),
 		"per_resource": maxi(1, roundi(float(ratio.get("per_resource", 1)) * scale)),
 	}
 
 
-static func land_count(r: int) -> int:
-	return 3 * r * (r + 1) + 1
+## Anzahl Landfelder: volles Sechseck (Radius r) oder mit gekappten Ecken (trim: die sechs Eckfelder des
+## äußeren Rings fehlen, nur ab Radius 2; so entstehen kleinere Bretter zwischen den Radien, z. B. „Klein“ = 13).
+static func land_count(r: int, trim := false) -> int:
+	return 3 * r * (r + 1) + 1 - (6 if trim and r >= 2 else 0)
+
+
+## Eckfeld des Sechsecks: auf einer der drei Achsen durch die Mitte.
+static func is_corner_cell(c: Vector2i) -> bool:
+	return hex_distance(c) > 0 and (c.x == 0 or c.y == 0 or c.x + c.y == 0)
+
+
+## [Landkoordinaten, Meerkoordinaten] in fester Reihenfolge (gleich für Erzeugen und Spielstand laden).
+## Meer: jedes Nicht-Landfeld im Umkreis, das ein Landfeld berührt (bei vollem Sechseck genau der Ring r + 1).
+static func coords(radius: int, trim := false) -> Array:
+	var land: Array[Vector2i] = []
+	var sea: Array[Vector2i] = []
+	var cut := trim and radius >= 2
+	for q in range(-radius - 1, radius + 2):
+		for r in range(-radius - 1, radius + 2):
+			var c := Vector2i(q, r)
+			var d := hex_distance(c)
+			if d > radius + 1:
+				continue
+			if d <= radius and not (cut and d == radius and is_corner_cell(c)):
+				land.append(c)
+			elif d == radius + 1 or cut:
+				sea.append(c)
+	if cut:
+		# Nur Meerfelder, die ein Landfeld berühren (Ring um die gekappte Insel).
+		var keep: Array[Vector2i] = []
+		for c in sea:
+			for dir in DIRS:
+				if land.has(c + dir):
+					keep.append(c)
+					break
+		sea = keep
+	return [land, sea]
+
+
+## Küstenkanten (Landfeld grenzt an Nicht-Land) einer Landfeldliste.
+static func coast_edge_count(land: Array) -> int:
+	var n := 0
+	for c in land:
+		for dir in DIRS:
+			if not land.has(c + dir):
+				n += 1
+	return n
 
 
 static func harbor_count(cfg: Dictionary) -> int:
@@ -151,12 +202,13 @@ static func validate_config(cfg: Dictionary) -> String:
 		if int(terrain[t]) < 0:
 			return "Brett: negative Anzahl für '%s'" % t
 		total += int(terrain[t])
-	if total != land_count(r):
-		return "Brett: %d Landschaften für %d Landfelder (radius %d)" % [total, land_count(r), r]
+	var trim := bool(cfg.get("trim", false))
+	if total != land_count(r, trim):
+		return "Brett: %d Landschaften für %d Landfelder (radius %d)" % [total, land_count(r, trim), r]
 	for k in ["harbors_generic", "harbors_per_resource"]:
 		if int(cfg.get(k, 0)) < 0:
 			return "Brett: %s darf nicht negativ sein" % k
-	var coast := 6 * (2 * r + 1)
+	var coast := coast_edge_count(coords(r, trim)[0])
 	var h := harbor_count(cfg)
 	if h > coast / 2:
 		return "Brett: %d Häfen passen nicht an %d Küstenkanten" % [h, coast]
@@ -169,9 +221,10 @@ static func number_pool(count: int) -> Array:
 	var out: Array = []
 	if count >= EDGE_NUMBERS_FROM:
 		out.append_array([2, 12])
+	var order: Array[int] = NUMBER_ORDER if count >= EDGE_NUMBERS_FROM else SMALL_NUMBER_ORDER
 	var i := 0
 	while out.size() < count:
-		out.append(NUMBER_ORDER[i % NUMBER_ORDER.size()])
+		out.append(order[i % order.size()])
 		i += 1
 	return out
 
@@ -214,18 +267,12 @@ func generate(board_cfg: Dictionary, trade_cfg: Dictionary, rng: RandomNumberGen
 		push_error(err)
 		return err
 	radius = int(cfg.radius)
+	trim = bool(cfg.get("trim", false)) and radius >= 2
 	_min_pip_share = float(board_cfg.get("min_resource_pip_share", MIN_RESOURCE_PIP_SHARE))
 
-	var land_coords: Array[Vector2i] = []
-	var sea_coords: Array[Vector2i] = []
-	for q in range(-radius - 1, radius + 2):
-		for r in range(-radius - 1, radius + 2):
-			var c := Vector2i(q, r)
-			var d := hex_distance(c)
-			if d <= radius:
-				land_coords.append(c)
-			elif d == radius + 1:
-				sea_coords.append(c)
+	var both := coords(radius, trim)
+	var land_coords: Array[Vector2i] = both[0]
+	var sea_coords: Array[Vector2i] = both[1]
 
 	var terrains: Array = []
 	var terrain_cfg: Dictionary = cfg.get("terrain", {})
