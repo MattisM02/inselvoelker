@@ -88,12 +88,12 @@ func empfange(paket: PackedByteArray, jetzt: int) -> Array:
 	match int(paket[0]):
 		Art.QUITTUNG:
 			if paket.size() != KOPF_QUITTUNG:
-				fehler = "Quittung mit falscher Länge"
+				fehler = "Quittung mit falscher Länge"  # i18n: aus
 				return fertig
 			_quittiert(paket.decode_u32(1), paket.decode_u32(5), jetzt)
 		Art.TEIL:
 			if paket.size() < KOPF_TEIL or paket.size() > KOPF_TEIL + TEIL_BYTES:
-				fehler = "Teil mit falscher Länge"
+				fehler = "Teil mit falscher Länge"  # i18n: aus
 				return fertig
 			_quittiert(paket.decode_u32(5), paket.decode_u32(9), jetzt)
 			var nr := paket.decode_u32(1)
@@ -111,13 +111,13 @@ func empfange(paket: PackedByteArray, jetzt: int) -> Array:
 				_erwartet += 1
 				_bau.append_array(teil[0])
 				if _bau.size() > groesste:
-					fehler = "Nachricht zu groß"
+					fehler = "Nachricht zu groß"  # i18n: aus
 					return fertig
 				if teil[1]:
 					fertig.append(_bau)
 					_bau = PackedByteArray()
 		_:
-			fehler = "Unbekanntes Paket"
+			fehler = "Unbekanntes Paket"  # i18n: aus
 	return fertig
 
 
@@ -189,7 +189,7 @@ func _maske() -> int:
 
 func _quittiert(bis: int, maske: int, jetzt: int) -> void:
 	if bis > _naechste:
-		fehler = "Quittung für nie gesendete Teile"
+		fehler = "Quittung für nie gesendete Teile"  # i18n: aus
 		return
 	for nr in _unterwegs.keys():
 		var da: bool = nr < bis or (nr > bis and nr - bis - 1 < 32 and (maske >> (nr - bis - 1)) & 1 == 1)
