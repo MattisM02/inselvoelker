@@ -33,6 +33,8 @@ const MASKE_HAAR := 2.0
 const MASKE_STOFF := 3.0
 
 static var _cache := {}
+## SurfaceTools, die CUSTOM0 schon tragen (auch fremde, die teil() nutzen: Tiere, Helden, Räuber).
+static var _custom := {}
 
 
 # --- Bausteine ----------------------------------------------------------------------
@@ -41,12 +43,24 @@ static func teil(st: SurfaceTool, mesh: Mesh, xf: Transform3D, col: Color, gelen
 	var arrays := mesh.surface_get_arrays(0)
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	_mit_custom(st)
 	st.set_smooth_group(-1)
 	st.set_color(col)
+	# Dieselbe Farbe roh in CUSTOM0: Der GLES3-/Web-Renderer multipliziert COLOR im Vertex-Shader mit der
+	# Instanzfarbe des MultiMesh (ohne use_colors = 0 → schwarz) und rechnet sie anders um. CUSTOM0 kommt unverändert an.
+	st.set_custom(0, Color(col.r, col.g, col.b, 1.0))
 	st.set_uv(Vector2(gelenk, maske))
 	st.set_uv2(Vector2(zeig, 0))
 	for i in idx:
 		st.add_vertex(xf * verts[i])
+
+
+## CUSTOM0 (rohe Farbe) für dieses SurfaceTool einschalten, bevor die erste Ecke kommt.
+static func _mit_custom(st: SurfaceTool) -> void:
+	var id := st.get_instance_id()
+	if not _custom.has(id):
+		_custom[id] = true
+		st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA8_UNORM)
 
 
 static func cyl(top: float, bottom: float, h: float, seg := 6) -> CylinderMesh:
@@ -81,6 +95,7 @@ static func at(x: float, y: float, z: float, rot := Vector3.ZERO, scale := Vecto
 static func _begin() -> SurfaceTool:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_mit_custom(st)
 	return st
 
 
