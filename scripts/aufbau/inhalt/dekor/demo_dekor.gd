@@ -166,7 +166,7 @@ func _setze(typ: String, col: Color, pos: Vector3, dreh := 0.0) -> MeshInstance3
 	add_child(mi)
 	teile.append(mi)
 	_merke(pos, maxf(Dekor.radius(typ), Dekor.laenge(typ) * 0.5))
-	var l := mi.get_node_or_null("Licht") as OmniLight3D
+	var l := mi.get_node_or_null("Licht") as OmniLight3D  # i18n: aus
 	if l != null:
 		l.shadow_enabled = false
 		lichter.append(l)
