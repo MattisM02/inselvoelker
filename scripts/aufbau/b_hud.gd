@@ -590,42 +590,42 @@ func layout_findings() -> Array[String]:
 	var screen := Rect2(Vector2.ZERO, size)
 	var fixed := {}
 	for i in game.players.size():
-		fixed["Tafel %d" % (i + 1)] = tile_rect(i)
-		fixed["Rohstoffe %d" % (i + 1)] = Rect2(coin_pos(i, 0) - Vector2(14, 14), Vector2((Res.COUNT - 1) * 46.0 + 40.0, 28))
-		fixed["Angebot %d" % (i + 1)] = offer_rect(i)
-	fixed["Fähigkeit"] = ability_rect()
-	fixed["Handel"] = trade_rect()
+		fixed["Tafel %d" % (i + 1)] = tile_rect(i)  # i18n: aus
+		fixed["Rohstoffe %d" % (i + 1)] = Rect2(coin_pos(i, 0) - Vector2(14, 14), Vector2((Res.COUNT - 1) * 46.0 + 40.0, 28))  # i18n: aus
+		fixed["Angebot %d" % (i + 1)] = offer_rect(i)  # i18n: aus
+	fixed["Fähigkeit"] = ability_rect()  # i18n: aus
+	fixed["Handel"] = trade_rect()  # i18n: aus
 	var keys: Array = fixed.keys()
 	for a in keys.size():
 		if not screen.encloses(fixed[keys[a]]):
-			out.append("Aufbau: %s ragt aus dem Bild" % keys[a])
+			out.append("Aufbau: %s ragt aus dem Bild" % keys[a])  # i18n: aus
 		for b in range(a + 1, keys.size()):
 			if (fixed[keys[a]] as Rect2).intersects(fixed[keys[b]]):
-				out.append("Aufbau: %s überdeckt %s" % [keys[a], keys[b]])
+				out.append("Aufbau: %s überdeckt %s" % [keys[a], keys[b]])  # i18n: aus
 	if trade_open:
 		var panel := trade_panel()
 		if not screen.encloses(panel):
-			out.append("Aufbau: Handelstafel ragt aus dem Bild")
-		for k in ["Fähigkeit", "Handel"]:
+			out.append("Aufbau: Handelstafel ragt aus dem Bild")  # i18n: aus
+		for k in ["Fähigkeit", "Handel"]:  # i18n: aus
 			if panel.intersects(fixed[k]):
-				out.append("Aufbau: Handelstafel überdeckt %s" % k)
+				out.append("Aufbau: Handelstafel überdeckt %s" % k)  # i18n: aus
 		for i in game.players.size():
 			if panel.intersects(tile_rect(i)):
-				out.append("Aufbau: Handelstafel überdeckt Tafel %d" % (i + 1))
+				out.append("Aufbau: Handelstafel überdeckt Tafel %d" % (i + 1))  # i18n: aus
 		for k in others().size() + 1:
 			if not panel.encloses(trade_slot_rect(k)):
-				out.append("Aufbau: Platz %d ragt aus der Handelstafel" % k)
+				out.append("Aufbau: Platz %d ragt aus der Handelstafel" % k)  # i18n: aus
 	if ring_open:
 		for i in RING.size():
 			if not screen.encloses(ring_rect(i)):
-				out.append("Aufbau: Bauring-Feld %d ragt aus dem Bild" % i)
+				out.append("Aufbau: Bauring-Feld %d ragt aus dem Bild" % i)  # i18n: aus
 			for j in range(i + 1, RING.size()):
 				if ring_rect(i).intersects(ring_rect(j)):
-					out.append("Aufbau: Bauring-Felder %d und %d überdecken sich" % [i, j])
+					out.append("Aufbau: Bauring-Felder %d und %d überdecken sich" % [i, j])  # i18n: aus
 	if over:
 		for i in over_rows.size():
 			if not screen.encloses(over_row(i)):
-				out.append("Aufbau: Knopf %d der Siegtafel ragt aus dem Bild" % i)
+				out.append("Aufbau: Knopf %d der Siegtafel ragt aus dem Bild" % i)  # i18n: aus
 	return out
 
 
