@@ -42,6 +42,23 @@ const IMPACT := 0.63
 const CHIPS := {"tree": Color("#c9a877"), "rock": Color("#b9b6ae"), "clay": Color("#c58a70"), "grain": Color("#e3c87a"), "schaf": Color("#f1ead6")}
 const BIRDS := 7
 const Wetter = preload("res://scripts/aufbau/inhalt/wetter/wetter.gd")
+## Vorräte am Dorfplatz und Trampelpfade kommen aus der Dekor-Bibliothek (scripts/aufbau/inhalt/dekor).
+const Dekor = preload("res://scripts/aufbau/inhalt/dekor/dekor.gd")
+## Reihenfolge wie Res (Holz, Lehm, Wolle, Getreide, Erz).
+const STOCK_WARES: Array = ["holz", "lehm", "wolle", "getreide", "erz"]
+## Ab so viel von einer Ware ist ihr Stapel am Dorfplatz voll.
+const STOCK_FULL := 60.0
+const STOCK_SPOTS: Array = [Vector3(-3.3, 0, -3.6), Vector3(-1.65, 0, -4.1), Vector3(0, 0, -4.3), Vector3(1.65, 0, -4.1), Vector3(3.3, 0, -3.6)]
+const PATH_CELL := 4.0
+## Wild in Wald und Fels, Kleintiere auf Wiese, Korn und Heide, Hoftiere am Acker: Tier-Bibliothek
+## (scripts/aufbau/inhalt/tiere). Die Tiere leben von selbst und weichen den Insulanern.
+const TierLeben = preload("res://scripts/aufbau/inhalt/tiere/tier_leben.gd")
+const WILD_SPOTS := 9
+var leben
+var _farm := {}
+var _stock := {}
+var _paths: Node3D
+var _path_key := ""
 ## Tag von 6 bis 21 Uhr in zehn Minuten, die Nacht in anderthalb.
 const DAWN := 6.0
 const DUSK := 21.0
@@ -115,6 +132,7 @@ func build(g: DGame) -> void:
 	_build_nodes()
 	_build_far_forest()
 	_build_deco()
+	_build_animals()
 	_build_birds()
 	_build_people()
 	_build_marker()
@@ -368,6 +386,8 @@ func _is_falling(id: int) -> bool:
 func fell(id: int) -> void:
 	if _node_slot.has(id):
 		_restage(game.nodes[id])
+		# Ein fallender Baum scheucht das Wild auf.
+		leben.scheuche(Vector3(game.nodes[id].x, 0.0, game.nodes[id].z), 10.0)
 
 
 ## Ein gefällter Baum kippt um; danach liegt der Stamm am Stumpf (oder nur noch der Stumpf).
@@ -795,6 +815,161 @@ func _stone() -> StandardMaterial3D:
 	return _stone_mat
 
 
+## Der Vorrat liegt sichtbar hinter dem Dorfplatz: je Ware ein Stapel, der mit dem Bestand wächst.
+func _sync_stock() -> void:
+	for p in game.players.size():
+		var hall: Dictionary = {}
+		for b in game.buildings:
+			if int(b.p) == p and str(b.type) == "dorfplatz":
+				hall = b
+				break
+		if hall.is_empty() or not _built.has(int(hall.id)):
+			continue
+		var root: Node3D = _built[int(hall.id)].root
+		for r in Res.COUNT:
+			var key := "%d|%d" % [p, r]
+			var type := Dekor.lager_typ(str(STOCK_WARES[r]), clampf(float(game.players[p].res[r]) / STOCK_FULL, 0.0, 1.0))
+			var e: Dictionary = _stock.get(key, {})
+			if e.is_empty():
+				var mi := MeshInstance3D.new()
+				mi.material_override = Dekor.material()
+				mi.position = STOCK_SPOTS[r]
+				mi.scale = Vector3.ONE * 0.62
+				root.add_child(mi)
+				e = {"node": mi, "type": "-"}
+				_stock[key] = e
+			if str(e.type) != type:
+				e.type = type
+				(e.node as MeshInstance3D).mesh = null if type == "" else Dekor.dekor_mesh(type, _colors[p])
+
+
+## Sichtbarer Füllstand einer Ware am Dorfplatz ("" = nichts da).
+func stock_type(p: int, r: int) -> String:
+	return str(_stock.get("%d|%d" % [p, r], {}).get("type", ""))
+
+
+func _path_cell(at: Vector2) -> Vector2i:
+	return Vector2i(int(floor(at.x / PATH_CELL)), int(floor(at.y / PATH_CELL)))
+
+
+## Trampelpfade vom Dorfplatz zu jedem Gebäude (Zierde: Die Insulaner laufen weiter frei). Kacheln von 4 × 4, die
+## Stücke wählt die Bibliothek aus den Anschlüssen der Nachbarn.
+func _sync_paths() -> void:
+	var key := ""
+	for b in game.buildings:
+		key += "%d," % int(b.id)
+	if key == _path_key:
+		return
+	_path_key = key
+	if _paths != null:
+		_paths.queue_free()
+	_paths = Node3D.new()
+	_paths.name = "Pfade"  # i18n: aus
+	add_child(_paths)
+	var cells := {}
+	for b in game.buildings:
+		if str(b.type) == "dorfplatz":
+			continue
+		var hall: Vector2 = game.players[int(b.p)].start
+		var from := _path_cell(Vector2(b.x, b.z))
+		var to := _path_cell(hall)
+		var c := from
+		cells[c] = true
+		while c.x != to.x:
+			c.x += signi(to.x - c.x)
+			cells[c] = true
+		while c.y != to.y:
+			c.y += signi(to.y - c.y)
+			cells[c] = true
+	# Keine Kachel unter Gebäuden, an Quellen oder am Hang.
+	for c in cells.keys():
+		var mid := (Vector2(c) + Vector2(0.5, 0.5)) * PATH_CELL
+		var bad := false
+		for b in game.buildings:
+			if mid.distance_to(Vector2(b.x, b.z)) < float(game.btype(b).radius) + 0.4:
+				bad = true
+		for nd in game.nodes:
+			if int(nd.left) > 0 and mid.distance_to(Vector2(nd.x, nd.z)) < 2.4:
+				bad = true
+		var lo := 1e9
+		var hi := -1e9
+		for o in [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2), Vector2.ZERO]:
+			var h := ground(mid.x + o.x, mid.y + o.y)
+			lo = minf(lo, h)
+			hi = maxf(hi, h)
+		if bad or hi - lo > 0.35:
+			cells.erase(c)
+	for c in cells:
+		var mid := (Vector2(c) + Vector2(0.5, 0.5)) * PATH_CELL
+		var k: Dictionary = Dekor.weg_kachel("pfad", cells.has(c + Vector2i(-1, 0)), cells.has(c + Vector2i(0, 1)),
+			cells.has(c + Vector2i(1, 0)), cells.has(c + Vector2i(0, -1)))
+		var mi := MeshInstance3D.new()
+		mi.mesh = Dekor.dekor_mesh(str(k.typ))
+		mi.material_override = Dekor.material()
+		mi.rotation.y = float(k.dreh)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var top := -1e9
+		for o in [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2), Vector2.ZERO]:
+			top = maxf(top, ground(mid.x + o.x, mid.y + o.y))
+		mi.position = Vector3(mid.x, top - 0.02, mid.y)
+		_paths.add_child(mi)
+
+
+## Anzahl der Pfadkacheln (Test).
+func path_tiles() -> int:
+	return 0 if _paths == null else _paths.get_child_count()
+
+
+func _walkable(x: float, z: float) -> bool:
+	if absf(x) > game.half - 3.0 or absf(z) > game.half - 3.0:
+		return false
+	for b in game.buildings:
+		if Vector2(x, z).distance_to(Vector2(b.x, b.z)) < float(game.btype(b).radius) + 0.8:
+			return false
+	return true
+
+
+func _build_animals() -> void:
+	leben = TierLeben.new()
+	leben.name = "Tiere"  # i18n: aus
+	leben.keim = absi(int(game.seed_value)) % 9973 + 1
+	leben.boden = func(x, z): return ground(x, z)
+	leben.begehbar = func(x, z): return _walkable(x, z)
+	add_child(leben)
+	for pt in game.patches:
+		var kind := str(pt.kind)
+		if kind in ["fels", "korn", "heide", "wiese"]:
+			leben.besiedle(kind, Vector3(pt.x, 0.0, pt.z), float(pt.r) * 0.8, 0.7)
+	# Wild im Wald: feste Stellen rund um die Lichtung, dort wo wirklich Wald steht.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4711
+	var placed := 0
+	for k in 200:
+		if placed >= WILD_SPOTS:
+			break
+		var at := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(40.0, game.half - 20.0)
+		if game.biome_at(at.x, at.y) == "wald":
+			leben.besiedle("wald", Vector3(at.x, 0.0, at.y), 12.0, 0.6)
+			placed += 1
+
+
+## Hoftiere ziehen ein, sobald Acker oder Pferch stehen.
+func _sync_farm() -> void:
+	for b in game.buildings:
+		var id := int(b.id)
+		if _farm.has(id) or not bool(b.done):
+			continue
+		var at := Vector3(b.x, 0.0, b.z)
+		var r := float(game.btype(b).radius)
+		match str(b.type):
+			"acker":
+				_farm[id] = leben.rudel("huhn", at, r + 3.0, 4) + [leben.tier("hahn", at + Vector3(r + 1.5, 0, 0), r + 3.0)]
+			"pferch":
+				_farm[id] = [leben.tier("esel", at + Vector3(r + 2.0, 0, 1.0), r + 4.0)]
+			"dorfplatz":
+				_farm[id] = leben.rudel("schwein", at + Vector3(-r - 3.0, 0, 2.0), 3.0, 2)
+
+
 func _sync_buildings() -> void:
 	var seen := {}
 	for b in game.buildings:
@@ -1062,6 +1237,9 @@ func screen_of(at: Vector2, up := 0.0) -> Vector2:
 
 func sync() -> void:
 	_sync_buildings()
+	_sync_stock()
+	_sync_paths()
+	_sync_farm()
 	_refresh_nodes()
 
 
@@ -1080,6 +1258,12 @@ func update(alpha: float, delta: float, running: bool) -> void:
 	BiMesh.setze_wind(0.0 if reduced else 1.0)
 	if running:
 		_weather(delta)
+	leben.set_process(running)
+	leben.ruhig = reduced
+	var near: Array = []
+	for isl in game.islanders:
+		near.append(Vector3(isl.x, 0.0, isl.z))
+	leben.stoerer = near
 	_place_camera(false, delta)
 	if _marker.visible:
 		var m := _marker.material_override as StandardMaterial3D

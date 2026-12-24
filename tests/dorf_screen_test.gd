@@ -270,6 +270,7 @@ func _run() -> void:
 	check(scr.hud.reticle, "Fadenkreuz in der Bildmitte")
 	_animations()
 	await _military()
+	await _living_world()
 	scr.queue_free()
 	scr = null
 	await frames(2)
@@ -409,6 +410,74 @@ func _military() -> void:
 	scr.world.update(1.0, 0.05, true)
 	check(scr.world._banners[0].visible, "Banner steht in der Welt")
 	eq(bar_rects(), rects, "Plätze der Leiste unverändert")
+
+
+## Wetter, Vorräte, Pfade und Tiere aus den Bibliotheken: je eine Lichtstimmung, sichtbare Stapel, Pfade folgen dem
+## Boden, Hoftiere am fertigen Acker.
+func _living_world() -> void:
+	await open(7)
+	var g: DGame = scr.game
+	var w = scr.world
+	check(w.wetter != null, "das Wetter hängt in der Welt")
+	eq(w.find_children("*", "WorldEnvironment", true, false).size(), 1, "genau eine Lichtstimmung")
+	var hour: float = w.hour
+	w.update(1.0, 2.0, true)
+	check(w.hour > hour, "die Uhr läuft")
+	var paused: float = w.hour
+	w.update(1.0, 2.0, false)
+	eq(w.hour, paused, "Pause: keine Zeit vergeht")
+	var st: Dictionary = w.weather_state()
+	w.weather_load({"hour": 22.5, "at": 3, "left": 12.0})
+	check(absf(w.hour - 22.5) < 0.01 and w.wetter.nacht() > 0.5, "geladene Uhrzeit: Nacht")
+	w.weather_load(st)
+	check(absf(w.hour - float(st.hour)) < 0.01, "Stand des Wetters kommt zurück")
+
+	g.players[0].res = [0, 0, 0, 0, 0]
+	w.sync()
+	eq(w.stock_type(0, Res.WOOD), "", "leeres Lager: kein Stapel")
+	g.players[0].res = [12, 70, 0, 30, 3]
+	w.sync()
+	eq(w.stock_type(0, Res.WOOD), "lager_holz_1", "wenig Holz: kleiner Stapel")
+	eq(w.stock_type(0, Res.BRICK), "lager_lehm_3", "viel Lehm: voller Stapel")
+	eq(w.stock_type(0, Res.GRAIN), "lager_getreide_2", "Getreide: mittlerer Stapel")
+	eq(w.stock_type(0, Res.WOOL), "", "keine Wolle: nichts")
+
+	check(w.leben.anzahl() > 40, "Tiere beleben das Land (%d)" % w.leben.anzahl())
+	var kinds := {}
+	for id in w.leben.ids():
+		kinds[w.leben.art_von(id)] = true
+	check(kinds.has("reh") and kinds.has("ziege"), "Wild im Wald und am Fels")
+	check(not kinds.has("huhn"), "ohne Acker keine Hühner")
+	eq(w.path_tiles(), 0, "ohne Gebäude keine Pfade")
+	g.players[0].res = [60, 60, 60, 60, 60]
+	var s: Vector2 = g.players[0].start
+	var at := Vector2(999, 999)
+	for ring in range(8, 20):
+		for k in 16:
+			var c := s + Vector2.from_angle(TAU * k / 16.0) * (ring * 1.5)
+			if at.x > 900 and g.why_not_place(0, "acker", c.x, c.y, false) == "":
+				at = c
+	check(g.cmd(0, "build", ["acker", at.x, at.y, 0]), "Acker gesetzt")
+	for k in 3000:
+		g.step()
+		if g.buildings.any(func(b): return str(b.type) == "acker" and bool(b.done)):
+			break
+	w.sync()
+	check(w.path_tiles() > 0, "ein Pfad führt zum Acker (%d Kacheln)" % w.path_tiles())
+	var flat := true
+	for tile in w._paths.get_children():
+		var t := tile as Node3D
+		if absf(t.position.y - w.ground(t.position.x, t.position.z)) > 0.4:
+			flat = false
+	check(flat, "Pfade liegen auf dem Boden")
+	kinds.clear()
+	for id in w.leben.ids():
+		kinds[w.leben.art_von(id)] = true
+	check(kinds.has("huhn") and kinds.has("hahn"), "am fertigen Acker picken Hühner")
+	w.reduced = true
+	w.update(1.0, 0.05, true)
+	check(w.leben.ruhig and w.wetter.blitz_hell == 0.0, "Bewegung reduzieren: ruhige Tiere, kein Aufblitzen")
+	w.reduced = false
 
 
 func free_spot_in(g: DGame, type: String) -> Vector2:
