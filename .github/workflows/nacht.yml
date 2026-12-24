@@ -72,6 +72,7 @@ jobs:
               online_last_archipel|--headless res://tests/online_stress_test.tscn -- --archipel
               archipel_online|--headless res://tests/archipel_online_test.tscn
               aufbau_online|--headless res://tests/aufbau_online_test.tscn
+              dorf_online|--headless res://tests/dorf_online_test.tscn
               beitritt|--headless res://tests/join_test.tscn
               online_mehrprozess|--headless -s res://tests/online_multi_test.gd
           - gruppe: dauertest

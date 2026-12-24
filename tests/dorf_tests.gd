@@ -17,7 +17,7 @@ func _initialize() -> void:
 	_cfg = DGame.load_config()
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
-		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade",
+		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -759,3 +759,88 @@ func _test_trade() -> void:
 	var broken: Dictionary = JSON.parse_string(JSON.stringify(g.to_dict()))
 	broken.players[0].offer = [2, 2, 5]
 	check(not DGame.new().from_dict(_cfg, broken), "kaputtes Angebot abgelehnt")
+
+
+## Online gleich nach dem Anlegen der Welt (so beginnt eine Partie aus der Lobby): vier Dörfer, drei Computer.
+func _test_online_start() -> void:
+	var NetDorf = load("res://scripts/net/net_dorf.gd")
+	var NetProto = load("res://scripts/net/net_proto.gd")
+	var DBot = load("res://scripts/dorf/d_bot.gd")
+	var host := _new(4, 9)
+	var kit = NetDorf.new(host)
+	var guest = NetDorf.mirror_from(_wire(NetProto, NetDorf.full_of(host)))[0]
+	var bots := [DBot.new(host, 1, "hard"), DBot.new(host, 2, "medium"), DBot.new(host, 3, "easy")]
+	for k in 600:
+		host.step()
+		for b in bots:
+			b.tick()
+		if k % 7 == 6:
+			guest.apply_state(_wire(NetProto, kit.state_for(kit.snap(), 0, true)))
+			while guest.play_next():
+				pass
+		if guest.desync:
+			check(false, "Abweichung bei Schritt %d" % host.tick)
+			return
+	check(guest.checked > 10, "Prüfsummen stimmten (%d)" % guest.checked)
+
+
+## Online: Der Host schreibt mit, der Gast spielt nach – über Text wie auf der Leitung – und hat denselben Stand.
+func _test_online() -> void:
+	var NetDorf = load("res://scripts/net/net_dorf.gd")
+	var NetProto = load("res://scripts/net/net_proto.gd")
+	var DBot = load("res://scripts/dorf/d_bot.gd")
+	var host := _new(3, 9)
+	var bots := [DBot.new(host, 1, "hard"), DBot.new(host, 2, "medium")]
+	_play(host, 30.0)
+	host.players[0].res = [40, 40, 40, 40, 40]
+	var kit = NetDorf.new(host)
+	var made: Array = NetDorf.mirror_from(_wire(NetProto, NetDorf.full_of(host)))
+	check(made[0] != null, "Abbild aus dem Anfangsstand (%s)" % str(made[1]))
+	if made[0] == null:
+		return
+	var guest = made[0]
+	eq(guest.checksum(), host.checksum(), "gleicher Anfangsstand")
+	var s: Vector2 = host.players[0].start
+	var hashes := 0
+	for k in 1800:
+		host.step()
+		for b in bots:
+			b.tick()
+		if k == 100:
+			var r: Dictionary = kit.apply(0, "send", ["n", _nearest(host, "tree", s)])
+			check(r.ok, "Wunsch eines Gastes ausgeführt")
+		if k == 200:
+			var at := _spot(host, 0, "huette")
+			check(kit.apply(0, "build", ["huette", at.x + 0.0001234567, at.y, 1]).ok, "Bauwunsch mit krummer Zahl")
+		if k % 10 == 9:
+			var st: Dictionary = _wire(NetProto, kit.state_for(kit.snap(), 0, true))
+			for op in st.ops:
+				hashes += 1 if op[0] == "h" else 0
+			check(guest.apply_state(st), "Mitschrift angenommen") if k == 9 else guest.apply_state(st)
+			while guest.play_next():
+				pass
+	check(not guest.desync, "Abbild bleibt gleich (Prüfsummen)")
+	check(hashes >= 60, "Prüfsummen unterwegs (%d)" % hashes)
+	eq(guest.tick, host.tick, "gleiche Zeit")
+	eq(guest.checksum(), host.checksum(), "gleicher Stand nach drei Minuten")
+	eq(guest.buildings.size(), host.buildings.size(), "gleiche Gebäude")
+	# Wünsche, die nicht gehen, kommen nicht in die Mitschrift.
+	check(not kit.apply(0, "fliegen", []).ok, "unbekannter Befehl abgelehnt")
+	check(not kit.apply(5, "train", []).ok, "fremder Platz abgelehnt")
+	check(not kit.apply(0, "build", ["schloss", 0, 0, 0]).ok, "unbekanntes Gebäude abgelehnt")
+	eq(host.journal.filter(func(op): return op[0] == "c").size(), 0, "nichts Abgelehntes mitgeschrieben")
+	# Ein kaputter Anfangsstand stürzt den Gast nicht ab.
+	var broken: Dictionary = host.to_dict()
+	broken.players[0].res = "viel"
+	eq(NetDorf.state_ok(_cfg, broken), false, "kaputter Stand erkannt")
+	check(NetDorf.mirror_from({"mode": "dorf", "state": {"z": 5, "n": 3}})[0] == null, "kaputte Nachricht abgelehnt")
+	# Ein Gast, der sich verrechnet, merkt es an der Prüfsumme.
+	guest.players[0].res[0] += 1
+	guest.apply_state({"ops": [["h", guest.tick, host.checksum()]]})
+	guest.play_next()
+	check(guest.desync, "Abweichung erkannt")
+
+
+func _wire(NetProto, d: Dictionary) -> Dictionary:
+	var msg: Dictionary = NetProto.decode(NetProto.encode({"t": "x", "d": d}), 1 << 24)
+	return msg.get("d", {})

@@ -344,6 +344,9 @@ func _launch_guest() -> void:
 	if str(c.kind) == "aufbau":
 		_launch_guest_aufbau(c)
 		return
+	if str(c.kind) == "dorf":
+		_launch_guest_dorf(c)
+		return
 	var seats: Array = []
 	var list: Array = c.info.get("seats", [])
 	for i in c.game.players.size():
@@ -414,6 +417,31 @@ func _launch_guest_aufbau(c) -> void:
 	_free_backdrop()
 	_fade_in()
 	_game = load("res://scripts/aufbau/b_screen.gd").new()
+	add_child(_game)
+	_game.finished.connect(_show_lobby.call_deferred)
+	_game.quit_to_menu.connect(_show_menu.call_deferred)
+	_game.settings = settings
+	_game.settings_path = settings_path
+	_game.settings_changed.connect(func(v: Dictionary): settings = v)
+	_game.save_slot = 0
+	_game.start_net(seats, opts, c)
+
+
+## Gast im Dorf (Aufbau NEU): derselbe Bildschirm wie allein, die Partie ist das Abbild der Mitschrift des Hosts.
+func _launch_guest_dorf(c) -> void:
+	var seats: Array = []
+	var list: Array = c.info.get("seats", [])
+	for i in c.game.players.size():
+		var e: Dictionary = list[i] if i < list.size() and list[i] is Dictionary else {}
+		var mine: bool = i == int(c.seat)
+		seats.append({"device": int(_plan.get("device", InputRouter.KEYBOARD)) if mine else TestSetup.BOT_DEVICE,
+			"people": str(c.game.players[i].people), "bot": bool(e.get("bot", false)) and not mine, "net": not mine,
+			"name": PlayerNames.clean(str(e.get("name", "")))})
+	var opts: Dictionary = _with_speed({"mode": "dorf"})
+	_clear_screens()
+	_free_backdrop()
+	_fade_in()
+	_game = load("res://scripts/dorf/d_screen.gd").new()
 	add_child(_game)
 	_game.finished.connect(_show_lobby.call_deferred)
 	_game.quit_to_menu.connect(_show_menu.call_deferred)
@@ -632,6 +660,7 @@ func _show_lobby() -> void:
 	lobby.aufbau_choice = MainMenu.dev_mode()
 	lobby.aufbau = str(_plan.get("mode", "")) == "aufbau"
 	if net and _online.role == "host":
+		lobby.dorf = bool(_plan.get("dorf", false))
 		# Online wählt der Gastgeber den Modus in der Lobby (Platz 1: ◀ ▶).
 		lobby.mode_choice = true
 		lobby.archipel = bool(_plan.get("archipel", false))
@@ -654,11 +683,12 @@ func _show_lobby() -> void:
 		# Brettgröße und Tempo aus der Lobby gelten beim nächsten Mal als Vorbelegung.
 		_plan["archipel"] = str(options.get("mode", "")) == "archipel"
 		_plan["aufbau"] = str(options.get("mode", "")) == "aufbau"
+		_plan["dorf"] = str(options.get("mode", "")) == "dorf"
 		if archipel or bool(_plan.archipel):
 			options["mode"] = "archipel"
 			options["board"] = settings.board
 		settings.board = str(options.get("board", settings.board))
-		if str(options.get("mode", "")) != "aufbau":
+		if not str(options.get("mode", "")) in ["aufbau", "dorf"]:
 			_keep_seats(seats, str(options.get("mode", "")) == "archipel")
 		_keep_speed(str(options.get("speed", "")))
 		_start_game(seats, options))
