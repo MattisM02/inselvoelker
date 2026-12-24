@@ -229,14 +229,39 @@ Abdeckbild, keine Eingabe, Karten verdeckt), nur kommen seine Züge aus dem Netz
   (`NetClient.DEAD_MS`), auch wenn ENet noch nicht getrennt hat: Nach Paketverlust wartet ENet mit jeder
   Wiederholung doppelt so lange, ohne Obergrenze; nach einem Ausfall blieb so die Richtung zum Gast bis über eine
   Minute stumm, obwohl die Leitung längst wieder ging. Der Host ersetzt die alte Verbindung beim Wiederverbinden
-  (kein „Computer übernimmt“). ENet selbst trennt beim Gast nach 12 s ohne Antwort, beim Host nach 15 s
-  (`NetLink.GUEST_TIMEOUT_MAX_MS`, `HOST_TIMEOUT_MAX_MS`): Der Gast gibt zuerst auf und kommt selbst zurück.
+  (kein „Computer übernimmt“). Kommt 12 s lang gar kein Paket vom Host, trennt der Gast, der Host nach 15 s
+  ohne Paket vom Gast (`NetLink.GUEST_TIMEOUT_MAX_MS`, `HOST_TIMEOUT_MAX_MS`, gemessen von der Zustellsicherung):
+  Der Gast gibt zuerst auf und kommt selbst zurück.
 - Archipel: Kommt die Antwort auf einen eigenen Wunsch erst nach Ablauf der Wartezeit (3 Sekunden), hat der Host
   ihn trotzdem ausgeführt; der Bildschirm des Gastes ordnet sich dann neu ein (`ANet._stale_mode`).
 - Beendet der Host das Spiel, erfahren die Gäste den Grund sofort („Der Host hat das Spiel beendet.“)
   und landen in der Code-Eingabe. Fällt der Host ohne Abschied aus, endet die Partie für die Gäste nach
   den 90 Sekunden; der Host hat den Spielstand.
 - Im Spielstand bleibt ein vertretener Platz ein Mensch.
+
+### Zustellsicherung (`scripts/net/net_sicher.gd`, Version 4, 24.12.2026)
+
+Seit Version 4 verlässt sich das Spiel nicht mehr auf die Zustellgarantie von ENet. ENet trägt die Pakete nur noch
+„ohne Garantie, ohne Reihenfolge“; darüber liegt eine eigene, vom Transport unabhängige Schicht:
+
+- Jede Nachricht (auch die Anmeldung) wird in Teile zu höchstens 1000 Bytes zerlegt, jedes Teil hat eine laufende
+  Nummer. Die Gegenseite quittiert „alles bis n“ plus eine Bitmaske für die nächsten 32 Teile.
+- Was 250 ms (oder die doppelte gemessene Laufzeit) ohne Quittung bleibt, geht erneut hinaus, nie seltener als
+  einmal je Sekunde. Doppelte Teile verwirft der Empfänger an der Nummer; ausgeliefert wird in der Reihenfolge des
+  Absenders. Die Verschlüsselung darüber (laufende Nummer im MAC) bleibt unverändert.
+- Jede Sekunde geht ein Lebenszeichen hinaus. Daran misst jede Seite, wie lange nichts mehr kam; der Zeitablauf von
+  ENet selbst steht auf 60 s und greift praktisch nie.
+- Wer gehen muss (falscher Code, Rauswurf, andere Version), bleibt verbunden, bis die Begründung quittiert ist,
+  höchstens 3 s.
+- Ein Gast mit Version 3 schickt seine Anmeldung im alten Format und bekommt die Absage „verschiedene
+  Spielversionen“ im alten Format; ein Gast mit Version 4 schickt sie zusätzlich im alten Format, damit ein Host mit
+  Version 3 ihm dasselbe sagen kann.
+
+Warum: ENet verdoppelt die Wartezeit mit jeder Wiederholung. Nach einem Ausfall von 10 s blieb eine Richtung lange
+stumm, und ENet trennte kurz nach der Rückkehr der Leitung, weil seine eigenen Lebenszeichen zu alt waren. Dieselbe
+Schicht passt später auf jeden anderen Transport (WebRTC, Relay), der nur einzelne Pakete trägt.
+`tests/net_sicher_test.gd` prüft sie ohne Netz (Verlust bis 40 %, Verdoppeln, Vertauschen, Ausfall 10 s, 300 KB,
+unsinnige Pakete).
 
 ### Schlechte Leitung (`tests/net_lag_test.gd`, 23.12.2026)
 
@@ -251,6 +276,7 @@ Ausfall während ein Wunsch des Gastes unterwegs ist und während der Host versc
 | Ausfall 5–10 s | ENet trennte oft schon nach 5–8 s (Grenze 32 Wiederholungen), der Host meist zuerst: „Computer übernimmt“ | Gast gibt zuerst auf und verbindet selbst neu oder die Leitung erholt sich; zurück bei 100 ms nach 3–12 s |
 | Nach Ausfall bei 15 % Verlust | Richtung zum Gast minutenlang stumm, ohne Trennung (Partie stand) | nach 10 s Stille verbindet der Gast neu; zurück nach 20–40 s |
 | ENet-Drossel | nach Laufzeitsprüngen ein Paket je Laufzeit | Drossel wird nie langsamer (`THROTTLE_DECEL`) |
+| Ausfall 10 s (seit Version 4, Zustellsicherung) | ENet trennte kurz nach der Rückkehr der Leitung, danach 20–40 s Neuaufbau; `net_lag_test` scheiterte daran lokal in 3 von 5 Läufen | Leitung läuft gut 1 s nach der Rückkehr weiter, ohne Neuverbinden; `net_lag_test` dreimal hintereinander grün |
 | doppelte Antworten, Lücken, Spiegel ≠ Host | – | in keinem Fall |
 
 Grenzen: Archipel-Stände sind schon im Regelkern gepackt (Base64) und bleiben 1,6 KB (zwei Teile). Bei 800 ms und
