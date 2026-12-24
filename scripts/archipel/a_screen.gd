@@ -402,6 +402,7 @@ func _begin() -> void:
 	InputRouter.pointer_moved.connect(_on_pointer)
 	InputRouter.wheel.connect(_on_wheel)
 	InputRouter.pointer_drag.connect(_on_drag)
+	InputRouter.pointer_click.connect(_on_click)
 	InputRouter.camera_home.connect(_on_camera_home)
 	InputRouter.touch_gesture.connect(_on_touch_gesture)
 	InputRouter.device_connection.connect(_on_device_connection)
@@ -432,7 +433,7 @@ func _exit_tree() -> void:
 	if game != null and game.event.is_connected(_on_game_event):
 		game.event.disconnect(_on_game_event)
 	for pair in [[InputRouter.any_button, _on_any_button], [InputRouter.pressed, _on_pressed], [InputRouter.released, _on_released], [InputRouter.pointer_moved, _on_pointer], [InputRouter.wheel, _on_wheel],
-			[InputRouter.pointer_drag, _on_drag], [InputRouter.camera_home, _on_camera_home], [InputRouter.touch_gesture, _on_touch_gesture],
+			[InputRouter.pointer_drag, _on_drag], [InputRouter.pointer_click, _on_click], [InputRouter.camera_home, _on_camera_home], [InputRouter.touch_gesture, _on_touch_gesture],
 			[InputRouter.device_connection, _on_device_connection], [InputRouter.focus_changed, _on_focus_changed], [InputRouter.woke, _on_woke]]:
 		if pair[0].is_connected(pair[1]):
 			pair[0].disconnect(pair[1])
@@ -2079,6 +2080,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	if cmd == &"history":
 		toggle_history(device)
 		return
+	if cmd == &"explain_up":
+		explain.upgrade()
+		return
 	# Volkskarte: offen ruhen die übrigen Tasten ihres Geräts; K öffnet sie für den eigenen Spieler.
 	if volk.handle(device, cmd):
 		return
@@ -2307,8 +2311,8 @@ func _on_pointer(pos: Vector2) -> void:
 		InputRouter.claim_pointer(key)
 		return
 	if explain.covers(pos):
-		# Ein Klick auf die Karte gilt nie dem Feld dahinter; ihr Knopf „Abreißen“ wird gehalten.
-		InputRouter.claim_pointer(&"x" if explain.on_button(pos) else &"wb_none")
+		# Ein Klick auf die Karte gilt nie dem Feld dahinter; ihr Knopf „Ausbauen“ baut das Feld aus.
+		InputRouter.claim_pointer(&"explain_up" if explain.on_button(pos) else &"wb_none")
 		return
 	match mode:
 		"trade":
@@ -2381,6 +2385,12 @@ func _on_pointer(pos: Vector2) -> void:
 				var hit: StringName = _victory.hover(pos)
 				if hit != &"":
 					InputRouter.claim_pointer(hit)
+
+
+## Einfacher Klick oder Tipp aufs Brett: zeigt die Karte des Felds (a_explain.gd), baut nie.
+func _on_click(pos: Vector2) -> void:
+	if game != null and hud != null and explain != null:
+		explain.click(pos)
 
 
 func _on_wheel(step: int, pos: Vector2) -> void:

@@ -36,6 +36,13 @@ const SLOT_CAP: Array[float] = [2.5, 2.1, 1.75, 1.75, 2.1, 2.5, 2.7]
 const SIZE_MIN := 1.1
 ## Anteil der gemessenen Grundfläche, der wirklich Platz braucht (die Höfe sind nicht rund).
 const FOOTPRINT := 0.9
+## Besitzrahmen auf dem Feld: Außenmaß und Breite des Sechseck-Rahmens, Höhe über der Feldkante. Neben der Volksfarbe
+## trägt jeder Spieler ein eigenes Muster (welche der sechs Seiten gezeichnet sind), damit der Besitz auch ohne Farbsehen
+## lesbar bleibt.
+const MARK_R := 0.9
+const MARK_W := 0.07
+const MARK_LIFT := 0.035
+const MARK_SIDES: Array = [[0, 1, 2, 3, 4, 5], [0, 2, 4], [0, 1, 3, 4], [1, 3, 5]]
 
 var _game: AGame
 var _colors: Array = []
@@ -58,6 +65,8 @@ var _time := 0.0
 var reduced := false
 var _calm := false
 var _cleared := {}
+## Besitzrahmen je Feld: {hex: {owner, node}}.
+var _marks := {}
 
 
 func setup(g: AGame, colors: Array) -> void:
@@ -193,6 +202,83 @@ func monument_pos(p: int) -> Vector3:
 	return sites.pos(p)
 
 
+## Wem das Feld gehört: sein Besitzer (erschlossenes Zahlenfeld) oder der Spieler, dessen Heimatfeld es ist; sonst -1.
+func owner_of_field(hi: int) -> int:
+	var p := _game.field_owner(hi)
+	if p >= 0:
+		return p
+	for i in _game.players.size():
+		if _game.home_field(i) == hi:
+			return i
+	return -1
+
+
+## Besitzer je gerahmtem Feld ({hex: Spieler}): genau die sichtbaren Felder mit Besitzer.
+func mark_owners() -> Dictionary:
+	var out := {}
+	for hi in _marks:
+		out[hi] = int(_marks[hi].owner)
+	return out
+
+
+## Farbe des Besitzrahmens von Feld hi (Color.TRANSPARENT = kein Rahmen).
+func mark_color(hi: int) -> Color:
+	if not _marks.has(hi):
+		return Color.TRANSPARENT
+	return (_marks[hi].node as MeshInstance3D).material_override.albedo_color
+
+
+func _sync_marks() -> void:
+	var want := {}
+	for hi in _game.board.hexes.size():
+		if _game.visible.has(hi) and _game.board.hexes[hi].land:
+			var p := owner_of_field(hi)
+			if p >= 0:
+				want[hi] = p
+	for hi in _marks.keys():
+		if not want.has(hi) or int(_marks[hi].owner) != int(want[hi]):
+			_marks[hi].node.queue_free()
+			_marks.erase(hi)
+	for hi in want:
+		if _marks.has(hi):
+			continue
+		var p: int = want[hi]
+		var node := MeshInstance3D.new()
+		node.mesh = _mark_mesh(p)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = _colors[p]
+		mat.emission_enabled = true
+		mat.emission = _colors[p]
+		mat.emission_energy_multiplier = 0.5
+		mat.roughness = 1.0
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		node.material_override = mat
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var h: Dictionary = _game.board.hexes[hi]
+		node.position = Vector3(h.pos.x, BoardView.TILE_H + MARK_LIFT, h.pos.y)
+		add_child(node)
+		_marks[hi] = {"owner": p, "node": node}
+
+
+## Rahmen mit den Seiten des Musters von Spieler p (flach, ohne Kontur).
+func _mark_mesh(p: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sides: Array = MARK_SIDES[p % MARK_SIDES.size()]
+	for i in sides:
+		var a0 := deg_to_rad(60.0 * i - 30.0)
+		var a1 := deg_to_rad(60.0 * (i + 1) - 30.0)
+		var o0 := Vector3(cos(a0), 0, sin(a0)) * MARK_R
+		var o1 := Vector3(cos(a1), 0, sin(a1)) * MARK_R
+		var i0 := Vector3(cos(a0), 0, sin(a0)) * (MARK_R - MARK_W)
+		var i1 := Vector3(cos(a1), 0, sin(a1)) * (MARK_R - MARK_W)
+		for tri in [[o0, i1, o1], [o0, i0, i1]]:
+			for v in tri:
+				st.set_normal(Vector3.UP)
+				st.add_vertex(v)
+	return st.commit()
+
+
 ## Gleicht alle Zusatz-Figuren mit dem Spielstand ab (nur Geändertes wird gebaut oder entfernt).
 func sync() -> void:
 	var want := {}
@@ -256,6 +342,7 @@ func sync() -> void:
 				var tw := create_tween()
 				tw.set_speed_scale(Tempo.rate())
 				tw.tween_property(node, "scale", target, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_sync_marks()
 	_fit()
 	sites.reduced = reduced
 	sites.sync()

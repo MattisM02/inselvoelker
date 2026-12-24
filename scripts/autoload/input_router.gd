@@ -23,6 +23,8 @@ signal wheel(step: int, pos: Vector2)
 ## Maus gezogen (Kamera): Linksziehen auf freier Fläche und Rechtsziehen erst ab DRAG_PX, mittlere Taste
 ## sofort. rel = Bewegung seit dem letzten Ereignis, pos = Zeiger jetzt.
 signal pointer_drag(button: int, rel: Vector2, pos: Vector2)
+## Einfacher Klick oder Tipp auf freie Fläche (nichts Wählbares darunter, nicht gezogen): zum Ansehen, nie zum Bauen.
+signal pointer_click(pos: Vector2)
 ## Gesamtansicht gewünscht: Doppelklick mit der mittleren Maustaste, Pos1 oder LB (Tastatur Q) halten,
 ## in beiden Spielen gleich. device = wer sie wünscht (Maus und Pos1: KEYBOARD).
 signal camera_home(device: int)
@@ -542,6 +544,8 @@ func _mouse_button(event: InputEventMouseButton) -> void:
 		if b == MOUSE_BUTTON_RIGHT and not d.is_empty() and not d.active:
 			pressed.emit(KEYBOARD, d.cmd)
 			released.emit(KEYBOARD, d.cmd)
+		elif b == MOUSE_BUTTON_LEFT and not d.is_empty() and not d.active:
+			pointer_click.emit(event.position)
 		elif _mouse_held.has(b):
 			var cmd: StringName = _mouse_held[b]
 			_mouse_held.erase(b)
@@ -734,6 +738,8 @@ func _finger_up(pos: Vector2, canceled := false) -> void:
 	if hit.cmd != &"":
 		_last_tap = {}
 		_fire(hit.cmd, pos)
+	else:
+		pointer_click.emit(pos)
 
 
 ## Was liegt unter dem Finger? {cmd, board, pos}; probe = nur nachsehen (Finger setzt auf), nichts markieren.
