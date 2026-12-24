@@ -468,6 +468,9 @@ func _process(delta: float) -> void:
 	else:
 		steuerung.rest()
 	_aim()
+	_box_tick()
+	if pane != null:
+		pane._box_tick()
 	ton.ohr = world.cam_at
 	# Atmosphäre: Wind beim Rauszoomen, Vögel am Tag, Grillen abends, Regen und Sturm; Boden-Geräusche weiter weg dumpfer.
 	var w: Dictionary = world.wetter.stand()
@@ -552,6 +555,9 @@ func _aim() -> void:
 	world.ghost("", Vector2.ZERO, 0, true, 0, blick)
 	if hud.sel >= 0 and hud.selected().is_empty():
 		_deselect()
+	if not hud.units.is_empty():
+		hud.units = hud.units.filter(func(u): return not game.islander(int(u)).is_empty())
+	world.show_units(hud.units, blick)
 	var target: Dictionary = {} if at == null or not game.explored(me, at.x, at.y) else world.target_at(at, (TOUCH_REACH if InputRouter.touch_mode else 1.6) if _mouse else 2.2)
 	if not target.is_empty() and str(target.tk) == "b":
 		var b := game.building(int(target.t))
@@ -643,6 +649,15 @@ func _on_pointer(pos: Vector2) -> void:
 				_finger_at = at
 			return
 		else:
+			if not InputRouter.touch_probe:
+				# Einheiten: Tippen auf eine Figur nimmt sie dazu (oder wieder heraus); mit Auswahl befiehlt das Tippen.
+				var u := _unit_under(at, UNIT_REACH_TOUCH)
+				if u >= 0:
+					_toggle_unit(u)
+					return
+				if not hud.units.is_empty():
+					_command(at)
+					return
 			var hit: Dictionary = world.target_at(at, TOUCH_REACH)
 			if not hit.is_empty():
 				key = "dorf_ziel:%s:%d" % [str(hit.tk), int(hit.t)]  # i18n: aus
@@ -665,6 +680,13 @@ func _on_pointer(pos: Vector2) -> void:
 		return
 	if hud.ghost != "":
 		InputRouter.claim_pointer(&"accept")
+		return
+	if at != null and _unit_under(at, 1.1) >= 0:
+		_ptr_unit = _unit_under(at, 1.1)
+		InputRouter.claim_pointer(&"d_unit")
+		return
+	if at != null and not hud.units.is_empty():
+		InputRouter.claim_pointer(&"d_go", &"back")
 		return
 	if at != null and not world.target_at(at, 1.6).is_empty():
 		InputRouter.claim_pointer(&"accept", &"x")
@@ -703,6 +725,15 @@ func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
 				if to != null:
 					_finger_at = to
 				return
+		if button == MOUSE_BUTTON_LEFT and hud.ghost == "" and (hud.lasso or (Input.is_key_pressed(KEY_SHIFT) and not InputRouter.touch_mode)):
+			# Auswahlrahmen statt Kamerafahrt.
+			var here2 := _local(pos)
+			if hud.box.size == Vector2.ZERO and hud.box.position == Vector2.ZERO:
+				hud.box = Rect2(here2 - rel / sc, Vector2.ZERO)
+			hud.box.size = here2 - hud.box.position
+			if hud.box.size == Vector2.ZERO:
+				hud.box.size = Vector2(0.01, 0.01)
+			return
 		steuerung.on_drag(button, rel / sc, _local(pos))
 
 
@@ -741,7 +772,7 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	# Der Zeiger bleibt bei der Maus, solange sie klickt oder nur die Kamera geschwenkt wird; jede andere Taste und
 	# jeder Controller zeigt mit dem Fadenkreuz in der Bildmitte.
 	var by_mouse := device == InputRouter.KEYBOARD and (InputRouter.mouse_active or cmd in InputRouter.DIRECTIONS or cmd in [&"lb", &"rb", &"lt", &"rt"])
-	if not (cmd in [&"d_slot", &"d_none", &"d_pal", &"d_tr", &"d_bm", &"d_prof", &"d_unsel"]) and not by_mouse:
+	if not (cmd in [&"d_slot", &"d_none", &"d_pal", &"d_tr", &"d_bm", &"d_prof", &"d_unsel", &"d_unit", &"d_go"]) and not by_mouse:
 		_mouse = false
 		hud.bm_hover = -1
 		hud.prof_hover = -1
@@ -766,11 +797,26 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		&"d_unsel":
 			_deselect()
 			Audio.play("ui_back")
+		&"d_unit":
+			# Klick auf eine Figur: allein wählen; mit Umschalt dazunehmen oder herausnehmen.
+			if Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_CTRL):
+				_toggle_unit(_ptr_unit)
+			else:
+				_clear_units()
+				_toggle_unit(_ptr_unit)
+		&"d_go":
+			var to = world.ground_at(_cursor(), blick)
+			if to != null:
+				_command(to)
+		&"lasso":
+			hud.lasso = not hud.lasso
+			Audio.play("ui_move")
 		&"y":
 			# Bauleiste mit Tasten: Y öffnet, links/rechts wählt.
 			if hud.ghost != "":
 				_stop_ghost()
 			_deselect()
+			_clear_units()
 			var was_open: bool = hud.bar_sel >= 0 or hud.pal_open or hud.tr_open or hud.bm_open
 			hud.pal_open = false
 			hud.pal_sel = -1
@@ -814,6 +860,12 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				_choose_prof(hud.prof_sel)
 			elif hud.bar_sel >= 0:
 				_choose(hud.bar_sel)
+			elif hud.ghost == "" and _keys_unit() >= 0:
+				_toggle_unit(_keys_unit())
+			elif hud.ghost == "" and not hud.units.is_empty():
+				var to = world.ground_at(_cursor(), blick)
+				if to != null:
+					_command(to)
 			elif hud.ghost != "":
 				_painting = true
 				_place()
@@ -821,7 +873,18 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				_send()
 		&"x":
 			if hud.ghost == "" and hud.bar_sel < 0:
-				_recall()
+				if hud.hover.is_empty() and hud.units.is_empty():
+					# Ohne Ziel: alle eigenen Einheiten im Kreis um das Fadenkreuz wählen.
+					var c = world.ground_at(_cursor(), blick)
+					if c != null:
+						for isl in game.islanders:
+							if int(isl.p) == me and Vector2(isl.x, isl.z).distance_to(c) <= CIRCLE_R:
+								hud.units.append(int(isl.id))
+						if not hud.units.is_empty():
+							_deselect()
+							Audio.play("ui_confirm")
+				else:
+					_recall()
 		&"lb", &"rb":
 			var dir := 1 if cmd == &"rb" else -1
 			var moved := steuerung.on_pressed(device, cmd, hud.ghost == "")
@@ -869,6 +932,10 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			elif hud.prof_sel >= 0:
 				hud.prof_sel = -1
 				hud.prof_armed = false
+				Audio.play("ui_back")
+			elif hud.lasso or not hud.units.is_empty():
+				hud.lasso = false
+				_clear_units()
 				Audio.play("ui_back")
 			elif hud.sel >= 0:
 				_deselect()
@@ -976,6 +1043,87 @@ func _choose_bm(i: int) -> void:
 	Audio.play("ui_confirm")
 
 
+## Finger: so weit (Meter) um den Finger greift das Tippen eine Figur; Kreis um das Fadenkreuz (X ohne Ziel).
+const UNIT_REACH_TOUCH := 1.3
+const CIRCLE_R := 9.0
+var _ptr_unit := -1
+
+
+## Figur im Fadenkreuz (Tasten, Controller): nur, wenn dort kein anderes Ziel ist (sonst schickt A wie gewohnt).
+func _keys_unit() -> int:
+	if not hud.hover.is_empty() and hud.units.is_empty():
+		return -1
+	var at = world.ground_at(_cursor(), blick)
+	return _unit_under(at, 1.4) if at != null else -1
+
+
+## Figur am Bodenpunkt; steht dort auch ein Ziel (Haus, Baum), zählt die Figur nur, wenn man sie genau trifft.
+func _unit_under(at: Vector2, reach: float) -> int:
+	if world.target_at(at, 1.6).is_empty():
+		return world.unit_at(at, me, reach)
+	return world.unit_at(at, me, minf(reach, 0.55))
+
+
+func _toggle_unit(id: int) -> void:
+	if id < 0:
+		return
+	_deselect()
+	_close_menu()
+	if hud.units.has(id):
+		hud.units.erase(id)
+		Audio.play("ui_back")
+	else:
+		hud.units.append(id)
+		ton.melde("bewohner_gewaehlt", {"p": me, "volk": str(game.players[me].people)})
+	world.show_units(hud.units, blick)
+
+
+func _clear_units() -> void:
+	hud.units = []
+	hud.lasso = false
+	hud.box = Rect2()
+	world.show_units([], blick)
+
+
+## Befehl an die gewählten Einheiten am Bodenpunkt: Räuberlager → Wächter greifen an; Quelle oder eigene Baustelle →
+## Insulaner arbeiten dort; sonst gehen alle dorthin.
+func _command(at: Vector2) -> void:
+	var ids: Array = hud.units.duplicate()
+	for c in game.camps:
+		if game.why_not(me, "order", [ids, "c", int(c.id)]) == "" and at.distance_to(Vector2(c.x, c.z)) <= float(game.cfg.bandits.siege_r) * 0.7:
+			if _cmd("order", [ids, "c", int(c.id)]):
+				ton.melde("befehl_bestaetigt", {"p": me})
+				return
+	var hit: Dictionary = world.target_at(at, TOUCH_REACH if InputRouter.touch_mode else 1.6)
+	if not hit.is_empty() and game.why_not(me, "order", [ids, str(hit.tk), int(hit.t)]) == "":
+		_cmd("order", [ids, str(hit.tk), int(hit.t)])
+		return
+	if not _cmd("move", [ids, at.x, at.y]):
+		Audio.play("not_allowed")
+
+
+## Auswahlrahmen: Linksziehen mit Umschalt (Maus) oder nach dem Fingerknopf „Rahmen“ zieht ihn auf; beim Loslassen
+## sind die Figuren darin gewählt.
+func _box_tick() -> void:
+	if hud == null or (hud.box.size.x == 0.0 and hud.box.size.y == 0.0):
+		return
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or InputRouter.finger_down():
+		return
+	var ids := world.units_in(hud.box.abs(), me, blick)
+	var keep := Input.is_key_pressed(KEY_SHIFT) and not hud.lasso
+	hud.box = Rect2()
+	hud.lasso = false
+	if not keep:
+		hud.units = []
+	for id in ids:
+		if not hud.units.has(id):
+			hud.units.append(id)
+	if not hud.units.is_empty():
+		_deselect()
+		Audio.play("ui_confirm")
+	world.show_units(hud.units, blick)
+
+
 ## Eigenes Gebäude unter einem Ziel (Nummer; -1 = keins).
 func _own_building(target: Dictionary) -> int:
 	if target.is_empty() or str(target.tk) != "b":
@@ -986,6 +1134,8 @@ func _own_building(target: Dictionary) -> int:
 
 ## Wählt ein eigenes Gebäude: Das Profil erscheint links über der Leiste, offene Tafeln schließen.
 func _select(id: int) -> void:
+	if not hud.units.is_empty():
+		_clear_units()
 	if hud.sel != id:
 		hud.prof_armed = false
 		hud.prof_sel = -1
@@ -1007,11 +1157,12 @@ func _deselect() -> void:
 func _choose_prof(k: int) -> void:
 	var b := hud.selected()
 	var act := hud.prof_act(k)
-	if b.is_empty() or act == "":
-		return
 	if act == "close":
 		_deselect()
+		_clear_units()
 		Audio.play("ui_back")
+		return
+	if b.is_empty() or act == "":
 		return
 	if hud.prof_locked(k):
 		hud.deny_prof(k)
@@ -1218,6 +1369,7 @@ func _show_won(p: int) -> void:
 		scr.hud.pal_sel = -1
 		scr._close_menu()
 		scr._deselect()
+		scr._clear_units()
 		scr.hud.names = _names()
 		scr.hud.won = p
 		scr.hud.won_sel = -1 if scr._mouse else 0
@@ -1327,6 +1479,7 @@ func open_pause(device: int) -> void:
 	_close_trade()
 	_close_menu()
 	_deselect()
+	_clear_units()
 	_pause_layer = CanvasLayer.new()
 	_pause_layer.layer = 10
 	add_child(_pause_layer)

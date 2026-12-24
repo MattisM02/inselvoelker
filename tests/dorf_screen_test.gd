@@ -316,6 +316,7 @@ func _run() -> void:
 	_animations()
 	await _military()
 	await _profile()
+	await _units()
 	await _living_world()
 	await _decor()
 	await _music()
@@ -1303,7 +1304,7 @@ func _touch_play() -> void:
 	var hits: Array = []
 	for i in DHud.FINGER_CMDS.size():
 		hits.append(scr.hud.finger_rect(i).size.x >= 44.0 and scr.hud.finger_rect(i).size.y >= 44.0)
-	eq(hits, [true, true, true, true], "Fingerknöpfe mindestens 44 Punkte")
+	eq(hits, [true, true, true, true, true], "Fingerknöpfe mindestens 44 Punkte")
 	eq(scr.hud.layout_findings(), [] as Array[String], "feste Flächen mit Fingerknöpfen")
 	InputRouter.set_touch_mode(false)
 
@@ -1523,3 +1524,86 @@ func _profile() -> void:
 	InputRouter.set_touch_mode(false)
 	await get_tree().create_timer(0.45).timeout
 	eq(bar_rects(), rects, "Plätze der Leiste unverändert")
+
+
+## Mehrere Einheiten wählen und gemeinsam befehlen: Klick auf eine Figur, Rahmen, Kreis ums Fadenkreuz (X), Finger
+## (Rahmen-Knopf, mehrere antippen); Befehl an einen Ort und an eine Quelle; B wählt ab.
+func _units() -> void:
+	await open(7)
+	var g: DGame = scr.game
+	var hud = scr.hud
+	var w = scr.world
+	for k in 30:
+		w.remember()
+		g.step()
+	w.update(1.0, 0.05, true)
+	var mine: Array = g.islanders.filter(func(i): return int(i.p) == 0 and not bool(i.hero))
+	var one: Dictionary = mine[0]
+	look_at(Vector2(one.x, one.z))
+	await frames(2)
+	# Maus: Klick auf die Figur wählt sie allein.
+	var pos: Vector3 = w.isl_pos(one, 1.0)
+	scr._mouse = true
+	click(w.screen_of(Vector2(pos.x, pos.z), 0.0))
+	check(hud.units.has(int(one.id)), "Klick auf die Figur wählt sie")
+	eq(hud.units.size(), 1, "allein")
+	check(hud.covers(hud.prof_panel().get_center()), "Tafel der Auswahl steht")
+	check(hud.layout_findings().is_empty(), "Flächen sauber %s" % str(hud.layout_findings()))
+	# Rahmen über das ganze Bild: alle sichtbaren eigenen Figuren.
+	hud.box = Rect2(Vector2(2, 70), hud.size - Vector2(4, 200))
+	scr._box_tick()
+	check(hud.units.size() >= 3, "der Rahmen wählt mehrere (%d)" % hud.units.size())
+	eq(hud.box, Rect2(), "der Rahmen ist wieder weg")
+	# Befehl an einen Ort: alle gehen hin.
+	var spot: Vector2 = g.players[0].start + Vector2(8, -6)
+	var ids: Array = hud.units.duplicate()
+	scr._command(spot)
+	for k in 200:
+		w.remember()
+		g.step()
+	var near := 0
+	for id in ids:
+		var isl := g.islander(int(id))
+		if str(isl.task) == "idle" and Vector2(isl.x, isl.z).distance_to(spot) < 4.0:
+			near += 1
+	check(near >= 2, "die Gewählten stehen am Ort (%d)" % near)
+	eq(hud.units, ids, "die Auswahl bleibt")
+	# Befehl an eine Quelle: so viele, wie Plätze frei sind.
+	var tree := nearest("tree")
+	scr._command(Vector2(tree.x, tree.z))
+	eq(g.workers_at("n", int(tree.id)), g.slots_at("n", int(tree.id)), "die Gewählten arbeiten am Baum")
+	press(&"back")
+	eq(hud.units, [], "B wählt ab")
+	check(scr.pause_menu == null, "und öffnet keine Pause")
+	# Controller: X ohne Ziel wählt alle im Kreis ums Fadenkreuz.
+	look_at(spot + Vector2(0.5, 0.5))
+	if hud.hover.is_empty():
+		press(&"x", 0)
+		check(not hud.units.is_empty(), "X wählt die im Kreis")
+		press(&"back", 0)
+		eq(hud.units, [], "B wählt ab")
+	# Finger: Rahmen-Knopf, ziehen wählt; mehrere antippen.
+	InputRouter.set_touch_mode(true)
+	await get_tree().create_timer(0.45).timeout
+	scr._aim()
+	var li := DHud.FINGER_CMDS.find(&"lasso")
+	check(hud.finger_shown(li), "Rahmen-Knopf ist da")
+	await _tap(hud.finger_rect(li).get_center())
+	check(hud.lasso, "Rahmen-Knopf ist scharf")
+	await _tap(hud.finger_rect(li).get_center())
+	check(not hud.lasso, "noch einmal: aus")
+	w.update(1.0, 0.05, true)
+	var a: Dictionary = mine[1]
+	var b: Dictionary = mine[2]
+	look_at(Vector2(a.x, a.z))
+	w.update(1.0, 0.05, true)
+	var pa: Vector3 = w.isl_pos(a, 1.0)
+	await _tap(w.screen_of(Vector2(pa.x, pa.z), 0.0))
+	var pb: Vector3 = w.isl_pos(b, 1.0)
+	await _tap(w.screen_of(Vector2(pb.x, pb.z), 0.0))
+	# Die Figuren stehen dicht beieinander: Getroffen wird die nächste, es sind aber zwei verschiedene.
+	eq(hud.units.size(), 2, "zwei angetippt, zwei gewählt (%s)" % str(hud.units))
+	await _tap(hud.finger_rect(DHud.FINGER_CMDS.find(&"back")).get_center())
+	eq(hud.units, [], "Zurück-Knopf wählt ab")
+	InputRouter.set_touch_mode(false)
+	await get_tree().create_timer(0.45).timeout

@@ -127,6 +127,7 @@ const SPIEL := {
 	"decor": ["schmuck_gesetzt", ""],
 	"razed": ["abgeraeumt", ""],
 	"sent": ["befehl_bestaetigt", ""],
+	"ordered": ["befehl_bestaetigt", ""],
 	"recalled": ["befehl_zurueck", ""],
 	"rally": ["banner_gesetzt", ""],
 	"born": ["ausbildung_fertig", "bewohner"],
