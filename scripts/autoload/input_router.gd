@@ -228,6 +228,8 @@ var _refresh_left := 0.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
+	# Handy gedreht oder Browserfenster geändert: UI-Größe für Finger neu bestimmen.
+	get_tree().root.size_changed.connect(func(): load("res://scripts/ui/touch_scale.gd").refresh(get_tree().root))
 
 
 ## Geräteart Touch an oder aus: Hinweiszeilen im Baum neu aufbauen, Bildschirme passen ihre Texte an.
@@ -239,6 +241,7 @@ func set_touch_mode(on: bool) -> void:
 	if not on:
 		touch_mark = ""
 	if is_inside_tree():
+		load("res://scripts/ui/touch_scale.gd").refresh(get_tree().root)
 		load("res://scripts/ui/key_hints.gd").refresh_all(get_tree())
 	touch_mode_changed.emit(on)
 
@@ -611,7 +614,8 @@ func claim_board(key: String, cmd: StringName = &"accept") -> bool:
 func touch_radius() -> float:
 	if not touch_pointer or not is_inside_tree():
 		return 0.0
-	var k := get_viewport().get_final_transform().get_scale().x
+	# Headless (Tests) ist das Fenster 64×64 groß: dort gilt der Maßstab 1.
+	var k := 1.0 if DisplayServer.get_name() == "headless" else get_viewport().get_final_transform().get_scale().x
 	return TOUCH_TARGET_PX * 0.5 * DisplayServer.screen_get_scale() / maxf(k, 0.01)
 
 
@@ -664,6 +668,8 @@ func _finger_down(pos: Vector2) -> void:
 	last_key = KEY_NONE
 	_finger = {"start": pos, "last": pos, "moved": false, "cmd": &""}
 	var hit := _probe(pos, true)
+	if hit.cmd != &"":
+		mouse_pos = hit.pos
 	if hit.cmd != &"" and hit.board == "":
 		# Knopf (Menü, Leiste, Würfel …): sofort drücken wie ein Mausklick, beim Heben loslassen.
 		touch_mark = ""
@@ -715,6 +721,8 @@ func _finger_up(pos: Vector2, canceled := false) -> void:
 	_last_tap = {"t": now, "pos": pos}
 	# Tippen: jetzt markieren (Vorschau wie beim Überfahren mit der Maus) bzw. auslösen.
 	var hit := _probe(pos, false)
+	if hit.cmd != &"":
+		mouse_pos = hit.pos
 	if hit.board != "":
 		if hit.board == touch_mark:
 			touch_mark = ""
@@ -728,20 +736,50 @@ func _finger_up(pos: Vector2, canceled := false) -> void:
 		_fire(hit.cmd, pos)
 
 
-## Was liegt unter dem Finger? {cmd, board}; probe = nur nachsehen (Finger setzt auf), nichts markieren.
+## Was liegt unter dem Finger? {cmd, board, pos}; probe = nur nachsehen (Finger setzt auf), nichts markieren.
+## Trifft der Mittelpunkt nichts, zählt die Fingerkuppe: Punkte auf zwei Ringen bis touch_radius() (22 CSS-Punkte),
+## der nächste Treffer gewinnt. So ist jeder Knopf für den Finger mindestens 44 Punkte groß, ohne dass er sichtbar
+## wächst; liegen zwei Knöpfe nah beieinander, gewinnt der näher am Finger. Der letzte gemeldete Punkt ist der Treffer,
+## damit Auswahl und Hover der Oberfläche zu ihm passen.
 func _probe(pos: Vector2, probe: bool) -> Dictionary:
 	touch_pointer = true
 	touch_probe = probe
-	_pointer_cmd = &""
-	_pointer_alt = &""
-	_board_claim = ""
-	pointer_moved.emit(pos)
-	var out := {"cmd": _pointer_cmd, "board": _board_claim}
+	var out := _probe_at(pos)
+	if out.cmd == &"" and out.board == "":
+		var r := touch_radius()
+		for p in _ring_points(pos, r):
+			var hit := _probe_at(p)
+			if hit.cmd != &"" or hit.board != "":
+				out = hit
+				break
+		if out.cmd == &"" and out.board == "" and r > 0.0:
+			_probe_at(pos)
 	touch_pointer = false
 	touch_probe = false
 	_pointer_cmd = &""
 	_pointer_alt = &""
 	_board_claim = ""
+	return out
+
+
+func _probe_at(p: Vector2) -> Dictionary:
+	_pointer_cmd = &""
+	_pointer_alt = &""
+	_board_claim = ""
+	pointer_moved.emit(p)
+	return {"cmd": _pointer_cmd, "board": _board_claim, "pos": p}
+
+
+## Probepunkte um den Finger, nach Abstand geordnet (erst waagrecht/senkrecht, dann schräg).
+static func _ring_points(pos: Vector2, r: float) -> Array:
+	var out := []
+	if r <= 0.0:
+		return out
+	for k in [1.0 / 3.0, 2.0 / 3.0, 1.0]:
+		for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			out.append(pos + d * r * k)
+		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			out.append(pos + d.normalized() * r * k)
 	return out
 
 
