@@ -54,6 +54,30 @@ gleichzeitig. Geräte lassen sich mischen: Tastatur (mit Maus) und Controller.
 Im Code: `b_screen.hands` hält je Mensch einen Eintrag; `_use(i)` lädt eine Hand, danach meinen `me`, der Cursor
 und die Felder der Oberfläche diesen Platz. Die Oberfläche zeichnet der Reihe nach jede Hand.
 
+## Computer in drei Stufen
+
+Der Computer spielt denselben Plan auf jeder Stufe (wachsen, Siedlung, Stadt, Wahrzeichen, Weg zum besten freien
+Platz); die Stufen unterscheiden sich in Werten aus `data/aufbau.json` (`bot.<Wert>.<Stufe>`):
+
+| Wert | Leicht | Mittel | Schwer | Bedeutung |
+|---|---|---|---|---|
+| `think_seconds` | 9 | 4 | 2 | so oft denkt er nach |
+| `actions` | 1 | 1 | 3 | so viel baut er je Nachdenken |
+| `trade_gap` | 200 s | 60 s | 0 | Wartezeit zwischen zwei Tauschen: Leicht lässt Rohstoffe lange liegen |
+| `trade_finish` | – | – | ja | tauscht erst, wenn das Ziel damit bezahlt ist, dann alles auf einmal |
+| `storm_guards` | 0 | 3 | 0 | Wächter gegen den Sturm (bringt Mittel oft die Stärkste Wache) |
+
+Gemessen (24.12.2026, je Paarung 48 Partien, zwei Plätze je Stufe, Sitzfolge und Völker wechseln):
+Schwer gegen Leicht 81 % der Siege · Schwer gegen Mittel 75 % · Mittel gegen Leicht 63 %.
+`tests/aufbau_stufen_test.gd` prüft das in der CI-Reihe „aufbau“ (Schwellen 70 / 62 / 55 %).
+
+Was die Messung auch zeigte: Den größten Unterschied macht, wie gut einer tauscht. Wer bei jedem Nachdenken 4:1
+tauscht, verliert gegen den, der wartet; wer fast nie tauscht, verliert gegen beide. Zwei naheliegende Kniffe für
+„Schwer“ (Insulaner vor dem Sturm umsetzen, im Endspurt die Stärkste Wache holen) brachten in je 96 Partien nichts
+und sind darum nicht eingebaut.
+
+Selbst messen: `godot --headless --audio-driver Dummy --path . -s res://tests/aufbau_sim.gd -- stufen 96`
+
 ## Speichern und Pause
 
 - **Spielstand:** eine Datei für die laufende Partie am eigenen Gerät (`user://saves/aufbau/partie.json`), auch
@@ -137,14 +161,21 @@ Schloss, Fehlendes steht rot an den Kosten.
 Klassisch und Archipel bleiben unberührt: Der Aufbau liest deren Bausteine (Brett, Brett-Ansicht, Kartentisch-
 Zeichnung, Münzen, Töne), ändert sie aber nicht.
 
-## Messwerte (24.12.2026, 200 Partien, vier Computer „Mittel“, Normalbrett)
+## Messwerte (24.12.2026, je 200 Partien, vier gleiche Computer, Normalbrett)
 
-`godot --headless --audio-driver Dummy --path . -s res://tests/aufbau_sim.gd -- 200 medium`
+`godot --headless --audio-driver Dummy --path . -s res://tests/aufbau_sim.gd -- 200 hard`
 
-Dauer 13–27 Minuten, Mitte 20 · Handelsliga 24 % · Bergvolk 23 % · Waldläufer 28 % · Seefahrerbund 27 %.
+| Stufe | Dauer (min) | Handelsliga | Bergvolk | Waldläufer | Seefahrerbund |
+|---|---|---|---|---|---|
+| Schwer | 13–22, Mitte 18 | 20 % | 22 % | 36 % | 23 % |
+| Mittel | 14–30, Mitte 20 | 12 % | 19 % | 39 % | 31 % |
+
+Mit den neuen Stufen liegen die Waldläufer vorn, und die Handelsliga fällt ab, wenn selten getauscht wird (ihre
+Stärke ist der Markttag). Vor den Stufen stand es bei „Mittel“ 24 / 23 / 28 / 27 %. Die Völker neu auszubalancieren
+ist offen (Phase 4).
 
 ## Offen (Phase 3 und 4)
 
-Computer in drei geprüften Stufen, Handel mit Mitspielern, eine online gespeicherte Partie später fortsetzen,
+Handel mit Mitspielern, Völker neu ausbalancieren (siehe Messwerte), eine online gespeicherte Partie später fortsetzen,
 Anleitung in Bildern, Felder reagieren (Stümpfe, gemähte Streifen), Golden-Bilder und Layout-Matrix,
 Wahrzeichen je Volk als Modell.

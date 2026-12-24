@@ -49,6 +49,7 @@ controller und layout als Unterprozesse; der Läufer startet sie als eigene Reih
 | archipel_netz | `tests/archipel_net_test.gd` | Archipel-Regelkern über die Leitung, Host und Gast in einem Prozess |
 | aufbau_regeln | `tests/aufbau_tests.gd` | Aufbau (dritter Modus): Regelkern und Computergegner |
 | aufbau_bildschirm | `tests/aufbau_screen_test.tscn` | Aufbau: Bildschirm und Bedienung |
+| aufbau_stufen | `tests/aufbau_stufen_test.gd` | Aufbau: Leicht, Mittel, Schwer gegeneinander, je Paarung 48 feste Partien mit wechselnder Sitzfolge; die stärkere Stufe muss deutlich öfter gewinnen und mehr Punkte sammeln |
 | aufbau_speichern | `tests/aufbau_save_test.gd` | Aufbau: Spielstand – geladen derselbe Stand, spielt Schritt für Schritt gleich weiter; atomar (Zwischendatei, Sicherung, kaputte Datei beiseite); verformte Dateien bauen keine Partie |
 | aufbau_netz | `tests/aufbau_net_test.gd` | Aufbau über die Leitung, Host und Gast in einem Prozess: Mitschrift nachspielen, kein Zufall beim Gast, falsche Wünsche, Abbruch, Neuabgleich |
 | netz | `tests/net_test.gd` | Netzwerkschicht, Protokoll, Regelprüfung am Host |
