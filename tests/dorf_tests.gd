@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits",
+		"_test_bandits", "_test_fog",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -983,3 +983,43 @@ func _test_bandits() -> void:
 	var bad := a.to_dict()
 	bad.camps[0].pt = 9
 	check(not DGame.new().from_dict(_cfg, bad), "falsches Ziel im Lager wird abgelehnt")
+
+
+## Nebel: Der Dorfplatz ist offen, die Ferne nicht; wer hinläuft, lichtet ihn, und was gesehen ist, bleibt offen.
+## Jeder Spieler hat seinen eigenen Nebel; Speichern und Laden behalten ihn.
+func _test_fog() -> void:
+	var g := _wild(2, "mittel")
+	var s0: Vector2 = g.players[0].start
+	var s1: Vector2 = g.players[1].start
+	check(g.explored(0, s0.x, s0.y), "der eigene Dorfplatz ist offen")
+	check(not g.explored(0, s1.x, s1.y), "das Nachbardorf liegt im Nebel")
+	check(g.explored(1, s1.x, s1.y), "jeder hat seinen eigenen Nebel")
+	var c: Dictionary = g.camps[0]
+	check(not g.explored(0, c.x, c.z), "Lager liegen anfangs im Nebel")
+	var rev := int(g.seen_rev[0])
+	var scout := _make_guards(g, 0, 1)
+	check(g.cmd(0, "rally", [float(c.x), float(c.z)]), "Banner in den Nebel")
+	for k in 3000:
+		g.step()
+		if g.explored(0, c.x, c.z):
+			break
+	check(g.explored(0, c.x, c.z), "der Wächter erkundet das Lager")
+	check(int(g.seen_rev[0]) > rev, "der Nebel meldet, dass er sich lichtet")
+	check(not g.explored(1, c.x, c.z) or g._near_start(Vector2(c.x, c.z)) < 30.0, "der andere sieht davon nichts")
+	var mid := (s0 + Vector2(c.x, c.z)) * 0.5
+	check(g.explored(0, mid.x, mid.y), "der Weg dorthin ist offen")
+	g.cmd(0, "rally", [s0.x + 6.0, s0.y])
+	_run(g, 120.0)
+	check(g.explored(0, c.x, c.z), "was gesehen ist, bleibt offen")
+	var back := DGame.new()
+	check(back.from_dict(_cfg, JSON.parse_string(JSON.stringify(g.to_dict()))), "Stand mit Nebel lädt")
+	check(back.explored(0, c.x, c.z), "der Nebel ist im Stand")
+	check(not back.explored(1, s0.x + 60.0, s0.y + 60.0) or back.explored(1, s0.x + 60.0, s0.y + 60.0) == g.explored(1, s0.x + 60.0, s0.y + 60.0), "der Nebel des anderen auch")
+	var old := g.to_dict()
+	old.erase("seen")
+	var plain := DGame.new()
+	check(plain.from_dict(_cfg, old), "alter Stand ohne Nebel lädt")
+	check(plain.explored(0, s0.x, s0.y), "dann ist wenigstens das eigene Dorf offen")
+	var junk := g.to_dict()
+	junk.seen = ["AAAA", 5]
+	check(DGame.new().from_dict(_cfg, junk), "kaputter Nebel im Stand wird neu erkundet statt abzustürzen")

@@ -315,10 +315,25 @@ Neutrale Gegner, ohne Glück: Alles folgt aus Startwert und Uhr, Host und Gäste
 - **Gelände**: Hügel (sanfte Kuppen, oben bebaubar) und kleine Teiche (Wasser, Schilf am Ufer). Im Teich baut man
   nichts, Wege und Schmuck auch nicht; Insulaner laufen am Ufer entlang. Gebäude prüfen wie immer die Neigung unter dem
   Grundriss, sie sitzen nie schief im Hang.
-- Später: Nebel (Lager erst sichtbar, wenn erkundet) und der Kampf-Schalter (friedlich schaltet die Räuber ab).
+- Lager liegen anfangs im Nebel (siehe „Nebel“). Später: der Kampf-Schalter (friedlich schaltet die Räuber ab).
 
 Bilder: `entwuerfe/abend_1712/dorf_kern/lager.png`, `lager_trupp.png`, `gelaende_teich.png`, `gelaende_huegel.png`
 (`tools/dorf_gelaende_shots.tscn`).
+
+## Nebel
+
+- Jeder Spieler hat sein eigenes Raster (4 m je Feld, `d_game.gd` Abschnitt „Nebel“): Anfangs ist nur die Lichtung um
+  den eigenen Dorfplatz offen. Bewohner sehen 10 m weit, Wächter 14 m, Gebäude ihren Grundriss und 8 m darum
+  (`fog` in `data/dorf.json`). Was einmal gesehen ist, bleibt offen. Folgt nur aus dem Stand: Host und Gäste rechnen
+  gleich, der Nebel steht im Spielstand (alte Stände erkunden vom heutigen Stand aus neu).
+- Ansicht: eine weiche Wolkendecke über allem Unerkundeten (Netz über dem höchsten Boden, Dichte aus einem kleinen Bild
+  je Nebelfeld, langsam wogend). Lager, Nachbardörfer und Quellen darunter sind nicht zu sehen.
+- Im Nebel lässt sich nichts anwählen und nichts bauen. Das Sammelbanner darf hinein: So erkunden die Wächter, etwa
+  den Weg zu einem Räuberlager.
+- Zu zweit an einem Rechner: Was einer gesehen hat, ist für beide offen (eine Welt, eine Wolkendecke).
+- Computer-Dörfer sehen alles (ihr Plan kennt keinen Nebel).
+
+Bild: `entwuerfe/abend_1712/dorf_kern/nebel.png`.
 
 ## Was unter der Haube bleibt
 

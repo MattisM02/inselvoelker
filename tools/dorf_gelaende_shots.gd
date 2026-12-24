@@ -35,6 +35,15 @@ func _run() -> void:
 		{"device": -10, "people": "bergvolk", "bot": true, "level": "medium"}], {"test": true, "fresh": true}, 7)
 	await _frames(20)
 	var s: Vector2 = scr.game.players[0].start
+	# Nebel: Blick von oben über das eigene Dorf, ringsum Wolken.
+	var k0 = scr.world.view_kam(0)
+	k0.at = s
+	k0.dist = 120.0
+	scr.world.cam_at = s
+	scr.world.cam_dist = 120.0
+	scr.world._place_camera(true)
+	await _frames(30)
+	await _shot("nebel.png")
 	for kind in ["teich", "huegel"]:
 		var best = null
 		for pt in scr.game.patches:
@@ -42,6 +51,7 @@ func _run() -> void:
 				best = pt
 		if best == null:
 			continue
+		scr.game._reveal(0, Vector2(best.x, best.z), float(best.r) + 30.0)
 		var k = scr.world.view_kam(0)
 		k.at = Vector2(best.x, best.z)
 		k.dist = 34.0 if kind == "teich" else 60.0
@@ -53,6 +63,7 @@ func _run() -> void:
 	# Räuberlager: eines am Feuer, dann ein Trupp unterwegs.
 	if not scr.game.camps.is_empty():
 		var c: Dictionary = scr.game.camps[0]
+		scr.game._reveal(0, Vector2(c.x, c.z), 26.0)
 		var k2 = scr.world.view_kam(0)
 		k2.at = Vector2(c.x, c.z)
 		k2.dist = 22.0
