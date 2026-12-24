@@ -66,12 +66,12 @@ Platz); die Stufen unterscheiden sich in Werten aus `data/aufbau.json` (`bot.<We
 | `trade_gap` | 200 s | 60 s | 0 | Wartezeit zwischen zwei Tauschen: Leicht lässt Rohstoffe lange liegen |
 | `trade_finish` | – | – | ja | tauscht erst, wenn das Ziel damit bezahlt ist, dann alles auf einmal |
 | `storm_guards` | 0 | 3 | 0 | Wächter gegen den Sturm (bringt Mittel oft die Stärkste Wache) |
-| `offer_gap` | nie | 45 s | 30 s | Abstand zwischen zwei Angeboten an die Mitspieler; annehmen können alle drei |
+| `offer_gap` | nie | 90 s | 20 s | Abstand zwischen zwei Angeboten an die Mitspieler; annehmen können alle drei |
 
 Gemessen (24.12.2026, je Paarung 48 Partien, zwei Plätze je Stufe, Sitzfolge und Völker wechseln):
-Schwer gegen Leicht 75 % der Siege · Schwer gegen Mittel 67 % · Mittel gegen Leicht 73 %.
-(Vor dem Handel unter Spielern: 81 / 75 / 63 %. Der Tausch 1:1 hilft vor allem „Mittel“, das sonst teuer bei der
-Bank tauscht.)
+Schwer gegen Leicht 77 % der Siege · Schwer gegen Mittel 73 % · Mittel gegen Leicht 63 %.
+(Gemessen mit Handel unter Spielern. Wer oft 1:1 anbietet, spart den teuren Tausch bei der Bank: Darum bietet
+„Schwer“ alle 20 Sekunden an, „Mittel“ alle 90, „Leicht“ nie.)
 `tests/aufbau_stufen_test.gd` prüft das in der CI-Reihe „aufbau“ (Schwellen 70 / 62 / 55 %).
 
 Was die Messung auch zeigte: Den größten Unterschied macht, wie gut einer tauscht. Wer bei jedem Nachdenken 4:1
@@ -95,6 +95,14 @@ ein Klick auf das Schild am Mitspieler an. Beim Tausch fliegen beide Rohstoffe z
 Computer: nehmen ein Angebot an, wenn ihnen das Gebotene fürs nächste Ziel fehlt und sie das Verlangte übrig haben
 (Mittel und Schwer nicht von dem, dem nur noch 2 Punkte zum Sieg fehlen), und bieten selbst an, was am meisten
 übrig ist, für das, was am meisten fehlt. Bilder: `tools/aufbau_handel_shots.tscn -- --out=<ordner>`.
+
+## Golden-Bilder und Layout-Matrix
+
+Der Rundgang `tools/bilder_tour.gd` spielt am Ende eine Aufbau-Partie an und nimmt sechs Bildschirme auf:
+`aufbau_start`, `aufbau_spiel`, `aufbau_bauring`, `aufbau_handel`, `aufbau_pause`, `aufbau_siegtafel` (Referenzen in
+`tests/golden/`, Vergleich mit `tests/golden_test.tscn`). Dieselben Bildschirme laufen in `tools/layout_matrix.py`
+durch alle Auflösungen, Sprachen und UI-Größen. Weil das HUD selbst zeichnet (keine Controls), prüft es seine
+Flächen dort selbst: `b_hud.gd layout_findings()` – alles im Bild, nichts überdeckt sich.
 
 ## Speichern und Pause
 
@@ -188,15 +196,14 @@ Zeichnung, Münzen, Töne), ändert sie aber nicht.
 
 | Stufe | Dauer (min) | Handelsliga | Bergvolk | Waldläufer | Seefahrerbund |
 |---|---|---|---|---|---|
-| Schwer | 13–22, Mitte 18 | 20 % | 22 % | 36 % | 23 % |
-| Mittel | 14–30, Mitte 20 | 12 % | 19 % | 39 % | 31 % |
+| Schwer | 11–24, Mitte 17 | 20 % | 26 % | 27 % | 28 % |
+| Mittel | 13–29, Mitte 18 | 21 % | 23 % | 26 % | 31 % |
 
-Mit den neuen Stufen liegen die Waldläufer vorn, und die Handelsliga fällt ab, wenn selten getauscht wird (ihre
-Stärke ist der Markttag). Vor den Stufen stand es bei „Mittel“ 24 / 23 / 28 / 27 %. Die Völker neu auszubalancieren
-ist offen (Phase 4).
+Zwischenstand vor dem Nachstellen (mit den Stufen, „Mittel“): Handelsliga 9–12 %, Waldläufer 39–41 %. Zwei
+Änderungen brachten es zurück: Der Computer tauscht am Markttag ohne Wartezeit (vorher ließ er die Stärke der
+Handelsliga liegen), und der Pfadfinder der Waldläufer lädt 4 statt 3 Tage.
 
 ## Offen (Phase 3 und 4)
 
-Völker neu ausbalancieren (siehe Messwerte), eine online gespeicherte Partie später fortsetzen,
-Anleitung in Bildern, Felder reagieren (Stümpfe, gemähte Streifen), Golden-Bilder und Layout-Matrix,
-Wahrzeichen je Volk als Modell.
+Eine online gespeicherte Partie später fortsetzen, Anleitung in Bildern, Felder reagieren (Stümpfe, gemähte
+Streifen), Wahrzeichen je Volk als Modell, Schriftgröße aus den Optionen im HUD (es zeichnet mit festen Größen).

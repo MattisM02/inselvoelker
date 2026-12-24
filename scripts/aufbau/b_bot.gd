@@ -287,8 +287,11 @@ func _turn() -> bool:
 			pass
 		return _buy(goal)
 	# Tauschen kostet (4:1): Zwischen zwei Tauschen liegt je Stufe eine Wartezeit (aufbau.json bot.trade_gap).
-	if game.tick >= _trade_next and _trade_for(cost):
-		_trade_next = game.tick + game.ticks(_opt("trade_gap", 0.0))
+	# Am Markttag (1:1) kostet es nichts: dann ohne Wartezeit (Leicht nutzt das nicht).
+	var market: bool = level != "easy" and game.market_open(player)
+	if (market or game.tick >= _trade_next) and _trade_for(cost):
+		if not market:
+			_trade_next = game.tick + game.ticks(_opt("trade_gap", 0.0))
 		return _buy(goal)
 	return false
 

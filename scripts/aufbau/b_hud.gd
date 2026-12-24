@@ -581,6 +581,54 @@ func _trade() -> void:
 			_offer_time(rect, int(offer.until))
 
 
+## Layout-Prüfung (tools/bilder_tour.gd --audit): Flächen liegen im Bild und überdecken einander nicht.
+## Leer = in Ordnung.
+func layout_findings() -> Array[String]:
+	var out: Array[String] = []
+	if game == null:
+		return out
+	var screen := Rect2(Vector2.ZERO, size)
+	var fixed := {}
+	for i in game.players.size():
+		fixed["Tafel %d" % (i + 1)] = tile_rect(i)
+		fixed["Rohstoffe %d" % (i + 1)] = Rect2(coin_pos(i, 0) - Vector2(14, 14), Vector2((Res.COUNT - 1) * 46.0 + 40.0, 28))
+		fixed["Angebot %d" % (i + 1)] = offer_rect(i)
+	fixed["Fähigkeit"] = ability_rect()
+	fixed["Handel"] = trade_rect()
+	var keys: Array = fixed.keys()
+	for a in keys.size():
+		if not screen.encloses(fixed[keys[a]]):
+			out.append("Aufbau: %s ragt aus dem Bild" % keys[a])
+		for b in range(a + 1, keys.size()):
+			if (fixed[keys[a]] as Rect2).intersects(fixed[keys[b]]):
+				out.append("Aufbau: %s überdeckt %s" % [keys[a], keys[b]])
+	if trade_open:
+		var panel := trade_panel()
+		if not screen.encloses(panel):
+			out.append("Aufbau: Handelstafel ragt aus dem Bild")
+		for k in ["Fähigkeit", "Handel"]:
+			if panel.intersects(fixed[k]):
+				out.append("Aufbau: Handelstafel überdeckt %s" % k)
+		for i in game.players.size():
+			if panel.intersects(tile_rect(i)):
+				out.append("Aufbau: Handelstafel überdeckt Tafel %d" % (i + 1))
+		for k in others().size() + 1:
+			if not panel.encloses(trade_slot_rect(k)):
+				out.append("Aufbau: Platz %d ragt aus der Handelstafel" % k)
+	if ring_open:
+		for i in RING.size():
+			if not screen.encloses(ring_rect(i)):
+				out.append("Aufbau: Bauring-Feld %d ragt aus dem Bild" % i)
+			for j in range(i + 1, RING.size()):
+				if ring_rect(i).intersects(ring_rect(j)):
+					out.append("Aufbau: Bauring-Felder %d und %d überdecken sich" % [i, j])
+	if over:
+		for i in over_rows.size():
+			if not screen.encloses(over_row(i)):
+				out.append("Aufbau: Knopf %d der Siegtafel ragt aus dem Bild" % i)
+	return out
+
+
 ## Zwei Rohstoffe mit Pfeil: links der gegebene, rechts der bekommene.
 func _swap(c: Vector2, give: int, want: int, px: float, alpha: float) -> void:
 	var col := Color(1, 1, 1, alpha)
