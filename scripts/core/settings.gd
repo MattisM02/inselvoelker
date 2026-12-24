@@ -8,6 +8,7 @@ const InputRouterScript = preload("res://scripts/autoload/input_router.gd")
 const SafeFile = preload("res://scripts/core/safe_file.gd")
 const Tempo = preload("res://scripts/core/tempo.gd")
 const UIThemeScript = preload("res://scripts/ui/ui_theme.gd")
+const TouchScale = preload("res://scripts/ui/touch_scale.gd")
 const WebEnv = preload("res://scripts/platform/web_env.gd")
 
 const PATH := "user://settings.cfg"
@@ -497,10 +498,11 @@ static func apply_display(s: Dictionary) -> void:
 	_fps_limit = int(c.fps_limit)
 	_vsync = bool(c.vsync)
 	_apply_pacing()
-	UIThemeScript.text_scale = float(c.text_size) / 100.0
 	var tree := Engine.get_main_loop() as SceneTree
+	UIThemeScript.text_scale = TouchScale.text_for(float(c.text_size) / 100.0, tree.root if tree != null else null)
 	if tree != null and tree.root != null:
-		tree.root.content_scale_factor = float(c.ui_scale) / 100.0
+		TouchScale.user = float(c.ui_scale) / 100.0
+		TouchScale.apply(tree.root)
 		var q: Array = QUALITIES[quality_index(c.quality)]
 		tree.root.msaa_3d = MSAA_MODES[c.msaa]
 		_quality_scale = q[3]

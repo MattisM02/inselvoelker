@@ -25,6 +25,7 @@ func _ready() -> void:
 	await test_join_keys_fit()
 	await test_ui_scales_fit()
 	await test_odd_screens()
+	await test_workbench_low()
 	await test_main_menu()
 	await test_lobby()
 	await test_game()
@@ -432,12 +433,17 @@ func test_ui_scales_fit() -> void:
 ## wie bei 16:9; nichts liegt außerhalb des Bildes, Hand und Leiste, Spielertafeln und Protokoll überlappen nicht.
 func test_odd_screens() -> void:
 	var ref_center := -1.0
-	var shots := [[1280, 720], [2560, 1080], [3440, 1440], [5120, 1440], [1280, 800], [1920, 1200], [1024, 768]]
+	# Dazu Handy quer (T3): ohne Finger 100 %, mit Finger 125 % und Schrift 115 % (TouchScale).
+	var shots := [[1280, 720], [2560, 1080], [3440, 1440], [5120, 1440], [1280, 800], [1920, 1200], [1024, 768],
+		[844, 390], [932, 430], [740, 360]]
+	var keep_text := UITheme.text_scale
 	for pct in [100, 125]:
 		for s in shots:
 			var k: float = minf(s[0] / 1280.0, s[1] / 720.0) * pct / 100.0
 			var sz := Vector2i(floori(float(s[0]) / k), floori(float(s[1]) / k))
-			var tag := "%dx%d UI %d %% (%dx%d)" % [s[0], s[1], pct, sz.x, sz.y]
+			var phone: bool = s[1] < 500 and pct == 125
+			UITheme.text_scale = 1.15 if phone else keep_text
+			var tag := "%dx%d UI %d %%%s (%dx%d)" % [s[0], s[1], pct, " Finger" if phone else "", sz.x, sz.y]
 			var vp := SubViewport.new()
 			vp.size = sz
 			vp.own_world_3d = true
@@ -467,6 +473,7 @@ func test_odd_screens() -> void:
 				check(ui.grow(TOL).encloses(parts[p]), "%s: %s im Bild und in der Oberfläche (%s)" % [tag, p, parts[p]])
 			check(not parts["Hand"].intersects(parts["Aktionsleiste"]), "%s: Hand und Aktionsleiste getrennt" % tag)
 			check(not parts["Spielertafel 1"].intersects(parts["Protokoll"]), "%s: Spielertafeln und Protokoll getrennt" % tag)
+			check(not parts["Spielertafel 4"].intersects(parts["Hand"]), "%s: letzte Spielertafel über der Hand" % tag)
 			# Insel: Mitte der freien Fläche relativ zur Oberfläche wie bei 1280×720.
 			var c: float = gs.view._dice_center_px.x - inset
 			if ref_center < 0.0:
@@ -506,12 +513,37 @@ func test_odd_screens() -> void:
 			await _fits(vp, lobby, tag + " Lobby")
 			vp.queue_free()
 			await frames(2)
+	UITheme.text_scale = keep_text
 
 
 func _fits(vp: SubViewport, root: Node, what: String) -> void:
 	await frames(8)
 	var bad := TextFit.check(root)
 	check(bad.is_empty(), "%s: alles im Bild %s" % [what, bad.slice(0, 3)])
+
+
+## Archipel-Werkbank (gezeichnete Tafel für 1280×720): bei 576 Zeilen (UI-Größe 125 %, Handy mit Finger) ganz im
+## Bild statt oben abgeschnitten; bei 720 Zeilen an der alten Stelle.
+func test_workbench_low() -> void:
+	const AWorkbench = preload("res://scripts/archipel/a_workbench.gd")
+	for sz in [Vector2i(1280, 720), Vector2i(1246, 576), Vector2i(1184, 576)]:
+		var vp := SubViewport.new()
+		vp.size = sz
+		add_child(vp)
+		var w = AWorkbench.new()
+		vp.add_child(w)
+		await frames(2)
+		var o: Vector2 = w._origin()
+		var panel := Rect2(o + AWorkbench.PANEL.position, AWorkbench.PANEL.size)
+		check(Rect2(Vector2.ZERO, Vector2(sz)).encloses(panel), "Werkbank %dx%d ganz im Bild (%s)" % [sz.x, sz.y, panel])
+		if sz == Vector2i(1280, 720):
+			eq_v(o, Vector2.ZERO, "Werkbank 1280×720 an der alten Stelle")
+		vp.queue_free()
+		await frames(1)
+
+
+func eq_v(a: Vector2, b: Vector2, msg: String) -> void:
+	check(a.is_equal_approx(b), "%s (erwartet %s, ist %s)" % [msg, b, a])
 
 
 ## Alle Optionsseiten passen mit Fußzeile ins Bild, die gewählte Zeile ist immer ganz zu sehen und kein Text
