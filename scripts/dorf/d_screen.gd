@@ -168,7 +168,7 @@ func _begin() -> void:
 	InputRouter.wheel.connect(_on_wheel)
 	InputRouter.pointer_drag.connect(_on_drag)
 	Audio.attach(null)
-	Audio.set_music("game")
+	Audio.set_music(music_mood())
 
 
 func _exit_tree() -> void:
@@ -178,6 +178,21 @@ func _exit_tree() -> void:
 			[InputRouter.pointer_drag, _on_drag]]:
 		if pair[0].is_connected(pair[1]):
 			pair[0].disconnect(pair[1])
+
+
+## Musik nach dem Stand des Dorfs: ruhig am Anfang (Morgennebel), belebt ab MARKET_BUILDINGS fertigen Gebäuden
+## (Markttag), mit Wächtern die Wehr (Wettstreit der Völker). Die Stücke wechseln ohne harten Schnitt (audio.gd).
+const MARKET_BUILDINGS := 5
+
+
+func music_mood() -> String:
+	if not game.guards(me).is_empty():
+		return "dorf_wehr"
+	var done := 0
+	for b in game.buildings:
+		if int(b.p) == me and bool(b.done):
+			done += 1
+	return "dorf_markt" if done >= MARKET_BUILDINGS else "dorf"
 
 
 ## Für main.gd.
@@ -577,9 +592,11 @@ func _on_game_event(kind: String, data: Dictionary) -> void:
 			world.sync()
 			if kind == "built" and int(data.p) == me:
 				Audio.play("bonus", -6.0)
+			Audio.set_music(music_mood())
 		"guard":
 			if int(data.p) == me:
 				Audio.play("bonus", -6.0)
+			Audio.set_music(music_mood())
 
 
 # --- Pause ------------------------------------------------------------------------
