@@ -31,7 +31,10 @@ const STUCK_MS := 60000
 ## Leitungen der beiden Gäste: [Verzögerung, Schwankung (ms), Verlust].
 const PROFILES := [[70, 110, 0.06], [25, 40, 0.03]]
 ## Ablauf der Störungen (Zug -> was). Der Host löst die Leitungsstörungen aus, die Gäste ihr Gehen und Neustarten.
-const SHORT_CUT_TURN := 3     # Gast 0: 2,5 s nichts (ENet wartet, keine Trennung)
+const SHORT_CUT_TURN := 3     # Gast 0: 4,5 s nichts (ENet wartet, keine Trennung; der Gast zeigt „hakt“)
+## Länger als NetProto.STALL_MS (3 s), sonst zeigt der Gast nur manchmal „hakt“ (mit 2,5 s je nach Verzögerung und
+## ENet-Wiederholung); weit unter der ENet-Grenze (NetLink.GUEST_TIMEOUT_MAX_MS, 12 s), also keine Trennung.
+const SHORT_CUT_MS := 4500
 const LONG_CUT_TURN := 5      # Gast 1: 20 s nichts (beide Seiten trennen, Gast verbindet selbst neu)
 const BLUR_TURN := 7          # Host-Fenster ohne Fokus, 12 s auf 6 Bilder je Sekunde gedrosselt
 const LEAVE_TURN := 9         # Gast 0 geht (wie WLAN aus) und kommt nach 20 s zurück
@@ -399,8 +402,8 @@ func drive_host(gs, s: OnlineSession, mine: int, remote: Array, seen: Dictionary
 				say("    Zug %d: Host meldet Aussetzer bei Gast-Kennung %d" % [t, gid])
 		if not seen.short and t >= SHORT_CUT_TURN:
 			seen.short = true
-			_links[0].cut(2500)
-			say("    Zug %d: Gast 0 kurz ohne Leitung (2,5 s)" % t)
+			_links[0].cut(SHORT_CUT_MS)
+			say("    Zug %d: Gast 0 kurz ohne Leitung (%.1f s)" % [t, SHORT_CUT_MS / 1000.0])
 		if not seen.long and t >= LONG_CUT_TURN:
 			seen.long = true
 			_links[1].cut(20000)

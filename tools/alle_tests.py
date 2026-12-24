@@ -127,6 +127,9 @@ REIHEN = [
      "Lochstanzen durch nachgebaute Heimrouter"),
 ]
 
+# Ausnahmen von „eine Reihe, ein Kern“ (gemessen 24.12.2026): invarianten.gd rechnet mit Fäden, ~6 Kerne.
+KERNE = {"invarianten_klassisch": 6, "invarianten_archipel": 6}
+
 ERGEBNIS = re.compile(r"(\d+) Prüfungen(?: bestanden)?, (\d+) (?:fehlgeschlagen|Fehler)")
 
 
@@ -313,7 +316,7 @@ class Lauf:
 
 def main():
     ap = argparse.ArgumentParser(description="Alle Testreihen von Inselvölker.")
-    ap.add_argument("-j", "--parallel", type=int, default=3, help="höchstens so viele Reihen zugleich, je etwa ein Kern (Vorgabe 3)")
+    ap.add_argument("-j", "--parallel", type=int, default=3, help="höchstens so viele Kerne belegen, eine Reihe ≈ ein Kern (Ausnahmen: KERNE; Vorgabe 3)")
     ap.add_argument("--prozesse", type=int, default=0, help="höchstens so viele Godot-Prozesse zugleich (Vorgabe: ohne Grenze)")
     ap.add_argument("--schnell", action="store_true", help="nur die raschen Reihen (unter 3 Minuten)")
     ap.add_argument("--nur", default="", help="nur diese Reihen, mit Komma getrennt")
@@ -373,8 +376,10 @@ def main():
     while warte or laufend:
         for l in list(warte):
             n = sum(x.prozesse for x in laufend)
-            # Eine Reihe mit mehr Prozessen als erlaubt läuft allein.
-            if len(laufend) < j and (not a.prozesse or not laufend or n + l.prozesse <= a.prozesse):
+            kerne = sum(min(KERNE.get(x.name, 1), j) for x in laufend)
+            # Eine Reihe mit mehr Kernen oder Prozessen als erlaubt läuft allein.
+            if not laufend or (kerne + min(KERNE.get(l.name, 1), j) <= j
+                               and (not a.prozesse or n + l.prozesse <= a.prozesse)):
                 warte.remove(l)
                 l.start()
                 laufend.append(l)

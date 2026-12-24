@@ -23,8 +23,8 @@ fehlende Ergebniszeile, gemeldete Fehler, Zeitüberschreitung (dann endet der ga
 Godot-Prozesse). Reihen mit „streng“ werten zusätzlich jede Zeile mit `FEHLER` oder `SCRIPT ERROR` als Fehler, so wie
 `run_tests.gd` es tut, wenn es sie selbst startet. Die Ausgabe jeder Reihe liegt im Log-Ordner (letzte Zeile).
 
-`-j` zählt Reihen: Gemessen braucht jede Reihe höchstens etwa einen Kern, auch die Online-Reihen mit drei Prozessen
-(sie warten fast nur auf die Leitung). CPU und RAM in der Tabelle sind die Summe aller Prozesse einer Reihe
+`-j` zählt Kerne: Gemessen braucht jede Reihe höchstens etwa einen Kern, auch die Online-Reihen mit drei Prozessen
+(sie warten fast nur auf die Leitung); Ausnahme invarianten (Fäden, ~6 Kerne, `KERNE` im Läufer). CPU und RAM in der Tabelle sind die Summe aller Prozesse einer Reihe
 (Windows-Job-Objekt; anderswo „-“). `--prozesse` begrenzt die Godot-Prozesse; eine Reihe mit mehr Prozessen läuft
 dann allein.
 
@@ -83,3 +83,5 @@ prüft: `ki_sim.gd`, `level_sim.gd`, `sim.gd`, `balance_report.gd`, `optimize_ba
   auf demselben Rechner. Jetzt sucht es freie Ports.
 - `online_stress_test.gd`: Gast 0 war genau so lange weg (15 s) wie der Host höchstens wartet
   (`NetLink.HOST_TIMEOUT_MAX_MS`); kam er knapp vorher zurück, wurde er nie vertreten. Jetzt 5 s länger.
+- `online_stress_test.gd`: Der kurze Ausfall von Gast 0 (2,5 s) war kürzer als die Schwelle für „hakt“
+  (`NetProto.STALL_MS`, 3 s); die geprüfte Meldung kam nur manchmal. Jetzt 4,5 s (weiter keine Trennung).
