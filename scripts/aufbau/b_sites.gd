@@ -218,13 +218,13 @@ static func landmark_node(pid: String, col: Color) -> Node3D:
 	n.scale = Vector3.ONE * float(LANDMARK_SCALE.get(pid, 1.4))
 	var meshes := landmark_meshes(pid, col)
 	var body := MeshInstance3D.new()
-	body.name = "Body"
+	body.name = "Body"  # i18n: aus
 	body.mesh = meshes[0]
 	body.material_override = _paint()
 	n.add_child(body)
 	if (meshes[1] as ArrayMesh).get_surface_count() > 0:
 		var glow := MeshInstance3D.new()
-		glow.name = "Glow"
+		glow.name = "Glow"  # i18n: aus
 		glow.mesh = meshes[1]
 		glow.material_override = _lamp()
 		glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
