@@ -216,7 +216,8 @@ func think() -> void:
 				_try("road", _road_choice())
 		elif id != "market_day" or pl.card_count() >= 5:
 			_do("use_ability", [])
-	for n in int(_opt("actions", 1.0)):
+	# Als Wunsch an den Host (act) zeigt sich das Ergebnis erst später: dann eine Handlung je Nachdenken.
+	for n in (1 if act.is_valid() else int(_opt("actions", 1.0))):
 		if not _turn():
 			break
 
@@ -275,7 +276,8 @@ func _turn() -> bool:
 		# Nur tauschen, wenn das Ziel damit bezahlt ist: erst rechnen, dann alles auf einmal.
 		if not _can_finish(cost):
 			return false
-		while _trade_for(cost):
+		# Als Wunsch an den Host (act) ändert ein Tausch hier noch nichts: dann je Nachdenken nur einer.
+		while _trade_for(cost) and not act.is_valid():
 			pass
 		return _buy(goal)
 	# Tauschen kostet (4:1): Zwischen zwei Tauschen liegt je Stufe eine Wartezeit (aufbau.json bot.trade_gap).
