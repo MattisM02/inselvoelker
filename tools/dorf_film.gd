@@ -358,7 +358,7 @@ func _run() -> void:
 	await glide(s, 1.6, 46.0, 52.0)
 	await wait(1.8)
 	cap("stapel")
-	await glide(s + Vector2(0, -3), 1.6, 20.0, 44.0, 0.0)
+	await glide(s + Vector2(0, -3), 1.6, 20.0, 44.0, PI)
 	await wait(3.0)
 	await glide(s, 1.4, 46.0, 52.0, 0.6)
 	cap("leiste")
@@ -417,9 +417,12 @@ func _run() -> void:
 	await glide(s + Vector2(0, 5), 2.0, 40.0, 62.0)
 	await wait(3.0)
 	cap("hof")
-	await glide(Vector2(farm.x, farm.z), 1.6, 17.0, 40.0)
+	# Blick von außen zum Dorf hin, damit kein Dach davor steht.
+	var out_f := Vector2(farm.x, farm.z) - s
+	await glide(Vector2(farm.x, farm.z), 1.6, 17.0, 40.0, atan2(out_f.x, out_f.y))
 	await wait(3.5)
-	await glide(Vector2(pen.x, pen.z), 1.8, 18.0, 40.0)
+	var out_p := Vector2(pen.x, pen.z) - s
+	await glide(Vector2(pen.x, pen.z), 1.8, 18.0, 40.0, atan2(out_p.x, out_p.y))
 	await wait(2.5)
 	cap("wild")
 	for kinds in [["reh", "hirsch", "rehbock"], ["ziege"]]:
