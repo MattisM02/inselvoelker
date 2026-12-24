@@ -6,8 +6,9 @@ extends Control
 ## Aufruf (mit Fenster): godot --audio-driver Dummy --screen 1 --path . res://scenes/aufbau/demo_tiere.tscn
 ## Tasten: Pfeil links/rechts = Lebensraum wechseln, Leertaste = anhalten, Esc = beenden.
 ## Standbilder: … res://scenes/aufbau/demo_tiere.tscn -- --bilder=<ordner>
-##   legt je Lebensraum zwei Bilder ab (in Ruhe, auf der Flucht) und je Art einen Bogen: jede Tätigkeit in
-##   sechs Phasen. Mit --nur-boegen nur die Bögen, mit --art=<name> nur den Bogen dieser Art.
+##   legt je Lebensraum zwei Bilder ab (in Ruhe, auf der Flucht), dazu Nahaufnahmen der Kleinen und je Art
+##   einen Bogen: jede Tätigkeit in sechs Phasen. Mit --nur-boegen nur die Bögen, mit --art=<name> nur den
+##   Bogen dieser Art.
 ## Film: … --write-movie <datei.avi> --fixed-fps 30 res://scenes/aufbau/demo_tiere.tscn -- --film
 ##   zeigt jeden Lebensraum einmal und endet dann von selbst.
 
@@ -29,8 +30,11 @@ const TITEL := {
 	"reh": "Reh", "rehbock": "Rehbock", "hirsch": "Hirsch", "wildschwein": "Wildschwein", "fuchs": "Fuchs",  # i18n: aus
 	"ziege": "Ziege", "kuh": "Kuh", "schwein": "Schwein", "esel": "Esel", "pferd": "Pferd", "hase": "Hase",  # i18n: aus
 	"feldhase": "Feldhase", "kaninchen": "Kaninchen", "eichhoernchen": "Eichhörnchen", "murmeltier": "Murmeltier",  # i18n: aus
-	"maus": "Maus",  # i18n: aus
+	"maus": "Maus", "steinadler": "Steinadler", "kraehe": "Krähe", "rebhuhn": "Rebhuhn", "huhn": "Huhn",  # i18n: aus
+	"hahn": "Hahn", "schmetterling": "Schmetterling", "weissling": "Weißling", "biene": "Biene", "libelle": "Libelle",  # i18n: aus
 }
+## Tätigkeiten, die der Bogen in der Luft zeigt.
+const IN_DER_LUFT: Array = ["fliegen", "gleiten", "schweben"]
 const RADIUS := 12.0
 const STREIFEN := 56.0
 const ZWISCHEN := Color("#93a86a")
@@ -244,8 +248,8 @@ func _kulisse() -> void:
 				for i in 40:
 					var p := m + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * RADIUS * 0.9
 					var bl: Color = [Color("#f2e9c8"), Color("#e8c05a"), Color("#d99ab0"), Color("#a9b9e0")][i % 4]
-					N.teil(st, N.box(0.03, 0.3, 0.03), N.at(p.x, 0.15, p.z), Color("#6f9150"))
-					N.teil(st, N.box(0.14, 0.06, 0.14), N.at(p.x, 0.32, p.z, Vector3(0, rng.randf(), 0)), bl)
+					N.teil(st, N.box(0.02, 0.3, 0.02), N.at(p.x, 0.15, p.z), Color("#6f9150"))
+					N.teil(st, N.ball(1.0, 5, 2), N.at(p.x, 0.31, p.z, Vector3(0, rng.randf(), 0), Vector3(0.07, 0.025, 0.07)), bl)
 			"korn":
 				for i in 150:
 					var p2 := m + Vector3(rng.randf_range(-0.9, 0.9) * RADIUS, 0, rng.randf_range(-0.95, -0.1) * RADIUS)
@@ -312,7 +316,11 @@ func zeige(nr: int) -> void:
 	_nr = posmod(nr, ORTE.size())
 	_zeit = 0.0
 	var o: Array = ORTE[_nr]
-	_blick((o[2] as Vector3) + Vector3(0, 0.3, 0.5), 23.0, 33.0, 0.0)
+	if str(o[0]) == "fels":
+		# Weiter weg und steiler, damit der kreisende Adler im Bild ist.
+		_blick((o[2] as Vector3) + Vector3(0, 2.0, 0.5), 36.0, 42.0, 0.0)
+	else:
+		_blick((o[2] as Vector3) + Vector3(0, 0.3, 0.5), 23.0, 33.0, 0.0)
 	var namen: Array = []
 	for e in Art.LEBENSRAUM.get(str(o[0]), []):
 		if Art.gibt(str(e[0])):
@@ -378,8 +386,37 @@ func _fotos() -> void:
 				_text.text = basis + "   (aufgescheucht)"  # i18n: aus
 				await _warte(0.9)
 				await _foto("%d_%s_flucht" % [i, o[0]])
+		_besetze_neu()
+		await _warte(4.0)
+		await _nah("biene", 2.4, "nah_wiese", "Wiese aus der Nähe: Bienen, Libellen, Weißlinge")  # i18n: aus
+		await _nah("schmetterling", 2.4, "nah_wald", "Wald aus der Nähe: Schmetterlinge")  # i18n: aus
+		await _nah("huhn", 6.0, "nah_hof", "Hof aus der Nähe: Hühner und Hahn")  # i18n: aus
+		await _nah("rebhuhn", 5.0, "nah_korn", "Kornaue aus der Nähe: Rebhühner")  # i18n: aus
+		await _nah("kraehe", 6.0, "nah_heide", "Heide aus der Nähe: Krähen")  # i18n: aus
+		await _nah("murmeltier", 6.0, "nah_fels", "Felsland aus der Nähe: Murmeltiere")  # i18n: aus
+		await _nah("steinadler", 7.0, "nah_adler", "Steinadler im Kreisflug", true)  # i18n: aus
 	await _boegen()
 	get_tree().quit()
+
+
+func _besetze_neu() -> void:
+	leben.raeume()
+	for o in ORTE:
+		leben.besiedle(str(o[0]), o[2], RADIUS)
+
+
+## Nahaufnahme: die Kamera geht dicht an das erste Tier der Art (und damit an sein Rudel).
+func _nah(art: String, abstand: float, datei: String, text: String, am_tier := false) -> void:
+	for id in leben.ids():
+		if leben.art_von(id) == art:
+			var heim: Vector3 = leben.revier_mitte(id)
+			if am_tier:
+				_blick(leben.ort(id), abstand, 18.0, 35.0)
+			else:
+				_blick(Vector3(heim.x, 0.4, heim.z), abstand, 24.0, 20.0)
+			_text.text = text
+			await _foto(datei)
+			return
 
 
 ## Je Art ein Bogen: jede Tätigkeit eine Reihe, sechs Phasen nebeneinander.
@@ -398,10 +435,14 @@ func _boegen() -> void:
 		var namen: Array = Art.namen(art)
 		var hoch: float = Art.hoehe(art)
 		var feld: float = maxf(maxf(hoch * 1.75, Art.laenge(art) * 1.45), 0.16)
+		var werte: Dictionary = Art.werte(art)
+		if werte.has("spann"):
+			feld = maxf(feld, float(werte.spann) * 2.7)
 		for nr in namen.size():
 			for s in 6:
 				var id: int = leben.tier(art, Vector3.ZERO, 1.0, 0, 1.0)
-				leben.setze(id, Vector3((s - 2.5) * feld, 0, (nr - (namen.size() - 1) * 0.5) * feld * 0.95), 0.95)
+				var oben: float = maxf(hoch * 0.9, 0.05) if str(namen[nr]) in IN_DER_LUFT else 0.0
+				leben.setze(id, Vector3((s - 2.5) * feld, oben, (nr - (namen.size() - 1) * 0.5) * feld * 0.95), 0.95)
 				leben.spiele(id, nr, TAU * s / 6.0)
 		_blick(Vector3(0, hoch * 0.4, 0), feld * 9.0, 32.0, 0.0)
 		_text.text = "%s, von hinten nach vorn:  %s" % [TITEL.get(art, art), "  ·  ".join(namen)]  # i18n: aus

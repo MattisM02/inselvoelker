@@ -18,6 +18,7 @@ const RUHE: Array = [SITZEN, FRESSEN, FRESSEN, MAENNCHEN]
 const GANG := HOPPELN
 const FLUCHT := FLIEHEN
 const WACH := MAENNCHEN
+const LUFT := false
 
 const RUMPF := 1
 const KOPF := 2

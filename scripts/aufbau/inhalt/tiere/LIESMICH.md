@@ -1,6 +1,6 @@
 # Tier-Bibliothek für den Aufbau
 
-Wild und Hoftiere aus dem Code: Low Poly, flache Flächen, Farbe je Ecke, keine Texturen, keine Konturen.
+Wild, Vögel, Insekten und Hoftiere aus dem Code: Low Poly, flache Flächen, Farbe je Ecke, keine Texturen, keine Konturen.
 Eigenständig; ändert keine Spiel-Datei. Vom Rest des Spiels braucht sie nur das Gerüst und den Shader der
 Figuren-Bibliothek (`figuren/fig_rig.gd`, Bausteine aus `figuren/fig_netz.gd`). Schafe und kleine Vögel gibt es
 dort schon (`fig_tiere.gd`, `fig_heide.gd`); hier steht alles andere.
@@ -10,7 +10,9 @@ dort schon (`fig_tiere.gd`, `fig_heide.gd`); hier steht alles andere.
 | `tier_art.gd` | Katalog: Art → Mesh, Gerüst, Material, Tätigkeiten, Tempo; Besetzung je Lebensraum |
 | `tier_vier.gd` | Vierbeiner: Reh, Rehbock, Hirsch, Wildschwein, Fuchs, Ziege, Kuh, Schwein, Esel, Pferd |
 | `tier_klein.gd` | Kleintiere: Hase, Feldhase, Kaninchen, Eichhörnchen, Murmeltier, Maus |
-| `tier_leben.gd` | Das Leben: Tiere ruhen, äsen, wandern, sichern und fliehen von selbst |
+| `tier_vogel.gd` | Vögel: Krähe, Steinadler, Rebhuhn, Huhn, Hahn |
+| `tier_insekt.gd` | Insekten: Schmetterling, Weißling, Biene, Libelle |
+| `tier_leben.gd` | Das Leben: Tiere ruhen, äsen, wandern, sichern, fliehen, fliegen auf und kreisen von selbst |
 | `demo_tiere.gd`, `scenes/aufbau/demo_tiere.tscn` | Vorschau je Lebensraum |
 | `tiere_test.gd` | Test |
 
@@ -29,10 +31,19 @@ Art auf etwa 0,55 skaliert.
 | Wald | Hase | `hase` | 0,25 | 6 | |
 | Wald | Eichhörnchen | `eichhoernchen` | 0,13 | 5 | frisst aufgerichtet, Schwanz über dem Rücken |
 | Fels | Ziege | `ziege` | 0,8 | 7 | helle Bergziege, Hörner, Bart |
+| Wald | Schmetterling | `schmetterling` | Spannweite 0,2 | 1,2 | gaukelt, sitzt lange mit langsam schlagenden Flügeln |
 | Fels | Murmeltier | `murmeltier` | 0,32 | 7 | macht Männchen |
+| Fels | Steinadler | `steinadler` | Spannweite 2,0 | nie | kreist in 7 bis 10 m Höhe und landet nicht; Kleintiere weichen ihm |
 | Wiese, Korn | Feldhase | `feldhase` | 0,26 | 8 | lange Ohren mit dunkler Spitze |
 | Wiese, Korn | Maus | `maus` | 0,07 | 3 | |
+| Wiese | Biene | `biene` | 0,05 | 0,8 | kleiner Schwarm, schwebt meist vor der Blüte |
+| Wiese | Libelle | `libelle` | Spannweite 0,26 | 1,5 | schnell und gerade, steht in der Luft |
+| Wiese | Weißling | `weissling` | Spannweite 0,2 | 1,2 | heller Schmetterling |
+| Korn | Rebhuhn | `rebhuhn` | 0,22 | 5 | Kette am Boden, fliegt flach und kurz auf |
 | Heide | Kaninchen | `kaninchen` | 0,23 | 5 | lebt im Rudel |
+| Heide | Krähe | `kraehe` | 0,26 | 7 | Trupp am Boden, fliegt auf und landet woanders |
+| Hof | Huhn | `huhn` | 0,38 | 2,2 | pickt; fliegt nicht, rennt flatternd davon |
+| Hof | Hahn | `hahn` | 0,45 | 2,2 | Kamm, Sichelschwanz, steht aufrecht |
 | Hof | Kuh | `kuh` | 1,25 | zahm | gefleckt, kaut im Liegen wieder |
 | Hof | Schwein | `schwein` | 0,65 | zahm | wühlt |
 | Hof | Esel | `esel` | 1,0 | zahm | |
@@ -101,6 +112,33 @@ Für Hase, Feldhase, Kaninchen, Eichhörnchen, Murmeltier, Maus. Konstanten in `
 | 3 | maennchen | richtet sich auf, schaut links und rechts, sinkt wieder | 0,9 | |
 | 4 | fliehen | lange flache Sätze, Ohren angelegt | 14,0 | Hase 1,5 |
 
+### Tätigkeiten der Vögel
+
+`tier_vogel.gd`: `STEHEN` bis `FLATTERN`. Flug-Tempo ist je Art ein eigener Wert (`schlag`); der Weg je
+Durchlauf ist so gewählt, dass Tempo mal Weg die Fluggeschwindigkeit ergibt (`Art.schritt`).
+
+| Nr. | Name | Zeigt | Tempo (rad/s) | Geschwindigkeit |
+| --- | --- | --- | --- | --- |
+| 0 | stehen | Kopf ruckt, Schwanz wippt | 2,0 | |
+| 1 | picken | Rumpf kippt vor, Schnabel am Boden | 4,6 | |
+| 2 | gehen | trippelt, Kopf nickt mit | 9,0 | etwa 0,3 m/s |
+| 3 | fliegen | Flügelschlag, Beine angelegt | `schlag` der Art (Krähe 22) | Krähe 6, Rebhuhn 7, Adler 9 m/s |
+| 4 | gleiten | Flügel gestreckt, leichtes Wiegen | 2,0 | `gleit` der Art (Adler 7,5 m/s) |
+| 5 | flattern | rennt mit schlagenden Flügeln (Huhn, Hahn: ihre Flucht) | 20,0 | Huhn 1,7 m/s |
+
+In der Luft setzt das Leben die Höhe selbst (`ort.y`), dazu Nicken und Schräglage über die Drehung des Tiers;
+der Shader bewegt nur Flügel, Kopf, Schwanz und Beine.
+
+### Tätigkeiten der Insekten
+
+`tier_insekt.gd`: `SITZEN`, `FLIEGEN`, `SCHWEBEN`.
+
+| Nr. | Name | Zeigt | Tempo (rad/s) | Geschwindigkeit |
+| --- | --- | --- | --- | --- |
+| 0 | sitzen | Flügel schlagen langsam auf und zu (Biene, Libelle: still) | 2,4 | |
+| 1 | fliegen | Flügelschlag | `schlag` der Art (Schmetterling 14, Biene und Libelle 48) | Schmetterling 0,9, Biene 2,2, Libelle 3,5 m/s |
+| 2 | schweben | wie fliegen, auf der Stelle | wie fliegen | |
+
 Die Nummern sind fest (der Test prüft sie); neue kommen hinten an.
 
 ## Variante a: das Leben
@@ -116,6 +154,7 @@ leben.begehbar = func(x, z): return welt.frei(x, z)      # optional: keine Ziele
 add_child(leben)
 leben.besiedle("wald", mitte, 14.0)                       # übliche Besetzung: wald, fels, wiese, korn, heide, hof
 leben.rudel("reh", mitte, 8.0, 4)                         # oder gezielt: lebt und flieht zusammen
+leben.schwarm("biene", blumenfleck, 2.5, 6)               # Insekten um einen Fleck
 var id := leben.tier("fuchs", ort, 6.0)                   # ein einzelnes Tier mit Revier-Radius
 leben.stoerer = orte_der_insulaner                        # Array aus Vector3, je Bild oder seltener
 leben.scheuche(ort, 10.0)                                 # einmalig: ein Ruf, ein fallender Baum
@@ -128,12 +167,18 @@ So reagieren die Tiere:
   sich das Tier um und sichert.
 - Störer näher als das 1,7-fache von `scheu`: sichern, Blick zum Störer.
 - Ein Rudel flieht gemeinsam, mit bis zu einer halben Sekunde Verzögerung je Tier.
-- Beute weicht dem Fuchs auf halbe Entfernung (`Art.RAEUBER`).
+- Beute weicht Fuchs und Steinadler auf halbe Entfernung (`Art.RAEUBER`).
+- Krähen und Rebhühner fliegen auf: steigen weg vom Störer, fliegen einen Bogen bis `flughoehe` und landen
+  an einem ruhigen Platz im Revier. Hühner fliegen nicht, sie rennen flatternd.
+- Der Steinadler lebt in der Luft: er kreist um sein Revier, schlägt nur ab und zu mit den Flügeln und lässt
+  sich nicht aufscheuchen.
+- Insekten gaukeln von Rast zu Rast (sitzend am Boden oder schwebend) und weichen einem Störer nur ein Stück
+  aus. Sie zählen nicht als aufgescheucht.
 - `leben.ruhig = true` (Option „weniger Bewegung“): kein Wandern von selbst, nur die erste Ruhepose.
 
 Einzelne Tiere steuern: `leben.gehe(id, ziel, eilig)`, `leben.spiele(id, "liegen")` hält eine Tätigkeit fest,
 `leben.frei(id)` gibt das Tier zurück. Abfragen: `ort(id)`, `zustand(id)` (`ruhe`, `gang`, `wach`, `flucht`),
-`taetigkeit(id)`, `art_von(id)`, `ids()`.
+`taetigkeit(id)`, `art_von(id)`, `revier_mitte(id)`, `ids()`. `ort(id).y` ist bei fliegenden Tieren die Flughöhe.
 
 Die Tiere weichen einander beim Wandern aus (kein Ziel, an dem schon eines steht), aber nicht unterwegs und
 nicht Bäumen oder Häusern: dafür `begehbar` setzen.
@@ -147,8 +192,8 @@ godot --headless --audio-driver Dummy --path . -s res://scripts/aufbau/inhalt/ti
 ```
 
 Die Vorschau zeigt je Lebensraum die übliche Besetzung; ein Insulaner geht seine Runde und scheucht das Wild
-auf. Mit `--bilder` entstehen je Lebensraum zwei Bilder (in Ruhe, aufgescheucht) und je Art ein Bogen mit jeder
-Tätigkeit in sechs Phasen. Die Beschriftung steht immer als Streifen unter dem Bild.
+auf. Mit `--bilder` entstehen je Lebensraum zwei Bilder (in Ruhe, aufgescheucht), Nahaufnahmen der Kleinen
+(`nah_*.png`) und je Art ein Bogen mit jeder Tätigkeit in sechs Phasen. Die Beschriftung steht immer als Streifen unter dem Bild.
 
 ## Neue Art, neue Tätigkeit
 
@@ -156,5 +201,5 @@ Tätigkeit in sechs Phasen. Die Beschriftung steht immer als Streifen unter dem 
   abweichen), dazu ein Eintrag in `tier_art.gd` → `LEBENSRAUM` und ein Titel in der Vorschau.
 - Neue Tätigkeit: im Modul hinten an `NAMEN` und `TEMPO` anhängen, Konstante vergeben, in `pose` einen Zweig
   schreiben. Die Textur backt sich beim Start neu.
-- Neuer Körperbau: eigenes Modul mit `NAMEN`, `TEMPO`, `RUHE`, `GANG`, `FLUCHT`, `WACH`, `ARTEN`, `art()`,
+- Neuer Körperbau: eigenes Modul mit `NAMEN`, `TEMPO`, `RUHE`, `GANG`, `FLUCHT`, `WACH`, `LUFT`, `ARTEN`, `art()`,
   `rig()`, `netz()`, `tempo()`, `schritt()`, `hoehe()`, `laenge()`; in `tier_art.gd` → `MODULE` eintragen.

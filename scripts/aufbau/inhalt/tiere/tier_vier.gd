@@ -21,6 +21,7 @@ const RUHE: Array = [STEHEN, AESEN, AESEN, SICHERN, LIEGEN]
 const GANG := GEHEN
 const FLUCHT := FLIEHEN
 const WACH := SICHERN
+const LUFT := false
 
 const RUMPF := 1
 const HALS := 2

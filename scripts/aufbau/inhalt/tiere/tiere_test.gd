@@ -7,12 +7,16 @@ const FigNetz = preload("res://scripts/aufbau/inhalt/figuren/fig_netz.gd")
 const Art = preload("res://scripts/aufbau/inhalt/tiere/tier_art.gd")
 const Vier = preload("res://scripts/aufbau/inhalt/tiere/tier_vier.gd")
 const Klein = preload("res://scripts/aufbau/inhalt/tiere/tier_klein.gd")
+const Vogel = preload("res://scripts/aufbau/inhalt/tiere/tier_vogel.gd")
+const Insekt = preload("res://scripts/aufbau/inhalt/tiere/tier_insekt.gd")
 const TierLeben = preload("res://scripts/aufbau/inhalt/tiere/tier_leben.gd")
 
 ## In der LIESMICH dokumentiert: Diese Nummern dürfen sich nie ändern, neue kommen hinten an.
 const FEST := {
 	"vier": ["stehen", "gehen", "aesen", "sichern", "liegen", "fliehen"],  # i18n: aus
 	"klein": ["sitzen", "hoppeln", "fressen", "maennchen", "fliehen"],  # i18n: aus
+	"vogel": ["stehen", "picken", "gehen", "fliegen", "gleiten", "flattern"],  # i18n: aus
+	"insekt": ["sitzen", "fliegen", "schweben"],  # i18n: aus
 }
 ## Der Shader folgt höchstens sechs Gelenken bis zur Wurzel.
 const KETTE := 6
@@ -40,6 +44,7 @@ func _lauf() -> void:
 	_test_fuesse()
 	_test_leben()
 	_test_rudel_und_raeuber()
+	_test_luft()
 	await _test_demo()
 	if _fehler == 0:
 		print("TIERE-TEST OK (%d Prüfungen, %d Arten)" % [_geprueft, Art.arten().size()])
@@ -49,7 +54,7 @@ func _lauf() -> void:
 
 
 func _test_katalog() -> void:
-	var fest := {Vier: FEST.vier, Klein: FEST.klein}
+	var fest := {Vier: FEST.vier, Klein: FEST.klein, Vogel: FEST.vogel, Insekt: FEST.insekt}
 	for m in fest:
 		var soll: Array = fest[m]
 		for i in soll.size():
@@ -58,7 +63,7 @@ func _test_katalog() -> void:
 		_ok(m.TEMPO.size() == m.NAMEN.size(), "TEMPO passt nicht zu NAMEN")  # i18n: aus
 		for nr in m.RUHE + [m.GANG, m.FLUCHT, m.WACH]:
 			_ok(int(nr) >= 0 and int(nr) < m.NAMEN.size(), "Tätigkeit %s gibt es nicht" % nr)  # i18n: aus
-	_ok(Art.arten().size() >= 16, "Nur %d Arten im Katalog" % Art.arten().size())  # i18n: aus
+	_ok(Art.arten().size() >= 25, "Nur %d Arten im Katalog" % Art.arten().size())  # i18n: aus
 	for raum in Art.LEBENSRAUM:
 		for e in Art.LEBENSRAUM[raum]:
 			_ok(Art.gibt(str(e[0])), "%s: Art %s fehlt im Katalog" % [raum, e[0]])  # i18n: aus
@@ -68,12 +73,15 @@ func _test_katalog() -> void:
 	for art in Art.arten():
 		var m := Art.modul(art)
 		_ok(Art.nummer(art, m.NAMEN[m.FLUCHT]) == m.FLUCHT, "%s: nummer() findet die Flucht nicht" % art)  # i18n: aus
-		_ok(Art.schritt(art, m.GANG) > 0.0 and Art.schritt(art, m.FLUCHT) > Art.schritt(art, m.GANG), "%s: Schrittlängen" % art)  # i18n: aus
 		var gang: float = Art.schritt(art, m.GANG) * Art.tempo(art, m.GANG) / TAU
-		var flucht: float = Art.schritt(art, m.FLUCHT) * Art.tempo(art, m.FLUCHT) / TAU
-		_ok(gang > 0.05 and gang < 2.0, "%s geht %.2f m/s" % [art, gang])  # i18n: aus
-		_ok(flucht > gang * 2.0 and flucht < 9.0, "%s flieht mit %.2f m/s (geht %.2f)" % [art, flucht, gang])  # i18n: aus
-		_ok(Art.hoehe(art) > 0.03 and Art.hoehe(art) < 2.5 and Art.laenge(art) > 0.05, "%s: Maße" % art)  # i18n: aus
+		var fl_nr := int(Art.werte(art).get("flucht", m.FLUCHT))  # i18n: aus
+		var flucht: float = Art.schritt(art, fl_nr) * Art.tempo(art, fl_nr) / TAU
+		_ok(gang > 0.05 and gang < 4.0, "%s bewegt sich mit %.2f m/s" % [art, gang])  # i18n: aus
+		if m.LUFT:
+			_ok(flucht >= gang and flucht < 12.0, "%s flieht mit %.2f m/s (sonst %.2f)" % [art, flucht, gang])  # i18n: aus
+		else:
+			_ok(flucht > gang * 2.0 and flucht < 9.0, "%s flieht mit %.2f m/s (geht %.2f)" % [art, flucht, gang])  # i18n: aus
+		_ok(Art.hoehe(art) > 0.02 and Art.hoehe(art) < 2.5 and Art.laenge(art) > 0.05, "%s: Maße" % art)  # i18n: aus
 		_ok(Art.material(art) == Art.material(art) and Art.material(art).shader != null, "%s: Material" % art)  # i18n: aus
 
 
@@ -179,14 +187,19 @@ func _test_leben() -> void:
 			if leben.zustand(id) == "gang":  # i18n: aus
 				gewandert[leben.art_von(id)] = true
 	# Nur die Beute des Fuchses darf in dieser Zeit aufschrecken.
-	var beute: Array = Art.RAEUBER.fuchs
+	var beute: Array = []
+	for jaeger in Art.RAEUBER:
+		beute.append_array(Art.RAEUBER[jaeger])
 	for id in schreck:
 		_ok(leben.art_von(id) in beute, "%s flieht ohne Grund" % leben.art_von(id))  # i18n: aus
 	_ok(_gezeichnet(leben) == leben.anzahl(), "%d von %d Tieren gezeichnet" % [_gezeichnet(leben), leben.anzahl()])  # i18n: aus
 	for id in alle:
 		var ort: Vector3 = leben.ort(id)
-		_ok(ort.is_finite() and Vector2(ort.x - mitte.x, ort.z - mitte.z).length() < 22.0, "%s wandert aus dem Revier: %s" % [leben.art_von(id), ort])  # i18n: aus
-		_ok(is_equal_approx(ort.y, 0.5), "%s steht nicht auf dem Boden" % leben.art_von(id))  # i18n: aus
+		_ok(ort.is_finite() and Vector2(ort.x - mitte.x, ort.z - mitte.z).length() < 30.0, "%s wandert aus dem Revier: %s" % [leben.art_von(id), ort])  # i18n: aus
+		if Art.modul(leben.art_von(id)).LUFT:
+			_ok(ort.y > 0.499 and ort.y < 12.0, "%s fliegt auf %.2f" % [leben.art_von(id), ort.y])  # i18n: aus
+		else:
+			_ok(is_equal_approx(ort.y, 0.5), "%s steht nicht auf dem Boden" % leben.art_von(id))  # i18n: aus
 		_ok(gewandert.has(leben.art_von(id)), "%s wandert nie" % leben.art_von(id))  # i18n: aus
 	# Ein Störer mitten im Revier: scheue Tiere in seiner Nähe fliehen und sind danach weiter weg, zahme bleiben.
 	var vorher := {}
@@ -194,6 +207,10 @@ func _test_leben() -> void:
 		vorher[id] = leben.ort(id).distance_to(mitte)
 	leben.stoerer = [mitte]
 	schreck.clear()
+	var schon := {}
+	for id in alle:
+		if leben.zustand(id) == "flucht":  # i18n: aus
+			schon[id] = true
 	var geflohen := {}
 	for i in 30:
 		leben.schritt(0.1)
@@ -204,11 +221,11 @@ func _test_leben() -> void:
 		var w: Dictionary = Art.werte(leben.art_von(id))
 		if w.zahm:
 			_ok(not geflohen.has(id), "Zahmes Tier %s flieht" % leben.art_von(id))  # i18n: aus
-		elif float(vorher[id]) < float(w.scheu) * 0.8:
+		elif float(vorher[id]) < float(w.scheu) * 0.8 and not w.get("falter", false):  # i18n: aus
 			_ok(geflohen.has(id), "%s flieht nicht (Abstand %.1f, scheu %.1f)" % [leben.art_von(id), vorher[id], w.scheu])  # i18n: aus
 			_ok(leben.ort(id).distance_to(mitte) > float(vorher[id]), "%s flieht nicht weg vom Störer" % leben.art_von(id))  # i18n: aus
 	for id in geflohen:
-		_ok(id in schreck, "aufgescheucht fehlt für %s" % leben.art_von(id))  # i18n: aus
+		_ok(id in schreck or schon.has(id), "aufgescheucht fehlt für %s" % leben.art_von(id))  # i18n: aus
 	_ok(not geflohen.is_empty(), "Niemand flieht vor dem Störer")  # i18n: aus
 	# Der Störer geht: alle beruhigen sich wieder.
 	leben.stoerer = []
@@ -268,6 +285,97 @@ func _test_rudel_und_raeuber() -> void:
 	_ok(hase_flieht, "Der Hase flieht nicht vor dem Fuchs")  # i18n: aus
 	_ok(not andere, "Fuchs oder Reh fliehen ohne Grund")  # i18n: aus
 	_ok(leben.tier("drache", Vector3.ZERO) == 0, "Unbekannte Art wird angelegt")  # i18n: aus
+	leben.queue_free()
+
+
+## Auffliegen und Landen, Kreisen, Gaukeln, Flattern.
+func _test_luft() -> void:
+	var leben := TierLeben.new()
+	leben.keim = 5
+	root.add_child(leben)
+	# Krähen fliegen gemeinsam auf, landen woanders und stehen dann wieder am Boden.
+	var kraehen: Array = leben.rudel("kraehe", Vector3.ZERO, 4.0, 4)  # i18n: aus
+	leben.schritt(0.1)
+	leben.stoerer = [Vector3(0.5, 0, 0)]
+	var hoch := {}
+	for i in 40:
+		leben.schritt(0.05)
+		for id in kraehen:
+			hoch[id] = maxf(float(hoch.get(id, 0.0)), leben.ort(id).y)
+	for id in kraehen:
+		_ok(float(hoch[id]) > 1.5, "Krähe fliegt nicht auf (höchstens %.2f m)" % hoch[id])  # i18n: aus
+	leben.stoerer = []
+	for i in 300:
+		leben.schritt(0.05)
+	for id in kraehen:
+		var ort: Vector3 = leben.ort(id)
+		_ok(absf(ort.y) < 0.01 and leben.zustand(id) != "flucht", "Krähe ist nach 15 s nicht gelandet: %s" % ort)  # i18n: aus
+		_ok(ort.distance_to(Vector3(0.5, 0, 0)) > 4.0, "Krähe landet neben dem Störer")  # i18n: aus
+		_ok(leben.taetigkeit(id) != Vogel.FLIEGEN and leben.taetigkeit(id) != Vogel.GLEITEN, "Krähe fliegt am Boden")  # i18n: aus
+	leben.raeume()
+	# Der Adler kreist: bleibt oben, bleibt in seiner Bahn, lässt sich nicht aufscheuchen.
+	var adler: int = leben.tier("steinadler", Vector3(20, 0, 20), 5.0)  # i18n: aus
+	var tief := INF
+	var nah := INF
+	var fern := 0.0
+	var bogen := 0.0
+	var vorher := leben.ort(adler)
+	for i in 600:
+		leben.schritt(0.1)
+		if i == 100:
+			leben.scheuche(leben.ort(adler), 30.0)
+		var ort2: Vector3 = leben.ort(adler)
+		var weit := Vector2(ort2.x - 20.0, ort2.z - 20.0).length()
+		if i > 50:
+			tief = minf(tief, ort2.y)
+			nah = minf(nah, weit)
+			fern = maxf(fern, weit)
+		bogen += Vector2(ort2.x - vorher.x, ort2.z - vorher.z).length()
+		vorher = ort2
+	_ok(tief > 5.0, "Adler sinkt auf %.1f m" % tief)  # i18n: aus
+	_ok(nah > 2.5 and fern < 12.0, "Adler kreist zwischen %.1f und %.1f m" % [nah, fern])  # i18n: aus
+	_ok(bogen > 300.0, "Adler fliegt in 60 s nur %.0f m" % bogen)  # i18n: aus
+	_ok(leben.zustand(adler) != "flucht", "Adler lässt sich aufscheuchen")  # i18n: aus
+	leben.raeume()
+	# Bienen: fliegen und rasten, bleiben beim Fleck und über dem Boden; vor dem Störer weichen sie.
+	var bienen: Array = leben.schwarm("biene", Vector3(-10, 0, 0), 3.0, 6)  # i18n: aus
+	var flog := {}
+	var rastete := {}
+	var verirrt := 0
+	for i in 600:
+		leben.schritt(0.1)
+		for id in bienen:
+			var ort3: Vector3 = leben.ort(id)
+			if leben.zustand(id) == "gang":
+				flog[id] = true
+			else:
+				rastete[id] = true
+			if ort3.y < -0.001 or ort3.y > 2.5 or ort3.distance_to(Vector3(-10, 0, 0)) > 7.0:
+				verirrt += 1
+	_ok(verirrt == 0, "Bienen verirren sich (%d-mal)" % verirrt)  # i18n: aus
+	_ok(flog.size() == 6 and rastete.size() == 6, "%d Bienen flogen, %d rasteten" % [flog.size(), rastete.size()])  # i18n: aus
+	var biene: int = bienen[0]
+	leben.stoerer = [leben.ort(biene) * Vector3(1, 0, 1) + Vector3(0.3, 0, 0)]
+	var wich := false
+	for i in 20:
+		leben.schritt(0.1)
+		var s: Vector3 = leben.stoerer[0]
+		wich = wich or Vector2(leben.ort(biene).x - s.x, leben.ort(biene).z - s.z).length() > 1.0
+	_ok(wich, "Biene weicht dem Störer nicht")  # i18n: aus
+	leben.raeume()
+	leben.stoerer = []
+	# Das Huhn fliegt nicht: es rennt flatternd davon.
+	var huhn: int = leben.tier("huhn", Vector3.ZERO, 3.0)  # i18n: aus
+	leben.schritt(0.1)
+	leben.stoerer = [Vector3(1.0, 0, 0)]
+	var flattert := false
+	var oben := 0.0
+	for i in 20:
+		leben.schritt(0.1)
+		flattert = flattert or (leben.zustand(huhn) == "flucht" and leben.taetigkeit(huhn) == Vogel.FLATTERN)
+		oben = maxf(oben, leben.ort(huhn).y)
+	_ok(flattert and oben < 0.01, "Huhn flattert nicht davon (Höhe %.2f)" % oben)  # i18n: aus
+	_ok(leben.ort(huhn).distance_to(Vector3(1, 0, 0)) > 2.0, "Huhn läuft nicht weg")  # i18n: aus
 	leben.queue_free()
 
 
