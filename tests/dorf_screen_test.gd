@@ -138,24 +138,45 @@ func _run() -> void:
 	look_at(g.players[0].start)
 	eq(scr.hud.hover, {}, "am Dorfplatz gibt es nichts zu schicken")
 
-	# Bauleiste mit Tasten: Y öffnet, rechts wählt, A nimmt das Gebäude an den Zeiger, B legt es weg.
+	# Bauleiste mit Tasten: Y öffnet (vorn: Bauen), A öffnet das Bau-Panel, rechts wählt, A nimmt das Gebäude an den
+	# Zeiger, B legt es weg und führt zurück ins Panel.
 	press(&"y")
 	eq(scr.hud.bar_sel, 0, "Y öffnet die Bauleiste")
+	eq(str(scr.hud.slots[0]), "bauen", "vorn: Bauen")
 	press(&"right")
 	eq(scr.hud.bar_sel, 1, "rechts: nächster Platz")
+	press(&"left")
+	press(&"accept")
+	check(scr.hud.bm_open, "A auf Bauen öffnet das Bau-Panel")
+	eq(scr.hud.bm_sel, 0, "die Wahl steht vorn im Panel")
+	eq(scr.hud.bm_kind(0), "huette", "vorn: die Hütte")
+	var panel: Rect2 = scr.hud.bm_panel()
+	press(&"right")
+	eq(scr.hud.bm_sel, 1, "rechts: nächstes Gebäude")
 	var cam_before: Vector2 = scr.world.cam_at
 	scr._camera_input(0.1)
-	eq(scr.world.cam_at, cam_before, "die Leiste hält die Kamera still")
+	eq(scr.world.cam_at, cam_before, "das Panel hält die Kamera still")
 	press(&"accept")
 	eq(scr.hud.ghost, "lager", "Lager am Zeiger")
+	check(not scr.hud.bm_open, "das Panel schließt und gibt den Blick frei")
 	eq(scr.hud.bar_sel, -1, "Leiste ruht wieder")
 	press(&"back")
 	eq(scr.hud.ghost, "", "B legt das Gebäude weg")
+	check(scr.hud.bm_open, "und führt zurück ins Panel")
+	eq(scr.hud.bm_kind(scr.hud.bm_sel), "lager", "die Wahl steht beim Lager")
+	eq(scr.hud.bm_panel(), panel, "das Panel steht, wo es stand")
+	press(&"back")
+	check(not scr.hud.bm_open, "B schließt das Panel")
+	eq(scr.hud.bar_sel, 0, "die Wahl steht wieder auf Bauen")
+	press(&"back")
+	eq(scr.hud.bar_sel, -1, "B legt die Leiste weg")
 	check(scr.pause_menu == null, "B beim Bauen öffnet keine Pause")
 	eq(bar_rects(), rects, "Plätze der Leiste unverändert")
 
 	# Hütte setzen: wählen, Platz zeigen, drehen, A.
 	press(&"y")
+	press(&"accept")
+	press(&"left")
 	press(&"accept")
 	eq(scr.hud.ghost, "huette", "Hütte am Zeiger")
 	var blocked: Vector2 = g.players[0].start
@@ -181,9 +202,11 @@ func _run() -> void:
 	eq(int(g.players[0].res[Res.WOOD]), wood - 4, "bezahlt")
 	press(&"back")
 	press(&"back")
+	press(&"back")
 	if scr.pause_menu != null:
 		scr.close_pause()
 	eq(scr.hud.ghost, "", "Bauen beendet")
+	check(not scr.hud.bm_open, "Panel zu")
 	# Baustelle: zeigen und noch jemanden schicken.
 	look_at(Vector2(site.x, site.z))
 	eq(scr.hud.hover, {"tk": "b", "t": int(site.id)}, "die Baustelle ist ein Ziel")
@@ -201,8 +224,8 @@ func _run() -> void:
 
 	# Insulaner rufen: Platz in der Leiste; ohne Nahrung gesperrt (er bleibt, wo er ist).
 	var last: int = scr.hud.slots.find("insulaner")
-	eq(scr.hud.slots.slice(last), ["insulaner", "waechter", "banner", "handel", "schmuck"], "nach den Gebäuden: Insulaner, Wächter, Banner, Handel, Schmuck")
-	eq(str(scr.hud.slots[last - 1]), "wahrzeichen", "letztes Gebäude der Leiste: das Wahrzeichen")
+	eq(scr.hud.slots, ["bauen", "insulaner", "waechter", "banner", "handel", "schmuck"], "Leiste: Bauen, Insulaner, Wächter, Banner, Handel, Schmuck")
+	eq(scr.hud.menu, [["huette", "lager", "acker", "pferch"], ["schmiede", "kaserne"], [], ["wahrzeichen"]], "Bau-Panel: zivil, Militär, Befestigung, Wahrzeichen")
 	g.players[0].res = [9, 9, 0, 0, 0]
 	check(scr.hud.slot_locked(last), "ohne Getreide und Wolle gesperrt")
 	var pop := g.pop(0)
@@ -213,10 +236,28 @@ func _run() -> void:
 	eq(g.pop(0), pop + 1, "Klick ruft einen Insulaner")
 	eq(bar_rects(), rects, "Plätze der Leiste unverändert")
 
-	# Maus: Klick auf einen Platz nimmt das Gebäude, Klick in die Welt setzt es.
+	# Maus: Klick auf Bauen öffnet das Panel, Klick auf einen Platz nimmt das Gebäude, Klick in die Welt setzt es.
 	click(scr.hud.bar_rect(0).get_center())
+	check(scr.hud.bm_open, "Klick auf Bauen öffnet das Panel")
+	eq(scr.hud.bm_sel, -1, "mit der Maus steht keine Tastenwahl")
+	check(scr.hud.covers(scr.hud.bm_panel().get_center()), "das Panel verdeckt die Welt")
+	click(scr.hud.bm_rect(0).get_center())
 	eq(scr.hud.ghost, "huette", "Klick wählt die Hütte")
+	check(not scr.hud.bm_open, "das Panel schließt")
 	press(&"back")
+	press(&"back")
+	check(not scr.hud.bm_open, "Zurück: Panel wieder zu")
+	# Zu teuer: gesperrt, der Klick nimmt nichts.
+	var keep: Array = (g.players[0].res as Array).duplicate()
+	g.players[0].res = [0, 0, 0, 0, 0]
+	click(scr.hud.bar_rect(0).get_center())
+	check(scr.hud.bm_locked(0), "ohne Holz ist die Hütte gesperrt")
+	click(scr.hud.bm_rect(0).get_center())
+	eq(scr.hud.ghost, "", "gesperrt: nichts am Zeiger")
+	eq(scr.hud.bm_panel(), panel, "abgelehnt: das Panel bleibt, wo es ist")
+	g.players[0].res = keep
+	click(scr.hud.bar_rect(0).get_center())
+	check(not scr.hud.bm_open, "zweiter Klick auf Bauen schließt das Panel")
 	check(scr.hud.covers(scr.hud.STOCK.get_center()), "die Vorratstafel verdeckt die Welt")
 
 	# Kamera: schwenken, drehen, zoomen – und nie aus der Lichtung hinaus.
@@ -368,7 +409,8 @@ func _military() -> void:
 	var rects := bar_rects()
 	var i_guard: int = hud.slots.find("waechter")
 	var i_flag: int = hud.slots.find("banner")
-	check(hud.slots.has("schmiede") and hud.slots.has("kaserne"), "Schmiede und Kaserne in der Leiste")
+	check(hud.bm_index("schmiede") >= 0 and hud.bm_index("kaserne") >= 0, "Schmiede und Kaserne im Bau-Panel")
+	eq(hud.bm_index("schmiede") / hud.BM_COLS, 1, "in der Reihe Militär")
 	check(hud.slot_locked(i_guard), "ohne Kaserne gesperrt")
 	check(not hud.slot_locked(i_flag), "das Banner geht schon mit dem Anführer")
 	check(hud.layout_findings().is_empty(), "Flächen sauber: %s" % str(hud.layout_findings()))
@@ -1021,10 +1063,11 @@ func _peoples() -> void:
 	await frames(2)
 	eq(hud.neighbour_rect(0), first, "Plätze der Nachbarn bleiben fest")
 	# Wahrzeichen: ein Platz in der Leiste; steht es, ist der Platz grau.
-	var i: int = hud.slots.find("wahrzeichen")
-	check(i >= 0, "Wahrzeichen in der Bauleiste")
+	var i: int = hud.bm_index("wahrzeichen")
+	check(i >= 0, "Wahrzeichen im Bau-Panel")
+	eq(i / hud.BM_COLS, hud.BM_KINDS.find("wahrzeichen"), "in seiner eigenen Reihe")
 	g.players[1].res = [90, 90, 90, 90, 90]
-	check(not hud.slot_locked(i), "mit Vorrat wählbar")
+	check(not hud.bm_locked(i), "mit Vorrat wählbar")
 	var at := Vector2(1e9, 1e9)
 	for ring in range(6, 24):
 		for k in 16:
@@ -1032,7 +1075,7 @@ func _peoples() -> void:
 			if at.x > 1e8 and g.why_not_place(1, "wahrzeichen", c.x, c.y, false) == "":
 				at = c
 	check(g.cmd(1, "build", ["wahrzeichen", at.x, at.y, 0]), "Wahrzeichen gesetzt")
-	check(hud.slot_locked(i), "danach grau: je Dorf eines")
+	check(hud.bm_locked(i), "danach grau: je Dorf eines")
 	var site: Dictionary = g.buildings[-1]
 	site.done = true
 	site.work = 0
@@ -1187,9 +1230,14 @@ func _touch_play() -> void:
 	# Bauen wie Clash of Clans: Tippen und Ziehen verschieben nur das Bauteil, erst das Häkchen baut, X verwirft.
 	await get_tree().create_timer(0.45).timeout
 	g.players[0].res = [60, 60, 60, 60, 60]
-	var hut: int = scr.hud.slots.find("huette")
-	await _tap(scr.hud.bar_rect(hut).get_center())
+	await _tap(scr.hud.bar_rect(scr.hud.slots.find("bauen")).get_center())
+	check(scr.hud.bm_open, "Tippen auf Bauen öffnet das Bau-Panel")
+	var bi := DHud.FINGER_CMDS.find(&"back")
+	check(scr.hud.finger_shown(bi), "Zurück-Knopf schließt das Panel")
+	check(not scr.hud.finger_rect(bi).intersects(scr.hud.bm_panel()), "das Panel lässt die Fingerknöpfe frei")
+	await _tap(scr.hud.bm_rect(scr.hud.bm_index("huette")).get_center())
 	eq(scr.hud.ghost, "huette", "Tippen auf den Platz der Hütte nimmt sie in die Hand")
+	check(not scr.hud.bm_open, "das Panel gibt den Blick frei")
 	var ai := DHud.FINGER_CMDS.find(&"accept")
 	check(scr.hud.finger_shown(ai), "Häkchen ist da, solange ein Bauteil in der Hand ist")
 	check(scr.hud.finger_rect(ai).size.x >= 44.0 and scr.hud.finger_rect(ai).size.y >= 44.0, "Häkchen mindestens 44 Punkte")
@@ -1243,10 +1291,14 @@ func _touch_play() -> void:
 	eq(g.buildings.size(), before + 1, "Häkchen platziert")
 	# X verwirft.
 	if scr.hud.ghost == "":
-		await _tap(scr.hud.bar_rect(hut).get_center())
+		await _tap(scr.hud.bar_rect(scr.hud.slots.find("bauen")).get_center())
+		await _tap(scr.hud.bm_rect(scr.hud.bm_index("huette")).get_center())
 	await _tap(scr.hud.finger_rect(DHud.FINGER_CMDS.find(&"back")).get_center())
 	eq(scr.hud.ghost, "", "X legt das Bauteil weg")
 	eq(g.buildings.size(), before + 1, "X baut nicht")
+	check(scr.hud.bm_open, "X führt zurück ins Bau-Panel")
+	await _tap(scr.hud.finger_rect(DHud.FINGER_CMDS.find(&"back")).get_center())
+	check(not scr.hud.bm_open, "Zurück schließt das Panel")
 	var hits: Array = []
 	for i in DHud.FINGER_CMDS.size():
 		hits.append(scr.hud.finger_rect(i).size.x >= 44.0 and scr.hud.finger_rect(i).size.y >= 44.0)
@@ -1263,9 +1315,14 @@ func _pad_play() -> void:
 	press(&"y", 0)
 	eq(scr.hud.device_kind, "pad", "Controller in der Hand: Tastenbilder des Controllers")
 	eq(scr.hud.bar_sel, 0, "Y öffnet die Leiste")
-	var hut: int = scr.hud.slots.find("huette")
-	for k in hut:
-		press(&"right", 0)
+	press(&"accept", 0)
+	check(scr.hud.bm_open, "A auf Bauen öffnet das Bau-Panel")
+	press(&"down", 0)
+	eq(scr.hud.bm_kind(scr.hud.bm_sel), "schmiede", "runter: nächste Reihe (Militär)")
+	press(&"down", 0)
+	eq(scr.hud.bm_kind(scr.hud.bm_sel), "wahrzeichen", "leere Reihen werden übersprungen")
+	press(&"down", 0)
+	eq(scr.hud.bm_kind(scr.hud.bm_sel), "huette", "und wieder oben")
 	press(&"accept", 0)
 	eq(scr.hud.ghost, "huette", "A nimmt die Hütte in die Hand")
 	var spot := free_spot("huette")
@@ -1276,6 +1333,10 @@ func _pad_play() -> void:
 	press(&"accept", 0)
 	eq(g.buildings.size(), before + 1, "A baut am Fadenkreuz")
 	press(&"back", 0)
+	check(scr.hud.bm_open, "B: zurück ins Bau-Panel")
+	press(&"back", 0)
+	press(&"back", 0)
+	check(not scr.hud.bm_open and scr.hud.bar_sel < 0, "noch zweimal B: alles zu")
 	var tree := nearest("tree")
 	look_at(Vector2(tree.x, tree.z))
 	press(&"accept", 0)

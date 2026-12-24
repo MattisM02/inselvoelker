@@ -11,6 +11,7 @@ extends RefCounted
 ##   w = Überblenden: vorherige Tätigkeit + Anteil 0..0,99 (0 = kein Überblenden)
 ##
 ## Ecken: COLOR = Farbe, UV.x = Gelenk, UV.y = Maske (0 fest, 1 Haut, 2 Haar, 3 Stoff/Wolle/Gefieder),
+## UV2.y = Gruppe: 1 Bauch, 2 Brust (Körperbau aus dem Keim), 10..13 Frisur, 20..23 Bart (eine Variante je Keim).
 ## CUSTOM0 = dieselbe Farbe roh (RGBA8, a = 1); der Shader nimmt sie vor COLOR, damit Web/iPad (GLES3) nicht schwarz wird.
 ## UV2.x = Werkzeug-Nummer (0 = immer sichtbar, sonst nur, wenn die Tätigkeit dieses Werkzeug zeigt).
 
@@ -66,6 +67,25 @@ void vertex() {
 		if (wz != zeig) {
 			v = texelFetch(rig, ivec2(j, 0), 0).xyz;
 		}
+	}
+	// Gruppen (UV2.y): 1 Bauch, 2 Brust wachsen mit dem Körperbau aus dem Keim; 10..13 Frisur, 20..23 Bart: nur die
+	// gewählte Variante bleibt, die anderen fallen auf ihr Gelenk zusammen. Keim 0 = Grundform (Variante 0).
+	int gruppe = int(UV2.y + 0.5);
+	float k0 = INSTANCE_CUSTOM.z;
+	if (gruppe >= 10) {
+		int art = gruppe / 10;
+		int wahl = 0;
+		if (k0 > 0.0005) {
+			wahl = int(fract(k0 * (art == 1 ? 5.13 : 11.7)) * 3.999);
+		}
+		if (gruppe - art * 10 != wahl) {
+			v = texelFetch(rig, ivec2(j, 0), 0).xyz;
+		}
+	} else if (gruppe > 0 && k0 > 0.0005) {
+		float bau = fract(k0 * 2.71) * 2.0 - 1.0;
+		float breit = 1.0 + (gruppe == 1 ? 0.08 : 0.045) * bau;
+		v.x *= breit;
+		v.z *= (gruppe == 1 && v.z > 0.0) ? 1.0 + 0.2 * bau : breit;
 	}
 	for (int i = 0; i < 6; i++) {
 		if (j < 0) {

@@ -171,13 +171,26 @@ func choose(kind: String) -> void:
 	if scr.hud.bar_sel < 0:
 		press(&"y")
 		await wait(0.5)
+	# Gebäude stehen im Bau-Panel hinter „Bauen“.
+	var house: int = scr.hud.bm_index(kind)
+	var slot: String = "bauen" if house >= 0 else kind
 	# Nach „Insulaner“ und „Wächter“ bleibt die Leiste offen: von dort weiter.
-	for k in posmod(scr.hud.slots.find(kind) - scr.hud.bar_sel, scr.hud.slots.size()):
+	for k in posmod(scr.hud.slots.find(slot) - scr.hud.bar_sel, scr.hud.slots.size()):
 		press(&"right")
 		await wait(0.16)
 	await wait(0.5)
 	press(&"accept")
 	await wait(0.4)
+	if house >= 0:
+		while scr.hud.bm_sel / scr.hud.BM_COLS != house / scr.hud.BM_COLS:
+			press(&"down")
+			await wait(0.16)
+		while scr.hud.bm_sel != house:
+			press(&"right")
+			await wait(0.16)
+		await wait(0.4)
+		press(&"accept")
+		await wait(0.4)
 
 
 func close_bar() -> void:

@@ -61,7 +61,8 @@ func _test_meshes() -> void:
 		_ok(Held.mesh(volk, farbe) == m, "%s: Mesh wird gemerkt" % volk)  # i18n: aus
 		ids[m.get_rid()] = true
 		var n := FigNetz.flaechen(m)
-		_ok(n > wacht_flaechen and n < 3000, "%s: %d Flächen (Wächter %d), muss mehr als der Wächter und unter 3000 sein" % [volk, n, wacht_flaechen])  # i18n: aus
+		# Seit Figuren 2 haben auch die normalen Figuren ein feines Mesh: kein Vergleich mehr mit dem Wächter.
+		_ok(n > 600 and n < 3000, "%s: %d Flächen (Wächter %d), muss zwischen 600 und 3000 liegen" % [volk, n, wacht_flaechen])  # i18n: aus
 		var arrays := m.surface_get_arrays(0)
 		_ok((arrays[Mesh.ARRAY_COLOR] as PackedColorArray).size() > 0, "%s: Farbe je Ecke" % volk)  # i18n: aus
 		var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
