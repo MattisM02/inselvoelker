@@ -556,6 +556,8 @@ static func gentle_step(from: String, to: String) -> bool:
 ## Anlass gehört, spielt es weiter; sonst Überblendung zum Erkennungsstück. Fehlt jede Datei, klingt
 ## das bisherige Stück aus (Platzhalter: Stille).
 func set_music(mood: String) -> void:
+	if _quitting:
+		return  # Spiel beendet sich gerade (z. B. „Spiel beenden“ im Pausemenü): keine neue Musik mehr anstoßen.
 	_setup()
 	if mood == music_mood:
 		return

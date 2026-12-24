@@ -266,6 +266,9 @@ func test_lobby() -> void:
 	var banner: OnlineBanner = main._lobby_layer.get_child(1)
 	check(banner._code.text.contains(code), "Tafel zeigt den Code")
 	check(banner._info.text != "", "Tafel sagt, wo der Code gilt")
+	eq(banner.last_copied, code, "beim Hosten liegt der Code gleich in der Zwischenablage")
+	check(banner.tick_shown(), "Häkchen am Code zeigt das selbsttätige Kopieren")
+	check(not banner._info.text.begins_with("Kopiert"), "kein Satz „Kopiert.“ in der Infozeile")
 	var before := banner.get_global_rect()
 	# Kopieren: Knopf fester Größe neben dem Code, kopiert nur den Code; LT, Strg+C und Klick auf den Code.
 	await frames(2)
@@ -289,6 +292,9 @@ func test_lobby() -> void:
 	await get_tree().create_timer(OnlineBanner.COPIED_SECONDS + 0.2).timeout
 	eq(banner.copy_label(), "Kopieren", "nach kurzer Zeit wieder „Kopieren“")
 	eq(banner._copy.get_global_rect(), btn_rect, "Knopf steht weiter an derselben Stelle")
+	await get_tree().create_timer(OnlineBanner.TICK_SECONDS).timeout
+	check(not banner.tick_shown(), "Häkchen blendet nach kurzer Zeit aus")
+	eq(banner._copy.get_global_rect(), btn_rect, "Knopf steht auch ohne Häkchen an derselben Stelle")
 
 	# Gast (zweite Sitzung im selben Prozess, eigene Spiegel-Lobby).
 	var gs := OnlineSession.new()

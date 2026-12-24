@@ -25,30 +25,30 @@ const ErrorGuard = preload("res://tests/error_guard.gd")
 
 func _initialize() -> void:
 	ErrorGuard.install()
-	_test_map()
-	_test_start()
-	_test_yield_and_fleiss()
-	_test_build_rules()
-	_test_workshops()
-	_test_sea()
-	_test_sealanes()
-	_test_monument_site()
-	_test_fleet()
-	_test_ship_lines()
-	_test_merchant_ship()
-	_test_storm()
-	_test_provision()
-	_test_purpose()
-	_test_trade()
-	_test_monument()
-	_test_tuning()
-	_test_save()
-	_test_save_edges()
-	_test_player_trade()
-	_test_trade_answers()
-	_test_bots()
-	_test_bot_thinker()
-	_test_rand_boxed_in()
+	var tests: Array[String] = [
+		"_test_map", "_test_start", "_test_yield_and_fleiss", "_test_build_rules",
+		"_test_workshops", "_test_sea", "_test_sealanes", "_test_monument_site",
+		"_test_fleet", "_test_ship_lines", "_test_merchant_ship", "_test_storm",
+		"_test_provision", "_test_purpose", "_test_trade", "_test_monument",
+		"_test_tuning", "_test_save", "_test_save_edges", "_test_player_trade",
+		"_test_trade_answers", "_test_bots", "_test_bot_thinker", "_test_rand_boxed_in",
+	]
+	# Teilmenge: -- --only=_test_a,_test_b; --failfast: nach dem ersten Fehler aufhören (tools/mutation.py); --zeit: Dauer je Test.
+	var failfast := false
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--only="):
+			var only := arg.trim_prefix("--only=").split(",")
+			tests.assign(tests.filter(func(t): return t in only))
+		failfast = failfast or arg == "--failfast"
+	var timed := OS.get_cmdline_user_args().has("--zeit")
+	for t in tests:
+		var t0 := Time.get_ticks_msec()
+		call(t)
+		if timed:
+			print("ZEIT  %s (%d ms)" % [t, Time.get_ticks_msec() - t0])
+		if failfast and (_fails > 0 or ErrorGuard._counter.count > 0):
+			print("FAIL  ", t)
+			break
 	print("Archipel-Tests: %d Prüfungen, %d Fehler" % [_checks, _fails])
 	quit(ErrorGuard.code(_fails == 0))
 

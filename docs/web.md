@@ -14,6 +14,7 @@ Alles hängt an `scripts/platform/web_env.gd` (`WebEnv.is_web()`); unter Windows
 | Fall | Windows | Browser |
 | --- | --- | --- |
 | Hauptmenü | Optionen und Spiel beenden nebeneinander | kein „Spiel beenden“, Optionen in voller Breite; Zurück im Hauptmenü tut nichts |
+| Pausemenü | mit „Spiel beenden“ | ohne (man schließt den Tab) |
 | Online spielen | Hosten, Fortsetzen, Beitreten | Tafel mit der Meldung, dass Online im Browser noch nicht geht (kein UDP, keine Fäden) |
 | Fenstermodus | Fenster, Vollbild, randlos; F11 | Fenster oder Vollbild; beim Start immer Fenster (Browser erlauben Vollbild nur nach Klick oder Taste); F11 gehört dem Browser |
 | Esc im Vollbild | Zurück/Pause | Chrome/Edge: Esc kommt im Spiel an, langes Halten verlässt das Vollbild (Keyboard Lock). Andere Browser: Esc verlässt das Vollbild, die Optionen zeigen danach wieder „Fenster“ |
