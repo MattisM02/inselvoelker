@@ -8,6 +8,26 @@ const BGame = preload("res://scripts/aufbau/b_game.gd")
 const Res = preload("res://scripts/core/res.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const KtArt = preload("res://scripts/ui/kt_art.gd")
+const CoinFlight = preload("res://scripts/view/coin_flight.gd")
+const Tempo = preload("res://scripts/core/tempo.gd")
+
+## Eine Münze ist bei einem Spieler angekommen und in ihrem Symbol aufgegangen (streak: die wievielte kurz
+## hintereinander an dieser Tafel, ab 0 – der Ton steigt damit an).
+signal coin_landed(player: int, res: int, streak: int)
+
+## Durchmesser der Rohstoffmünze an der Tafel; die fliegende Münze kommt in genau dieser Größe an.
+const COIN := 26.0
+## Abstand der Münzen an der Tafel; bei größerer Schrift (Optionen) rücken sie auseinander, damit die Zahlen passen.
+const COIN_STEP := 46.0
+## Flug vom Brett zur Tafel (Sekunden bei „Normal“); das Spieltempo kürzt ihn nie unter FLY_MIN.
+const FLY_SECONDS := 0.62
+const FLY_MIN := 0.27
+## So lange wartet die angekommene Münze neben ihrem Symbol, das Hineingleiten (CoinFlight.MERGE_SECONDS) inbegriffen.
+const REST_SECONDS := 0.34
+## Mehr Münzen fliegen nie zugleich (was darüber käme, zählt sofort).
+const FLIGHTS_MAX := 28
+## Landungen an derselben Tafel in diesem Abstand (Sekunden) gelten als Folge: Der Ton steigt an.
+const STREAK_SECONDS := 0.7
 
 const HEAD_H := 38.0
 const TILE := Rect2(12, 50, 236, 94)
@@ -67,7 +87,13 @@ var paused := false
 var over := false
 var over_sel := 0
 var reduced := false
+## Fliegende Münzen: {from, anchor, src, player, res, t, fly, rest, rank, done}. Bis eine angekommen ist, zählt die
+## Tafel sie noch nicht mit (held).
 var _flights: Array = []
+## Puls eines Symbols, in dem eine Münze aufgegangen ist: "Platz_Rohstoff" -> {t, carry}.
+var _sym := {}
+## Letzte Landung je Tafel: Platz -> {t, n} (für den ansteigenden Ton).
+var _streak := {}
 ## Kurzes Aufleuchten, wenn etwas nicht geht: {pos, cost, t}
 var _deny := {}
 var _pulse := {}  # "ability" / "trade" -> Restzeit
@@ -87,9 +113,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	for f in _flights:
-		f.t += delta / 0.7
-	_flights = _flights.filter(func(f): return f.t < 1.0)
+	_fly_tick(delta)
 	if not _deny.is_empty():
 		_deny.t -= delta
 		if _deny.t <= 0.0:
@@ -119,8 +143,13 @@ func _hand_index() -> int:
 	return 0
 
 
+## Abstand der Münzen an der Tafel für die gewählte Schriftgröße.
+func coin_step() -> float:
+	return COIN_STEP + maxf(0.0, UITheme.text_scale - 1.0) * 34.0
+
+
 func coin_pos(i: int, r: int) -> Vector2:
-	return tile_rect(i).position + Vector2(262 + r * 46, 26)
+	return tile_rect(i).position + Vector2(262 + r * coin_step(), 26)
 
 
 ## Knopf der Fähigkeit. Ein Mensch: neben dem Handel. Mehrere am Gerät: je Platz einer, übereinander am rechten
@@ -233,16 +262,117 @@ func hit(pos: Vector2) -> Dictionary:
 
 # --- Ereignisse ----------------------------------------------------------------
 
-## Münze fliegt vom Brett zur Tafel des Spielers.
-func fly(from: Vector2, player: int, r: int) -> void:
-	if reduced or _flights.size() > 24:
-		return
-	_flights.append({"from": from, "to": coin_pos(player, r), "t": 0.0, "res": r})
+## Münze fliegt vom Brett zur Tafel des Spielers und wird dort zum Symbol (dieselbe Bewegung wie in den anderen
+## Modi, CoinFlight). anchor = [Art, Nummer] der Brettstelle: Der Start wird jedes Bild neu gefragt, die Kamera
+## darf schwenken. false = es fliegt nichts (Bewegung reduziert, zu viele zugleich): Die Tafel zählt sofort.
+func fly(from: Vector2, player: int, r: int, anchor: Array = []) -> bool:
+	return _launch({"from": from, "anchor": anchor, "src": -1, "player": player, "res": r})
 
 
-func fly_between(from_player: int, to_player: int, r: int) -> void:
-	if not reduced:
-		_flights.append({"from": coin_pos(from_player, r), "to": coin_pos(to_player, r), "t": 0.0, "res": r})
+## Münze wechselt die Tafel (Handel, Kaperfahrt): Sie hebt deckungsgleich von ihrem Symbol ab.
+func fly_between(from_player: int, to_player: int, r: int) -> bool:
+	return _launch({"from": coin_pos(from_player, r), "anchor": [], "src": from_player, "player": to_player, "res": r})
+
+
+func _launch(f: Dictionary) -> bool:
+	if reduced or _flights.size() >= FLIGHTS_MAX:
+		_land(int(f.player), int(f.res))
+		return false
+	f["t"] = 0.0
+	f["fly"] = maxf(FLY_MIN, FLY_SECONDS * Tempo.scale())
+	f["rest"] = maxf(CoinFlight.MERGE_SECONDS + 0.03, REST_SECONDS * Tempo.scale())
+	f["done"] = false
+	f["rank"] = held(int(f.player), int(f.res))
+	_flights.append(f)
+	return true
+
+
+## Münzen dieses Rohstoffs, die noch zur Tafel von Spieler i unterwegs sind oder neben dem Symbol warten.
+func held(i: int, r: int) -> int:
+	var n := 0
+	for f in _flights:
+		if int(f.player) == i and int(f.res) == r:
+			n += 1
+	return n
+
+
+## Was die Tafel gerade zeigt: der Vorrat ohne die Münzen, die noch nicht angekommen sind.
+func shown_res(i: int, r: int) -> int:
+	return maxi(0, int(game.players[i].res[r]) - held(i, r))
+
+
+func _fly_tick(delta: float) -> void:
+	var landed: Array = []
+	for f in _flights:
+		if bool(f.done):
+			landed.append(f)
+			continue
+		f.t = float(f.t) + delta
+		# Das letzte Bild liegt die Münze deckungsgleich auf ihrem Symbol; im nächsten übernimmt das Symbol.
+		if float(f.t) >= float(f.fly) + float(f.rest):
+			f.done = true
+	for f in landed:
+		_flights.erase(f)
+		_land(int(f.player), int(f.res))
+	for k in _sym.keys():
+		_sym[k].t = float(_sym[k].t) + delta
+		if float(_sym[k].t) >= CoinFlight.PULSE_SECONDS:
+			_sym.erase(k)
+	for p in _streak.keys():
+		_streak[p].t = float(_streak[p].t) + delta
+		if float(_streak[p].t) > STREAK_SECONDS:
+			_streak.erase(p)
+
+
+## Die Münze ist im Symbol aufgegangen: Es pulsiert (ohne Sprung, auch wenn der Puls davor noch läuft).
+func _land(player: int, r: int) -> void:
+	_sym["%d_%d" % [player, r]] = {"t": 0.0, "carry": sym_grow(player, r)}
+	var n := int(_streak[player].n) + 1 if _streak.has(player) else 0
+	_streak[player] = {"t": 0.0, "n": n}
+	coin_landed.emit(player, r, n)
+
+
+## Um so viel ist das Symbol gerade größer (Anteil seines Durchmessers; 0 = ruht).
+func sym_grow(player: int, r: int) -> float:
+	var s: Dictionary = _sym.get("%d_%d" % [player, r], {})
+	if s.is_empty() or reduced:
+		return 0.0
+	var x := float(s.t) / CoinFlight.PULSE_SECONDS
+	return CoinFlight.pulse(x) + float(s.carry) * CoinFlight.pulse_rest(x)
+
+
+## Wartende Münze auf Platz rank neben ihrem Symbol: schräg links darüber (dort ist an der Tafel nichts), jede
+## weitere ein Stück näher.
+func wait_offset(rank: int) -> Vector2:
+	var reach := CoinFlight.NEAR * COIN - mini(rank, CoinFlight.STACK_SHOWN - 1) * CoinFlight.STACK_STEP * COIN
+	return Vector2(-0.5, -0.866) * reach
+
+
+## Bild einer fliegenden Münze in diesem Augenblick: {pos, px, rot, alpha, h (Höhe 0..1), shade (Schatten 0..1)}.
+func flight_pose(f: Dictionary) -> Dictionary:
+	var goal := coin_pos(int(f.player), int(f.res))
+	var wait := goal + wait_offset(int(f.rank))
+	var t := float(f.t)
+	var fly_s := float(f.fly)
+	if t < fly_s:
+		var k := t / fly_s
+		var from: Vector2 = f.from
+		var anchor: Array = f.anchor
+		if int(f.src) >= 0:
+			from = coin_pos(int(f.src), int(f.res))
+		elif anchor.size() == 2 and view != null:
+			from = view.screen_pos(str(anchor[0]), int(anchor[1]))
+		var lifted := int(f.src) >= 0
+		return {"pos": CoinFlight.pos(from, wait, k), "px": COIN * (1.0 if lifted else CoinFlight.size(k, 1.0)),
+			"rot": CoinFlight.lean(k, from, wait), "alpha": 1.0 if lifted else CoinFlight.alpha(k),
+			"h": CoinFlight.height(k), "shade": 1.0}
+	var merge_at := fly_s + float(f.rest) - CoinFlight.MERGE_SECONDS
+	if t < merge_at:
+		var b := CoinFlight.rest((t - fly_s) / maxf(0.001, merge_at - fly_s))
+		return {"pos": wait + Vector2(0, -b.x), "px": COIN * b.y, "rot": 0.0, "alpha": 1.0, "h": 0.0, "shade": 1.0}
+	var s := CoinFlight.sink((t - merge_at) / CoinFlight.MERGE_SECONDS)
+	return {"pos": wait.lerp(goal, s), "px": COIN * lerpf(1.0, 1.0 + sym_grow(int(f.player), int(f.res)), s), "rot": 0.0,
+		"alpha": 1.0, "h": 0.0, "shade": 1.0 - s}
 
 
 ## Geht nicht: Kosten erscheinen kurz am Cursor, Fehlendes rot.
@@ -263,6 +393,19 @@ func flights() -> int:
 func _txt(font: Font, pos: Vector2, s: String, fsize: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
 	draw_string(font, pos + Vector2(0, 1), s, align, width, fsize, Color(0.04, 0.03, 0.01, 0.7))
 	draw_string(font, pos, s, align, width, fsize, col)
+
+
+## Schriftgröße mit dem Faktor aus den Optionen (Schriftgröße 100/115/130 %).
+static func _fs(n: int) -> int:
+	return UITheme.fs(n)
+
+
+## Wie _fs, aber höchstens so groß, dass s in width passt (die Flächen sind fest, also weicht die Schrift).
+static func _fit(font: Font, s: String, n: int, width: float) -> int:
+	var fsz := UITheme.fs(n)
+	while fsz > 11 and font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x > width:
+		fsz -= 1
+	return fsz
 
 
 func _box(preset: String, rect: Rect2, state := "") -> void:
@@ -313,10 +456,22 @@ func _cursor(c: Vector2, player: int) -> void:
 ## Kosten als Münzen; was dem Spieler fehlt, blass mit roter Zahl.
 func _costs(c: Vector2, cost: Array, player: int) -> void:
 	var fb := UITheme.font_bold()
-	var width := 0.0
+	# Die Kosten stehen in festen Flächen (Bauring-Feld, Plakette): Die Zahl wächst mit der Schrift nur, so weit
+	# die Reihe hineinpasst.
+	var digit := 10.0
+	var fsz := _fs(16)
+	var shown := 0
+	var digits := 0
 	for r in cost.size():
 		if int(cost[r]) > 0:
-			width += 22.0 + (10.0 if int(cost[r]) > 1 else 0.0)
+			shown += 1
+			if int(cost[r]) > 1 or int(game.players[player].res[r]) < int(cost[r]):
+				digits += 1
+	if fsz > 16 and shown * 22.0 + digits * 13.0 <= RING_BOX.x - 8.0:
+		digit = 13.0
+	else:
+		fsz = mini(fsz, 16)
+	var width := shown * 22.0 + digits * digit
 	var x := c.x - width * 0.5
 	for r in cost.size():
 		var n := int(cost[r])
@@ -326,8 +481,8 @@ func _costs(c: Vector2, cost: Array, player: int) -> void:
 		_tex(Res.icon(r), Vector2(x + 10, c.y), 20.0, Color(1, 1, 1, 0.55) if lack else Color.WHITE)
 		x += 22.0
 		if n > 1 or lack:
-			_txt(fb, Vector2(x - 2, c.y + 6), str(n), 16, UITheme.LACQUER_LINE if lack else UITheme.GOLD_LIGHT)
-			x += 10.0
+			_txt(fb, Vector2(x - 2, c.y + 6), str(n), fsz, UITheme.LACQUER_LINE if lack else UITheme.GOLD_LIGHT)
+			x += digit
 
 
 func _ring() -> void:
@@ -366,8 +521,11 @@ func _head() -> void:
 	var w := size.x
 	draw_rect(Rect2(0, 0, w, HEAD_H), Color(UITheme.INK_BAND, 0.9))
 	draw_line(Vector2(0, HEAD_H), Vector2(w, HEAD_H), Color(UITheme.OLD_GOLD, 0.8), 1.0)
-	_txt(UITheme.font_title(), Vector2(18, 26), tr("TAG %d") % game.day(), 16, UITheme.GOLD_LIGHT)
-	_txt(UITheme.font_body(), Vector2(112, 26), tr("Aufbau · Vorschau"), 15, UITheme.ASH_TEXT)
+	var day_fs := _fs(16)
+	_txt(UITheme.font_title(), Vector2(18, 26), tr("TAG %d") % game.day(), day_fs, UITheme.GOLD_LIGHT)
+	# Der Platz der Tageszahl ist für dreistellige Tage bemessen: Der Modusname steht dahinter immer gleich.
+	var day_w := UITheme.font_title().get_string_size(tr("TAG %d") % 888, HORIZONTAL_ALIGNMENT_LEFT, -1, day_fs).x
+	_txt(UITheme.font_body(), Vector2(18 + maxf(94.0, day_w + 14.0), 26), tr("Aufbau · Vorschau"), _fs(15), UITheme.ASH_TEXT)
 	# Sonnenbogen: Morgen links, Abend rechts.
 	var ac := Vector2(w * 0.5, 62.0)
 	draw_arc(ac, 52.0, PI * 1.16, PI * 1.84, 32, Color(UITheme.GOLD_SHADE, 0.95), 1.3, true)
@@ -379,7 +537,7 @@ func _head() -> void:
 	draw_circle(sun, 9.0, Color(UITheme.GOLD_LIGHT, 0.25), true, -1.0, true)
 	draw_circle(sun, 5.6, UITheme.GOLD_LIGHT, true, -1.0, true)
 	_tex(KtArt.seal(32.0), Vector2(w - 34, 19), 32.0)
-	_txt(UITheme.font_bold(), Vector2(w - 54, 27), str(game.win_points()), 16, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, 40)
+	_txt(UITheme.font_bold(), Vector2(w - 54, 27), str(game.win_points()), _fit(UITheme.font_bold(), str(game.win_points()), 16, 24), UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, 40)
 
 
 func _tile(i: int) -> void:
@@ -391,23 +549,36 @@ func _tile(i: int) -> void:
 	_tex(KtArt.shield(pid, 50.0), rect.position + Vector2(34, 44), 50.0)
 	var light := Color(str(KtArt.PEOPLE_LIGHT.get(pid, "#f1e6c8")))
 	var gone: bool = away.has(i)
-	_txt(UITheme.font_title(), rect.position + Vector2(66, 28), UITheme.caps(str(names[i])), 15,
-		UITheme.ASH_TEXT if gone else (UITheme.GOLD_LIGHT if you else light), HORIZONTAL_ALIGNMENT_LEFT, 138 if gone else 160)
+	var name_w := 138.0 if gone else 160.0
+	var caps := UITheme.caps(str(names[i]))
+	_txt(UITheme.font_title(), rect.position + Vector2(66, 28), caps, _fit(UITheme.font_title(), caps, 15, name_w),
+		UITheme.ASH_TEXT if gone else (UITheme.GOLD_LIGHT if you else light), HORIZONTAL_ALIGNMENT_LEFT, name_w)
 	if gone:
 		_tex(KtArt.icon("sanduhr", 18.0, UITheme.GOLD_LIGHT), rect.position + Vector2(218, 21), 18.0)
+	var fb := UITheme.font_bold()
 	_tex(KtArt.seal(34.0), rect.position + Vector2(206, 60), 34.0)
-	_txt(UITheme.font_bold(), rect.position + Vector2(190, 68), str(game.vp(i)), 19, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, 32)
+	_txt(fb, rect.position + Vector2(190, 68), str(game.vp(i)), _fit(fb, str(game.vp(i)), 19, 26), UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, 32)
 	_person(rect.position + Vector2(76, 60), 26.0, UITheme.OLD_GOLD)
-	_txt(UITheme.font_bold(), rect.position + Vector2(90, 70), str(game.islanders_of(i).size()), 22, UITheme.GOLD_LIGHT)
+	var folk := str(game.islanders_of(i).size())
+	_txt(fb, rect.position + Vector2(90, 70), folk, _fit(fb, folk, 22, 32), UITheme.GOLD_LIGHT)
 	var guards := game.guards_of(i)
 	_tex(KtArt.icon("waechter", 22.0), rect.position + Vector2(136, 61), 22.0)
-	_txt(UITheme.font_bold(), rect.position + Vector2(151, 70), str(guards), 22, UITheme.GOLD_LIGHT if guards > 0 else UITheme.ASH_TEXT)
+	_txt(fb, rect.position + Vector2(151, 70), str(guards), _fit(fb, str(guards), 22, 34), UITheme.GOLD_LIGHT if guards > 0 else UITheme.ASH_TEXT)
+	var num_room := coin_step() - COIN - 1.0
 	for r in Res.COUNT:
 		var c := coin_pos(i, r)
-		var n := int(game.players[i].res[r])
-		_tex(Res.icon(r), c, 26.0, Color(1, 1, 1, 1.0 if n > 0 else 0.45))
+		var n := shown_res(i, r)
+		var grow := sym_grow(i, r)
+		var s: Dictionary = _sym.get("%d_%d" % [i, r], {})
+		var x := float(s.t) / CoinFlight.PULSE_SECONDS if not s.is_empty() else 1.0
+		if x < 1.0:
+			# Lichtring der Anzeige: ganz außerhalb des Münzbilds (die Übergabe ändert keinen Bildpunkt der Münze).
+			draw_circle(c, COIN * 0.5 * (1.0 + grow) + 3.0, Color(UITheme.GOLD_LIGHT, 0.7 * CoinFlight.glow(x)), false, 2.0, true)
+		_tex(Res.icon(r), c, COIN * (1.0 + grow), Color(1, 1, 1, 1.0 if n > 0 else 0.45))
 		if n > 0:
-			_txt(UITheme.font_bold(), c + Vector2(14, 8), str(n), 20, UITheme.GOLD_LIGHT)
+			# Die Zahl springt mit dem Puls kurz hoch (nicht bei „Bewegung reduzieren“).
+			var hop := 0.0 if reduced else -3.0 * sin(clampf(x, 0.0, 1.0) * PI)
+			_txt(fb, c + Vector2(14, 8 + hop), str(n), _fit(fb, str(n), 20, num_room), UITheme.GOLD_LIGHT)
 	if game.phase == "run":
 		_offer_tag(i)
 
@@ -458,10 +629,12 @@ func _keys(pairs: Array) -> void:
 	var y := size.y - 14.0
 	var f := UITheme.font_body()
 	var fb := UITheme.font_bold()
+	# Die Zeile endet rechts unten und wächst nach links; die Tastenbilder bleiben gleich groß.
+	var fsz := _fs(19)
 	for i in range(pairs.size() - 1, -1, -1):
-		var tw := f.get_string_size(pairs[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+		var tw := f.get_string_size(pairs[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x
 		x -= tw
-		_txt(f, Vector2(x, y), pairs[i][1], 19, UITheme.PARCHMENT)
+		_txt(f, Vector2(x, y), pairs[i][1], fsz, UITheme.PARCHMENT)
 		var kw := maxf(26.0, fb.get_string_size(pairs[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 12.0)
 		x -= kw + 7
 		draw_style_box(UITheme.kt("pergfeld"), Rect2(x, y - 20, kw, 26))
@@ -548,10 +721,10 @@ func _trade() -> void:
 				draw_circle(c, 27.0, UITheme.GOLD_LIGHT, false, 2.2 if row == trade_row else 1.2, true)
 			_tex(Res.icon(r), c, 40.0, Color(1, 1, 1, 0.4) if off else Color.WHITE)
 			if row == 0:
-				_txt(fb, Vector2(c.x - 30, c.y + 42), "%d:1" % rate, 15, UITheme.ASH_TEXT if off else UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, 60)
-				_txt(fb, Vector2(c.x + 12, c.y - 12), str(have), 16, UITheme.LACQUER_LINE if off else UITheme.PARCHMENT)
-	var mid := Vector2(p.get_center().x, p.position.y + 100)
-	_tex(KtArt.icon("handel", 26.0, UITheme.OLD_GOLD), mid, 26.0)
+				_txt(fb, Vector2(c.x - 30, c.y + 42), "%d:1" % rate, _fit(fb, "%d:1" % rate, 15, 56), UITheme.ASH_TEXT if off else UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, 60)
+				_txt(fb, Vector2(c.x + 12, c.y - 12), str(have), _fit(fb, str(have), 16, 26), UITheme.LACQUER_LINE if off else UITheme.PARCHMENT)
+	# Tausch-Zeichen am linken Rand zwischen den beiden Zeilen: In der Mitte läge es auf dem Kurs der dritten Münze.
+	_tex(KtArt.icon("handel", 20.0, UITheme.OLD_GOLD), Vector2(p.position.x + 21, p.position.y + 92), 20.0)
 	# Dritte Zeile: mit den Mitspielern, 1 gegen 1. Links das eigene Angebot, daneben die der anderen.
 	draw_line(Vector2(p.position.x + 18, p.position.y + 166), Vector2(p.end.x - 18, p.position.y + 166), Color(UITheme.GOLD_SHADE, 0.6), 1.0)
 	var mine := game.offer_of(me)
@@ -591,7 +764,7 @@ func layout_findings() -> Array[String]:
 	var fixed := {}
 	for i in game.players.size():
 		fixed["Tafel %d" % (i + 1)] = tile_rect(i)  # i18n: aus
-		fixed["Rohstoffe %d" % (i + 1)] = Rect2(coin_pos(i, 0) - Vector2(14, 14), Vector2((Res.COUNT - 1) * 46.0 + 40.0, 28))  # i18n: aus
+		fixed["Rohstoffe %d" % (i + 1)] = Rect2(coin_pos(i, 0) - Vector2(14, 14), Vector2((Res.COUNT - 1) * coin_step() + 40.0, 28))  # i18n: aus
 		fixed["Angebot %d" % (i + 1)] = offer_rect(i)  # i18n: aus
 	fixed["Fähigkeit"] = ability_rect()  # i18n: aus
 	fixed["Handel"] = trade_rect()  # i18n: aus
@@ -670,7 +843,7 @@ func _rows(rows: Array, rect_of: Callable, sel: int) -> void:
 		var r: Rect2 = rect_of.call(i)
 		_box("haupt" if i == sel else "neutral", r)
 		draw_string(UITheme.font_bold(), Vector2(r.position.x, r.get_center().y + 7), tr(str(rows[i])), HORIZONTAL_ALIGNMENT_CENTER,
-			r.size.x, 20, UITheme.INK_ON_GOLD if i == sel else UITheme.PARCHMENT)
+			r.size.x, _fit(UITheme.font_bold(), tr(str(rows[i])), 20, r.size.x - 20.0), UITheme.INK_ON_GOLD if i == sel else UITheme.PARCHMENT)
 
 
 ## Gast: Die Leitung hakt oder wird neu aufgebaut – Plakette unten in der Mitte (über dem Wasser), das Brett und
@@ -679,7 +852,8 @@ func _net_wait() -> void:
 	var r := Rect2(size.x * 0.5 - 230, size.y - 58, 460, 44)
 	_box("plakette", r)
 	_tex(KtArt.icon("sanduhr", 24.0, UITheme.GOLD_LIGHT), r.position + Vector2(28, 22), 24.0)
-	_txt(UITheme.font_body(), Vector2(r.position.x + 50, r.position.y + 29), tr("Verbindung unterbrochen – verbinde neu …"), 19,
+	var wait_text := tr("Verbindung unterbrochen – verbinde neu …")
+	_txt(UITheme.font_body(), Vector2(r.position.x + 50, r.position.y + 29), wait_text, _fit(UITheme.font_body(), wait_text, 19, 396),
 		UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_LEFT, 400)
 
 
@@ -691,8 +865,8 @@ func _over() -> void:
 	var title := tr("Sieg") if won else tr("Niederlage")
 	if locals.size() > 1 and game.winner >= 0:
 		# Mehrere Menschen am Gerät: Für die einen ist es ein Sieg, für die anderen nicht – der Name sagt es allen.
-		title = tr("%s gewinnt!" % str(names[game.winner]))
-	_txt(UITheme.font_title(), Vector2(p.position.x + 20, p.position.y + 52), title, 32,
+		title = tr("%s gewinnt!") % str(names[game.winner])
+	_txt(UITheme.font_title(), Vector2(p.position.x + 20, p.position.y + 52), title, _fit(UITheme.font_title(), title, 32, p.size.x - 48),
 		UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, p.size.x - 40)
 	var order: Array = range(names.size())
 	order.sort_custom(func(a, b): return game.vp(a) > game.vp(b) or (game.vp(a) == game.vp(b) and a == game.winner))
@@ -702,9 +876,10 @@ func _over() -> void:
 		if i == game.winner:
 			draw_rect(Rect2(p.position.x + 24, y - 2, p.size.x - 48, 42), Color(UITheme.GOLD_LIGHT, 0.12))
 		_tex(KtArt.shield(_people_id(i), 36.0), Vector2(p.position.x + 56, y + 19), 36.0)
-		_txt(UITheme.font_bold(), Vector2(p.position.x + 88, y + 27), str(names[i]), 21, UITheme.GOLD_LIGHT if is_local(i) else UITheme.PARCHMENT)
+		_txt(UITheme.font_bold(), Vector2(p.position.x + 88, y + 27), str(names[i]), _fit(UITheme.font_bold(), str(names[i]), 21, p.size.x - 180),
+			UITheme.GOLD_LIGHT if is_local(i) else UITheme.PARCHMENT)
 		_tex(KtArt.seal(34.0), Vector2(p.end.x - 58, y + 19), 34.0)
-		_txt(UITheme.font_bold(), Vector2(p.end.x - 78, y + 27), str(game.vp(i)), 19, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, 40)
+		_txt(UITheme.font_bold(), Vector2(p.end.x - 78, y + 27), str(game.vp(i)), _fit(UITheme.font_bold(), str(game.vp(i)), 19, 26), UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, 40)
 	_rows(over_rows, over_row, over_sel)
 
 
@@ -715,15 +890,22 @@ func _draw() -> void:
 	if game.phase != "setup":
 		_storm()
 		_sites()
-	for f in _flights:
-		var t: float = f.t
-		var p: Vector2 = f.from.lerp(f.to, t * t * (3.0 - 2.0 * t)) + Vector2(0, -sin(t * PI) * 60.0)
-		draw_circle(p + Vector2(3, 9), 11.0, Color(0.04, 0.03, 0.01, 0.25), true, -1.0, true)
-		_tex(Res.icon(int(f.res)), p, 26.0)
 	_head()
 	for i in names.size():
 		_tile(i)
 	draw_texture_rect(_shade, Rect2(0, size.y - 64, size.x, 64), false)
+	# Fliegende Münzen über den Tafeln: dasselbe Bild auf dieselbe Art gezeichnet wie das Symbol, in dem sie aufgehen.
+	for f in _flights:
+		var q := flight_pose(f)
+		var sh := CoinFlight.shadow(float(q.h))
+		if float(q.shade) > 0.0:
+			draw_circle(q.pos + Vector2(3, sh.x), float(q.px) * 0.42 * sh.y, Color(0.04, 0.03, 0.01, sh.z * float(q.shade) * float(q.alpha)), true, -1.0, true)
+		if float(q.rot) != 0.0:
+			draw_set_transform(q.pos, float(q.rot), Vector2.ONE)
+			_tex(Res.icon(int(f.res)), Vector2.ZERO, float(q.px), Color(1, 1, 1, float(q.alpha)))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:
+			_tex(Res.icon(int(f.res)), q.pos, float(q.px), Color(1, 1, 1, float(q.alpha)))
 	# Je Mensch am Gerät: Knöpfe, Cursor, Bauring, Handel. Die Felder dieser Oberfläche (me, cursor_*, ring_*,
 	# trade_*) gelten dabei der Reihe nach jeder Hand; danach wieder der, die der Bildschirm geladen hat.
 	var list: Array = hands if not hands.is_empty() else [null]

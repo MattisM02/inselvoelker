@@ -331,6 +331,7 @@ func _begin() -> void:
 		hud.device_kind = str(hands[0].device_kind)
 		_mark_leads()
 	_canvas.add_child(hud)
+	hud.coin_landed.connect(_on_coin_landed)
 	game.event.connect(_on_game_event)
 	InputRouter.pressed.connect(_on_pressed)
 	InputRouter.pointer_moved.connect(_on_pointer)
@@ -1005,11 +1006,10 @@ func _trade_input(cmd: StringName, dir: Vector2) -> void:
 func _on_game_event(kind: String, d: Dictionary) -> void:
 	match kind:
 		"harvest":
-			hud.fly(view.screen_pos("vertex", int(d.home)), int(d.player), int(d.res))
-			if is_local(int(d.player)):
-				Audio.play("res_%s" % Res.KEYS[int(d.res)], -10.0)
+			# Der Ton kommt, wenn die Münze in ihrem Symbol aufgeht (_on_coin_landed).
+			hud.fly(view.screen_pos("vertex", int(d.home)), int(d.player), int(d.res), ["vertex", int(d.home)])
 		"fish":
-			hud.fly(view.screen_pos("vertex", int(d.at)), int(d.player), int(d.res))
+			hud.fly(view.screen_pos("vertex", int(d.at)), int(d.player), int(d.res), ["vertex", int(d.at)])
 		"built":
 			_view_dirty = true
 			_spots_dirty = true
@@ -1058,6 +1058,13 @@ func _on_game_event(kind: String, d: Dictionary) -> void:
 			_all(_close_panels)
 			_view_dirty = true
 			Audio.play("win" if is_local(int(d.player)) else "notify")
+
+
+## Eine Münze ist an der Tafel angekommen: leiser Ton für die Menschen an diesem Gerät, bei mehreren kurz
+## hintereinander ansteigend.
+func _on_coin_landed(player: int, r: int, streak: int) -> void:
+	if is_local(player) and mode != "over":
+		Audio.play("res_%s" % Res.KEYS[r], -10.0, 1.0 + 0.05 * mini(streak, 6))
 
 
 # --- Online -----------------------------------------------------------------------
