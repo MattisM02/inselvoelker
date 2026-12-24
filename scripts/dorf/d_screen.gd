@@ -252,6 +252,9 @@ func _process(delta: float) -> void:
 		steuerung.rest()
 	_aim()
 	ton.ohr = world.cam_at
+	# Atmosphäre: Wind beim Rauszoomen, Vögel am Tag, Grillen abends, Regen und Sturm; Boden-Geräusche weiter weg dumpfer.
+	var w: Dictionary = world.wetter.stand()
+	ton.umgebung(world.cam_dist, world.hour, str(w.get("art", "klar")), float(w.get("staerke", 1.0)), game.biome_at(world.cam_at.x, world.cam_at.y))
 	world.update(_acc / STEP, delta, running)
 
 
@@ -315,6 +318,9 @@ func _aim() -> void:
 		var b := game.building(int(target.t))
 		if int(b.p) != me or (bool(b.done) and not game.btype(b).has("res") and not game.btype(b).has("craft")):
 			target = {}
+	if target != hud.hover and not target.is_empty() and str(target.tk) == "b":
+		# Neues eigenes Gebäude unter dem Zeiger.
+		ton.melde("gebaeude_gewaehlt", {"p": me, "art": str(game.building(int(target.t)).type)})
 	hud.hover = target
 	if target.is_empty():
 		world.mark("", -1)
@@ -534,6 +540,8 @@ func _choose(i: int) -> void:
 	hud.pal_sel = -1
 	hud.ghost = kind
 	hud.bar_sel = -1
+	if kind == "banner":
+		ton.melde("einheit_gewaehlt", {"p": me, "volk": str(game.players[me].people)})
 	_ghost_rot = 0
 	Audio.play("ui_confirm")
 
@@ -670,7 +678,10 @@ func _place() -> void:
 func _send() -> void:
 	if hud.hover.is_empty():
 		return
-	if not game.cmd(me, "send", [str(hud.hover.tk), int(hud.hover.t)]):
+	if game.cmd(me, "send", [str(hud.hover.tk), int(hud.hover.t)]):
+		# Der Insulaner, der losgeht, antwortet (der Befehl selbst klingt über den Bus: sent).
+		ton.melde("bewohner_gewaehlt", {"p": me, "volk": str(game.players[me].people)})
+	else:
 		Audio.play("not_allowed")
 
 
