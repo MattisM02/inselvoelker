@@ -333,11 +333,19 @@ func _test_netze() -> void:
 			gut = gut and uv[i].x >= 0.0 and uv[i].x < float(netze[name][1]) and uv[i].y >= 0.0 and uv[i].y <= 3.0
 			gut = gut and uv2[i].x >= 0.0 and uv2[i].x <= float(P.WZ_KIEPE)
 		_ok(gut, "%s: Gelenk, Maske oder Werkzeug einer Ecke ungültig" % name)  # i18n: aus
+		# Web/iPad (GLES3): Die Farbe muss roh in CUSTOM0 stecken, COLOR allein wird dort schwarz (Instanzfarbe 0).
+		var roh = arrays[Mesh.ARRAY_CUSTOM0]
+		var farbig: bool = roh != null and (roh as PackedByteArray).size() == uv.size() * 4
+		if farbig:
+			for i in range(3, (roh as PackedByteArray).size(), 4):
+				farbig = farbig and (roh as PackedByteArray)[i] == 255
+		_ok(farbig, "%s: Farbe fehlt in CUSTOM0 (Web zeigt die Figur schwarz)" % name)  # i18n: aus
 		var rand := mesh.get_aabb()
 		_ok(rand.position.y > -0.02, "%s: reicht in der Ruhepose unter den Boden" % name)  # i18n: aus
 	var hoch := FigNetz.insulaner(Color("#E07A2E"), "circle").get_aabb().end.y
 	_ok(hoch > 1.6 and hoch < 2.0, "Insulaner ist %.2f hoch" % hoch)  # i18n: aus
 	_ok(FigNetz.insulaner(Color("#E07A2E"), "circle") == FigNetz.insulaner(Color("#E07A2E"), "circle"), "Mesh wird nicht wiederverwendet")  # i18n: aus
+	_ok("CUSTOM0" in FigRig.SHADER and "RENDERER_COMPATIBILITY" in FigRig.SHADER, "Shader liest CUSTOM0 nicht oder rechnet im Web doppelt um")  # i18n: aus
 
 
 func _test_schar() -> void:

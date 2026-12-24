@@ -78,6 +78,19 @@
 		console.warn('CSP-Verstoss: ' + e.violatedDirective + ' ' + (e.blockedURI || '(eingebettet)'));
 	});
 
+	// Safari am iPad ignoriert user-scalable=no und zoomt die ganze Seite, wenn zwei Finger spreizen (das Spiel nutzt
+	// Zwei-Finger-Gesten für die Kamera): Bild riesig, Ränder abgeschnitten, Tippen trifft daneben. Darum diese
+	// Seitengesten abfangen; die Touch-Ereignisse selbst bekommt das Spiel weiter.
+	['gesturestart', 'gesturechange', 'gestureend'].forEach(function (n) {
+		document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false });
+	});
+	document.addEventListener('touchmove', function (e) {
+		if (e.touches.length > 1 || (e.scale && e.scale !== 1)) {
+			e.preventDefault();
+		}
+	}, { passive: false });
+	document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
+
 	Object.freeze(web);
 	window.ivWeb = web;
 }());

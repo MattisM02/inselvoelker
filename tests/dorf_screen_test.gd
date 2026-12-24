@@ -1184,32 +1184,73 @@ func _touch_play() -> void:
 	_finger(mid - Vector2(60, 0), false, 0)
 	await frames(2)
 	check(scr.world.view_kam(0).dist < dist - 0.5, "zwei Finger auseinander zoomen heran")
-	# Bauen: Platz antippen zeigt den Grundriss, zweites Tippen baut; Drehen und Zurück über Fingerknöpfe.
+	# Bauen wie Clash of Clans: Tippen und Ziehen verschieben nur das Bauteil, erst das Häkchen baut, X verwirft.
 	await get_tree().create_timer(0.45).timeout
 	g.players[0].res = [60, 60, 60, 60, 60]
 	var hut: int = scr.hud.slots.find("huette")
 	await _tap(scr.hud.bar_rect(hut).get_center())
 	eq(scr.hud.ghost, "huette", "Tippen auf den Platz der Hütte nimmt sie in die Hand")
+	var ai := DHud.FINGER_CMDS.find(&"accept")
+	check(scr.hud.finger_shown(ai), "Häkchen ist da, solange ein Bauteil in der Hand ist")
+	check(scr.hud.finger_rect(ai).size.x >= 44.0 and scr.hud.finger_rect(ai).size.y >= 44.0, "Häkchen mindestens 44 Punkte")
 	var spot := free_spot("huette")
 	look_at(spot)
 	var sp: Vector2 = scr.world.screen_of(spot, 0.0)
 	var before := g.buildings.size()
 	await _tap(sp)
-	check(scr._ghost_valid and scr._ghost_at.distance_to(spot) < 2.0, "erstes Tippen setzt den Grundriss")
-	eq(g.buildings.size(), before, "noch nicht gebaut")
+	check(scr._ghost_valid and scr._ghost_at.distance_to(spot) < 2.0, "Tippen legt den Grundriss dorthin")
+	eq(g.buildings.size(), before, "Tippen baut nie")
+	await _tap(sp)
+	eq(g.buildings.size(), before, "auch ein zweites Tippen baut nicht")
 	var ri := DHud.FINGER_CMDS.find(&"rb")
 	await _tap(scr.hud.finger_rect(ri).get_center())
 	eq(scr._ghost_rot, 1, "Fingerknopf dreht den Grundriss")
 	check(scr._ghost_at.distance_to(spot) < 2.0, "der Grundriss bleibt am getippten Ort")
-	await _tap(sp)
-	eq(g.buildings.size(), before + 1, "zweites Tippen baut")
-	if scr.hud.ghost != "":
-		await _tap(scr.hud.finger_rect(DHud.FINGER_CMDS.find(&"back")).get_center())
-	eq(scr.hud.ghost, "", "Zurück legt das Bauteil weg")
+	# Auf dem Bauteil aufsetzen und ziehen: es folgt dem Finger; Loslassen platziert nicht.
+	var spot2 := spot + Vector2(3.0, 2.0)
+	var sp2: Vector2 = scr.world.screen_of(spot2, 0.0)
+	_finger(sp, true)
+	var steps := 8
+	for k in steps:
+		_finger_drag(sp.lerp(sp2, float(k) / steps), sp.lerp(sp2, float(k + 1) / steps))
+	_finger(sp2, false)
+	scr._aim()
+	check(scr._ghost_at.distance_to(spot) > 0.5, "Ziehen am Bauteil verschiebt es")
+	eq(g.buildings.size(), before, "Loslassen platziert nicht")
+	eq(scr.hud.ghost, "huette", "das Bauteil bleibt in der Hand")
+	await get_tree().create_timer(0.45).timeout
+	var moved: Vector2 = scr._ghost_at
+	var sp3: Vector2 = scr.world.screen_of(moved, 0.0)
+	_finger(sp3, true)
+	for k in 4:
+		_finger_drag(sp3 + Vector2(k * 10.0, 0), sp3 + Vector2((k + 1) * 10.0, 0))
+	_finger(sp3 + Vector2(40, 0), false)
+	scr._aim()
+	check(scr._ghost_at.distance_to(moved) > 0.05, "erneut greifen und verschieben geht beliebig oft")
+	eq(g.buildings.size(), before, "wieder nichts gebaut")
+	# Ungültiger Platz (Baum): Häkchen gesperrt.
+	var bad := Vector2(tree.x, tree.z)
+	look_at(bad)
+	await _tap(scr.world.screen_of(bad, 0.0))
+	check(not scr._ghost_valid and not scr.hud.ghost_ok, "Platz auf dem Baum ist ungültig")
+	await _tap(scr.hud.finger_rect(ai).get_center())
+	eq(g.buildings.size(), before, "gesperrtes Häkchen baut nicht")
+	# Gültiger Platz: Häkchen baut.
+	look_at(spot)
+	await _tap(scr.world.screen_of(spot, 0.0))
+	check(scr._ghost_valid, "gültiger Platz")
+	await _tap(scr.hud.finger_rect(ai).get_center())
+	eq(g.buildings.size(), before + 1, "Häkchen platziert")
+	# X verwirft.
+	if scr.hud.ghost == "":
+		await _tap(scr.hud.bar_rect(hut).get_center())
+	await _tap(scr.hud.finger_rect(DHud.FINGER_CMDS.find(&"back")).get_center())
+	eq(scr.hud.ghost, "", "X legt das Bauteil weg")
+	eq(g.buildings.size(), before + 1, "X baut nicht")
 	var hits: Array = []
 	for i in DHud.FINGER_CMDS.size():
 		hits.append(scr.hud.finger_rect(i).size.x >= 44.0 and scr.hud.finger_rect(i).size.y >= 44.0)
-	eq(hits, [true, true, true], "Fingerknöpfe mindestens 44 Punkte")
+	eq(hits, [true, true, true, true], "Fingerknöpfe mindestens 44 Punkte")
 	eq(scr.hud.layout_findings(), [] as Array[String], "feste Flächen mit Fingerknöpfen")
 	InputRouter.set_touch_mode(false)
 

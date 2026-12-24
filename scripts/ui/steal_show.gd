@@ -22,6 +22,8 @@ const CARD := Vector2(96, 134)
 ## Gezogene Karte: Mitte über dem Fächer, etwas größer.
 const PULL_AT := Vector2(320, 112)
 const PULL_SCALE := 1.45
+## Kleinster Maßstab des Fächers (Karte dann 48×67: für den Finger noch groß genug).
+const MIN_SCALE := 0.5
 const BLUR_IN := 0.3
 const BLUR_OUT := 0.4
 const DEAL_SECONDS := 0.42
@@ -107,6 +109,8 @@ var _res := -1
 var _target_fn := Callable()
 var _fly_from := Vector2.ZERO
 var _hover_victim := -1
+## Maßstab von Fächer und Karten: 1 auf großem Bild, kleiner, wenn die Fläche (Handy quer, Finger-Anhebung) nicht reicht.
+var _k := 1.0
 
 var _fade: ColorRect
 var _ui: Control
@@ -117,6 +121,7 @@ var _who: Label
 var _stage: Control
 var _keys: HBoxContainer
 var _caption: Label
+var _foot: Control
 
 
 func _init() -> void:
@@ -160,7 +165,8 @@ func _init() -> void:
 	_stage.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_stage.draw.connect(_draw_stage)
 	_box.add_child(_stage)
-	var foot := Control.new()
+	_foot = Control.new()
+	var foot := _foot
 	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	foot.custom_minimum_size = Vector2(STAGE.x, 34)
 	_box.add_child(foot)
@@ -172,6 +178,27 @@ func _init() -> void:
 	_keys.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	foot.add_child(_keys)
 	_apply_blur()
+	_fit()
+
+
+## Maßstab des Fächers für eine sichtbare Fläche (Canvas-Punkte): ganz, wenn sie reicht, sonst bis MIN_SCALE kleiner.
+static func scale_for(vp: Vector2) -> float:
+	return clampf(minf((vp.y - 116.0) / STAGE.y, (vp.x - 24.0) / STAGE.x), MIN_SCALE, 1.0)
+
+
+## Fächer an die Bildfläche anpassen (Kopf 56 + Fuß 34 + Abstände ≈ 116 Punkte gehören dazu).
+func _fit() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var vp := Vector2(1280, 720)
+	if tree != null and tree.root != null:
+		vp = tree.root.get_visible_rect().size
+	var k := scale_for(vp)
+	if is_equal_approx(k, _k) and _stage.custom_minimum_size != STAGE:
+		return
+	_k = k
+	_stage.custom_minimum_size = STAGE * _k
+	_foot.custom_minimum_size = Vector2(STAGE.x * _k, 34)
+	_stage.queue_redraw()
 
 
 ## Ein Gegner (Volk, Farbe, Name, Kartenzahl).
@@ -269,10 +296,16 @@ func hover(pos: Vector2) -> StringName:
 			if m.get_global_rect().grow(4).has_point(pos):
 				_hover_victim = i
 				return &"victim" if i != _vi else &""
-	var local := pos - _stage.global_position
+	var local := (pos - _stage.global_position) / _k
 	# Rechts liegt oben: von rechts nach links prüfen.
 	for i in range(_n - 1, -1, -1):
 		if _card_hit(i, local):
+			var router := _router()
+			if router != null and bool(router.touch_pointer):
+				# Finger: erstes Tippen hebt die Karte, das zweite auf dieselbe Karte zieht sie (wie auf dem Brett).
+				if router.claim_board("k" + str(_vi) + "_" + str(i)) and i != _index:
+					_select(i)
+				return &""
 			if i != _index:
 				_select(i)
 			return &"accept"
@@ -351,10 +384,11 @@ func _set_phase(p: String) -> void:
 	_phase = p
 	_t = 0.0
 	if p == "fly":
-		_fly_from = _stage.global_position + PULL_AT
+		_fly_from = _stage.global_position + PULL_AT * _k
 
 
 func _process(delta: float) -> void:
+	_fit()
 	_t += delta
 	_deal_t += delta
 	# Blur weich ein (geöffnet) und weich aus (beim Flug).
@@ -532,7 +566,7 @@ func _draw_taken() -> void:
 				var lift := clampf(_fly_from.distance_to(to) * 0.2, 30.0, 140.0)
 				var ctrl := _fly_from + Vector2((to.x - _fly_from.x) * 0.3, -lift)
 				var g := _fly_from.lerp(ctrl, e).lerp(ctrl.lerp(to, e), e)
-				pos = g - _stage.global_position
+				pos = (g - _stage.global_position) / _k
 				sc = Vector2.ONE * lerpf(PULL_SCALE, 0.42, e)
 				ang = sin(e * PI) * 0.18 * (1.0 if to.x >= _fly_from.x else -1.0)
 				alpha = 1.0 - smoothstep(0.82, 1.0, k)
@@ -547,7 +581,7 @@ static func _ease(k: float) -> float:
 
 ## Karte mit Mitte pos: face < 0 Rückseite (Rand in Gegnerfarbe), sonst die Rohstoffkarte. shade: Dunkel beim Kippen.
 func _draw_card(pos: Vector2, ang: float, sc: Vector2, alpha: float, face: int, lifted: bool, shade := 0.0) -> void:
-	_stage.draw_set_transform(pos, ang, sc)
+	_stage.draw_set_transform(pos * _k, ang, sc * _k)
 	var r := Rect2(-CARD * 0.5, CARD)
 	var shadow := StyleBoxFlat.new()
 	shadow.bg_color = Color(0, 0, 0, (0.4 if lifted else 0.3) * alpha)
@@ -602,6 +636,11 @@ static func _soft_shadow(l: Label) -> void:
 	l.add_theme_constant_override("shadow_offset_x", 0)
 	l.add_theme_constant_override("shadow_offset_y", 2)
 	l.add_theme_constant_override("shadow_outline_size", 8)
+
+
+static func _router() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null(^"InputRouter") if tree != null else null
 
 
 ## Ton über den Audio-Autoload (zur Laufzeit gesucht: Tests laden dieses Skript ohne Autoloads).
