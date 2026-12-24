@@ -66,6 +66,8 @@ REIHEN = [
      False, "Regel-Invarianten über Zufallspartien, Archipel"),
     ("netz_fuzz", ["-s", "res://tests/net_fuzz_test.gd"], 600, False, 1, False,
      "kaputte, zu große, fremde Nachrichten an den Host"),
+    ("netz_browserweg", ["-s", "res://tests/web_weg_test.gd"], 300, False, 1, False,
+     "Spielprotokoll über einen Relay-Dienst wie web/dienst: Mitschnitt, falscher Code, Wiederholung, Müll, Flut"),
     ("save", ["res://tests/save_test.tscn"], 900, False, 1, False,
      "Spielstände mit echter Hauptszene: Speichern, Fortsetzen, Überschreiben, beschädigte Datei"),
     ("testpartie", ["res://tests/testpartie_test.tscn"], 900, False, 1, False,
