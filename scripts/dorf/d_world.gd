@@ -25,10 +25,12 @@ const ROCK_TINT := Color("#9a988f")
 const PATH := Color("#cdb994")
 const MAX_PEOPLE := 80
 ## Höhere Kamera (Mattis 24.12.2026): erhöhter, leicht schräger Blick über ein größeres Stück Land.
-const PITCH_MIN := 38.0
-const PITCH_MAX := 70.0
-const DIST_MIN := 22.0
-const DIST_MAX := 175.0
+## Rechenmodell der Kamera (weiche Fahrten, Grenzen, nie im Boden): d_kamera.gd; Eingaben: d_steuerung.gd.
+const DKamera = preload("res://scripts/dorf/d_kamera.gd")
+const PITCH_MIN := DKamera.PITCH_MIN
+const PITCH_MAX := DKamera.PITCH_MAX
+const DIST_MIN := DKamera.DIST_MIN
+const DIST_MAX := DKamera.DIST_MAX
 
 var game: DGame
 var reduced := false
@@ -94,11 +96,28 @@ var modes := {}
 var camera: Camera3D
 var sun: DirectionalLight3D
 ## Kamera: Blickpunkt am Boden, Drehung, Neigung (Grad über dem Boden), Abstand.
-var cam_at := Vector2.ZERO
-var cam_yaw := 0.6
-var cam_pitch := 52.0
-var cam_dist := 62.0
-var _cam_now := {}
+## Das Ziel liegt im Kameramodell (kam); das Bild folgt ihm weich.
+var kam := DKamera.new()
+var cam_at: Vector2:
+	get:
+		return kam.at
+	set(v):
+		kam.at = v
+var cam_yaw: float:
+	get:
+		return kam.yaw
+	set(v):
+		kam.yaw = v
+var cam_pitch: float:
+	get:
+		return kam.pitch
+	set(v):
+		kam.pitch = v
+var cam_dist: float:
+	get:
+		return kam.dist
+	set(v):
+		kam.dist = v
 
 var _colors: Array = []
 var _bodies: Array = []
@@ -138,7 +157,7 @@ func build(g: DGame) -> void:
 	_build_people()
 	_build_marker()
 	camera = Camera3D.new()
-	camera.fov = 36.0
+	camera.fov = DKamera.FOV
 	camera.near = 0.3
 	camera.far = 600.0
 	add_child(camera)
@@ -1271,42 +1290,22 @@ func ghost(type: String, at := Vector2.ZERO, rot := 0, ok := true, p := 0) -> vo
 # --- Kamera -----------------------------------------------------------------------
 
 func clamp_camera() -> void:
-	cam_pitch = clampf(cam_pitch, PITCH_MIN, PITCH_MAX)
-	cam_dist = clampf(cam_dist, DIST_MIN, DIST_MAX)
-	var limit := game.play_r - 3.0
-	if cam_at.length() > limit:
-		cam_at = cam_at.normalized() * limit
+	kam.limit = game.play_r - 3.0
+	kam.bound()
 
 
 func _place_camera(snap := false, delta := 0.0) -> void:
-	clamp_camera()
-	var want := {"at": cam_at, "yaw": cam_yaw, "pitch": cam_pitch, "dist": cam_dist}
-	if snap or _cam_now.is_empty():
-		_cam_now = want
-	else:
-		var k := 1.0 - exp(-delta * 12.0)
-		_cam_now.at = (_cam_now.at as Vector2).lerp(cam_at, k)
-		_cam_now.yaw = lerp_angle(float(_cam_now.yaw), cam_yaw, k)
-		_cam_now.pitch = lerpf(float(_cam_now.pitch), cam_pitch, k)
-		_cam_now.dist = lerpf(float(_cam_now.dist), cam_dist, k)
-	var at: Vector2 = _cam_now.at
-	var focus := Vector3(at.x, ground(at.x, at.y), at.y)
-	var pitch := deg_to_rad(float(_cam_now.pitch))
-	var yaw := float(_cam_now.yaw)
-	var back := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch))
-	var eye := focus + back * float(_cam_now.dist)
-	# Nie unter den Boden (Hügel hinter der Kamera).
-	eye.y = maxf(eye.y, ground(eye.x, eye.z) + 1.5)
-	camera.position = eye
-	camera.look_at(focus, Vector3.UP)
+	kam.limit = game.play_r - 3.0
+	kam.ground = ground
+	kam.step(delta, snap)
+	camera.position = kam.eye
+	camera.look_at(kam.focus, Vector3.UP)
 
 
 ## Verschiebt den Blickpunkt in Blickrichtung (v: x rechts, y nach vorn, in Welteinheiten).
 func pan(v: Vector2) -> void:
-	var fwd := Vector2(-sin(cam_yaw), -cos(cam_yaw))
-	var right := Vector2(cos(cam_yaw), -sin(cam_yaw))
-	cam_at += right * v.x + fwd * v.y
-	clamp_camera()
+	kam.limit = game.play_r - 3.0
+	kam.pan(v)
 
 
 ## Bodenpunkt unter einem Bildpunkt (Schnitt des Sehstrahls mit dem Gelände); null, wenn der Strahl in den Himmel geht.

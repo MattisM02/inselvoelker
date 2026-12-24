@@ -22,10 +22,8 @@ const Res = preload("res://scripts/core/res.gd")
 const STEP := 1.0 / DGame.TICKS_PER_SECOND
 ## Gerät eines Platzes, den niemand an diesem Rechner spielt (wie test_setup.gd).
 const BOT_DEVICE := -10
-## Kamera: Welteinheiten je Sekunde beim Schwenken (bei Abstand 30), Drehung und Zoom je Sekunde am Stick.
-const PAN_SPEED := 22.0
-const TURN_SPEED := 1.9
-const ZOOM_SPEED := 26.0
+## Kamera: Rechenmodell in d_kamera.gd (world.kam), Eingaben in d_steuerung.gd.
+const DSteuerung = preload("res://scripts/dorf/d_steuerung.gd")
 const HELP_LINES: Array = [
 	"Aufbau (Vorschau): Baue auf der Lichtung ein Dorf. Zeige auf Baum, Fels, Lehmgrube oder Korn und schicke einen freien Insulaner; er trägt den Rohstoff ins Lager.",
 	"Bauen: Gebäude in der Leiste wählen, Platz zeigen, setzen. Bezahlt wird sofort, ein Insulaner baut fertig.",
@@ -42,6 +40,7 @@ var options := {}
 var game: DGame
 var world: DWorld
 var hud: DHud
+var steuerung: DSteuerung
 var me := 0
 ## Computer-Dörfer: Platz -> DBot (d_bot.gd).
 var bots := {}
@@ -114,6 +113,7 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 			break
 	_saved_tick = game.tick
 	_begin()
+	steuerung.home = game.players[me].start
 	world.cam_at = game.players[me].start
 	world._place_camera(true)
 	if resumed and view.has("x"):
@@ -159,14 +159,23 @@ func _begin() -> void:
 	hud.game = game
 	hud.me = me
 	hud.device_kind = "keyboard" if _device == InputRouter.KEYBOARD else "pad"
+	hud.pad_kind = InputRouter.device_kind(_device)
 	hud.reticle = true
 	_canvas.add_child(hud)
+	steuerung = DSteuerung.new()
+	steuerung.kam = world.kam
+	steuerung.view = func() -> Vector2: return hud.size
+	steuerung.covered = _no_ground_click
+	steuerung.ground_at = world.ground_at
+	add_child(steuerung)
 	game.event.connect(_on_game_event)
 	InputRouter.pressed.connect(_on_pressed)
 	InputRouter.released.connect(_on_released)
 	InputRouter.pointer_moved.connect(_on_pointer)
 	InputRouter.wheel.connect(_on_wheel)
 	InputRouter.pointer_drag.connect(_on_drag)
+	InputRouter.camera_home.connect(_on_camera_home)
+	InputRouter.touch_gesture.connect(_on_touch_gesture)
 	Audio.attach(null)
 	Audio.set_music(music_mood())
 
@@ -175,7 +184,7 @@ func _exit_tree() -> void:
 	if game != null and game.event.is_connected(_on_game_event):
 		game.event.disconnect(_on_game_event)
 	for pair in [[InputRouter.pressed, _on_pressed], [InputRouter.released, _on_released], [InputRouter.pointer_moved, _on_pointer], [InputRouter.wheel, _on_wheel],
-			[InputRouter.pointer_drag, _on_drag]]:
+			[InputRouter.pointer_drag, _on_drag], [InputRouter.camera_home, _on_camera_home], [InputRouter.touch_gesture, _on_touch_gesture]]:
 		if pair[0].is_connected(pair[1]):
 			pair[0].disconnect(pair[1])
 
@@ -232,25 +241,23 @@ func _process(delta: float) -> void:
 		if game.tick - _saved_tick >= AUTOSAVE_TICKS and saves():
 			save_now()
 		_camera_input(delta)
+	else:
+		steuerung.rest()
 	_aim()
 	world.update(_acc / STEP, delta, running)
 
 
-## Schwenken (Tasten, linker Stick), Drehen und Zoomen (rechter Stick). Die Leiste hält die Richtungstasten fest.
+## Kamerafahrt je Bild (d_steuerung.gd). Die Leiste hält die Richtungstasten fest.
 func _camera_input(delta: float) -> void:
-	var move := Vector2.ZERO
-	if hud.bar_sel < 0 and not (hud.pal_open and hud.pal_sel >= 0):
-		move = InputRouter.nav_vector(InputRouter.KEYBOARD)
-		for d in InputRouter.connected_joypads():
-			move += InputRouter.nav_vector(int(d))
-		move = move.limit_length(1.0)
-	if move != Vector2.ZERO:
-		world.pan(Vector2(move.x, -move.y) * PAN_SPEED * (world.cam_dist / 30.0) * delta)
-	var turn := InputRouter.camera_vector_all()
-	if turn != Vector2.ZERO:
-		world.cam_yaw -= turn.x * TURN_SPEED * delta
-		world.cam_dist += turn.y * ZOOM_SPEED * delta
-		world.clamp_camera()
+	steuerung.tick(delta, hud.bar_sel < 0 and not (hud.pal_open and hud.pal_sel >= 0))
+
+
+## Gilt ein Klick an dieser Stelle nicht dem freien Boden? (Oberfläche, Bauteil am Zeiger, Ziel, Pause.)
+func _no_ground_click(pos: Vector2) -> bool:
+	if is_paused() or hud.ghost != "" or hud.covers(pos):
+		return true
+	var at = world.ground_at(pos)
+	return at == null or not world.target_at(at, 1.6).is_empty()
 
 
 func _cursor() -> Vector2:
@@ -341,23 +348,30 @@ func _on_pointer(pos: Vector2) -> void:
 		InputRouter.claim_pointer(&"accept", &"x")
 
 
-func _on_wheel(step: int, _pos: Vector2) -> void:
+func _on_wheel(step: int, pos: Vector2) -> void:
 	if world != null and not is_paused():
-		world.cam_dist *= 1.0 - 0.1 * step
-		world.clamp_camera()
+		steuerung.on_wheel(step, pos)
 
 
-## Linksziehen verschiebt den Boden unter dem Zeiger, Rechts- oder Mittelziehen dreht und neigt die Kamera.
-func _on_drag(button: int, rel: Vector2, _pos: Vector2) -> void:
+## Linksziehen greift den Boden unter dem Zeiger, Rechts- oder Mittelziehen dreht und neigt die Kamera.
+func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
+	if world != null and not is_paused():
+		steuerung.on_drag(button, rel, pos)
+
+
+func _on_touch_gesture(from_center: Vector2, to_center: Vector2, scale: float, angle: float) -> void:
+	if world != null and not is_paused():
+		steuerung.on_gesture(from_center, to_center, scale, angle)
+
+
+## Zurück zum Dorf (Pos1, Doppelklick Mitte, LB halten, Doppeltippen). Mit einem Bauteil am Zeiger drehen
+## LB/RB das Bauteil: Dann fährt das Halten nicht heim.
+func _on_camera_home(device: int) -> void:
 	if world == null or is_paused():
 		return
-	if button == MOUSE_BUTTON_LEFT:
-		var k := world.cam_dist / 620.0
-		world.pan(Vector2(-rel.x, rel.y) * k)
-	else:
-		world.cam_yaw -= rel.x * 0.006
-		world.cam_pitch += rel.y * 0.18
-		world.clamp_camera()
+	if hud.ghost != "" and steuerung._is_held(device, &"lb"):
+		return
+	steuerung.go_home()
 
 
 func _on_pressed(device: int, cmd: StringName) -> void:
@@ -371,12 +385,13 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		return
 	# Der Zeiger bleibt bei der Maus, solange sie klickt oder nur die Kamera geschwenkt wird; jede andere Taste und
 	# jeder Controller zeigt mit dem Fadenkreuz in der Bildmitte.
-	var by_mouse := device == InputRouter.KEYBOARD and (InputRouter.mouse_active or cmd in InputRouter.DIRECTIONS or cmd in [&"lb", &"rb"])
+	var by_mouse := device == InputRouter.KEYBOARD and (InputRouter.mouse_active or cmd in InputRouter.DIRECTIONS or cmd in [&"lb", &"rb", &"lt", &"rt"])
 	if cmd != &"d_slot" and cmd != &"d_none" and cmd != &"d_pal" and not by_mouse:
 		_mouse = false
 		hud.bar_hover = -1
 		hud.pal_hover = -1
 	hud.device_kind = "keyboard" if device == InputRouter.KEYBOARD else "pad"
+	hud.pad_kind = InputRouter.device_kind(device)
 	match cmd:
 		&"d_slot":
 			_choose(hud.bar_hover)
@@ -417,11 +432,14 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				_recall()
 		&"lb", &"rb":
 			var dir := 1 if cmd == &"rb" else -1
+			var moved := steuerung.on_pressed(device, cmd, hud.ghost == "")
 			if hud.ghost != "":
 				_ghost_rot = posmod(_ghost_rot + dir, 8)
-			else:
-				world.cam_yaw += dir * PI * 0.25
-			Audio.play("ui_move")
+				moved = true
+			if moved:
+				Audio.play("ui_move")
+		&"lt", &"rt":
+			steuerung.on_pressed(device, cmd)
 		&"back":
 			if hud.ghost != "":
 				# Schmuck kommt aus der Tafel: Zurück führt wieder dorthin.
@@ -504,9 +522,11 @@ func _paintable(type: String) -> bool:
 	return bool(spec.get("path", false)) or float(spec.get("len", 0.0)) > 0.0
 
 
-func _on_released(_device: int, cmd: StringName) -> void:
+func _on_released(device: int, cmd: StringName) -> void:
 	if cmd == &"accept":
 		_painting = false
+	if steuerung != null and steuerung.on_released(device, cmd, hud.ghost == "" and not is_paused()):
+		Audio.play("ui_move")
 
 
 func _stop_ghost() -> void:
