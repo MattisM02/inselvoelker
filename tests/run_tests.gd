@@ -1232,6 +1232,14 @@ func test_steal_fan() -> void:
 			show._process(0.02)
 	check(show.finished(), "Animation endet, Blur ist aus")
 	show.free()
+	# Größe: auf 1280×720 ganz, auf iPad-Pro-Flächen (quer 1280×960, hoch 1280×1707) ganz, am Handy quer (676×312) kleiner.
+	var SS = load("res://scripts/ui/steal_show.gd")
+	eq(SS.scale_for(Vector2(1280, 720)), 1.0, "Fächer: 1280×720 ganz")
+	eq(SS.scale_for(Vector2(1280, 960)), 1.0, "Fächer: iPad quer ganz")
+	eq(SS.scale_for(Vector2(1280, 1707)), 1.0, "Fächer: iPad hoch ganz")
+	var small: float = SS.scale_for(Vector2(676, 312))
+	check(small < 1.0 and small >= SS.MIN_SCALE, "Fächer: kleine Fläche schrumpft (%.2f)" % small)
+	check(SS.STAGE.y * SS.scale_for(Vector2(844, 390)) + 116.0 <= 390.0 + 0.5 or SS.scale_for(Vector2(844, 390)) == SS.MIN_SCALE, "Fächer: Handy quer passt in die Höhe")
 	# Mehrere Gegner: Hoch/Runter wechselt, die Karten werden neu ausgeteilt.
 	var g = F.new()
 	root.add_child(g)
