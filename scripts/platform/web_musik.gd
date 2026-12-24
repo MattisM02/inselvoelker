@@ -84,7 +84,8 @@ func _drop_old(keep: String) -> void:
 static func _page_dir() -> String:
 	if not OS.has_feature("web"):
 		return ""
-	var href = JavaScriptBridge.eval("window.location.origin + window.location.pathname", true)  # i18n: aus
-	if not (href is String):
+	var web := JavaScriptBridge.get_interface("ivWeb")  # tools/web/iv_web.js
+	if web == null:
 		return ""
-	return href.substr(0, href.rfind("/") + 1)
+	var dir = web.ordner()
+	return dir if dir is String else ""
