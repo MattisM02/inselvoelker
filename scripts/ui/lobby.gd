@@ -49,6 +49,7 @@ const HexBoard := preload("res://scripts/core/hex_board.gd")
 const GameRules := preload("res://scripts/core/game.gd")
 const PlayerNames := preload("res://scripts/core/player_names.gd")
 const NameEntry := preload("res://scripts/ui/name_entry.gd")
+const TouchScale := preload("res://scripts/ui/touch_scale.gd")
 
 const BALANCE_PATH := "res://data/balance.json"
 const MAX_SEATS := 4
@@ -486,17 +487,23 @@ func open_name_entry(seat: int) -> void:
 	var device := int(st.device)
 	close_name_entry(device)
 	var e := NameEntry.new()
-	e.compact = true
+	# Finger (Handy): große Tafel mittig über der Lobby; die kleine in der Karte hätte Tasten von 20 Punkten.
+	var big := device == KEYBOARD and TouchScale.finger()
+	e.compact = not big
+	e.finger = big
 	e.typing = device == KEYBOARD
 	e.kind = InputRouter.device_kind(device)
-	e.setup("", str(st.get("name", "")), PlayerNames.default_name(seat))
+	e.setup(tr("Name für Spieler %d") % (seat + 1) if big else "", str(st.get("name", "")), PlayerNames.default_name(seat))
 	e.done.connect(func(n: String):
 		# Nur ein selbst gewählter Name bleibt am Platz (der Vorschlag richtet sich nach der Platznummer).
 		st["name"] = "" if n == e.suggestion else n
 		close_name_entry(device))
 	e.cancelled.connect(close_name_entry.bind(device))
 	_editors[device] = {"entry": e, "seat": st}
-	_cards[seat].panel.add_child(e)
+	if big:
+		add_child(e)
+	else:
+		_cards[seat].panel.add_child(e)
 	Audio.play("ui_confirm", -6.0)
 
 
@@ -532,7 +539,7 @@ func _place_name_entries() -> void:
 			_editors.erase(device)
 			continue
 		e.suggest(PlayerNames.default_name(seat))
-		if e.get_parent() != _cards[seat].panel:
+		if e.compact and e.get_parent() != _cards[seat].panel:
 			e.reparent(_cards[seat].panel, false)
 
 

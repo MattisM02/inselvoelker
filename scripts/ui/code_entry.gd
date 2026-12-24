@@ -15,6 +15,7 @@ signal closed
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 const NetCode = preload("res://scripts/net/net_code.gd")
+const TouchScale = preload("res://scripts/ui/touch_scale.gd")
 
 const KEY_ROWS: Array = [
 	["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
@@ -26,8 +27,11 @@ const KEY_ROWS: Array = [
 ## Tasten ohne Code-Zeichen (grau): Druck gibt nur einen Hinweis.
 const DEAD_KEYS := ["0", "1", "I", "L", "O", "U"]
 const KEY_PX := Vector2(60, 52)
+## Mit Finger: breitere, höhere Tasten (Platz in der Breite ist am Handy quer genug), damit kein Fehlgriff passiert.
+const TOUCH_KEY_PX := Vector2(100, 58)
 const DEAD_NOTE := "0, O, 1, I, L und U kommen im Code nicht vor."
 const HINT := "Graue Tasten: Diese Zeichen kommen in Codes nie vor."
+const INTRO := "Einladungscode vom Host eingeben:"
 ## Platz, den Rahmen, Ränder und Tastenhinweise des Menüs unter- und neben der Tafel brauchen.
 const RESERVED := Vector2(128, 150)
 ## Ein Feld des Codes und die ganze Zeile (feste Größe: nichts verschiebt sich beim Tippen).
@@ -43,6 +47,8 @@ var row := 0
 var col := 1
 ## Größe der Tafel (1 = normal); kleiner, wenn sie sonst nicht ins Bild passt.
 var fit := 1.0
+## Fingerform (beim Öffnen festgelegt): große Tasten, Einleitung entfällt (der Hinweis steht in der Meldungszeile).
+var finger := false
 var _text_l: Label
 ## Sechs Felder des kurzen Codes und das eine Feld für den langen Ersatzcode (liegt an derselben Stelle).
 var _slots: Array = []
@@ -56,6 +62,7 @@ var _rows: Array = []
 
 func _ready() -> void:
 	text = NetCode.normalize(text)
+	finger = TouchScale.finger()
 	if suggested and (text.length() == NetCode.SHORT_LENGTH or text.length() == NetCode.LONG_LENGTH):
 		row = KEY_ROWS.size() - 1
 		col = KEY_ROWS[row].size() - 1
@@ -71,7 +78,9 @@ func _ready() -> void:
 func _fit() -> void:
 	if not is_inside_tree():
 		return
-	var room := get_viewport().get_visible_rect().size - RESERVED * Vector2(1.0, UITheme.text_scale)
+	# Mit Finger ist die Tastenzeile darunter flacher (Knöpfe ohne Tastenbilder): weniger Rand.
+	var reserved := Vector2(RESERVED.x, 112.0) if finger else RESERVED
+	var room := get_viewport().get_visible_rect().size - reserved * Vector2(1.0, UITheme.text_scale)
 	_build(1.0)
 	var need := get_combined_minimum_size()
 	var k := clampf(minf(room.x / need.x, room.y / need.y), 0.4, 1.0)
@@ -91,10 +100,11 @@ func _build(k: float) -> void:
 	var head := UITheme.title_label("Online beitreten", roundi(28 * k))
 	head.draw.connect(UITheme.draw_head_divider.bind(head))
 	box.add_child(head)
-	var intro := UITheme.label("Einladungscode vom Host eingeben:", "small", UITheme.PARCHMENT_DIM)
-	_shrink(intro, k)
-	intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(intro)
+	if not finger:
+		var intro := UITheme.label(INTRO, "small", UITheme.PARCHMENT_DIM)
+		_shrink(intro, k)
+		intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(intro)
 	var field := Control.new()
 	field.custom_minimum_size = (FIELD_PX * k).round()
 	box.add_child(field)
@@ -150,7 +160,8 @@ func _build(k: float) -> void:
 			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			l.add_theme_font_override("font", UITheme.font_bold())
 			l.add_theme_font_size_override("font_size", roundi(UITheme.FS_LEAD * k))
-			var px := Vector2(KEY_PX.x * (1.6 if key == "⌫" else 3.6), KEY_PX.y) if r == KEY_ROWS.size() - 1 else KEY_PX
+			var kp := TOUCH_KEY_PX if finger else KEY_PX
+			var px := Vector2(kp.x * (1.6 if key == "⌫" else 3.6), kp.y) if r == KEY_ROWS.size() - 1 else kp
 			b.custom_minimum_size = (px * k).round()
 			b.add_child(l)
 			line.add_child(b)
@@ -161,7 +172,7 @@ func _build(k: float) -> void:
 	_shrink(_note, k)
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_note.custom_minimum_size = Vector2(620, 50) * k
+	_note.custom_minimum_size = Vector2(620, 36 if finger else 50) * k
 	box.add_child(_note)
 	set_note(_note_text, _note_warn)
 	_render()
@@ -214,7 +225,7 @@ func set_note(t: String, warn := true) -> void:
 	_note_text = t
 	_note_warn = warn
 	if _note != null:
-		_note.text = t if t != "" else HINT
+		_note.text = t if t != "" else (INTRO if finger else HINT)
 		_note.add_theme_color_override("font_color", UITheme.WARN if warn and t != "" else UITheme.PARCHMENT_DIM)
 
 
