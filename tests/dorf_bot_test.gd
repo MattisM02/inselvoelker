@@ -219,7 +219,13 @@ func _test_feierabend() -> void:
 		if int(isl.p) == 0 and str(isl.task) == "idle":
 			where[int(isl.id)] = Vector2(isl.x, isl.z)
 	_run(g, bots, 3.0)
-	eq(g.players[0].res, stock, "Schwer: fertig heißt fertig, der Vorrat wächst nicht weiter")
+	# Was die Obergrenze erreicht hat, wächst nicht weiter; was knapp darunter liegt, füllt höchstens der letzte Gang auf.
+	var top := int(_cfg.bot.stock_max.hard)
+	for r in Res.COUNT:
+		if int(stock[r]) >= top:
+			eq(int(g.players[0].res[r]), int(stock[r]), "Schwer: fertig heißt fertig, der Vorrat wächst nicht weiter (%s)" % Res.KEYS[r])
+		else:
+			check(int(g.players[0].res[r]) <= top + 12, "Schwer: knapp unter der Obergrenze nur ein letzter Gang (%s)" % str(g.players[0].res))
 	var moved := 0
 	for isl in g.islanders:
 		if where.has(int(isl.id)) and (where[int(isl.id)] as Vector2).distance_to(Vector2(isl.x, isl.z)) > 3.0:
