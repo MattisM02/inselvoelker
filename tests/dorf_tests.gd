@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1187,3 +1187,123 @@ func _test_sky() -> void:
 	old.erase("sky0")
 	old.erase("wx0")
 	check(DGame.new().from_dict(_cfg, old), "alter Stand ohne Himmel lädt")
+
+
+func _fight(peoples: Array, mode: String, level := "mittel") -> DGame:
+	var g := DGame.new()
+	g.setup(_cfg, peoples, 7, level, "frei", 0, mode, true)
+	return g
+
+
+## Kampf-Schalter: friedlich ohne Räuber und Anführer; mit Kampf je Volk genau ein Anführer mit seiner Stärke,
+## Räuber wehren sich, bei „alle“ plündert man Nachbarn mit Übermacht. Stand und gleicher Lauf.
+func _test_fight() -> void:
+	var calm := _fight(["bergvolk", "handelsliga"], "friedlich")
+	eq(calm.camps.size(), 0, "friedlich: keine Räuber")
+	check(calm.hero_of(0).is_empty(), "friedlich: kein Anführer")
+	var g := _fight(["bergvolk", "seefahrerbund", "waldlaeufer", "handelsliga"], "raeuber")
+	check(g.camps.size() > 0, "mit Kampf: Räuber")
+	for p in 4:
+		var heroes: Array = g.islanders.filter(func(i): return int(i.p) == p and bool(i.get("hero", false)))
+		eq(heroes.size(), 1, "genau ein Anführer je Volk")
+		eq(str(heroes[0].task), "guard", "der Anführer steht bei den Wächtern")
+		eq(g.pop(p), int(_cfg.start.islanders), "der Anführer braucht kein Bett")
+		eq(g.hero_power(p).art, Held_art(str(g.players[p].people)), "Stärke aus der Helden-Bibliothek")
+	check(g.why_not(0, "rally", [3.0, 3.0]) == "", "mit dem Anführer lässt sich das Banner setzen")
+	# Panzerung: Bergvolk-Wächter beim Anführer zählen mehr in der Abwehr, Ansturm: Seefahrer im Angriff.
+	var hero0 := g.hero_of(0)
+	var w0 := _make_guards(g, 0, 1)
+	w0[0].x = float(hero0.x) + 1.0
+	w0[0].z = float(hero0.z)
+	check(g._power(w0, "panzerung") > g._power(w0, "ansturm"), "Panzerung wirkt nur in der Abwehr")
+	var hero1 := g.hero_of(1)
+	var w1 := _make_guards(g, 1, 1)
+	w1[0].x = float(hero1.x) + 1.0
+	w1[0].z = float(hero1.z)
+	check(g._power(w1, "ansturm") > g._power(w1, "panzerung"), "Ansturm wirkt nur im Angriff")
+	w1[0].x = float(hero1.x) + 30.0
+	eq(g._power(w1, "ansturm"), int(_cfg.combat.guard), "fern vom Anführer keine Stärke")
+	# Waldläufer-Anführer ist schneller und sieht weiter.
+	var h2 := g.hero_of(2)
+	var plain2: Dictionary = g.islanders.filter(func(i): return int(i.p) == 2 and not bool(i.get("hero", false)))[0]
+	check(g.sight_of(h2) > g.sight_of({"p": 2, "task": "guard"}), "Pfadmeister sieht weiter")
+	var a := h2.duplicate()
+	var b2 := h2.duplicate()
+	b2.hero = false
+	a.x = 0.0; a.z = 0.0; b2.x = 0.0; b2.z = 0.0
+	g._move(a, Vector2(0, 40), -1)
+	g._move(b2, Vector2(0, 40), -1)
+	check(float(a.z) > float(b2.z), "Pfadmeister ist schneller")
+	# Marktmeister: Bau in seiner Nähe gibt etwas zurück.
+	var h3 := g.hero_of(3)
+	var site := g._add_building("lager", 3, float(h3.x) + 4.0, float(h3.z), 0, false)
+	var wood := int(g.players[3].res[Res.WOOD])
+	g._builder_bonus(site)
+	check(int(g.players[3].res[Res.WOOD]) >= wood, "Marktmeister: kein Verlust")
+	var site2 := g._add_building("kaserne", 3, float(h3.x) + 4.0, float(h3.z), 0, false)
+	wood = int(g.players[3].res[Res.WOOD])
+	g._builder_bonus(site2)
+	eq(int(g.players[3].res[Res.WOOD]), wood + int(floor(int(_cfg.buildings.kaserne.cost.wood) * 0.15)), "Marktmeister: ein Teil der Kosten zurück")
+	# Räuber wehren sich: Zu wenige Belagerer verlieren Wächter, genug Wächter nicht.
+	var r := _fight(["bergvolk", "handelsliga"], "raeuber")
+	var c: Dictionary = r.camps[0]
+	var lone := _make_guards(r, 1, 1)
+	r.cmd(1, "rally", [float(c.x) + 3.0, float(c.z)])
+	lone[0].x = float(c.x) + 3.0
+	lone[0].z = float(c.z)
+	var lost := []
+	r.event.connect(func(kind, data): if kind == "guard_lost": lost.append(data))
+	for k in 60:
+		r.step()
+	eq(lost.size(), 1, "ein einzelner Wächter fällt zurück")
+	eq(str(lone[0].task), "idle", "er ist wieder ein freier Bewohner")
+	check(not bool(c.gone), "das Lager steht noch")
+	# Plündern nur bei „alle“, nur mit Übermacht.
+	for mode in ["raeuber", "alle"]:
+		var pv := _fight(["bergvolk", "handelsliga"], mode, "aus")
+		var raiders := _make_guards(pv, 0, 3)
+		var at: Vector2 = pv.players[1].start + Vector2(6, 0)
+		pv.cmd(0, "rally", [at.x, at.y])
+		for isl in raiders:
+			isl.x = at.x
+			isl.z = at.y
+		var h := pv.hero_of(0)
+		h.x = at.x
+		h.z = at.y
+		var before := int(pv.wealth(1))
+		var got := []
+		pv.event.connect(func(kind, data): if kind == "plundered": got.append(data))
+		for k in 210:
+			pv.step()
+		if mode == "raeuber":
+			eq(got.size(), 0, "ohne „alle“ kein Plündern")
+		else:
+			check(got.size() >= 2, "mit Übermacht wird geplündert")
+			check(pv.wealth(1) < before, "der Nachbar verliert Waren")
+	var guarded := _fight(["bergvolk", "handelsliga"], "alle", "aus")
+	_make_guards(guarded, 1, 4)
+	var few := _make_guards(guarded, 0, 1)
+	var spot: Vector2 = guarded.players[1].start + Vector2(6, 0)
+	guarded.cmd(0, "rally", [spot.x, spot.y])
+	few[0].x = spot.x
+	few[0].z = spot.y
+	var h0 := guarded.hero_of(0)
+	h0.x = spot.x + 30.0
+	var w1before := guarded.wealth(1)
+	for k in 110:
+		guarded.step()
+	eq(guarded.wealth(1) >= w1before, true, "gegen starke Wächter holt man nichts")
+	eq(str(few[0].task), "idle", "der Angreifer fällt zurück")
+	# Stand.
+	var back := DGame.new()
+	check(back.from_dict(_cfg, JSON.parse_string(JSON.stringify(g.to_dict()))), "Stand mit Kampf lädt")
+	eq(back.fight, "raeuber", "Schalter im Stand")
+	check(not back.hero_of(2).is_empty(), "Anführer im Stand")
+	eq(back.checksum(), g.checksum(), "gleiche Prüfsumme")
+	var x := g.to_dict()
+	x.fight = "krieg"
+	check(not DGame.new().from_dict(_cfg, x), "unbekannter Schalter wird abgelehnt")
+
+
+func Held_art(people: String) -> String:
+	return str(load("res://scripts/aufbau/inhalt/helden/held.gd").staerke(people).art)

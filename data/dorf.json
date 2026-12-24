@@ -237,6 +237,7 @@
     "rain_speed": 0.9,
     "fog_sight": 0.8
   },
+  "combat": {"guard": 10, "hero": 15, "strike_every": 50, "plunder_every": 100, "plunder_take": 2, "plunder_r": 14.0},
   "bandits": {
     "camps": 3,
     "r": 4.5,
