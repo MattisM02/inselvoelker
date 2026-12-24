@@ -658,6 +658,21 @@ func _pick_step(s, dev: int) -> void:
 	var target := int(_cur.get("pick", -1))
 	if s.game.phase == AGame.Phase.STORM:
 		_done["storm"] = true
+	if str(_cur.get("tile", "")) == "sealane" and s._pick_kind == "hex":
+		# Erster Seeweg: erst die Insel (ihr Feld), dann die Küste.
+		_done["sea_island"] = true
+		var hexes: Dictionary = s.builder.sea_island_hexes()
+		var want := -1
+		for h in hexes:
+			if int(hexes[h]) == int(s.game.board.vertex_island[target]):
+				want = int(h)
+		if want >= 0 and s._pick_ids.has(want):
+			target = want
+		else:
+			bad("Inselwahl: Insel des Ziels %d nicht wählbar" % target)
+			target = int(s._sel)
+		if int(s._sel) == target:
+			_steps = 0  # die Küste danach zählt neu
 	if target < 0 or not s._pick_ids.has(target):
 		bad("Kartenwahl: Ziel %d nicht unter den wählbaren (%s, %s)" % [target, s._pick_kind, _cur.get("what", "")])
 		_cur["pick"] = int(s._sel)

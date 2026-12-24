@@ -203,17 +203,28 @@ func _test_bar(s) -> void:
 	if at.call("sealane").enabled:
 		s.bar.select("sealane")
 		_press(&"accept")
-		ok(s.mode == "pick" and not s.bar.visible and s._pick_kind == "vertex", "Seeweg: Ziel auf der Karte wählen (Modus %s)" % s.mode)
+		# Erster Seeweg mit mehreren erreichbaren Inseln: erst die Insel (Feld), dann die Küste.
+		var island_first: bool = not s.builder.sea_island_hexes().is_empty()
+		ok(s.mode == "pick" and not s.bar.visible and s._pick_kind == ("hex" if island_first else "vertex"), "Seeweg: Ziel auf der Karte wählen (Modus %s)" % s.mode)
 		var want: Dictionary = g.sealane_targets(me)
-		ok(s._pick_ids.size() == want.size() and s._pick_ids.all(func(v): return want.has(v)), "Seeweg: genau die Ziele des Regelkerns")
+		if not island_first:
+			ok(s._pick_ids.size() == want.size() and s._pick_ids.all(func(v): return want.has(v)), "Seeweg: genau die Ziele des Regelkerns")
 		ok(s.mode != "sea", "keine Seekarte")
 		_press(&"back")
 		ok(s.mode == "main" and s.bar.current() == "sealane", "Zurück zur selben Kachel (%s, %s)" % [s.mode, s.bar.current()])
 		# Bauen: ein Druck, am Ziel stehen Dorf und Hafen, die Insel ist verbunden.
 		var routes: int = pl.routes.size()
 		_press(&"accept")
+		if island_first:
+			_press(&"accept")  # Insel gewählt: weiter zur Küste (oder gleich gebaut, wenn dort nur eine möglich ist)
 		var to: int = s._sel
-		_press(&"accept")
+		if s.mode != "pick":
+			to = -1
+			for v in want:
+				if g.village[v] == me:
+					to = int(v)
+		if s.mode == "pick":
+			_press(&"accept")
 		ok(pl.routes.size() == routes + 1 and g.village[to] == me and g.harbor[to], "Seeweg gebaut: Dorf mit Hafen am Ziel")
 		ok(s.mode == "main" and s.bar.current() == "sealane", "nach dem Bau zurück auf der Kachel (Modus %s)" % s.mode)
 		g.village[to] = -1
@@ -304,6 +315,85 @@ func _test_storm_pick() -> void:
 		ok(s._pick_islands.is_empty(), "danach zoomen die Schultertasten wieder")
 		s.queue_free()
 		await get_tree().process_frame
+
+
+## Erster Seeweg: erst die Insel wählen, dann die Küste. Ab dem zweiten Seeweg, bei nur einer erreichbaren Insel
+## und beim Computer gibt es keine Inselabfrage.
+func _test_sea_island() -> void:
+	var s = AScreen.new()
+	s.bot_delay = 0.0
+	add_child(s)
+	s.start(_seats(1), {"mode": "archipel"}, 5)
+	await get_tree().process_frame
+	var g: AGame = s.game
+	var me: int = g.current
+	var pl: Dictionary = g.players[me]
+	var keep := [pl.stock.duplicate(), g.builds_left, pl.routes.duplicate(true), g.harbor.duplicate()]
+	g.phase = AGame.Phase.MAIN
+	g.builds_left = 3
+	pl.stock.fill(12)
+	pl.routes = {}
+	var coast: Array = g.villages_of(me).filter(func(v): return g.board.vertices[v].coastal)
+	if coast.is_empty():
+		ok(false, "Inselwahl: Testpartie ohne Küstendorf")
+		s.queue_free()
+		return
+	g.harbor[coast[0]] = true
+	g._reveal(me, coast[0], true)
+	s._refresh()
+	s.show_main()
+	var spots: Array = s.builder.targets("sealane")
+	var islands := {}
+	for vi in spots:
+		islands[int(g.board.vertex_island[int(vi)])] = vi
+	var isles: Dictionary = s.builder.sea_island_hexes()
+	if islands.size() < 2:
+		ok(isles.is_empty() and not spots.is_empty(), "Inselwahl: nur eine Insel erreichbar, keine Abfrage")
+		s.bar.select("sealane")
+		_press(&"accept")
+		ok(s.mode == "pick" and s._pick_kind == "vertex", "Inselwahl: gleich die Küste (Modus %s)" % s.mode)
+		_press(&"back")
+	else:
+		ok(isles.size() == islands.size() and isles.values().all(func(i): return islands.has(int(i))), "Inselwahl: ein Feld je erreichbare Insel")
+		s.bar.select("sealane")
+		_press(&"accept")
+		ok(s.mode == "pick" and s._pick_kind == "hex" and s._pick_ids.size() == isles.size(), "Inselwahl: beim ersten Seeweg erscheinen die Inseln (%s, %d)" % [s._pick_kind, s._pick_ids.size()])
+		ok(s._pick_ids.all(func(h): return isles.has(int(h))), "Inselwahl: genau die Inseln mit möglicher Küste")
+		_press(&"back")
+		ok(s.mode == "main" and s.bar.current() == "sealane", "Inselwahl: Zurück zur Leiste")
+		_press(&"accept")
+		var chosen: int = int(s._sel)
+		var island: int = int(isles[chosen])
+		var coasts: Array = spots.filter(func(vi): return int(g.board.vertex_island[int(vi)]) == island)
+		_press(&"accept")
+		if coasts.size() == 1:
+			ok(s.mode == "main" and pl.routes.has(island), "Inselwahl: eine Küste auf der Insel, gleich angefahren")
+		else:
+			ok(s.mode == "pick" and s._pick_kind == "vertex" and s._pick_ids.size() == coasts.size() and s._pick_ids.all(func(v): return coasts.has(int(v))), "Inselwahl: danach nur die Küsten der gewählten Insel")
+			_press(&"back")
+			ok(s.mode == "pick" and s._pick_kind == "hex", "Inselwahl: Zurück von der Küste führt zur Inselwahl")
+			island = int(isles[int(s._sel)])
+			_press(&"accept")
+			if s.mode == "pick":
+				_press(&"accept")
+			ok(pl.routes.has(island), "Inselwahl: gewählte Insel ist jetzt das Ziel des Seewegs")
+		# Zweiter Seeweg: keine Inselabfrage mehr.
+		ok(s.builder.sea_island_hexes().is_empty(), "Inselwahl: nur der erste Seeweg fragt")
+	# Computer-Gegner bauen ohne Bildschirm: die Inselwahl hängt nur an der Oberfläche, nicht am Regelkern.
+	ok(g.sealane_targets(me).size() >= 0 and not g.has_method("sea_island_hexes"), "Inselwahl: Regelkern unberührt, Computer wählt selbst")
+	# Aufräumen.
+	for i in g.village.size():
+		if g.village[i] == me and pl.routes.values().any(func(r): return int(r.far_v) == i):
+			g.village[i] = -1
+			for hi in g.board.land_hexes_of_vertex(i):
+				if g.field_owner(hi) == me:
+					g.slots[hi][AGame.CENTER_SLOT] = null
+	pl.stock = keep[0]
+	g.builds_left = keep[1]
+	pl.routes = keep[2]
+	g.harbor = keep[3]
+	s.queue_free()
+	await get_tree().process_frame
 
 
 func _press(cmd: StringName) -> void:
@@ -954,6 +1044,7 @@ func _run() -> void:
 	await _test_signs_true()
 	await _test_since()
 	await _test_storm_pick()
+	await _test_sea_island()
 	# 1) Nur Computer bis zum Sieg.
 	var s = AScreen.new()
 	s.bot_delay = 0.0
