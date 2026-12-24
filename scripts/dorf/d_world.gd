@@ -28,7 +28,7 @@ const MAX_PEOPLE := 80
 const PITCH_MIN := 38.0
 const PITCH_MAX := 70.0
 const DIST_MIN := 22.0
-const DIST_MAX := 105.0
+const DIST_MAX := 175.0
 
 var game: DGame
 var reduced := false
@@ -251,7 +251,13 @@ func _node_xf(nd: Dictionary, scale := 1.0) -> Transform3D:
 	if str(nd.kind) == "tree":
 		s = (0.9 + 0.35 * float(v % 97) / 96.0) * scale
 	var basis := Basis.from_euler(Vector3(0, float(v % 628) * 0.01, 0)).scaled(Vector3(s, s * (0.92 + 0.2 * float(v % 13) / 12.0), s))
-	return Transform3D(basis, Vector3(nd.x, ground(nd.x, nd.z) - 0.05, nd.z))
+	# Breite Quellen (Fels, Lehmgrube) sitzen auf dem tiefsten Punkt ihres Platzes, damit am Hang nichts schwebt.
+	var y := ground(nd.x, nd.z)
+	if str(nd.kind) == "rock" or str(nd.kind) == "clay":
+		var r := float(game.cfg.nodes[nd.kind].radius) * 0.7 * s
+		for o in [Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]:
+			y = minf(y, ground(nd.x + o.x, nd.z + o.y))
+	return Transform3D(basis, Vector3(nd.x, y - 0.05, nd.z))
 
 
 ## Variante der Quelle in der Biom-Bibliothek.
@@ -403,7 +409,7 @@ func _build_deco() -> void:
 	var kinds := {"fels": "stein", "lehm": "busch", "korn": "gras", "heide": "heidekraut", "wiese": "blume", "wald": "farn"}
 	var chance := {"fels": 0.75, "lehm": 0.4, "korn": 0.9, "heide": 0.75, "wiese": 0.12, "wald": 0.07}
 	var lists := {}
-	for k in 9000:
+	for k in int(9000.0 * pow(game.play_r / 75.0, 2.0)):
 		var at := Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * game.play_r
 		var biome := game.biome_at(at.x, at.y)
 		if rng.randf() > float(chance[biome]):
@@ -755,6 +761,41 @@ static func building_mesh(type: String, col: Color) -> Mesh:
 	return Gebaeude.mesh(type, col) if Gebaeude.ARTEN.has(type) else DMesh.building(type, col)
 
 
+## Grundfläche eines Bauplatzes (X, Z) samt Rand für das Fundament.
+func footprint(type: String) -> Vector2:
+	if Gebaeude.ARTEN.has(type):
+		return Gebaeude.flaeche(type) + Vector2(0.5, 0.5)
+	var r := float(game.cfg.buildings[type].radius) if game.cfg.buildings.has(type) else 1.0
+	return Vector2(r * 1.5, r * 1.5)
+
+
+## Tiefster (x) und höchster (y) Boden unter einem Bauplatz, über die gedrehte Grundfläche abgetastet.
+func site_span(type: String, x: float, z: float, rot: int) -> Vector2:
+	var fp := footprint(type)
+	var turn := Basis(Vector3.UP, rot * PI * 0.25)
+	var lo := 1e9
+	var hi := -1e9
+	for j in 5:
+		for i in 5:
+			var o := turn * Vector3((i / 4.0 - 0.5) * fp.x, 0.0, (j / 4.0 - 0.5) * fp.y)
+			var h := ground(x + o.x, z + o.z)
+			lo = minf(lo, h)
+			hi = maxf(hi, h)
+	return Vector2(lo, hi)
+
+
+var _stone_mat: StandardMaterial3D
+
+
+func _stone() -> StandardMaterial3D:
+	if _stone_mat == null:
+		_stone_mat = StandardMaterial3D.new()
+		_stone_mat.albedo_color = Color("#a89e8b")
+		_stone_mat.roughness = 1.0
+		_stone_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	return _stone_mat
+
+
 func _sync_buildings() -> void:
 	var seen := {}
 	for b in game.buildings:
@@ -763,9 +804,21 @@ func _sync_buildings() -> void:
 		var e: Dictionary = _built.get(id, {})
 		if e.is_empty():
 			var root := Node3D.new()
-			root.position = Vector3(b.x, ground(b.x, b.z), b.z)
+			# Das Haus steht auf dem höchsten Punkt seines Platzes; ein Fundament füllt bis zum tiefsten (nichts schwebt,
+			# keine Ecke steckt im Hang).
+			var span := site_span(str(b.type), float(b.x), float(b.z), int(b.rot))
+			root.position = Vector3(b.x, span.y, b.z)
 			root.rotation.y = int(b.rot) * PI * 0.25
 			add_child(root)
+			var fp := footprint(str(b.type))
+			var slab := BoxMesh.new()
+			slab.size = Vector3(fp.x, span.y - span.x + 0.7, fp.y)
+			var base := MeshInstance3D.new()
+			base.name = "Fundament"  # i18n: aus
+			base.mesh = slab
+			base.material_override = _stone()
+			base.position.y = -slab.size.y * 0.5 + 0.06
+			root.add_child(base)
 			var body := MeshInstance3D.new()
 			body.mesh = building_mesh(str(b.type), _colors[int(b.p)])
 			body.material_override = _plain
@@ -892,7 +945,8 @@ func ghost(type: String, at := Vector2.ZERO, rot := 0, ok := true, p := 0) -> vo
 		_ghost.visible = false
 		return
 	_ghost.visible = true
-	_ghost.position = Vector3(at.x, ground(at.x, at.y) + 0.03, at.y)
+	var top := ground(at.x, at.y) if type == "banner" else site_span(type, at.x, at.y, rot).y
+	_ghost.position = Vector3(at.x, top + 0.03, at.y)
 	_ghost_mesh.mesh = building_mesh(type, _colors[p])
 	_ghost_mesh.rotation.y = rot * PI * 0.25
 	_ghost_mat.albedo_color = Color(0.85, 1.0, 0.8, 0.72) if ok else Color(1.0, 0.55, 0.45, 0.6)

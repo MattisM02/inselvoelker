@@ -25,15 +25,19 @@ Das geht mit Maus, Controller, Tastatur und Finger gleich gut und passt zur Rege
 Mattis, 24.12.2026 nach den ersten Mockups: „Kamera höher“ – erhöhter, leicht schräger Blick über ein größeres
 Stück Land, nicht nah am Boden.
 
-- Neigung 38° bis 70° (nie flach am Boden, nie die senkrechte Draufsicht des Bretts), Abstand 22 bis 105,
+- Neigung 38° bis 70° (nie flach am Boden, nie die senkrechte Draufsicht des Bretts), Abstand 22 bis 175
+  (weit genug, um das ganze Land zu überblicken),
   Start 52° und 62: Man sieht das Dorf samt den angrenzenden Landschaften. Frei schwenken, drehen, zoomen.
 - Der Blickpunkt bleibt im bespielbaren Land. Dahinter steigen bewaldete Höhen an und verschwinden im warmen
   Dunst. Dort endet die Welt, ohne Wand und ohne Wasser.
 
 ## Gelände und Landschaften
 
-- Rund, Durchmesser 150 Einheiten (ein Insulaner ist etwa 2 hoch), dahinter 40 Einheiten Kulisse aus Höhen und
-  Tannen. Jeder Punkt liegt über null (Test `_test_world`). Erzeugt aus einem Startwert: gleiche Zahl, gleiche
+- **Weitläufig** (Mattis, 24.12.2026: „groß und weitläufig, reichlich freier Bauplatz, lieber zu viel Platz als zu
+  wenig“): rund, Durchmesser 250 Einheiten, die Wiese am Dorfplatz hat 24 Einheiten Radius, dazu liegen sieben
+  freie Wiesen (Radius 14 bis 20) als Bauland im Land. Der Test verlangt, dass mindestens ein Fünftel aller
+  Stellen im Land Bauplatz ist.
+- Ein Insulaner ist etwa 2 hoch. Hinter dem Land folgen 45 Einheiten Kulisse aus Höhen und Tannen. Jeder Punkt liegt über null (Test `_test_world`). Erzeugt aus einem Startwert: gleiche Zahl, gleiche
   Welt. Werte in `data/dorf.json`.
 - Sechs Landschaften, an Boden, Bewuchs und Höhe zu erkennen (Mattis: „mehr Biome“):
 
@@ -80,6 +84,9 @@ Dorf vom Sammeln zum Wirtschaften.
 | Insulaner | 1 Getreide, 1 Wolle | ein Dorfbewohner mehr, solange ein Schlafplatz frei ist |
 
 Frei setzen, in Achtelschritten drehen. Nicht auf Gebäude, Bäume, Fels, Steilhang oder außerhalb der Lichtung.
+**Gebäude stehen bündig** (Mattis, 24.12.2026): Jedes Haus steht auf dem höchsten Punkt seines Platzes, ein
+steinernes Fundament füllt bis zum tiefsten. Nichts schwebt, keine Ecke steckt im Hang; breite Quellen (Fels,
+Lehmgrube) sitzen auf dem tiefsten Punkt ihres Platzes.
 Bezahlt wird sofort; es entsteht eine Baustelle, die von unten nach oben wächst. Ein freier Insulaner baut von
 selbst, weitere kann man schicken (bis 3). Wer Acker oder Pferch baut, bewirtschaftet ihn danach gleich.
 
@@ -192,6 +199,7 @@ und werden dann in einem eigenen PR gelöscht. Bis dahin ist der alte Aufbau nur
 | Werte | `data/dorf.json` |
 | Regelkern ohne Anzeige | `scripts/dorf/d_game.gd` |
 | Welt (Gelände, Wald, Gebäude, Insulaner, Kamera) | `scripts/dorf/d_world.gd` |
+| Mitschnitt aller Funktionen (Drehbuch, Beschriftung, Schnitt) | `tools/dorf_film.gd`, `tools/dorf_film.json`, `tools/dorf_film.py` |
 | Modelle aus dem Code (Figuren, Quellen, Banner) | `scripts/dorf/d_mesh.gd` |
 | Gebäude (Bibliothek, Bauart je Volk) | `scripts/aufbau/inhalt/gebaeude/gebaeude.gd` |
 | Quellen mit Abbau-Stufen, Bewuchs, Bodenfarben, Wind (Bibliothek) | `scripts/aufbau/inhalt/biome/` |
