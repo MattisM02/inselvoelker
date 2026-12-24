@@ -44,8 +44,17 @@ func _initialize() -> void:
 						for d in g.decor:
 							if int(d.p) == p:
 								deco += 1
-						line += "  [Bew %d/%d Geb %d+%d Wä %d Schm %d Frei %d Vorrat %s Ziel %s Abg %d]" % [g.pop(p), g.beds(p), built, sites,
-							g.guards(p).size(), deco, g.idle_count(p), str(g.players[p].res), bots[p].goal, bots[p].refused]
+						var ways := 0
+						for c in g.paths:
+							if int(g.paths[c].p) == p:
+								ways += 1
+						# Freie, die am Dorfplatz stehen (statt im Dorf verteilt).
+						var hall := 0
+						for isl in g.islanders:
+							if int(isl.p) == p and str(isl.task) == "idle" and Vector2(isl.x, isl.z).distance_to(g.players[p].start) < 8.0:
+								hall += 1
+						line += "  [Bew %d/%d Geb %d+%d Wä %d Schm %d Wege %d Frei %d (am Platz %d) Vorrat %s Ziel %s Abg %d]" % [g.pop(p), g.beds(p), built, sites,
+							g.guards(p).size(), deco, ways, g.idle_count(p), hall, str(g.players[p].res), bots[p].goal, bots[p].refused]
 					print(line)
 			print("  (%d ms)" % (Time.get_ticks_msec() - t0))
 	quit(0)
