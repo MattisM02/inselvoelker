@@ -8,9 +8,14 @@ const FigSchar = preload("res://scripts/aufbau/inhalt/figuren/fig_schar.gd")
 const P = preload("res://scripts/aufbau/inhalt/figuren/fig_posen.gd")
 const T = preload("res://scripts/aufbau/inhalt/figuren/fig_tiere.gd")
 const FigArbeit = preload("res://scripts/aufbau/inhalt/figuren/fig_arbeit.gd")
+const FigGang = preload("res://scripts/aufbau/inhalt/figuren/fig_gang.gd")
 
-## Mit dem Aufbau abgestimmt: Diese Nummern dürfen sich nie ändern.
-const FEST: Array = ["warten", "gehen", "axt", "tragen", "hacke", "spaten", "sichel", "schere", "hammer", "wache", "marsch", "ueben"]
+## Mit dem Aufbau abgestimmt: Diese Nummern dürfen sich nie ändern (0..11 mit dem Kern, 12..22 mit Helden und Schar).
+const FEST: Array = [
+	"warten", "gehen", "axt", "tragen", "hacke", "spaten", "sichel", "schere", "hammer", "wache", "marsch", "ueben",
+	"saeen", "jubeln", "umsehen", "strecken", "stirn", "sitzen", "laufen", "waffe_tragen", "angriff", "block", "winken",
+	"reden", "feierabend",
+]
 
 var _fehler := 0
 var _geprueft := 0
@@ -33,7 +38,9 @@ func _lauf() -> void:
 		_test_posen(rig)
 	_test_fuesse()
 	_test_arbeit()
+	_test_gang()
 	_test_ereignisse()
+	_test_augenblicke()
 	_test_werkzeug()
 	_test_netze()
 	_test_schar()
@@ -55,6 +62,12 @@ func _test_nummern() -> void:
 		_ok(float(P.SCHRITT[nr]) > 0.0 and int(nr) < P.NAMEN.size(), "SCHRITT %s" % nr)  # i18n: aus
 	for nr in P.RUHE:
 		_ok(int(nr) < P.NAMEN.size(), "RUHE %s" % nr)  # i18n: aus
+	_ok(P.NAMEN.size() == FEST.size(), "%d Tätigkeiten statt %d: neue hinten an FEST anhängen" % [P.NAMEN.size(), FEST.size()])  # i18n: aus
+	_ok(P.nummer("reden") == P.REDEN and P.nummer("gibtsnicht") == -1, "P.nummer")  # i18n: aus
+	# Jede Tätigkeit hat genau einen Weg: Löser, Arbeit oder (nur Sitzen) Gelenkwinkel.
+	for nr in P.NAMEN.size():
+		var wege := int(nr in P.LOESER) + int(nr in P.ARBEIT)
+		_ok(wege == 1 or (wege == 0 and nr == P.SITZEN), "%s: %d Rechenwege" % [P.NAMEN[nr], wege])  # i18n: aus
 
 
 ## Jede Tätigkeit: endliche Werte, geschlossene Schleife ohne Sprung, Textur in der erwarteten Größe.
@@ -160,6 +173,83 @@ func _test_arbeit() -> void:
 		tief = minf(tief, y)
 		hoch = maxf(hoch, y)
 	_ok(hoch - tief > 0.02 and FigRig.pose(rig, P.TRAGEN, 0.25).d[P.R].x > 0.25, "tragen: wirkt nicht schwer")  # i18n: aus
+
+
+## Gang, Ruhe und Kampf (fig_gang.gd): Füße erreichen ihre Ziele; im Gang läuft ein Fuß am Boden genau mit dem
+## Boden zurück; in Ruhe und Kampf steht wenigstens ein Fuß immer still.
+func _test_gang() -> void:
+	var rig := P.rig()
+	for nr in P.LOESER:
+		var name: String = P.NAMEN[nr]
+		var m := FigGang.messung(nr)
+		for teil in m:
+			_ok(float(m[teil]) < 0.03, "%s: %s bleibt %.3f vom Ziel" % [name, teil, m[teil]])  # i18n: aus
+	for nr in FigGang.GANG:
+		var name: String = P.NAMEN[nr]
+		var weg: float = P.SCHRITT[nr]
+		for seite in [[P.FL, 0.11], [P.FR, -0.11]]:
+			var schlupf := 0.0
+			var am_boden := 0
+			for s in P.PROBEN:
+				var a := FigRig.punkt(rig, nr, float(s) / P.PROBEN, seite[0], Vector3(seite[1], 0, 0.17))
+				var b := FigRig.punkt(rig, nr, float(s + 1) / P.PROBEN, seite[0], Vector3(seite[1], 0, 0.17))
+				if a.y < 0.004 and b.y < 0.004:
+					am_boden += 1
+					schlupf = maxf(schlupf, Vector2(a.x - b.x, (a.z - b.z) - weg / P.PROBEN).length())
+			_ok(am_boden > P.PROBEN * 0.2, "%s: Fuß %d steht nur %d Stützstellen am Boden" % [name, seite[0], am_boden])  # i18n: aus
+			_ok(schlupf < 0.004, "%s: Fuß %d rutscht je Stützstelle %.4f" % [name, seite[0], schlupf])  # i18n: aus
+		# Gewicht: Das Becken wandert seitlich über das Standbein und federt auf und ab.
+		var seit := Vector2(9, -9)
+		var hoch := Vector2(9, -9)
+		for s in P.PROBEN:
+			var o := FigRig.pose(rig, nr, float(s) / P.PROBEN).ort
+			seit = Vector2(minf(seit.x, o.x), maxf(seit.y, o.x))
+			hoch = Vector2(minf(hoch.x, o.y), maxf(hoch.y, o.y))
+		_ok(seit.y - seit.x > 0.02 and hoch.y - hoch.x > 0.015, "%s: Becken steht starr" % name)  # i18n: aus
+	for nr in [P.WARTEN, P.UMSEHEN, P.STRECKEN, P.STIRN, P.REDEN, P.FEIERABEND, P.WINKEN, P.WACHE, P.BLOCK]:
+		for seite in [[P.FL, 0.11], [P.FR, -0.11]]:
+			var punkt := Vector3(seite[1], 0, 0.17)
+			var start := FigRig.punkt(rig, nr, 0.0, seite[0], punkt)
+			var weit := 0.0
+			for s in P.PROBEN:
+				weit = maxf(weit, FigRig.punkt(rig, nr, float(s) / P.PROBEN, seite[0], punkt).distance_to(start))
+			_ok(weit < 0.012, "%s: Fuß %d rutscht %.3f" % [P.NAMEN[nr], seite[0], weit])  # i18n: aus
+	# Kampf mit Wucht: Der Stoß kommt schnell an und hält dann (wie der Aufprall der Arbeiten).
+	var spitze := Vector3(-P.SCHULTER, 0.56, 1.48)
+	for e in [[P.ANGRIFF, FigGang.ANGRIFF_STOSS]]:
+		var ph: float = e[1]
+		var da := FigRig.gelenk_xf(rig, e[0], ph, P.HR) * spitze
+		var davor := FigRig.gelenk_xf(rig, e[0], ph - 1.0 / P.PROBEN, P.HR) * spitze
+		var danach := FigRig.gelenk_xf(rig, e[0], ph + 1.0 / P.PROBEN, P.HR) * spitze
+		_ok(davor.distance_to(da) > 0.06, "angriff: Stoß zu lahm (%.3f)" % davor.distance_to(da))  # i18n: aus
+		_ok(da.distance_to(danach) < davor.distance_to(da) * 0.45, "angriff: kein harter Halt")  # i18n: aus
+		_ok(da.z > 1.3, "angriff: Speer reicht nur bis %.2f" % da.z)  # i18n: aus
+
+
+## Augenblicke für Gang und Kampf: auf Stützstellen, aufsteigend, je Durchlauf genau einmal gemeldet.
+func _test_augenblicke() -> void:
+	for nr in P.MEHR_AUGENBLICKE:
+		var name: String = P.NAMEN[nr]
+		var vorher := -1.0
+		for e in P.MEHR_AUGENBLICKE[nr]:
+			var stelle := float(e[0]) * P.PROBEN
+			_ok(absf(stelle - roundf(stelle)) < 0.0001, "%s: %s liegt nicht auf einer Stützstelle" % [name, e[1]])  # i18n: aus
+			_ok(float(e[0]) > vorher and float(e[0]) < 1.0, "%s: Augenblicke nicht aufsteigend" % name)  # i18n: aus
+			vorher = float(e[0])
+		var gezaehlt := 0
+		var takt := 0.3
+		for i in 700:
+			var neu := takt + TAU * 3.0 / 700.0
+			gezaehlt += P.augenblicke(nr, takt, neu).size()
+			takt = neu
+		var soll := ((P.EREIGNISSE.get(nr, []) as Array).size() + (P.MEHR_AUGENBLICKE[nr] as Array).size()) * 3
+		_ok(gezaehlt == soll, "%s: %d Augenblicke in drei Durchläufen statt %d" % [name, gezaehlt, soll])  # i18n: aus
+		_ok(P.alle_augenblicke(nr).size() * 3 == soll, "%s: alle_augenblicke unvollständig" % name)  # i18n: aus
+	# Der Gang setzt die Ferse genau beim „tritt“ auf.
+	var rig := P.rig()
+	for nr in FigGang.GANG:
+		var ferse := FigRig.punkt(rig, nr, 0.0, P.FL, Vector3(0.11, 0, -0.095))
+		_ok(ferse.y < 0.015, "%s: linke Ferse beim Tritt %.3f über dem Boden" % [P.NAMEN[nr], ferse.y])  # i18n: aus
 
 
 ## Ereignisse: liegen auf Stützstellen, der Hauptschlag trifft P.TREFFER und hält dort hart an.
