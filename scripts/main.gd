@@ -143,6 +143,7 @@ func _add_web_env() -> void:
 		if is_instance_valid(_menu_layer) and _menu_layer.get_child_count() > 0 and _menu_layer.get_child(0).has_method("refresh_storage_note"):
 			_menu_layer.get_child(0).refresh_storage_note())
 	add_child(web)
+	get_tree().root.size_changed.connect(func(): Settings.apply_3d_scale(get_tree().root))
 
 
 ## Nach dem ersten Bild des Menüs: Lobby, Partie und Archipel im Hintergrund übersetzen.

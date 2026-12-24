@@ -41,3 +41,22 @@ Lösung ohne Eingriff in die Engine: Die Seite übersetzt dieselben Programme vo
 Grenzen: Der Vorrat passt zu genau diesem Export und zu Browsern, die dieselben Shader-Quelltexte bekommen (gemessen: Chrome unter Windows). Wo er nicht passt, kostet er nur Rechenzeit im Hintergrund, nie einen Fehler. Nach jeder Änderung an Material oder Shadern neu aufnehmen (der Export löscht einen alten Vorrat). Die CI baut ohne Vorrat (keine Grafikkarte).
 
 Messen: `node tools/web/start_messen.mjs --sekunden=40` startet ein frisches Chrome-Profil (erster Besuch) und meldet Stillstände über 100 ms, die Zeit in den WebGL-Aufrufen und Fehler der Konsole; `--zweimal` misst danach den zweiten Besuch.
+
+## Leistung am Handy
+
+Gemessen mit `node tools/web/bild_messen.mjs` (Chrome, Rechenzeit des Spiels je Bild im Hauptfaden, Menü und laufende Partie; `--drossel=4` bremst den Prozessor auf etwa ein Mittelklasse-Handy):
+
+| Fall | Rechenzeit je Bild (Median / 95 %) |
+| --- | --- |
+| PC 1280 × 720, Partie | 5,6 ms / 7,2 ms |
+| Handy 844 × 390 ×3, Partie, Bremse 4× | 14,5 ms / 17,2 ms |
+| Tablet 1180 × 820 ×2, Partie, Bremse 4× | 19 ms / 33 ms |
+| Menü, Bremse 4× | 8–10 ms |
+
+Der Prozessor reicht also auch gebremst für 50–60 Bilder je Sekunde am Handy und rund 45 am Tablet. Die Grafikkarte dieses Rechners sagt über ein Handy nichts aus; dafür gibt es eine feste Grenze:
+
+- Mit Finger (Handy, Tablet) rechnet der Browser die 3D-Welt mit höchstens 1600 × 900 Bildpunkten (`WebEnv.cap_3d`, nie unter der halben Auflösung). Ein Handy meldet sonst 2532 × 1170 Bildpunkte, gut doppelt so viele. Texte und Tafeln bleiben scharf, sie liegen über der 3D-Welt. Am PC ändert sich nichts.
+- Beim ersten Start mit Finger ist die Grafikstufe „Mittel“ (wie auf dem Steam Deck); in den Optionen änderbar.
+- Texturen: Keine einzige Textur nutzt ein Grafikkarten-Format (alle verlustfrei oder als WebP im Paket), es gibt also kein Format, das einem Handy fehlen könnte. Die Einstellung „für Mobilgeräte“ im Export spielt deshalb keine Rolle.
+
+Offen bis zum Test auf einem echten Handy (noch nicht freigegeben): Bildrate und Wärme der Grafikeinheit, Speicher beim Laden (32 MB Programm, 17 MB Daten, Musik kommt nach).
