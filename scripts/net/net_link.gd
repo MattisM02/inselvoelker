@@ -109,6 +109,12 @@ var _since := 0
 var _down_sent := false
 ## Host: farewell() ist gelaufen, die Trennung trägt BYE_HOST_GONE.
 var _bye := false
+## Host: belegter Port (für _retire).
+var _port := 0
+## So lange wird eine geschlossene Verbindung noch bedient, bevor destroy() das DTLS-Ende schickt (_retire).
+const DYING_MS := 500
+## Geschlossene Verbindungen, die noch bedient werden: {conn, until (ms), port}.
+static var _dying: Array = []
 ## Gast: zuletzt gemessene Laufzeit hin und zurück (ms, 0 = unbekannt) und die Grenze des laufenden Aufbaus.
 var last_rtt := 0
 var _connect_ms := CONNECT_TIMEOUT_MS
@@ -125,7 +131,10 @@ func start_host(port: int, code: String, bind := "*") -> int:
 	# (OnlineSession probiert mehrere Ports der Reihe nach).
 	var probe := PacketPeerUDP.new()
 	if probe.bind(port, bind) != OK:
-		return ERR_ALREADY_IN_USE
+		# Belegt vielleicht noch die eigene, gerade geschlossene Verbindung (_retire): die sofort zerstören.
+		_reap(true, port)
+		if probe.bind(port, bind) != OK:
+			return ERR_ALREADY_IN_USE
 	probe.close()
 	_conn = ENetConnection.new()
 	var err := _conn.create_host_bound(bind, port, MAX_PEERS, 1)
@@ -136,6 +145,7 @@ func start_host(port: int, code: String, bind := "*") -> int:
 		return err
 	is_host = true
 	_code = code
+	_port = port
 	return OK
 
 
@@ -193,13 +203,56 @@ func close() -> void:
 		if _server != null and _server.get_state() != ENetPacketPeer.STATE_DISCONNECTED:
 			_server.peer_disconnect_now()
 		_conn.flush()
-		_conn.destroy()
+		_retire(_conn, _port)
 	_conn = null
+	_port = 0
 	_bye = false
 	_peers.clear()
 	_server = null
 	_session = null
 	_state = ""
+
+
+## Geschlossene Verbindungen erst nach DYING_MS zerstören und bis dahin weiter bedienen. destroy() schickt das
+## DTLS-Ende (close_notify) sofort hinterher; unter Linux kam es im Nachtlauf in derselben Abfrage an wie Abschied
+## und Trennung, und der DTLS-Gast verwarf dann alles: Statt „Der Host hat das Spiel beendet.“ stand dort nur
+## „Die Verbindung wurde getrennt.“, und ein Gast, der auf den neuen Code wartete, hing (tests/online_test.gd,
+## tests/online_game_test.gd). Mit dem Abstand liegt das DTLS-Ende eine halbe Sekunde hinter der Trennung.
+static func _retire(conn: ENetConnection, port: int) -> void:
+	_dying.append({"conn": conn, "until": Time.get_ticks_msec() + DYING_MS, "port": port})
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		_reap(true)
+	elif not tree.process_frame.is_connected(_reap_frame):
+		tree.process_frame.connect(_reap_frame)
+
+
+static func _reap_frame() -> void:
+	_reap(false)
+
+
+## Sterbende Verbindungen bedienen (Ereignisse verwerfen, neue Verbindungen gleich abweisen); fällige oder alle
+## (all) zerstören. port > 0: nur die, die diesen Port belegen (start_host braucht ihn sofort wieder).
+static func _reap(all: bool, port := 0) -> void:
+	var now := Time.get_ticks_msec()
+	for k in range(_dying.size() - 1, -1, -1):
+		var d: Dictionary = _dying[k]
+		var conn: ENetConnection = d.conn
+		var due: bool = (all and (port == 0 or int(d.port) == port)) or now >= int(d.until)
+		if not due:
+			for i in 64:
+				var ev: Array = conn.service(0)
+				if ev[0] == ENetConnection.EVENT_NONE or ev[0] == ENetConnection.EVENT_ERROR:
+					break
+				if ev[0] == ENetConnection.EVENT_CONNECT and ev[1] != null:
+					ev[1].peer_disconnect_now()
+			continue
+		conn.flush()
+		conn.destroy()
+		_dying.remove_at(k)
+	var tree := Engine.get_main_loop() as SceneTree
+	if _dying.is_empty() and tree != null and tree.process_frame.is_connected(_reap_frame):
+		tree.process_frame.disconnect(_reap_frame)
 
 
 ## Nachricht senden (Host: an Gast id; Gast: an den Host, id egal). false, wenn nicht verbunden.
