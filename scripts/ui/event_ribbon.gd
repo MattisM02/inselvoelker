@@ -145,6 +145,21 @@ func _layout() -> void:
 		_title_fs -= 1
 		_title_l.add_theme_font_size_override("font_size", _title_fs)
 		tw = _text_w(_title_l, band_str)
+	# Kleiner Hinweis mit Wappen, der auch in Mindestschrift nicht in die Lücke passt (UI 125 %, große Schrift):
+	# Der Vorsatz „Spieler 1 – Waldläufer:“ entfällt, das Wappen im Band zeigt das Volk (der Spieler am Zug steht
+	# in der Kopfzeile). Gekürzt wird der übersetzte Satz, damit jede Sprache ihren eigenen Rest behält.
+	if small and has_emb and tw + pad + 30.0 > max_w:
+		var shown := tr(band_str)
+		var cut := shown.find(": ")
+		if cut > 0:
+			band_str = shown.substr(cut + 2)
+			_title_fs = UITheme.fs(UITheme.FS_BODY)
+			_title_l.add_theme_font_size_override("font_size", _title_fs)
+			tw = _text_w(_title_l, band_str)
+			while tw + pad + 30.0 > max_w and _title_fs > least:
+				_title_fs -= 1
+				_title_l.add_theme_font_size_override("font_size", _title_fs)
+				tw = _text_w(_title_l, band_str)
 	var w := clampf(tw + pad + 30.0, MIN_W * (0.8 if small else 1.0), max_w)
 	var show_text := text != "" and not small
 	var xw := _text_w(_text_l, text) + 56.0 if show_text else 0.0

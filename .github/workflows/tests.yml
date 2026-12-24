@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        reihe: [logik, testpartie, speichern, ui_fuzz]
+        reihe: [logik, testpartie, speichern, ui_fuzz, aufbau]
     steps:
       - uses: actions/checkout@v4
 
@@ -41,15 +41,30 @@ jobs:
             testpartie) "$GODOT" --headless --audio-driver Dummy --path . res://tests/testpartie_test.tscn ;;
             speichern)  "$GODOT" --headless --audio-driver Dummy --path . res://tests/save_test.tscn ;;
             ui_fuzz)    "$GODOT" --headless --audio-driver Dummy --path . res://tests/ui_fuzz.tscn ;;
+            aufbau)     "$GODOT" --headless --audio-driver Dummy --path . -s res://tests/aufbau_tests.gd && "$GODOT" --headless --audio-driver Dummy --path . res://tests/aufbau_screen_test.tscn ;;
           esac
+
+  web:
+    # Dienst für Online im Browser (web/dienst): Angriffs- und Protokolltests gegen die lokale Kopie, ohne Konto.
+    name: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Dienst-Tests
+        run: node --test "web/dienst/test/*.test.mjs"
 
   tests:
     # Diesen Namen verlangt der Branch-Schutz von main.
     if: always()
-    needs: reihe
+    needs: [reihe, web]
     runs-on: ubuntu-latest
     steps:
       - name: Alle Reihen grün?
         run: |
-          echo "Ergebnis der Reihen: ${{ needs.reihe.result }}"
+          echo "Ergebnis der Reihen: ${{ needs.reihe.result }}, web: ${{ needs.web.result }}"
           test "${{ needs.reihe.result }}" = "success"
+          test "${{ needs.web.result }}" = "success"

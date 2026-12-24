@@ -1,0 +1,25 @@
+{
+	"_": "Aufbau (dritter Modus, Vorschau). Brett, Baukosten, Figurenvorrat, Tauschkurse, Siegziel und Volkswerte kommen aus balance.json; hier steht nur, was der Aufbau zusätzlich braucht.",
+	"day_seconds": 40,
+	"harvest_base_seconds": 360,
+	"walk_seconds": 4,
+	"build_seconds": {"road": 6, "settlement": 12, "city": 16, "landmark": 24},
+	"beds": {"settlement": 2, "city": 4},
+	"start_islanders": 2,
+	"new_settlement_islanders": 1,
+	"costs": {
+		"grow": {"grain": 1, "wool": 1},
+		"guard": {"wool": 1, "grain": 1, "ore": 1},
+		"landmark": {"wood": 3, "brick": 3, "ore": 4}
+	},
+	"landmark_points": 2,
+	"storm_every_days": 2,
+	"market_trades": 3,
+	"peoples": {
+		"handelsliga": {"cooldown_days": 5, "storm_loss": 1},
+		"bergvolk": {"cooldown_days": 2, "bank_rate": 4, "shaft_speed": 3},
+		"waldlaeufer": {"cooldown_days": 3, "storm_harvest_half": true},
+		"seefahrerbund": {"cooldown_days": 5, "fish": 1, "fish_every_days": 4}
+	},
+	"bot": {"think_seconds": {"easy": 9.0, "medium": 4.0, "hard": 2.0}}
+}

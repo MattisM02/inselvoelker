@@ -536,7 +536,7 @@ func test_bad_messages() -> void:
 	big.link_down.connect(func(w): bdown[0] = w)
 	_pump([host, big], func(): return bup[0])
 	check(not big.send(0, {"t": "join", "v": 1, "name": "x".repeat(5000)}), "zu große Nachricht verlässt den Gast gar nicht")
-	big._server.send(0, big._session.seal("x".repeat(5000).to_utf8_buffer()), ENetPacketPeer.FLAG_RELIABLE)
+	big._out(big._server, big._rel, big._session.seal("x".repeat(5000).to_utf8_buffer()))
 	check(_pump([host, big, client], func(): return bdown[0] != ""), "zu großes Paket wird getrennt")
 	eq(SaveGame.state_hash(g), before, "Zustand nach allem unverändert")
 	check(client.is_up(), "der echte Gast ist noch verbunden")

@@ -75,6 +75,20 @@ static func storage_note() -> String:
 
 
 ## Im Hochformat ist das Spiel nicht bedienbar (Maßstab 0,3): Tafel „Bitte Gerät drehen“.
+## Handy und Tablet im Browser: Die 3D-Welt wird mit höchstens so vielen Bildpunkten gerechnet (1600 × 900).
+## Ein Handy meldet leicht 2532 × 1170 Bildpunkte, hat aber einen Bruchteil der Grafikleistung eines PCs; Texte und
+## Tafeln bleiben in voller Schärfe (sie liegen über der 3D-Welt).
+const MAX_3D_PIXELS := 1600 * 900
+const MIN_3D_SCALE := 0.5
+
+
+## Anteil der Auflösung für die 3D-Welt (1 = voll) bei dieser Bildgröße; ohne Touch (PC) immer 1.
+static func cap_3d(size: Vector2i, touch: bool) -> float:
+	if not touch or size.x * size.y <= MAX_3D_PIXELS:
+		return 1.0
+	return clampf(sqrt(float(MAX_3D_PIXELS) / float(size.x * size.y)), MIN_3D_SCALE, 1.0)
+
+
 static func portrait(size: Vector2) -> bool:
 	return size.y > size.x
 

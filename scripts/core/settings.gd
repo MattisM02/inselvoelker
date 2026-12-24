@@ -202,6 +202,8 @@ static func load_settings(path := PATH) -> Dictionary:
 		var first := defaults()
 		if OS.get_environment("SteamDeck") == "1":  # setzt Steam auf dem Deck: dort Mittel als Vorgabe
 			set_quality(first, "medium")
+		if WebEnv.is_web() and DisplayServer.is_touchscreen_available():  # Handy und Tablet im Browser ebenso
+			set_quality(first, "medium")
 		return first
 	var raw := {}
 	for key in DEFAULTS:
@@ -315,6 +317,16 @@ static func quality_index(quality: String) -> int:
 static func quality_name(quality: String) -> String:
 	var i := quality_index(quality)
 	return QUALITIES[i][1] if i >= 0 else quality
+
+
+## Auflösung der 3D-Welt setzen (nach einer Änderung der Grafikstufe und im Browser nach jeder Größenänderung).
+## Geringere 3D-Auflösung nur über 1080p: darunter wären die Zahlen auf den Feldern unlesbar. Im Browser auf Handy
+## und Tablet zusätzlich die Grenze aus WebEnv.cap_3d.
+static func apply_3d_scale(root: Window) -> void:
+	var s := scale_3d(_quality_scale, root.size.y)
+	if WebEnv.is_web():
+		s = minf(s, WebEnv.cap_3d(root.size, DisplayServer.is_touchscreen_available()))
+	root.scaling_3d_scale = s
 
 
 static func scale_3d(scale: float, height: int) -> float:
@@ -477,6 +489,8 @@ const BACKGROUND_FPS := 60
 static var background := false
 static var _fps_limit := 0
 static var _vsync := true
+## 3D-Auflösung der gewählten Grafikstufe (vor den Grenzen aus apply_3d_scale).
+static var _quality_scale := 1.0
 
 
 static func apply_display(s: Dictionary) -> void:
@@ -491,8 +505,8 @@ static func apply_display(s: Dictionary) -> void:
 		TouchScale.apply(tree.root)
 		var q: Array = QUALITIES[quality_index(c.quality)]
 		tree.root.msaa_3d = MSAA_MODES[c.msaa]
-		# Geringere 3D-Auflösung nur über 1080p: darunter wären die Zahlen auf den Feldern unlesbar.
-		tree.root.scaling_3d_scale = scale_3d(q[3], tree.root.size.y)
+		_quality_scale = q[3]
+		apply_3d_scale(tree.root)
 		RenderingServer.directional_shadow_atlas_set_size(q[4], true)
 		RenderingServer.directional_soft_shadow_filter_set_quality(q[5])
 	if DisplayServer.get_name() == "headless":

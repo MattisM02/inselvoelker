@@ -1,0 +1,115 @@
+# Sicherheit: Web-Seite und Online im Browser
+
+Stand 24.12.2026. Gilt nur für Inselvölkers eigene Seite (GitHub Pages) und den eigenen Signalisierungs-/Relay-Dienst
+(Cloudflare Worker, `web/dienst/`). Angegriffen wurde ausschließlich ein lokal gestarteter Build auf 127.0.0.1.
+Nichts ist ausgerollt; die Schritte dafür stehen in `docs/deploy.md` und werden von Mattis ausgeführt.
+Sicherheit des Spielprotokolls selbst (CPace, net_crypto, Host prüft alles): `docs/online.md`, „Sicherheit im Einzelnen“.
+
+## 1. Angriffsflächen
+
+| Fläche | Wer kommt heran | Was dort liegt |
+| --- | --- | --- |
+| Statische Seite (GitHub Pages) | jeder im Netz | Spiel als WebAssembly + `.pck`, Startskript, Datenschutzseite. Keine Geheimnisse, kein Konto, keine Formulare |
+| Dienst `wss://…/ws` (Worker) | jeder im Netz | Räume (Treffpunkte), Weiterreichen von Signalen und Relay-Paketen; nur Geheimtext |
+| Treffpunkt-Raum | jeder, der die ersten 3 Zeichen eines Codes rät (24.389 Räume) | er kann eintreten, sieht aber nur verschlüsselte Treffpunkt-Nachrichten; den Code prüft erst der Host (CPace) |
+| Spielprotokoll über den Dienst | Gast mit oder ohne richtigen Code | dieselbe Anmeldung und dieselben Prüfungen wie exe↔exe |
+| Browser des Spielers | Seite selbst, Erweiterungen | Spielstände in IndexedDB (`user://`), Wiederverbinden-Kennung |
+
+## 2. Dienst (Teil 1, `web/dienst/`)
+
+Grundlage war der Prototyp `tools/web_touch/netz/sig.mjs` (Zweig `MattisM02/web_touch_prototyp`). Der Dienst ist neu
+geschrieben; die Logik (`src/raum.js`, `src/regeln.js`) ist für Cloudflare und die lokale Kopie (`lokal.mjs`) dieselbe.
+
+Maßnahmen:
+
+- **Nur gültige Räume:** Raumname muss das Treffpunkt-Thema aus `net_meet.gd` sein (`iv` + 40 Hex). Der Dienst lernt
+  so weder den Code noch dessen Anfang. Alles andere: 400.
+- **Origin streng:** Browser nur mit exakt erlaubter Origin (`ERLAUBTE_ORIGINS`, kein Präfix-/Endungsvergleich);
+  ohne Origin-Kopf (exe) zugelassen, das kann ein Browser nicht vortäuschen. Keine CORS-Köpfe, der Dienst hat keine
+  lesbaren HTTP-Antworten außer `ok` auf `/gesund`.
+- **Eingaben streng (Schema):** Nur `sig`/`bye` mit genau den erlaubten Feldern, `g` ganzzahlig 1–4, `d` Objekt oder
+  Text, Tiefe ≤ 6, ≤ 16 KB. Gast darf kein `g` setzen, kann also nur den Host erreichen; Gäste sehen einander nicht.
+  20 verworfene Nachrichten → getrennt.
+- **Größe:** Text ≤ 16 KB, Relay-Stück ≤ 16 KB + 1 Byte. Die lokale Kopie prüft die Längenangabe im Rahmenkopf, bevor
+  sie Speicher reserviert; in Produktion rahmt Cloudflare.
+- **Ratenbremse:** je Verbindung 60 Nachrichten/s (Stoß 200) und 256 KB/s (Stoß 1 MB); je IP 20 neue Verbindungen/min
+  und 3 neue Räume/min (Cloudflare-Bindung `ratelimits`, lokal: 20/min, 6 je 10 min).
+- **Kein Übernehmen:** Ein Raum hat genau einen Host. Ein zweiter Host bekommt 4409 („besetzt“; das Spiel würfelt einen
+  neuen Code). Nach einem Abbruch kommt nur der Host mit seinem Schlüssel `k` (128 Bit, vom Dienst vergeben,
+  Vergleich in konstanter Zeit) binnen 30 s zurück.
+- **Kurze Lebensdauer:** Raum höchstens 4 h, 10 min ohne Verkehr oder 15 min Host ohne Gast → zu; Host weg > 30 s → zu.
+- **Keine Inhalte, keine Adressen:** Nachrichten werden sofort weitergereicht, nie gespeichert. Gespeichert (Durable
+  Object, bis der Raum zu ist) werden nur Erstellzeit, Schlüssel `k`, „Host weg seit“ und letzter Verkehr (minutengenau).
+  Die IP wird nur als Tages-Hash für die Ratenbremse benutzt; der Worker loggt nichts (`observability` aus).
+- **Keine Weiterleitung:** Der Dienst hat keine einzige Weiterleitung und keine Ziel-Parameter.
+- **Kosten im Griff:** Zustand wird nur bei echter Änderung geschrieben und der Wecker nur früher gestellt (sonst
+  hätte jedes Relay-Stück einen Schreibzugriff gekostet; Befund beim Test gegen workerd).
+
+Tests: `node --test "web/dienst/test/*.test.mjs"` (19 Fälle, auch in der CI als Job `web`), dieselbe Reihe gegen den
+echten Worker unter `wrangler dev` (workerd, ohne Konto): 17 grün, 2 nur für die lokale Rahmung.
+
+## 3. Selbst-Pentest (lokal, vorher → nachher)
+
+„Vorher“ = Prototyp `sig.mjs` auf 127.0.0.1:8378, „nachher“ = `web/dienst` (lokal.mjs und workerd).
+
+| Prüfung (OWASP-nah) | vorher | nachher |
+| --- | --- | --- |
+| Fremde Origin (Cross-Site-WebSocket-Hijacking) | angenommen (101) | 403 |
+| Ähnliche Origin (`seite.example.boese.example`) | angenommen | 403 |
+| Beliebiger Raumname / Injection (`<script>…'; DROP`) | angenommen, ungefiltert ins Log geschrieben | 400; Räume nur `iv`+Hex, nie geloggt |
+| Fremde Parameter, doppelte Parameter | – (nicht geprüft) | 400 |
+| Dritter Teilnehmer im Raum | übernimmt die Gast-Rolle (bekommt `peer`) | höchstens 1 Host + 4 Gäste, getrennte Kennungen; 2. Host 4409 |
+| Gast spricht anderen Gast an | – | unmöglich (kein `g` für Gäste, Binär nur zum Host) |
+| Fremde/zusätzliche Felder | unverändert durchgereicht | verworfen, nach 20 getrennt |
+| Flut (2.000 Nachrichten am Stück) | alle 2.001 durchgereicht | getrennt mit 4429 |
+| Zu große Nachricht (5 MB) | durchgereicht | getrennt (1009) |
+| Längenangabe 2^40 im Rahmenkopf | Verbindung bleibt offen, Puffer wächst | sofort 1009 |
+| Unmaskierter Rahmen, Stückelung ohne Anfang | angenommen | 1002 |
+| Neue Verbindungen/Räume je IP | unbegrenzt | 429 ab Grenze |
+| Host-Übernahme nach Abbruch | – | nur mit Schlüssel `k` binnen 30 s |
+| Offene Weiterleitung | keine | keine (geprüft: kein `Location`, kein 3xx) |
+| CORS | keine Köpfe | keine Köpfe |
+| Sicherheitsköpfe am Dienst | keine | `nosniff`, `no-store`, `Referrer-Policy`, CSP `default-src 'none'`, HSTS |
+| IP im Log | ja („von 127.0.0.1“) | nein |
+| Pfad-Ausbruch bei Dateiauslieferung | 404 (sicher) | Dienst liefert keine Dateien |
+| Raum läuft ewig | ja | 30 s / 10 min / 15 min / 4 h |
+
+Seite (Teil 2) und Spielprotokoll über den Browser-Weg (Teil 3): folgen in eigenen PRs, siehe Abschnitt 6.
+
+## 4. Restrisiko
+
+- **Raum-Besetzen:** Es gibt nur 24.389 Treffpunkte. Wer viele Adressen hat, könnte viele Räume belegen; das Spiel
+  würfelt dann einen neuen Code. Bremse: 3 neue Räume/min je IP; ein Raum ohne Gast schließt nach 15 min. Echte
+  Abhilfe nur mit mehr Code-Zeichen im Raum (schwächt den Schutz gegen Mitschnitt, siehe `net_meet.gd`) – bewusst nicht.
+- **Online-Raten des Codes über den Dienst:** Der Dienst kann den Code nicht prüfen; das macht der Host per CPace
+  (ein Versuch je Anmeldung). Über den Dienst kommen alle Gäste mit derselben „Adresse“ beim Host an; die Sperre in
+  `net_link.gd` muss deshalb auf dem Browser-Weg die Gesamtgrenze (`MAX_FAILS_ALL`) nutzen, nicht die Kennung `g`
+  (die wird wiederverwendet). An web_touch2 für RtcPipe/RelayPipe weitergegeben.
+- **Ratenbremse je Ort:** Cloudflares `ratelimits` zählt je Rechenzentrum, nicht weltweit. Für Missbrauch aus einem
+  verteilten Netz reicht das nicht; dagegen helfen nur die Raumgrenzen und die Lebensdauer.
+- **Gratisstufe:** 100.000 Anfragen/Tag (jede WebSocket-Nachricht an ein Durable Object zählt). Wer das gezielt
+  ausschöpft, legt Online im Browser bis Mitternacht (UTC) still; die exe ist nicht betroffen.
+- **Ausfall von Cloudflare:** Online im Browser geht dann nicht; die exe hat weiter ntfy.sh + Rundruf.
+- **IP-Sichtbarkeit bei WebRTC direkt:** Die Spieler sehen gegenseitig ihre IP (wie exe↔exe). Mit Relay nicht.
+
+## 5. Datenschutz
+
+Was wer sieht – Grundlage für die Datenschutzseite der Webseite (Teil 2):
+
+| Stelle | Sieht | Speichert |
+| --- | --- | --- |
+| GitHub Pages (Seite) | IP, Browser-Kennung beim Laden | GitHub-Protokolle nach deren Regeln |
+| Cloudflare (Dienst) | IP beim Verbinden, Menge der Daten | nichts vom Dienst; Cloudflare selbst nach deren Regeln (Auftragsverarbeitung) |
+| STUN (stun.cloudflare.com) | IP | – |
+| Mitspieler bei WebRTC direkt | IP | – |
+| Mitspieler bei Relay | nichts von der IP | – |
+| Browser des Spielers | Spielstände, Name, Wiederverbinden-Kennung | lokal (IndexedDB), bis zum Löschen der Webseitendaten |
+
+Keine Cookies, keine Analyse, keine Werbung, keine Konten.
+
+## 6. Offen (eigene PRs)
+
+- Teil 2: Seite mit CSP ohne `unsafe-eval` (JS-Schnipsel aus `web_env.gd` in eine statische Datei mit SRI),
+  Referrer-Policy, Datenschutzseite. Wartet auf den W1-PR von web_touch2 (`tools/web/shell.html`).
+- Teil 3: Spielprotokoll über den Browser-Weg, sobald RelayPipe/RtcPipe stehen (N4/N5).
+- Veröffentlichung: erst nach diesem Bericht und Mattis' OK.

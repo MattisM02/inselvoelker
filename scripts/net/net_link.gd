@@ -10,6 +10,7 @@ const NetCrypto = preload("res://scripts/net/net_crypto.gd")
 const NetPake = preload("res://scripts/net/net_pake.gd")
 const NetProto = preload("res://scripts/net/net_proto.gd")
 const NetTransport = preload("res://scripts/net/net_transport.gd")
+const NetSicher = preload("res://scripts/net/net_sicher.gd")
 
 ## Host: ein Gast hat sich mit dem richtigen Code ausgewiesen.
 signal peer_ready(id: int)
@@ -66,6 +67,20 @@ const HELLO_PER_SEC := 0.5
 const HELLO_BURST_ALL := 24.0
 const HELLO_PER_SEC_ALL := 1.0
 const SID_BYTES := 16
+## Zustellung: ENet trägt die Pakete nur noch ohne Garantie und ohne Reihenfolge; Nummern, Quittungen und
+## Wiederholungen macht net_sicher.gd (nach einem Ausfall läuft die Leitung binnen einer Sekunde wieder, statt dass
+## ENet die Wartezeit mit jeder Wiederholung verdoppelt). So passt dieselbe Sicherung später auf jeden Transport.
+const ROH := ENetPacketPeer.FLAG_UNSEQUENCED
+## Pakete der Zustellsicherung je Gast (Teile, Quittungen): so viele auf einmal, so viele je Sekunde dauerhaft.
+## Weit über dem, was ein ehrlicher Gast schickt; die Grenze für Nachrichten (RATE_*) gilt unverändert.
+const FRAME_BURST := 600.0
+const FRAME_PER_SEC := 300.0
+## Wer gehen muss (Absage, Rauswurf), bleibt so lange verbunden, bis die Begründung quittiert ist, höchstens so lange.
+const LEAVE_MS := 3000
+## Zeitablauf von ENet selbst: weit über den eigenen Grenzen. ENet schickt seine Lebenszeichen mit Zustellgarantie
+## und verdoppelter Wartezeit; nach einem Ausfall von 10 s trennte es deshalb kurz NACH der Rückkehr der Leitung.
+## Ob die Gegenseite noch da ist, misst die Zustellsicherung (NetSicher.still): GUEST_/HOST_TIMEOUT_MAX_MS.
+const ENET_TIMEOUT_MAX_MS := 60000
 ## Verschlüsselung plus ein Byte, ob gepackt (_pack).
 const SEAL_OVERHEAD := 16 + 32 + 16 + 1
 ## Ab dieser Länge wird eine Nachricht vor dem Verschlüsseln gepackt (Deflate): Ein Spielstand passt dann meist in
@@ -95,6 +110,8 @@ var _conn: ENetConnection
 var _code := ""
 ## Host: id -> {peer, state ("hello", "auth", "ready"), session, since, tokens, stamp, ip}
 var _peers := {}
+## Verbindungen, die nur noch ihre letzte Nachricht zustellen: [{peer, rel, until}]
+var _leaving: Array = []
 var _next_id := 1
 var _fails := {}
 ## Host: Marken für Anmeldungen je Adresse und "*" (alle): key -> [Marken, Zeitpunkt ms].
@@ -103,12 +120,19 @@ var _swept := 0
 ## Gast
 var _server: ENetPacketPeer
 var _session
+var _rel: NetSicher
 var _pake = null
 var _state := ""
 var _since := 0
 var _down_sent := false
 ## Host: farewell() ist gelaufen, die Trennung trägt BYE_HOST_GONE.
 var _bye := false
+## Host: belegter Port (für _retire).
+var _port := 0
+## So lange wird eine geschlossene Verbindung noch bedient, bevor destroy() das DTLS-Ende schickt (_retire).
+const DYING_MS := 500
+## Geschlossene Verbindungen, die noch bedient werden: {conn, until (ms), port}.
+static var _dying: Array = []
 ## Gast: zuletzt gemessene Laufzeit hin und zurück (ms, 0 = unbekannt) und die Grenze des laufenden Aufbaus.
 var last_rtt := 0
 var _connect_ms := CONNECT_TIMEOUT_MS
@@ -125,7 +149,10 @@ func start_host(port: int, code: String, bind := "*") -> int:
 	# (OnlineSession probiert mehrere Ports der Reihe nach).
 	var probe := PacketPeerUDP.new()
 	if probe.bind(port, bind) != OK:
-		return ERR_ALREADY_IN_USE
+		# Belegt vielleicht noch die eigene, gerade geschlossene Verbindung (_retire): die sofort zerstören.
+		_reap(true, port)
+		if probe.bind(port, bind) != OK:
+			return ERR_ALREADY_IN_USE
 	probe.close()
 	_conn = ENetConnection.new()
 	var err := _conn.create_host_bound(bind, port, MAX_PEERS, 1)
@@ -136,6 +163,7 @@ func start_host(port: int, code: String, bind := "*") -> int:
 		return err
 	is_host = true
 	_code = code
+	_port = port
 	return OK
 
 
@@ -190,16 +218,63 @@ func close() -> void:
 		_conn.flush()
 		for id in _peers:
 			_peers[id].peer.peer_disconnect_now(BYE_HOST_GONE if _bye else 0)
+		for l in _leaving:
+			l.peer.peer_disconnect_now()
 		if _server != null and _server.get_state() != ENetPacketPeer.STATE_DISCONNECTED:
 			_server.peer_disconnect_now()
 		_conn.flush()
-		_conn.destroy()
+		_retire(_conn, _port)
 	_conn = null
+	_port = 0
 	_bye = false
 	_peers.clear()
+	_leaving.clear()
+	_rel = null
 	_server = null
 	_session = null
 	_state = ""
+
+
+## Geschlossene Verbindungen erst nach DYING_MS zerstören und bis dahin weiter bedienen. destroy() schickt das
+## DTLS-Ende (close_notify) sofort hinterher; unter Linux kam es im Nachtlauf in derselben Abfrage an wie Abschied
+## und Trennung, und der DTLS-Gast verwarf dann alles: Statt „Der Host hat das Spiel beendet.“ stand dort nur
+## „Die Verbindung wurde getrennt.“, und ein Gast, der auf den neuen Code wartete, hing (tests/online_test.gd,
+## tests/online_game_test.gd). Mit dem Abstand liegt das DTLS-Ende eine halbe Sekunde hinter der Trennung.
+static func _retire(conn: ENetConnection, port: int) -> void:
+	_dying.append({"conn": conn, "until": Time.get_ticks_msec() + DYING_MS, "port": port})
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree == null:
+		_reap(true)
+	elif not tree.process_frame.is_connected(_reap_frame):
+		tree.process_frame.connect(_reap_frame)
+
+
+static func _reap_frame() -> void:
+	_reap(false)
+
+
+## Sterbende Verbindungen bedienen (Ereignisse verwerfen, neue Verbindungen gleich abweisen); fällige oder alle
+## (all) zerstören. port > 0: nur die, die diesen Port belegen (start_host braucht ihn sofort wieder).
+static func _reap(all: bool, port := 0) -> void:
+	var now := Time.get_ticks_msec()
+	for k in range(_dying.size() - 1, -1, -1):
+		var d: Dictionary = _dying[k]
+		var conn: ENetConnection = d.conn
+		var due: bool = (all and (port == 0 or int(d.port) == port)) or now >= int(d.until)
+		if not due:
+			for i in 64:
+				var ev: Array = conn.service(0)
+				if ev[0] == ENetConnection.EVENT_NONE or ev[0] == ENetConnection.EVENT_ERROR:
+					break
+				if ev[0] == ENetConnection.EVENT_CONNECT and ev[1] != null:
+					ev[1].peer_disconnect_now()
+			continue
+		conn.flush()
+		conn.destroy()
+		_dying.remove_at(k)
+	var tree := Engine.get_main_loop() as SceneTree
+	if _dying.is_empty() and tree != null and tree.process_frame.is_connected(_reap_frame):
+		tree.process_frame.disconnect(_reap_frame)
 
 
 ## Nachricht senden (Host: an Gast id; Gast: an den Host, id egal). false, wenn nicht verbunden.
@@ -208,10 +283,29 @@ func send(id: int, msg: Dictionary) -> bool:
 	if is_host:
 		if not _peers.has(id) or _peers[id].state != "ready" or data.size() > NetProto.MAX_HOST_BYTES:
 			return false
-		return _peers[id].peer.send(0, _peers[id].session.seal(_pack(data)), ENetPacketPeer.FLAG_RELIABLE) == OK
+		return _out(_peers[id].peer, _peers[id].rel, _peers[id].session.seal(_pack(data)))
 	if _state != "ready" or data.size() > NetProto.MAX_CLIENT_BYTES:
 		return false
-	return _server.send(0, _session.seal(_pack(data)), ENetPacketPeer.FLAG_RELIABLE) == OK
+	return _out(_server, _rel, _session.seal(_pack(data)))
+
+
+## Nachricht über die Zustellsicherung auf die Leitung geben.
+func _out(peer: ENetPacketPeer, rel: NetSicher, data: PackedByteArray) -> bool:
+	var ok := true
+	for frame in rel.sende(data, Time.get_ticks_msec()):
+		ok = peer.send(0, frame, ROH) == OK and ok
+	return ok
+
+
+## Wiederholungen und Quittungen, die jetzt fällig sind.
+func _tick(peer: ENetPacketPeer, rel: NetSicher, now: int) -> void:
+	for frame in rel.takt(now):
+		peer.send(0, frame, ROH)
+
+
+## Verbindung beenden, sobald ihre letzte Nachricht (Absage, Rauswurf) angekommen ist.
+func _leave(rec: Dictionary) -> void:
+	_leaving.append({"peer": rec.peer, "rel": rec.rel, "until": Time.get_ticks_msec() + LEAVE_MS})
 
 
 ## Nachricht für die Leitung: ein Byte Art (Pack), dann der Text, ab PACK_FROM Bytes gepackt, wenn das kürzer ist.
@@ -277,7 +371,7 @@ func kick(id: int, why: String) -> void:
 	var rec: Dictionary = _peers[id]
 	if rec.state == "ready":
 		send(id, {"t": "kick", "why": why})
-		rec.peer.peer_disconnect_later()
+		_leave(rec)
 	else:
 		rec.peer.peer_disconnect_now()
 	var announced := bool(rec.get("announced", false))
@@ -301,14 +395,34 @@ func poll() -> void:
 			return
 	var now := Time.get_ticks_msec()
 	if is_host:
+		for id in _peers.keys():
+			var rec: Dictionary = _peers[id]
+			_tick(rec.peer, rec.rel, now)
+			if rec.state == "ready" and rec.rel.still(now) > HOST_TIMEOUT_MAX_MS:
+				# Leitung tot (wie ein Zeitablauf von ENet): trennen und melden.
+				rec.peer.peer_disconnect_now()
+				_peers.erase(id)
+				if bool(rec.get("announced", false)):
+					peer_left.emit(id, WHY_CLOSED)
+		for i in range(_leaving.size() - 1, -1, -1):
+			var l: Dictionary = _leaving[i]
+			_tick(l.peer, l.rel, now)
+			if l.rel.offen() == 0 or now > int(l.until):
+				l.peer.peer_disconnect_later()
+				_leaving.remove_at(i)
 		if now - _swept > 5000:
 			_sweep(now)
 		for id in _peers.keys():
 			if _peers[id].state != "ready" and now - int(_peers[id].since) > HELLO_TIMEOUT_MS:
 				_peers[id].peer.peer_disconnect_now()
 				_peers.erase(id)
-	elif _state == "connecting" or _state == "hello":
-		if now - _since > _connect_ms:
+	else:
+		if _rel != null and _server != null:
+			_tick(_server, _rel, now)
+			if _state == "ready" and _rel.still(now) > GUEST_TIMEOUT_MAX_MS:
+				_down(WHY_CLOSED)
+				return
+		if (_state == "connecting" or _state == "hello") and now - _since > _connect_ms:
 			_down(WHY_UNREACHABLE)
 
 
@@ -390,14 +504,16 @@ func _host_event(ev: Array) -> void:
 			for id in _peers:
 				if _peers[id].state != "ready":
 					pending += 1
+			var rel := NetSicher.new(NetProto.MAX_CLIENT_BYTES + SEAL_OVERHEAD)
 			if _blocked(ip) or pending >= MAX_PENDING:
-				peer.send(0, _plain(Hello.BUSY), ENetPacketPeer.FLAG_RELIABLE)
-				peer.peer_disconnect_later()
+				_out(peer, rel, _plain(Hello.BUSY))
+				_leave({"peer": peer, "rel": rel})
 				return
-			peer.set_timeout(PEER_TIMEOUT_LIMIT, PEER_TIMEOUT_MIN_MS, HOST_TIMEOUT_MAX_MS)
+			peer.set_timeout(PEER_TIMEOUT_LIMIT, ENET_TIMEOUT_MAX_MS, ENET_TIMEOUT_MAX_MS)
 			peer.throttle_configure(THROTTLE_INTERVAL_MS, THROTTLE_ACCEL, THROTTLE_DECEL)
 			_peers[_next_id] = {"peer": peer, "state": "hello", "session": null, "since": Time.get_ticks_msec(),
-				"tokens": rate_burst, "stamp": Time.get_ticks_msec(), "ip": ip}
+				"tokens": rate_burst, "stamp": Time.get_ticks_msec(), "ip": ip,
+				"rel": rel, "ftokens": FRAME_BURST, "fstamp": Time.get_ticks_msec()}
 			_next_id += 1
 		ENetConnection.EVENT_DISCONNECT:
 			var id := _id_of(peer)
@@ -406,13 +522,50 @@ func _host_event(ev: Array) -> void:
 				_peers.erase(id)
 				if announced:
 					peer_left.emit(id, WHY_CLOSED)
+			for i in range(_leaving.size() - 1, -1, -1):
+				if _leaving[i].peer == peer:
+					_leaving.remove_at(i)
 		ENetConnection.EVENT_RECEIVE:
 			var data := peer.get_packet()
 			var id := _id_of(peer)
 			if id < 0:
+				# Wer nur noch seine Absage bekommt: Quittungen annehmen, sonst nichts.
+				for l in _leaving:
+					if l.peer == peer:
+						l.rel.empfange(data, Time.get_ticks_msec())
+						return
 				peer.peer_disconnect_now()
 				return
-			_host_packet(id, _peers[id], data)
+			_host_frame(id, _peers[id], data)
+
+
+## Paket von der Leitung: durch die Zustellsicherung, fertige Nachrichten weiter an _host_packet.
+func _host_frame(id: int, rec: Dictionary, data: PackedByteArray) -> void:
+	var now := Time.get_ticks_msec()
+	rec.ftokens = minf(FRAME_BURST, float(rec.ftokens) + float(now - int(rec.fstamp)) * FRAME_PER_SEC / 1000.0) - 1.0
+	rec.fstamp = now
+	if float(rec.ftokens) < 0.0:
+		kick(id, "Zu viele Nachrichten.")
+		return
+	var magic := NetProto.MAGIC.to_ascii_buffer()
+	if data.size() > magic.size() and data.slice(0, magic.size()) == magic:
+		# Anmeldung im alten Format (ohne Zustellsicherung): Ein Gast mit anderer Version bekommt die Absage so, wie
+		# er sie versteht. Dieselbe Version schickt sie nur zusätzlich (für alte Hosts) – übergehen.
+		if rec.state != "hello" or data.size() != magic.size() + 1 + SID_BYTES + NetPake.POINT_BYTES:
+			kick(id, "")
+		elif int(data[magic.size()]) != NetProto.VERSION:
+			rec.peer.send(0, _plain(Hello.VERSION), ENetPacketPeer.FLAG_RELIABLE)
+			rec.peer.peer_disconnect_later()
+			_peers.erase(id)
+		return
+	var msgs: Array = rec.rel.empfange(data, now)
+	if rec.rel.fehler != "":
+		kick(id, "Ungültige Nachricht.")
+		return
+	for m in msgs:
+		if not _peers.has(id):
+			return
+		_host_packet(id, rec, m)
 
 
 func _host_packet(id: int, rec: Dictionary, data: PackedByteArray) -> void:
@@ -433,13 +586,13 @@ func _host_packet(id: int, rec: Dictionary, data: PackedByteArray) -> void:
 			kick(id, "")
 			return
 		if int(data[magic.size()]) != NetProto.VERSION:
-			rec.peer.send(0, _plain(Hello.VERSION), ENetPacketPeer.FLAG_RELIABLE)
-			rec.peer.peer_disconnect_later()
+			_out(rec.peer, rec.rel, _plain(Hello.VERSION))
+			_leave(rec)
 			_peers.erase(id)
 			return
 		if not _hello_ok(str(rec.ip)):
-			rec.peer.send(0, _plain(Hello.BUSY), ENetPacketPeer.FLAG_RELIABLE)
-			rec.peer.peer_disconnect_later()
+			_out(rec.peer, rec.rel, _plain(Hello.BUSY))
+			_leave(rec)
 			_peers.erase(id)
 			return
 		var sid := data.slice(magic.size() + 1, magic.size() + 1 + SID_BYTES)
@@ -453,15 +606,15 @@ func _host_packet(id: int, rec: Dictionary, data: PackedByteArray) -> void:
 		salt.append_array(theirs)
 		rec.session = NetCrypto.Session.new(isk, salt, pake.public, true)
 		rec.state = "auth"
-		rec.peer.send(0, _plain(Hello.OK, pake.public), ENetPacketPeer.FLAG_RELIABLE)
+		_out(rec.peer, rec.rel, _plain(Hello.OK, pake.public))
 		return
 	var opened: Dictionary = rec.session.open(data)
 	if not opened.ok:
 		# Falscher Code oder veränderte Nachricht: sofort trennen, Adresse merken.
 		if rec.state == "auth":
 			_note_fail(str(rec.ip))
-			rec.peer.send(0, _plain(Hello.BAD_CODE), ENetPacketPeer.FLAG_RELIABLE)
-			rec.peer.peer_disconnect_later()
+			_out(rec.peer, rec.rel, _plain(Hello.BAD_CODE))
+			_leave(rec)
 			_peers.erase(id)
 		else:
 			kick(id, "Ungültige Nachricht.")
@@ -495,7 +648,7 @@ func _down(why: String) -> void:
 func _client_event(ev: Array) -> void:
 	match ev[0]:
 		ENetConnection.EVENT_CONNECT:
-			_server.set_timeout(PEER_TIMEOUT_LIMIT, PEER_TIMEOUT_MIN_MS, GUEST_TIMEOUT_MAX_MS)
+			_server.set_timeout(PEER_TIMEOUT_LIMIT, ENET_TIMEOUT_MAX_MS, ENET_TIMEOUT_MAX_MS)
 			_server.throttle_configure(THROTTLE_INTERVAL_MS, THROTTLE_ACCEL, THROTTLE_DECEL)
 			var sid := Crypto.new().generate_random_bytes(SID_BYTES)
 			_pake = NetPake.new(_code, sid)
@@ -503,7 +656,11 @@ func _client_event(ev: Array) -> void:
 			hello.append(NetProto.VERSION)
 			hello.append_array(sid)
 			hello.append_array(_pake.public)
+			# Einmal im alten Format (ein Host mit älterer Version antwortet darauf „verschiedene Versionen“), dann
+			# über die Zustellsicherung.
 			_server.send(0, hello, ENetPacketPeer.FLAG_RELIABLE)
+			_rel = NetSicher.new(NetProto.MAX_HOST_BYTES + SEAL_OVERHEAD)
+			_out(_server, _rel, hello)
 			_state = "hello"
 		ENetConnection.EVENT_DISCONNECT:
 			if _state == "ready" and int(ev[2]) == BYE_HOST_GONE:
@@ -511,27 +668,47 @@ func _client_event(ev: Array) -> void:
 				return
 			_down(WHY_UNREACHABLE if _state == "connecting" else WHY_CLOSED)
 		ENetConnection.EVENT_RECEIVE:
-			var data := _server.get_packet()
-			if data.size() > NetProto.MAX_HOST_BYTES + SEAL_OVERHEAD:
+			var frame := _server.get_packet()
+			var magic0 := NetProto.MAGIC.to_ascii_buffer()
+			if frame.size() == magic0.size() + 1 and frame.slice(0, magic0.size()) == magic0:
+				# Absage eines Hosts mit älterer Version (ohne Zustellsicherung).
+				if _state == "hello":
+					_client_hello(frame.slice(magic0.size()))
+				return
+			if _rel == null:
+				return
+			var msgs: Array = _rel.empfange(frame, Time.get_ticks_msec())
+			if _rel.fehler != "":
 				_down(WHY_CLOSED)
 				return
-			var magic := NetProto.MAGIC.to_ascii_buffer()
-			if data.size() > magic.size() and data.slice(0, magic.size()) == magic and (_state == "hello" or data.size() == magic.size() + 1):
-				_client_hello(data.slice(magic.size()))
-				return
-			if _state != "ready":
-				_down(WHY_CLOSED)
-				return
-			var opened: Dictionary = _session.open(data)
-			var msg := NetProto.decode(_unpack(opened.data, NetProto.MAX_HOST_BYTES), NetProto.MAX_HOST_BYTES) if opened.ok else {}
-			if msg.is_empty():
-				_down("Ungültige Nachricht vom Host.")
-				return
-			if str(msg.t) == "kick":
-				var why := str(msg.get("why", ""))
-				_down(why if why != "" else WHY_CLOSED)
-				return
-			received.emit(0, msg)
+			for m in msgs:
+				if _conn == null:
+					return
+				_client_packet(m)
+
+
+## Fertige Nachricht des Hosts (Antwort auf die Anmeldung oder verschlüsselte Nachricht).
+func _client_packet(data: PackedByteArray) -> void:
+	if data.size() > NetProto.MAX_HOST_BYTES + SEAL_OVERHEAD:
+		_down(WHY_CLOSED)
+		return
+	var magic := NetProto.MAGIC.to_ascii_buffer()
+	if data.size() > magic.size() and data.slice(0, magic.size()) == magic and (_state == "hello" or data.size() == magic.size() + 1):
+		_client_hello(data.slice(magic.size()))
+		return
+	if _state != "ready":
+		_down(WHY_CLOSED)
+		return
+	var opened: Dictionary = _session.open(data)
+	var msg := NetProto.decode(_unpack(opened.data, NetProto.MAX_HOST_BYTES), NetProto.MAX_HOST_BYTES) if opened.ok else {}
+	if msg.is_empty():
+		_down("Ungültige Nachricht vom Host.")
+		return
+	if str(msg.t) == "kick":
+		var why := str(msg.get("why", ""))
+		_down(why if why != "" else WHY_CLOSED)
+		return
+	received.emit(0, msg)
 
 
 func _client_hello(body: PackedByteArray) -> void:

@@ -156,6 +156,52 @@ func key_hints() -> Array:
 	return out
 
 
+## Breite eines Namens unter dem Wappen (vier Zellen nebeneinander auf der Karte).
+const NAME_W := 57.0
+
+
+## Namen unter den Wappen: eine Zeile, bei großer Schrift kleiner bis zur Mindestschrift. Passt ein Name auch
+## dann nicht („Spieler 1“ in 57 Pixel), bricht er zwischen den Wörtern auf zwei Zeilen um (nie im Wort; das
+## längste Wort bestimmt die Schrift); alle Namen der Karte stehen dann unten bündig über ihren Punkten, damit
+## die SP-Zeile gerade bleibt. Erst was auch so nicht passt, wird mit „…“ gekürzt.
+static func _fit_names(names: Array[Label]) -> void:
+	var font := UITheme.font_body()
+	var hi := UITheme.fs(UITheme.FS_SMALL)
+	var lines := 1
+	var sizes: Array[int] = []
+	for who in names:
+		var shown := who.atr(who.text)
+		var fs := hi
+		while fs > UITheme.MIN_FONT and font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > NAME_W:
+			fs -= 1
+		if font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > NAME_W and " " in shown:
+			fs = hi
+			while fs > UITheme.MIN_FONT and _widest_word(font, shown, fs) > NAME_W:
+				fs -= 1
+			lines = 2
+		sizes.append(fs)
+	for i in names.size():
+		var who := names[i]
+		who.add_theme_font_size_override("font_size", sizes[i])
+		who.clip_text = true
+		who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		# Höhe der vollen Schriftgröße reservieren (wie fit_text), bei Umbruch für zwei Zeilen.
+		# (Gemessen wie dort mit der Schrift, die das Label vor dem Einhängen meldet.)
+		who.custom_minimum_size.y = ceilf(who.get_theme_font("font").get_height(hi))
+		if lines == 2:
+			who.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+			who.autowrap_mode = TextServer.AUTOWRAP_WORD
+			who.max_lines_visible = 2
+			who.custom_minimum_size.y *= 2.0
+
+
+static func _widest_word(font: Font, text: String, size: int) -> float:
+	var widest := 0.0
+	for word in text.split(" "):
+		widest = maxf(widest, font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x)
+	return widest
+
+
 func _card(info: Dictionary, selected: bool) -> Control:
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(250, 330)
@@ -192,6 +238,7 @@ func _card(info: Dictionary, selected: bool) -> Control:
 	crests.columns = 4
 	crests.add_theme_constant_override("h_separation", 1)
 	var pls: Array = meta.get("players", [])
+	var names: Array[Label] = []
 	for k in pls.size():
 		var p: Dictionary = pls[k]
 		var cell := VBoxContainer.new()
@@ -208,14 +255,10 @@ func _card(info: Dictionary, selected: bool) -> Control:
 		var bot := bool(p.get("bot", false))
 		who.text = "PC" if bot else str(p.get("player", "Spieler %d" % (k + 1)))
 		who.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		who.clip_text = true
-		who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		who.custom_minimum_size.x = 57
-		who.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
-		# Große Schrift (130 %): Der Name wird kleiner statt abgeschnitten („Spieler 1“ in 57 Pixel).
-		UITheme.fit_text(who, UITheme.fs(UITheme.FS_SMALL), UITheme.MIN_FONT)
+		who.custom_minimum_size.x = NAME_W
 		who.add_theme_color_override("font_color", UITheme.GOLD if not bot else UITheme.PARCHMENT_DIM)
 		cell.add_child(who)
+		names.append(who)
 		var vp := Label.new()
 		vp.text = "%d SP" % int(p.get("vp", 0))
 		vp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -223,6 +266,7 @@ func _card(info: Dictionary, selected: bool) -> Control:
 		vp.add_theme_color_override("font_color", UITheme.PARCHMENT)
 		cell.add_child(vp)
 		crests.add_child(cell)
+	_fit_names(names)
 	box.add_child(crests)
 	var preview := BoardPreview.new()
 	preview.tiles = meta.get("tiles", [])

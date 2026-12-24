@@ -143,6 +143,7 @@ func _add_web_env() -> void:
 		if is_instance_valid(_menu_layer) and _menu_layer.get_child_count() > 0 and _menu_layer.get_child(0).has_method("refresh_storage_note"):
 			_menu_layer.get_child(0).refresh_storage_note())
 	add_child(web)
+	get_tree().root.size_changed.connect(func(): Settings.apply_3d_scale(get_tree().root))
 
 
 ## Nach dem ersten Bild des Menüs: Lobby, Partie und Archipel im Hintergrund übersetzen.
@@ -524,15 +525,14 @@ func _join_online(device: int, code: String) -> void:
 		return
 	if menu != null:
 		menu.join_note("Verbinde …", false)
-	s.guest_waiting.connect(func():
-		if is_instance_valid(menu):
-			menu.join_note("Verbunden – warte, bis der Gastgeber dich annimmt …", false))
+	# Das Menü nicht im Lambda festhalten: Es ist nach dem Start längst freigegeben, wenn der Gast neu verbindet
+	# (dann meldete Godot „Lambda capture … was freed“). Bei jeder Meldung neu holen.
+	s.guest_waiting.connect(func(): _join_menu_note("Verbunden – warte, bis der Gastgeber dich annimmt …"))
 	# Fortgesetzte Partie: Nach dem Annehmen kommt keine Lobby, sondern gleich der Spielstand.
 	s.client.joined.connect(func():
 		if _game == null and not is_instance_valid(_lobby_layer):
 			_plan = {"mode": "online", "device": device}
-		if is_instance_valid(menu) and menu.is_inside_tree():
-			menu.join_note("Angenommen – warte auf den Start …", false))
+		_join_menu_note("Angenommen – warte auf den Start …"))
 	s.guest_ready.connect(func():
 		_plan = {"mode": "online", "device": device}
 		_show_lobby.call_deferred())
@@ -545,6 +545,15 @@ func _join_online(device: int, code: String) -> void:
 	s.client.stall.connect(func(active: bool):
 		if is_instance_valid(_game) and _game.has_method("net_stalled"):
 			_game.net_stalled(active))
+
+
+## Gast: Zwischenstand des Beitritts im Hauptmenü zeigen, falls es noch offen ist.
+func _join_menu_note(text: String) -> void:
+	if not is_instance_valid(_menu_layer) or _menu_layer.get_child_count() == 0:
+		return
+	var menu = _menu_layer.get_child(0)
+	if menu.is_inside_tree() and menu.has_method("join_note"):
+		menu.join_note(text, false)
 
 
 ## Gast: Verbindung gescheitert oder beendet – zurück zur Code-Eingabe mit dem Grund.
@@ -644,6 +653,9 @@ func start_quick_game(device: int) -> void:
 ## Testpartie: ein Gerät gegen Computer (oder reihum für alle); nach dem Ende zurück ins Hauptmenü.
 func start_test_game(device: int, values: Dictionary) -> void:
 	var built: Array = TestSetup.build(device, values)
+	if str(values.get("mode", "")) == "aufbau":
+		# Aufbau (dritter Modus, Vorschau, nur mit --dev): ein Mensch gegen Computer, eigener Bildschirm.
+		built[1]["mode"] = "aufbau"
 	_start_game(built[0], built[1])
 
 
@@ -652,8 +664,8 @@ func _start_game(seats: Array, options: Dictionary) -> void:
 	# Option „Rohstoffe offen“ gilt für jede neue Partie (Lobby, Testpartie, Zu zweit).
 	if not options.has("open_res"):
 		options["open_res"] = bool(settings.get("open_res", true))
-	if str(options.get("mode", "")) == "archipel":
-		# Testmodus Archipel: eigener Bildschirm, belegt keinen Speicherplatz des heutigen Spiels.
+	if str(options.get("mode", "")) in ["archipel", "aufbau"]:
+		# Archipel und Aufbau: eigener Bildschirm, belegt keinen Speicherplatz des heutigen Spiels.
 		_launch(seats, options, 0)
 		return
 	if not SaveSlots.enabled():
@@ -712,7 +724,10 @@ func _launch(seats: Array, options: Dictionary, slot: int) -> void:
 	_clear_screens()
 	_free_backdrop()
 	_fade_in()
-	_game = LateLoad.script(LateLoad.A_SCREEN).new() if str(options.get("mode", "")) == "archipel" else LateLoad.script(LateLoad.GAME_SCREEN).new()
+	if str(options.get("mode", "")) == "aufbau":
+		_game = load("res://scripts/aufbau/b_screen.gd").new()
+	else:
+		_game = LateLoad.script(LateLoad.A_SCREEN).new() if str(options.get("mode", "")) == "archipel" else LateLoad.script(LateLoad.GAME_SCREEN).new()
 	add_child(_game)
 	_game.finished.connect((_show_menu if options.get("test", false) or options.get("menu_return", false) else _show_lobby).call_deferred)
 	_game.quit_to_menu.connect(_show_menu.call_deferred)
