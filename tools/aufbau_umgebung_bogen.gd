@@ -36,7 +36,7 @@ func _ready() -> void:
 		"gefaellt": [_gefaellt, "Gefällt: Stumpf mit liegendem Stamm und nur Stumpf, je Baumart – vorn Stumpf, Stamm, Holzstapel"],
 		"felsen": [_felsen, "Felsland: Erzfels in zwei Formen (voll, angebrochen, Geröllrest) – vorn Lesesteine"],
 		"wald": [_wald, "Mischwald aus allen Baumarten, zufällig gedreht und skaliert wie im Spiel"],
-		"decker": [_decker, "Bodendecker je Reihe: Büsche, Blumen, Gräser, Farne, Heidekraut, Pilze, Jungbäume – jede Variante"],
+		"decker": [_decker, "Bodendecker je Reihe: Büsche, Blumen, Gräser, Farne, Heidekraut, Pilze, Findlinge, Totholz, Jungbäume – jede Variante"],
 		"feld": [_feld, "Korn und Schaf in voll, halb, leer – Mitte: Saat in drei Phasen, Garbe, Holzstapel, Totholz – außen Findlinge"],
 		"wiese": [_wiese, "Eine Wiese, dicht gestreut aus allen Bodendeckern (dichter als im Spiel), Kamera wie nah herangezoomt"],
 	}
@@ -131,14 +131,14 @@ func _wald() -> void:
 
 func _decker() -> void:
 	_boden(F.BODEN["wiese"])
-	var arten := ["busch", "blume", "gras", "farn", "heidekraut", "pilz", "jungbaum"]
-	var z := -6.0
+	var arten := ["busch", "blume", "gras", "farn", "heidekraut", "pilz", "findling", "totholz", "jungbaum"]
+	var z := -7.4
 	for art in arten:
 		var n: int = P.varianten(art)
 		for v in n:
-			_stelle(P.mesh(art, 0, v), Vector3((v - (n - 1) / 2.0) * 1.9, 0, z), 0.3)
-		z += 1.9
-	_blick(Vector3(0, 0.3, -0.3), 15.5, 46.0)
+			_stelle(P.mesh(art, 0, v), Vector3((v - (n - 1) / 2.0) * (3.4 if art == "findling" else 1.9), 0, z), 0.3)
+		z += 2.6 if art in ["pilz", "findling"] else 1.75
+	_blick(Vector3(0, 0.3, 1.9), 25.0, 52.0)
 
 
 func _feld() -> void:
