@@ -166,6 +166,31 @@ func _run() -> void:
 	_cam(Vector2(game.nodes[clay].x, game.nodes[clay].z), 5.2, 48.0, 40.0)
 	await _shot("10_zeigen", true)
 
+	# Wehr: Schmiede und Kaserne stehen, ein Schmied arbeitet, Wächter am Sammelbanner.
+	game.players[0].res = [60, 60, 10, 10, 30]
+	_build("schmiede", s + Vector2(-12, 3), 1, 4.0)
+	_build("kaserne", s + Vector2(-4, -12), 0, 4.0)
+	_forward(60.0)
+	for b in game.buildings:
+		if str(b.type) == "schmiede":
+			game.cmd(0, "send", ["b", int(b.id)])
+	game.players[0].arms = 4
+	for k in 4:
+		game.cmd(0, "train", [])
+	_forward(40.0)
+	for k in 4:
+		game.cmd(0, "enlist", [])
+	_forward(25.0)
+	game.cmd(0, "rally", [s.x + 6.0, s.y - 13.0])
+	_forward(14.0)
+	_cam(s + Vector2(-3, -7), 0.5, 50.0, 46.0)
+	await _shot("11_wehr", true)
+	_cam(s + Vector2(1, -12), 2.4, 40.0, 24.0)
+	await _shot("12_waechter", false)
+	if not OS.get_cmdline_user_args().has("--nah"):
+		get_tree().quit()
+		return
+
 	# Tätigkeiten aus der Nähe (näher als im Spiel erlaubt, nur zum Prüfen der Bewegungen und Werkzeuge).
 	game.players[0].res = [30, 30, 10, 10, 5]
 	_build("huette", s + Vector2(-9, 7), 5)

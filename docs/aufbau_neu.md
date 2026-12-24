@@ -96,17 +96,30 @@ Mattis: „vielfältige Animationen“ – Insulaner und Welt sollen leben, Low 
 - Alles aus dem Code (Vertex-Shader, MultiMesh), nichts vorgerendert; „Bewegung reduzieren“ in den Optionen
   beruhigt es.
 
-## Militär (geplant, nach der zivilen Schleife)
+## Militär
 
-Mattis: Kaserne, Waffen als eigene Kette, Soldaten, die man bewegt und einsetzt.
+Mattis: Kaserne, Waffen als eigene Kette, Soldaten, die man bewegt und einsetzt. Stand: Kette, Wächter und Banner
+sind spielbar; Gegner und Kampf sind offen (siehe Entscheidungen).
 
-- **Schmiede:** Erz und Holz werden zu Waffen (eigener Vorrat im Lager, eigene Münze in der Oberfläche).
-- **Kaserne:** Ein freier Insulaner und eine Waffe werden zu einem Wächter des Volks; Schlafplatz bleibt nötig.
-- **Wächter:** eigene Figur (Schild in Volksform, Speer), eigene Bewegungen (Marsch, Wache, Üben am Pfahl).
-  Bedienung im selben Geist: auf einen Ort zeigen und die Wache dorthin schicken; ein Sammelbanner je Trupp statt
-  Einzelauswahl.
-- **Wozu:** zuerst Verteidigung des Dorfs (Wachposten, Wachturm). Gegner und Kampfsystem sind offen – siehe
-  Entscheidungen. Reihenfolge wie von Mattis vorgegeben: erst die zivile Schleife spielbar, dann Militär.
+- **Schmiede** (Holz 4, Lehm 3): Ein Insulaner, den man hinschickt, macht aus 1 Erz und 1 Holz eine Waffe. Fehlt
+  etwas, wartet er und verbraucht nichts. Waffen sind ein eigener Vorrat (Tafel oben, Speerzeichen).
+- **Kaserne** (Holz 6, Lehm 4, Erz 2): Der Platz „Wächter“ in der Leiste kostet 1 Waffe. Der nächste freie Insulaner
+  geht hin, übt mit dem Speer und ist dann Wächter. Wächter zählen zum Dorf (Schlafplatz), sammeln und bauen nicht.
+- **Wächter:** Speer, Schild in Volksfarbe, Helm; eigene Bewegungen (Wache stehen und sich umsehen, Marsch, Üben).
+  Ohne Befehl stehen sie im Ring um die Kaserne.
+- **Sammelbanner:** Platz „Banner“ in der Leiste, dann auf den Boden zeigen: Alle Wächter ziehen dorthin und stehen
+  im Ring um das Banner. Kein Auswahlrahmen, keine Einzelbefehle – derselbe Gedanke wie beim Schicken.
+- **Geplant:** Wachturm, Gegner, Kampf (nach Mattis' Entscheidung), mehrere Trupps mit je eigenem Banner.
+- Befehle im Regelkern: `enlist []`, `rally [x, z]`; Arbeit an der Schmiede über `send ["b", id]`.
+
+## Speichern
+
+- Ein Spielstand je Gerät im eigenen Ordner (`saves/dorf/dorf.json`), getrennt von Klassisch, Archipel und dem
+  alten Brett-Aufbau. Inhalt: der ganze Stand des Regelkerns, Plätze, Tempo, Blick der Kamera.
+- Gespeichert wird in der Pause („Speichern“), beim Verlassen ins Hauptmenü, beim Beenden und alle zwei Minuten
+  Spielzeit von selbst. Absturzsicher über `SafeFile` (Zwischendatei, Sicherung).
+- „Aufbau (Vorschau)“ im Hauptmenü setzt das Dorf fort. „Neu starten“ in der Pause beginnt ein neues Dorf.
+- Eine beschädigte Datei baut kein Dorf: Dann gilt die Sicherung, sonst beginnt ein neues.
 
 ## Steuerung
 
@@ -180,6 +193,7 @@ und werden dann in einem eigenen PR gelöscht. Bis dahin ist der alte Aufbau nur
 | Modelle aus dem Code | `scripts/dorf/d_mesh.gd` |
 | Bildschirm (Eingaben, Uhr) | `scripts/dorf/d_screen.gd` |
 | Oberfläche | `scripts/dorf/d_hud.gd` |
+| Spielstand | `scripts/dorf/d_save.gd` |
 | Regeltests | `tests/dorf_tests.gd` |
 | Test am Bildschirm | `tests/dorf_screen_test.tscn` |
 | Standbilder | `tools/dorf_shots.tscn` |

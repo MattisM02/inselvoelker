@@ -1,0 +1,71 @@
+# Aufbau-Inhalt: Biome, Umwelt-Props und Effekte
+
+Eigenständige Bibliothek für den neuen Aufbau (Dorf). Alles Low Poly aus Code, ein Material, Vertexfarben,
+keine Bilder. Nichts hier hängt an der laufenden Aufbau-Szene; der Einbau geschieht von außen.
+
+Maßstab: 1 Einheit ≈ 1 m, Ursprung jedes Props am Boden in der Mitte, Blick nach +Z.
+Biom-Namen: `wiese`, `wald`, `fels`, `lehm`, `korn`, `heide`.
+
+Vorschau: `scenes/aufbau/demo_biome.tscn` (Tasten 1–6 Biom, 7 Katalog, 0 Übersicht, Leertaste Abbau anhalten).
+Test: `godot --headless --audio-driver Dummy --path . res://tests/aufbau_biome_inhalt_test.tscn`
+
+## Teile
+
+| Datei | Inhalt |
+| --- | --- |
+| `bi_farben.gd` | `BIOME`, Bodenfarbe je Biom (`BODEN_WIESE` … `BODEN_HEIDE`, `BODEN[biom]`), `PALETTE[biom]` (Grundton, heller, dunkler, Fleck), `ROHSTOFF[biom]` |
+| `bi_props.gd` | `mesh(art, stufe, variante)` – jeder Prop als einzelnes Mesh, gecacht |
+| `bi_boden.gd` | `hoehe(biom, x, z, startwert)`, `farbe(biom, x, z, startwert)` für eigenes Gelände; `flicken(biom, radius, startwert)` als fertiges Mesh |
+| `bi_quelle.gd` | Node3D einer Rohstoffquelle mit Übergängen: `neu(art, variante)`, `treffer()`, `abbauen()`, `setze_stufe(s, animiert)`, `nachwachsen(dauer)`, Signal `stufe_geaendert` |
+| `bi_flicken.gd` | fertiger Biom-Flicken: Boden, Quellen (`quellen`), Deko als MultiMesh, Belebung |
+| `bi_stimmung.gd` | Tageslicht warm gedämpft (Himmel, Umgebung, Sonne, Fülllicht) |
+| `bi_mesh.gd`, `bi_wind.gdshader` | Mesh-Werkzeug und das gemeinsame Material; `BiMesh.setze_wind(stärke, richtung)` |
+| `fx/*.tscn` | Effekte zum Anhängen an eine Stelle |
+
+## Props
+
+Rohstoffe mit drei Stufen (`VOLL` 0, `HALB` 1, `LEER` 2):
+
+| Art | Biom | Varianten | voll → halb → leer |
+| --- | --- | --- | --- |
+| `tree` | wald | 0 Tanne, 1 Laubbaum, 2 Birke, 3 junge Tanne | Baum → Stumpf und liegender Stamm (längs +X) → Stumpf |
+| `rock` | fels | 0 rostwarmes Erz, 1 dunkles Erz | Felsgruppe mit Adern → angebrochen mit Geröll → Geröllrest |
+| `clay` | lehm | 0 groß, 1 kleiner | Lehmhügel → halbe Grube → leere Grube |
+| `grain` | korn | 0, 1 | reifes Korn → halb gemäht mit Garbe → Stoppeln |
+| `schaf` | heide | 0 dunkles Gesicht, 1 helles | volle Wolle → halb geschoren → geschoren |
+
+Deko (nur Varianten): `busch` 3, `blume` 3, `stein` 3, `heidekraut` 3, `gras` 2, `farn`, `stumpf`, `stamm`,
+`garbe`, `holzstapel`, `schlot` (kleiner Brennofen, Rauch an `BiProps.schlot_muendung()`), `saat` 3
+(wachsendes Korn: Keimling, grün, fast reif).
+
+Alle Meshes tragen `BiMesh.material()` und taugen für MultiMesh. Wind steckt im Material (UV.x = Auslenkung),
+auch im MultiMesh. Höchstens 1.500 Flächen je Mesh.
+
+## Effekte (`fx/`)
+
+| Szene | Wirkung | wichtige Werte |
+| --- | --- | --- |
+| `fx_staub.tscn` | Staubwolke, einmalig, räumt sich weg | `farbe`, `menge`, `groesse` |
+| `fx_splitter.tscn` | fliegende Brocken, einmalig | `farbe`, `menge`, `groesse` |
+| `fx_rauch.tscn` | Rauch aus dem Schornstein | `staerke`, `an` |
+| `fx_blaetter.tscn` | fallende Blätter (dauerhaft oder `einmalig`) | `radius`, `hoehe`, `menge` |
+| `fx_voegel.tscn` | Vögel kreisen | `anzahl`, `radius`, `hoehe`, `tempo` |
+| `fx_insekten.tscn` | Schmetterlinge am Boden | `anzahl`, `radius` |
+| `fx_wind.tscn` | Böen (steuert das Material) und Flugsamen | `staerke`, `boeen`, `richtung`, `samen` |
+
+Werte vor `add_child` setzen. Alles CPUParticles3D bzw. MultiMesh: läuft gleich auf Desktop und im Web.
+
+## Beispiel
+
+```gdscript
+const BiProps = preload("res://scripts/aufbau/inhalt/biome/bi_props.gd")
+const BiQuelle = preload("res://scripts/aufbau/inhalt/biome/bi_quelle.gd")
+const BiFarben = preload("res://scripts/aufbau/inhalt/biome/bi_farben.gd")
+
+var baum = BiQuelle.neu("tree", 1)          # Laubbaum, voll
+add_child(baum)
+baum.treffer()                              # Axtschlag
+baum.abbauen()                              # fällt um, Stumpf und Stamm bleiben
+var stoppeln: ArrayMesh = BiProps.mesh("grain", BiProps.LEER)
+var boden: Color = BiFarben.BODEN_HEIDE
+```

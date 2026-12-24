@@ -67,7 +67,8 @@ func setup(config: Dictionary, people_ids: Array, world_seed: int) -> void:
 		var at := Vector2.ZERO
 		if n > 1:
 			at = Vector2.from_angle(TAU * i / n + 0.6) * float(m.start_ring)
-		players.append({"people": str(people_ids[i]), "res": Res.from_dict(cfg.start.res), "start": at})
+		players.append({"people": str(people_ids[i]), "res": Res.from_dict(cfg.start.res), "start": at,
+			"arms": int(cfg.start.get("arms", 0)), "rally": false, "rx": 0.0, "rz": 0.0})
 	var rng := RandomNumberGenerator.new()
 	rng.seed = world_seed
 	_place_patches(rng)
@@ -321,6 +322,49 @@ func beds(p: int) -> int:
 	return n
 
 
+## Wächter des Spielers (ausgebildet in der Kaserne).
+func guards(p: int) -> Array:
+	return islanders.filter(func(isl): return int(isl.p) == p and str(isl.task) == "guard")
+
+
+func arms(p: int) -> int:
+	return int(players[p].arms)
+
+
+## Fertige Kaserne des Spielers ({} = keine).
+func barracks(p: int) -> Dictionary:
+	for b in buildings:
+		if int(b.p) == p and bool(b.done) and bool(btype(b).get("guards", false)):
+			return b
+	return {}
+
+
+## Kann an diesem Gebäude gearbeitet werden, ohne dass es eine Quelle ist? (Schmiede: Waffen schmieden.)
+func crafts(b: Dictionary) -> bool:
+	return not b.is_empty() and bool(b.done) and btype(b).has("craft")
+
+
+func craft_cost(b: Dictionary) -> Array:
+	return Res.from_dict(btype(b).craft.get("in", {}))
+
+
+## Wo der k-te Wächter steht: im Ring um das Sammelbanner, sonst vor der Kaserne (ohne Kaserne am Dorfplatz).
+func guard_spot(p: int, k: int) -> Vector2:
+	var pl: Dictionary = players[p]
+	var ring := float(cfg.guard.ring)
+	var c: Vector2 = pl.start
+	if bool(pl.rally):
+		c = Vector2(pl.rx, pl.rz)
+	else:
+		var home := barracks(p)
+		if not home.is_empty():
+			c = Vector2(home.x, home.z)
+			ring += float(btype(home).radius)
+		else:
+			ring += float(cfg.buildings.dorfplatz.radius) + 3.0
+	return c + (RING[(k * 5) % RING.size()] as Vector2) * (ring + 1.4 * float(k / RING.size()))
+
+
 func idle_count(p: int) -> int:
 	var n := 0
 	for isl in islanders:
@@ -416,7 +460,7 @@ func why_not(p: int, name: String, args: Array) -> String:
 					return "gone"
 			elif tk == "b":
 				var b := building(t)
-				if b.is_empty() or int(b.p) != p or (bool(b.done) and not btype(b).has("res")):
+				if b.is_empty() or int(b.p) != p or (bool(b.done) and not btype(b).has("res") and not btype(b).has("craft")):
 					return "nothing"
 			else:
 				return "args"
@@ -441,6 +485,20 @@ func why_not(p: int, name: String, args: Array) -> String:
 				return "cost"
 			if pop(p) >= beds(p):
 				return "beds"
+		"enlist":
+			if barracks(p).is_empty():
+				return "nothing"
+			if arms(p) < int(cfg.guard.arms):
+				return "cost"
+			if idle_count(p) == 0:
+				return "none_idle"
+		"rally":
+			if args.size() != 2 or not (args[0] is float or args[0] is int) or not (args[1] is float or args[1] is int):
+				return "args"
+			if guards(p).is_empty():
+				return "nothing"
+			if Vector2(float(args[0]), float(args[1])).length() > play_r - 2.0:
+				return "edge"
 		"cancel":
 			if args.size() != 1 or not (args[0] is float or args[0] is int):
 				return "args"
@@ -474,6 +532,29 @@ func cmd(p: int, name: String, args: Array) -> bool:
 			if int(hall.queue) == 0:
 				hall.train = int(cfg.islander.train_ticks)
 			hall.queue = int(hall.queue) + 1
+		"enlist":
+			var home := barracks(p)
+			var at := Vector2(home.x, home.z)
+			var best := {}
+			var best_d := 1e9
+			for isl in islanders:
+				if int(isl.p) == p and str(isl.task) == "idle":
+					var d := at.distance_to(Vector2(isl.x, isl.z))
+					if d < best_d:
+						best_d = d
+						best = isl
+			players[p].arms = arms(p) - int(cfg.guard.arms)
+			best.task = "drill"
+			best.tk = "b"
+			best.t = int(home.id)
+			best.st = "go"
+			best.w = 0
+			event.emit("enlisted", {"isl": int(best.id), "p": p})
+		"rally":
+			players[p].rally = true
+			players[p].rx = float(args[0])
+			players[p].rz = float(args[1])
+			event.emit("rally", {"p": p, "x": float(args[0]), "z": float(args[1])})
 		"cancel":
 			var site := building(int(args[0]))
 			var back := cost_of(str(site.type))
@@ -544,7 +625,7 @@ func _send(p: int, tk: String, t: int) -> void:
 				best = isl
 	if best.is_empty():
 		return
-	best.task = "gather" if source_alive(tk, t) else "build"
+	best.task = "gather" if source_alive(tk, t) else ("craft" if tk == "b" and crafts(building(t)) else "build")
 	best.tk = tk
 	best.t = t
 	best.st = "go"
@@ -593,6 +674,14 @@ func _step_islander(isl: Dictionary) -> void:
 			_move(isl, Vector2(isl.hx, isl.hz), -1)
 		"gather":
 			_gather(isl)
+		"craft":
+			_craft(isl)
+		"drill":
+			_drill(isl)
+		"guard":
+			var mates := guards(int(isl.p))
+			var far := _move(isl, guard_spot(int(isl.p), mates.find(isl)), -1)
+			isl.st = "go" if far > 0.15 else "idle"
 		"build":
 			var b := building(int(isl.t))
 			if b.is_empty() or bool(b.done):
@@ -607,6 +696,52 @@ func _step_islander(isl: Dictionary) -> void:
 					_after_build(isl)
 			else:
 				isl.st = "go"
+
+
+## Schmieden: Der Schmied nimmt Erz und Holz aus dem Vorrat und macht daraus eine Waffe. Fehlt etwas, wartet er.
+func _craft(isl: Dictionary) -> void:
+	var b := building(int(isl.t))
+	if not crafts(b):
+		_idle(isl)
+		return
+	if _move(isl, Vector2(b.x, b.z), int(b.id)) > float(btype(b).radius) + REACH:
+		isl.st = "go"
+		return
+	var p := int(isl.p)
+	if int(isl.w) == 0:
+		var cost := craft_cost(b)
+		if not Res.covers(players[p].res, cost):
+			isl.st = "wait"
+			return
+		_pay(p, cost)
+	isl.st = "work"
+	isl.w = int(isl.w) + 1
+	if int(isl.w) > int(btype(b).craft.ticks):
+		isl.w = 0
+		players[p].arms = arms(p) + 1
+		event.emit("forged", {"p": p, "b": int(b.id)})
+
+
+## Ausbildung: zur Kaserne gehen, üben, dann ist der Insulaner Wächter.
+func _drill(isl: Dictionary) -> void:
+	var b := building(int(isl.t))
+	var p := int(isl.p)
+	if b.is_empty():
+		players[p].arms = arms(p) + int(cfg.guard.arms)
+		_idle(isl)
+		return
+	if _move(isl, Vector2(b.x, b.z), int(b.id)) > float(btype(b).radius) + REACH:
+		isl.st = "go"
+		return
+	isl.st = "work"
+	isl.w = int(isl.w) + 1
+	if int(isl.w) >= int(cfg.guard.drill_ticks):
+		isl.task = "guard"
+		isl.tk = ""
+		isl.t = -1
+		isl.st = "go"
+		isl.w = 0
+		event.emit("guard", {"isl": int(isl.id), "p": p})
 
 
 ## Nach dem Bauen: Acker und Pferch bewirtschaftet der Erbauer gleich selbst, sonst zur nächsten eigenen Baustelle.
@@ -750,7 +885,8 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 func to_dict() -> Dictionary:
 	var ps: Array = []
 	for pl in players:
-		ps.append({"people": pl.people, "res": (pl.res as Array).duplicate(), "sx": pl.start.x, "sz": pl.start.y})
+		ps.append({"people": pl.people, "res": (pl.res as Array).duplicate(), "sx": pl.start.x, "sz": pl.start.y,
+			"arms": int(pl.arms), "rally": bool(pl.rally), "rx": float(pl.rx), "rz": float(pl.rz)})
 	return {"v": 1, "seed": seed_value, "tick": tick, "phase": phase, "players": ps, "patches": patches.duplicate(true), "nodes": nodes.duplicate(true),
 		"buildings": buildings.duplicate(true), "islanders": islanders.duplicate(true), "next_b": _next_b, "next_i": _next_i}
 
@@ -772,7 +908,8 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 		var res: Array = []
 		for r in Res.COUNT:
 			res.append(int(pl.res[r]))
-		players.append({"people": str(pl.people), "res": res, "start": Vector2(float(pl.sx), float(pl.sz))})
+		players.append({"people": str(pl.people), "res": res, "start": Vector2(float(pl.sx), float(pl.sz)),
+			"arms": maxi(0, int(pl.get("arms", 0))), "rally": bool(pl.get("rally", false)), "rx": float(pl.get("rx", 0.0)), "rz": float(pl.get("rz", 0.0))})
 	patches = []
 	for pt in d.patches:
 		if not cfg.biomes.has(str(pt.kind)):
@@ -791,7 +928,7 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 			"done": bool(b.done), "work": int(b.work), "queue": int(b.queue), "train": int(b.train)})
 	islanders = []
 	for i in d.islanders:
-		if int(i.p) < 0 or int(i.p) >= players.size() or not (str(i.task) in ["idle", "gather", "build"]):
+		if int(i.p) < 0 or int(i.p) >= players.size() or not (str(i.task) in ["idle", "gather", "build", "craft", "drill", "guard"]):
 			return false
 		var t := int(i.t)
 		if str(i.tk) == "n" and (t < -1 or t >= nodes.size()):
