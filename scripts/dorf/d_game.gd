@@ -116,6 +116,10 @@ func _gen_height(x: float, z: float) -> float:
 	var clearing := float(cfg.map.clearing)
 	for pl in players:
 		flat = minf(flat, smoothstep(clearing * 0.45, clearing * 1.4, Vector2(x, z).distance_to(pl.start)))
+	# Freie Wiesen im Land sind Bauland und ebenso flach.
+	for pt in patches:
+		if str(pt.kind) == "wiese":
+			flat = minf(flat, smoothstep(float(pt.r) * 0.5, float(pt.r) * 1.3, Vector2(x, z).distance_to(Vector2(pt.x, pt.z))))
 	# Felsland liegt höher und ist schroff, Lehmhügel wölben sich sanft.
 	for pt in patches:
 		var k := 1.0 - smoothstep(float(pt.r) * 0.55, float(pt.r) * 1.15, Vector2(x, z).distance_to(Vector2(pt.x, pt.z)))
@@ -205,6 +209,18 @@ func _place_patches(rng: RandomNumberGenerator) -> void:
 		if _near_start(at2) > clearing + r2 + 6.0 and _patch_fits(at2, r2, Vector2(1e6, 1e6)):
 			patches.append({"kind": str(kinds[extra % kinds.size()]), "x": at2.x, "z": at2.y, "r": r2})
 			extra -= 1
+	# Weites Land: freie Wiesen als Bauplatz für ein großes Dorf, verstreut zwischen Wald und Rohstoffen.
+	var meadows := int(m.get("meadows", 0))
+	guard = 0
+	while meadows > 0 and guard < 1500:
+		guard += 1
+		var mr: Array = m.get("meadow_r", [14.0, 20.0])
+		# Wird es eng (mehrere Dörfer), dürfen die Wiesen kleiner ausfallen.
+		var r3 := maxf(7.0, rng.randf_range(float(mr[0]), float(mr[1])) * (1.0 - guard / 2200.0))
+		var at3 := Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * (play_r - r3 - 3.0)
+		if _near_start(at3) > clearing + r3 and _patch_fits(at3, r3, Vector2(1e6, 1e6)):
+			patches.append({"kind": "wiese", "x": at3.x, "z": at3.y, "r": r3})
+			meadows -= 1
 
 
 func _patch_fits(at: Vector2, r: float, own: Vector2) -> bool:
@@ -236,6 +252,8 @@ func biome_at(x: float, z: float) -> String:
 ## der Heide, Bäume im Wald (dicht) und vereinzelt am Rand der anderen Landschaften.
 func _scatter(rng: RandomNumberGenerator) -> void:
 	for pt in patches:
+		if str(pt.kind) == "wiese":
+			continue
 		var spec: Dictionary = cfg.biomes[pt.kind]
 		var kind := str(spec.node)
 		var made := 0
@@ -912,7 +930,7 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 			"arms": maxi(0, int(pl.get("arms", 0))), "rally": bool(pl.get("rally", false)), "rx": float(pl.get("rx", 0.0)), "rz": float(pl.get("rz", 0.0))})
 	patches = []
 	for pt in d.patches:
-		if not cfg.biomes.has(str(pt.kind)):
+		if not cfg.biomes.has(str(pt.kind)) and str(pt.kind) != "wiese":
 			return false
 		patches.append({"kind": str(pt.kind), "x": float(pt.x), "z": float(pt.z), "r": float(pt.r)})
 	nodes = []

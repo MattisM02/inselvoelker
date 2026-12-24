@@ -100,7 +100,9 @@ func _test_world() -> void:
 			eq(g.beds(p), int(_cfg.buildings.dorfplatz.beds), "Schlafplätze am Dorfplatz")
 			for kind in ["tree", "rock", "clay", "grain", "schaf"]:
 				var n := _nearest(g, kind, s)
-				check(n >= 0 and s.distance_to(Vector2(g.nodes[n].x, g.nodes[n].z)) < 42.0, "%s in Reichweite von Dorf %d" % [kind, p])
+				# Laufweite: Wiese des Dorfes plus eine Landschaft (weites Land seit dem 24.12.).
+				var reach := float(_cfg.map.clearing) + 2.0 * float(_cfg.map.patch_r[1]) + 6.0
+				check(n >= 0 and s.distance_to(Vector2(g.nodes[n].x, g.nodes[n].z)) < reach, "%s in Reichweite von Dorf %d" % [kind, p])
 			eq(g.biome_at(s.x, s.y), "wiese", "der Dorfplatz liegt auf der Wiese")
 			for nd in g.nodes:
 				check(s.distance_to(Vector2(nd.x, nd.z)) > float(_cfg.buildings.dorfplatz.radius) + 1.0, "nichts steht im Dorfplatz")
@@ -113,7 +115,16 @@ func _test_world() -> void:
 		for pt in g.patches:
 			seen[str(pt.kind)] = true
 			check(Vector2(pt.x, pt.z).length() < g.play_r, "Landschaft liegt in der Lichtung")
+		check(seen.has("wiese"), "freie Wiesen als Bauland im weiten Land")
+		seen.erase("wiese")
 		eq(seen.size(), 4, "Felsland, Lehmhügel, Kornaue und Heide kommen vor")
+		# Weitläufig: reichlich freier Bauplatz, nicht nur am Dorfplatz.
+		var free_spots := 0
+		for k in 400:
+			var at := Vector2.from_angle(k * 2.399) * sqrt(k / 400.0) * (g.play_r - 8.0)
+			if g.why_not_place(0, "huette", at.x, at.y, false) == "":
+				free_spots += 1
+		check(free_spots >= 80, "reichlich freier Bauplatz (%d von 400 Stellen)" % free_spots)
 		check(g.patches.size() >= players * 4, "jedes Dorf hat alle vier Landschaften (%d)" % g.patches.size())
 		var home := {"rock": "fels", "clay": "lehm", "grain": "korn", "schaf": "heide"}
 		var in_forest := 0

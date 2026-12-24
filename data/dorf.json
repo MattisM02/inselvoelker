@@ -1,16 +1,21 @@
 {
   "map": {
-    "size": 150,
-    "border": 40,
+    "size": 250,
+    "border": 45,
     "cell": 2.0,
-    "clearing": 15.0,
-    "start_ring": 36.0,
-    "trees": 1100,
+    "clearing": 24.0,
+    "start_ring": 64.0,
+    "trees": 2500,
     "patch_r": [
-      9.0,
-      12.0
+      12.0,
+      16.0
     ],
-    "extra_patches": 8
+    "extra_patches": 14,
+    "meadows": 7,
+    "meadow_r": [
+      14.0,
+      20.0
+    ]
   },
   "nodes": {
     "tree": {
