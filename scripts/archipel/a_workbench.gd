@@ -286,7 +286,11 @@ func _process(delta: float) -> void:
 # ---------------------------------------------------------------- Zeichnen
 
 func _origin() -> Vector2:
-	return (size - Vector2(1280, 720)) * 0.5
+	var o := (size - Vector2(1280, 720)) * 0.5
+	# Niedriges Bild (UI-Größe 125 %, Handy mit Finger: 576 Zeilen): die Tafel selbst mittig, sonst ragt sie oben hinaus.
+	if o.y + PANEL.position.y < 4.0:
+		o.y = roundf((size.y - PANEL.size.y) * 0.5 - PANEL.position.y)
+	return o
 
 
 ## Text mittig um center, verkleinert auf width.
