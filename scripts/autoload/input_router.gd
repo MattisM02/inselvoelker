@@ -96,6 +96,8 @@ const KEYS := {
 	KEY_I: &"info", KEY_F1: &"info",
 	# Volkskarte: Vor- und Nachteile des eigenen Volks (am Controller: rechter Stickdruck).
 	KEY_K: &"volk",
+	# Archipel: Felder mit dem Cursor ansehen (am Controller: linker Stickdruck, siehe a_screen.gd).
+	KEY_F: &"look",
 }
 
 ## Tastenbelegung (Optionen „Tastenbelegung“): je Befehl eine Haupttaste, die der Spieler ändern kann.
