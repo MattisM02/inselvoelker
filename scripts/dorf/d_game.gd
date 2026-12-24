@@ -63,6 +63,10 @@ var camps: Array = []
 ## dem Kampf) kommen in GOALS und _goal_winner dazu. Gewonnen ist einmal; die Partie läuft danach frei weiter.
 const GOALS: Array = ["frei", "wahrzeichen", "dorf", "reich", "raeuber"]
 var goal := "frei"
+## Himmel: Tageszeit und Wetter folgen aus der Uhr (sky0, wx0: Sekunden in Tag und Wetterfolge beim Schritt 0). So sehen
+## alle dasselbe und die leichten Wirkungen (Nacht, Regen, Nebel) sind für alle gleich.
+var sky0 := 0.0
+var wx0 := 0.0
 var goal_n := 0
 var winner := -1
 ## Nebel: je Spieler ein Raster (FOG_CELL Meter) mit 1 = erkundet. Was einmal gesehen ist, bleibt offen.
@@ -123,6 +127,8 @@ func setup(config: Dictionary, people_ids: Array, world_seed: int, wild_level :=
 	_scatter(rng)
 	_place_camps()
 	_set_goal(goal_name, goal_value)
+	sky0 = _sky_seconds_of(float(cfg.get("sky", {}).get("start_hour", 9.0)))
+	wx0 = 0.0
 	_reset_fog()
 	for p in n:
 		var s: Vector2 = players[p].start
@@ -1355,6 +1361,8 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 	var pace := float(cfg.islander.speed) / TICKS_PER_SECOND
 	if str(isl.get("task", "")) == "guard":
 		pace *= float(people_trait(int(isl.p), "guard_speed", 1.0))
+	if weather_art() in ["regen", "sturm"]:
+		pace *= float(_sky().get("rain_speed", 1.0))
 	if not paths.is_empty():
 		var road: Dictionary = paths.get(path_cell(at.x, at.y), {})
 		if not road.is_empty():
@@ -1399,6 +1407,90 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 	return at.distance_to(to)
 
 
+# --- Himmel -----------------------------------------------------------------------
+
+func _sky() -> Dictionary:
+	return cfg.get("sky", {})
+
+
+func _day_len() -> float:
+	return float(_sky().get("day_seconds", 600.0)) + float(_sky().get("night_seconds", 90.0))
+
+
+## Sekunden seit dem Morgen für eine Uhrzeit (der Tag dauert day_seconds, die Nacht night_seconds).
+func _sky_seconds_of(h: float) -> float:
+	var s := _sky()
+	var dawn := float(s.get("dawn", 6.0))
+	var dusk := float(s.get("dusk", 21.0))
+	var day := float(s.get("day_seconds", 600.0))
+	var night := float(s.get("night_seconds", 90.0))
+	if h >= dawn and h < dusk:
+		return (h - dawn) / (dusk - dawn) * day
+	return day + fposmod(h - dusk, 24.0) / (24.0 - dusk + dawn) * night
+
+
+## Uhrzeit jetzt (0 bis 24).
+func hour() -> float:
+	var s := _sky()
+	var dawn := float(s.get("dawn", 6.0))
+	var dusk := float(s.get("dusk", 21.0))
+	var day := float(s.get("day_seconds", 600.0))
+	var night := float(s.get("night_seconds", 90.0))
+	var t := fposmod(sky0 + tick / float(TICKS_PER_SECOND), day + night)
+	if t < day:
+		return dawn + t / day * (dusk - dawn)
+	return fposmod(dusk + (t - day) / night * (24.0 - dusk + dawn), 24.0)
+
+
+## Uhr stellen (Spielstand der Ansicht, Bilder): ab jetzt ist es h Uhr.
+func set_hour(h: float) -> void:
+	sky0 = fposmod(_sky_seconds_of(clampf(h, 0.0, 23.99)) - tick / float(TICKS_PER_SECOND), _day_len())
+
+
+func is_night() -> bool:
+	var h := hour()
+	return h < float(_sky().get("dawn", 6.0)) or h >= float(_sky().get("dusk", 21.0))
+
+
+## Wetter jetzt: [Art, Stärke, Sekunden bis zum Wechsel, Nummer in der Folge].
+func weather_now() -> Array:
+	var list: Array = _sky().get("weather", [])
+	if list.is_empty():
+		return ["klar", 1.0, 1e9, 0]
+	var total := 0.0
+	for w in list:
+		total += float(w[2])
+	var t := fposmod(wx0 + tick / float(TICKS_PER_SECOND), total)
+	for k in list.size():
+		var len := float(list[k][2])
+		if t < len:
+			return [str(list[k][0]), float(list[k][1]), len - t, k]
+		t -= len
+	return [str(list[-1][0]), float(list[-1][1]), 0.0, list.size() - 1]
+
+
+func weather_art() -> String:
+	if _sky().get("weather", []).is_empty():
+		return "klar"
+	return str(weather_now()[0])
+
+
+## Wetter stellen: Abschnitt k der Folge, noch left Sekunden.
+func set_weather(k: int, left: float) -> void:
+	var list: Array = _sky().get("weather", [])
+	if list.is_empty():
+		return
+	k = posmod(k, list.size())
+	var before := 0.0
+	var total := 0.0
+	for i in list.size():
+		if i < k:
+			before += float(list[i][2])
+		total += float(list[i][2])
+	var into := clampf(float(list[k][2]) - left, 0.0, float(list[k][2]) - 0.01)
+	wx0 = fposmod(before + into - tick / float(TICKS_PER_SECOND), total)
+
+
 # --- Völker -----------------------------------------------------------------------
 
 ## Leichte Vorteile je Volk (`traits` in data/dorf.json): Waldläufer fällen schneller, Bergvolk bricht Erz und schmiedet
@@ -1413,7 +1505,8 @@ func people_trait(p: int, key: String, fallback):
 ## Arbeitstakte an einer Quelle für diesen Spieler.
 func work_ticks(p: int, spec: Dictionary) -> int:
 	var f: Dictionary = people_trait(p, "work", {})
-	return maxi(1, roundi(float(spec.ticks) * float(f.get(str(spec.get("res", "")), 1.0))))
+	var night := float(_sky().get("night_work", 1.0)) if is_night() else 1.0
+	return maxi(1, roundi(float(spec.ticks) * float(f.get(str(spec.get("res", "")), 1.0)) * night))
 
 
 ## Wie viel ein Bewohner auf einmal trägt.
@@ -1535,6 +1628,8 @@ func explored(p: int, x: float, z: float) -> bool:
 func sight_of(isl: Dictionary) -> float:
 	var f: Dictionary = cfg.get("fog", {})
 	var r := float(f.get("guard", 14.0)) if str(isl.task) == "guard" else float(f.get("islander", 10.0))
+	if weather_art() == "nebel":
+		r *= float(_sky().get("fog_sight", 1.0))
 	return r * float(people_trait(int(isl.p), "sight", 1.0))
 
 
@@ -1793,7 +1888,7 @@ func checksum() -> int:
 	for b in buildings:
 		a.append_array([int(b.id), str(b.type).hash(), int(b.p), roundi(float(b.x) * 1000.0), roundi(float(b.z) * 1000.0),
 			int(b.done), int(b.work), int(b.queue), int(b.train)])
-	a.append_array([wild.hash(), goal.hash(), goal_n, winner])
+	a.append_array([wild.hash(), goal.hash(), goal_n, winner, roundi(sky0 * 1000.0), roundi(wx0 * 1000.0)])
 	for c in camps:
 		a.append_array([int(c.men), int(c.hp), int(c.next), int(c.raids), int(c.gone), int(c.pt), roundi(float(c.px) * 1000.0),
 			roundi(float(c.pz) * 1000.0), int(c.pb), int(c.pr), int(c.pn)])
@@ -1814,7 +1909,7 @@ func to_dict() -> Dictionary:
 		ways.append([c.x, c.y, str(paths[c].art), int(paths[c].p)])
 	return {"v": 1, "seed": seed_value, "tick": tick, "phase": phase, "players": ps, "patches": patches.duplicate(true), "nodes": nodes.duplicate(true),
 		"buildings": buildings.duplicate(true), "islanders": islanders.duplicate(true), "next_b": _next_b, "next_i": _next_i,
-		"decor": decor.duplicate(true), "paths": ways, "next_d": _next_d, "wild": wild, "goal": goal, "goal_n": goal_n, "winner": winner, "camps": camps.duplicate(true), "seen": _fog_out()}
+		"decor": decor.duplicate(true), "paths": ways, "next_d": _next_d, "wild": wild, "goal": goal, "goal_n": goal_n, "winner": winner, "sky0": sky0, "wx0": wx0, "camps": camps.duplicate(true), "seen": _fog_out()}
 
 
 ## Baut eine Partie aus einem Stand (Spielstand, Anfangsstand für Gäste). false, wenn der Stand nicht passt.
@@ -1927,6 +2022,10 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 		return false
 	goal_n = int(d.get("goal_n", 0))
 	if not goal_choices(goal).is_empty() and not goal_n in goal_choices(goal):
+		return false
+	sky0 = float(d.get("sky0", _sky_seconds_of(float(_sky().get("start_hour", 9.0)))))
+	wx0 = float(d.get("wx0", 0.0))
+	if is_nan(sky0) or is_inf(sky0) or is_nan(wx0) or is_inf(wx0):
 		return false
 	winner = int(d.get("winner", -1))
 	if winner < -1 or winner >= players.size():

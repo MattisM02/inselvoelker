@@ -73,9 +73,15 @@ const WEATHER: Array = [["klar", 1.0, 200.0], ["wolkig", 0.6, 90.0], ["klar", 1.
 ## Höchstens so viele Fackeln mit eigenem Schein (der mobile Renderer zeigt acht Lichter je Mesh).
 const TORCHES := 6
 var wetter
-var hour := 9.0
+## Uhrzeit kommt aus dem Regelkern (d_game.gd hour); Stellen stellt die Uhr der Partie.
+var hour: float:
+	get:
+		return game.hour() if game != null else 9.0
+	set(v):
+		if game != null:
+			game.set_hour(v)
 var day_speed := 1.0
-var _weather_at := 0
+var _weather_at := -1
 var _weather_left := 0.0
 var _torches := 0
 ## Wächter je Volk (Speer und Schild im Mesh).
@@ -232,29 +238,27 @@ func _build_environment() -> void:
 
 ## Die Uhr läuft nur in der Ansicht: der Tag gemächlich, die Nacht zügig (sie wird nie schwarz). Dazu wechselt das
 ## Wetter in fester Folge.
-func _weather(delta: float) -> void:
-	var night := hour < DAWN or hour >= DUSK
-	hour = fposmod(hour + delta * day_speed * ((24.0 - DUSK + DAWN) / NIGHT_SECONDS if night else (DUSK - DAWN) / DAY_SECONDS), 24.0)
+func _weather(_delta: float) -> void:
 	wetter.setze_zeit(hour)
 	wetter.blitz_hell = 0.0 if reduced else 1.0
 	wetter.setze_wind(0.0 if reduced else 1.0)
-	_weather_left -= delta * day_speed
-	if _weather_left <= 0.0:
-		var w: Array = WEATHER[_weather_at % WEATHER.size()]
-		_weather_at += 1
-		_weather_left = float(w[2])
+	var w: Array = game.weather_now()
+	if int(w[3]) != _weather_at:
+		_weather_at = int(w[3])
 		wetter.setze(str(w[0]), float(w[1]), 14.0)
 
 
 ## Für den Spielstand (Blick): Uhrzeit und Wetter gehen dort weiter.
 func weather_state() -> Dictionary:
-	return {"hour": hour, "at": _weather_at, "left": _weather_left, "wetter": wetter.stand()}
+	var w: Array = game.weather_now()
+	return {"hour": hour, "at": int(w[3]), "left": float(w[2]), "wetter": wetter.stand()}
 
 
 func weather_load(d: Dictionary) -> void:
 	hour = clampf(float(d.get("hour", hour)), 0.0, 23.99)
-	_weather_at = maxi(0, int(d.get("at", 0)))
-	_weather_left = maxf(0.0, float(d.get("left", 0.0)))
+	if d.has("at"):
+		game.set_weather(maxi(0, int(d.get("at", 0))), maxf(0.0, float(d.get("left", 0.0))))
+	_weather_at = int(game.weather_now()[3])
 	if d.get("wetter") is Dictionary:
 		wetter.lade(d.wetter)
 	wetter.setze_zeit(hour)
