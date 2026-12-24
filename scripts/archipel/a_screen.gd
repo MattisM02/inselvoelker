@@ -1265,7 +1265,7 @@ func _look_open(hi: int) -> void:
 	explain.open_target(explain._field_target(hi), _look_device)
 	view.set_targets("hex", _pick_ids, vm.players[game.current].color(), [])
 	view.set_selected(_sel)
-	hud.set_hints(_kind(), "Pfeile: Feld · X: ausbauen · B: Karte zu", true)
+	hud.set_hints(_kind(), "Links/Rechts: Feld · X: ausbauen · B: Karte zu", true)
 
 
 ## Cursor weitergewandert: eine offene Karte zeigt das neue Feld.
