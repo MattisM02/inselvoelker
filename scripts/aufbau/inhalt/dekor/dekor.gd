@@ -1,0 +1,338 @@
+extends RefCounted
+## Aufbau-Inhalt: die Dekor-Bibliothek – Wege und Plätze, Zäune und Mauern, Vorräte, Markt, Licht, Stimmung.
+## Low Poly aus dem Code, Farben an den Ecken, dasselbe EINE Material wie die Gebäude (MultiMesh-tauglich).
+## 1 Einheit = etwa 1 m, Ursprung am Boden in der Mitte, Blick nach +Z; Abschnitte laufen entlang X.
+##
+## Schnittstelle für den Aufbau:
+##   Dekor.dekor_mesh(typ, volksfarbe) -> Mesh     ein Teil; die Volksfarbe färbt Tuch, Bänder und Akzente
+##   Dekor.material()                              das Material der Gebäude (Tag)
+##   Dekor.material_abend()                        dasselbe Aussehen, Flammen und Laternenglas leuchten;
+##                                                 Uniform „abend“ 0 (Tag) bis 1 (Nacht), ein Material für alle
+##   Dekor.licht(typ)                              {} oder {pos, farbe, energie, weite} für ein Licht am Teil
+##   Dekor.radius(typ), Dekor.laenge(typ)          Platzbedarf; Länge von Abschnitten und Kacheln
+##   Dekor.weg_kachel(art, w, s, o, n)             Wegstück und Drehung aus den Anschlüssen der Nachbarn
+##   Dekor.lager_typ(ware, anteil)                 Füllung eines Lagers je Rohstoff, "" wenn leer
+##   Dekor.fuer_biom(biom)                         Beiwerk, das zu einer Landschaft passt
+
+const Gebaeude = preload("res://scripts/aufbau/inhalt/gebaeude/gebaeude.gd")
+const Kit = preload("res://scripts/aufbau/inhalt/dekor/d_kit.gd")
+const Wege = preload("res://scripts/aufbau/inhalt/dekor/d_wege.gd")
+const Zaun = preload("res://scripts/aufbau/inhalt/dekor/d_zaun.gd")
+const Markt = preload("res://scripts/aufbau/inhalt/dekor/d_markt.gd")
+const Stimmung = preload("res://scripts/aufbau/inhalt/dekor/d_stimmung.gd")
+
+## Farbe für Dekor, das keinem Volk gehört.
+const NEUTRAL := Color("#b9a27c")
+const GRUPPEN: Array[String] = ["wege", "zaun", "lager", "markt", "licht", "stimmung"]
+const BIOME: Array[String] = ["wiese", "wald", "fels", "lehm", "korn", "heide"]
+const WAREN: Array[String] = ["holz", "lehm", "getreide", "wolle", "erz"]
+const WEG_ARTEN: Array[String] = ["pfad", "pflaster"]
+const WEG_FORMEN: Array[String] = ["gerade", "kurve", "abzweig", "kreuzung", "ende"]
+
+## Typ -> Name, Radius am Boden, Gruppe; „lang“ = Länge entlang X (Abschnitt) bzw. Kante der Kachel.
+## Wege (pfad_…, pflaster_…), Lager-Füllung (lager_<ware>_<1–3>) und Beiwerk je Landschaft (deko_<biom>)
+## trägt _static_init nach.
+static var ARTEN := {
+	"marktpflaster": {"name": "Marktpflaster", "r": 2.0, "gruppe": "wege", "lang": 4.0},  # i18n: aus
+	"marktmitte": {"name": "Marktplatz-Mitte", "r": 2.0, "gruppe": "wege", "lang": 4.0},  # i18n: aus
+	"graben": {"name": "Trockener Graben", "r": 2.0, "gruppe": "wege", "lang": 4.0},  # i18n: aus
+	"bruecke": {"name": "Brücke", "r": 3.1, "gruppe": "wege", "lang": 6.0},  # i18n: aus
+	"holzzaun": {"name": "Holzzaun", "r": 2.0, "gruppe": "zaun", "lang": 4.0},  # i18n: aus
+	"zauntor": {"name": "Gatter", "r": 2.0, "gruppe": "zaun", "lang": 4.0},  # i18n: aus
+	"flechtzaun": {"name": "Flechtzaun (Feldgrenze)", "r": 2.0, "gruppe": "zaun", "lang": 4.0},  # i18n: aus
+	"lesesteine": {"name": "Lesesteine (Feldgrenze)", "r": 2.0, "gruppe": "zaun", "lang": 4.0},  # i18n: aus
+	"steinmauer": {"name": "Steinmauer", "r": 2.0, "gruppe": "zaun", "lang": 4.0},  # i18n: aus
+	"mauerpfeiler": {"name": "Mauerpfeiler", "r": 0.6, "gruppe": "zaun"},  # i18n: aus
+	"mauertor": {"name": "Mauertor", "r": 2.0, "gruppe": "zaun", "lang": 4.0},  # i18n: aus
+	"heuhaufen": {"name": "Heuhaufen", "r": 1.2, "gruppe": "lager"},  # i18n: aus
+	"holzstapel": {"name": "Holzstapel", "r": 1.2, "gruppe": "lager"},  # i18n: aus
+	"faesser": {"name": "Fässer", "r": 0.9, "gruppe": "lager"},  # i18n: aus
+	"kisten": {"name": "Kisten", "r": 0.9, "gruppe": "lager"},  # i18n: aus
+	"sackstapel": {"name": "Sackstapel", "r": 1.2, "gruppe": "lager"},  # i18n: aus
+	"marktstand": {"name": "Marktstand (Brot und Krüge)", "r": 2.0, "gruppe": "markt"},  # i18n: aus
+	"marktstand_tuch": {"name": "Marktstand (Tuch und Werkzeug)", "r": 2.0, "gruppe": "markt"},  # i18n: aus
+	"verkaufstisch_korn": {"name": "Verkaufstisch Brot", "r": 1.1, "gruppe": "markt"},  # i18n: aus
+	"verkaufstisch_wolle": {"name": "Verkaufstisch Tuch", "r": 1.1, "gruppe": "markt"},  # i18n: aus
+	"verkaufstisch_ton": {"name": "Verkaufstisch Krüge", "r": 1.1, "gruppe": "markt"},  # i18n: aus
+	"verkaufstisch_erz": {"name": "Verkaufstisch Eisen", "r": 1.1, "gruppe": "markt"},  # i18n: aus
+	"banner": {"name": "Banner", "r": 0.6, "gruppe": "markt"},  # i18n: aus
+	"fahne": {"name": "Fahnenmast", "r": 1.8, "gruppe": "markt"},  # i18n: aus
+	"wimpel": {"name": "Wimpel", "r": 0.9, "gruppe": "markt"},  # i18n: aus
+	"wimpelkette": {"name": "Wimpelkette", "r": 2.0, "gruppe": "markt", "lang": 4.0},  # i18n: aus
+	"brunnen": {"name": "Trockenbrunnen", "r": 1.4, "gruppe": "markt"},  # i18n: aus
+	"bank": {"name": "Bank", "r": 0.9, "gruppe": "markt"},  # i18n: aus
+	"pflanzkuebel": {"name": "Pflanzkübel", "r": 0.5, "gruppe": "markt"},  # i18n: aus
+	"wegweiser": {"name": "Wegweiser", "r": 1.1, "gruppe": "markt"},  # i18n: aus
+	"wegweiser_wald": {"name": "Wegweiser Wald", "r": 1.1, "gruppe": "markt"},  # i18n: aus
+	"wegweiser_fels": {"name": "Wegweiser Felsland", "r": 1.1, "gruppe": "markt"},  # i18n: aus
+	"wegweiser_lehm": {"name": "Wegweiser Lehmhügel", "r": 1.1, "gruppe": "markt"},  # i18n: aus
+	"wegweiser_korn": {"name": "Wegweiser Kornaue", "r": 1.1, "gruppe": "markt"},  # i18n: aus
+	"wegweiser_heide": {"name": "Wegweiser Heide", "r": 1.1, "gruppe": "markt"},  # i18n: aus
+	"wegweiser_wiese": {"name": "Wegweiser Dorf", "r": 1.1, "gruppe": "markt"},  # i18n: aus
+	"fackel": {"name": "Fackel", "r": 0.3, "gruppe": "licht"},  # i18n: aus
+	"laterne": {"name": "Laterne", "r": 0.5, "gruppe": "licht"},  # i18n: aus
+	"lagerfeuer": {"name": "Lagerfeuer", "r": 1.8, "gruppe": "licht"},  # i18n: aus
+	"blumenbeet": {"name": "Blumenbeet", "r": 1.2, "gruppe": "stimmung"},  # i18n: aus
+	"laubhaufen": {"name": "Laubhaufen", "r": 1.2, "gruppe": "stimmung"},  # i18n: aus
+	"vogelscheuche": {"name": "Vogelscheuche", "r": 0.8, "gruppe": "stimmung"},  # i18n: aus
+}
+
+## Lichtpunkt je leuchtendem Teil (im Bezug des Teils). Der Aufbau setzt dort abends ein OmniLight3D.
+const LICHT := {
+	"fackel": {"pos": Vector3(0, 1.95, 0), "farbe": Color("#ffb869"), "energie": 1.6, "weite": 7.0},
+	"laterne": {"pos": Vector3(0.55, 2.05, 0), "farbe": Color("#ffd9a0"), "energie": 1.3, "weite": 8.0},
+	"lagerfeuer": {"pos": Vector3(0, 0.7, 0), "farbe": Color("#ffa758"), "energie": 2.4, "weite": 10.0},
+}
+
+## Beiwerk, das zu einer Landschaft passt (zum Verstreuen).
+const BIOM_DEKO := {
+	"wiese": ["deko_wiese", "blumenbeet", "bank", "pflanzkuebel"],
+	"wald": ["deko_wald", "laubhaufen", "holzstapel"],
+	"fels": ["deko_fels", "lesesteine"],
+	"lehm": ["deko_lehm", "lesesteine"],
+	"korn": ["deko_korn", "vogelscheuche", "heuhaufen", "flechtzaun"],
+	"heide": ["deko_heide", "flechtzaun"],
+}
+
+## Grundstellung der Wegformen als Anschlüsse [−X, +Z, +X, −Z]; eine Vierteldrehung schiebt um eine Stelle.
+const WEG_MUSTER := {
+	"ende": [true, false, false, false],
+	"gerade": [true, false, true, false],
+	"kurve": [true, true, false, false],
+	"abzweig": [true, true, true, false],
+	"kreuzung": [true, true, true, true],
+}
+
+const ABEND_SHADER := """
+shader_type spatial;
+render_mode diffuse_lambert, specular_disabled;
+// 0 = Tag, 1 = Nacht: Ecken mit Alpha unter 0,75 (Flamme, Laternenglas, Glut) leuchten.
+uniform float abend = 0.0;
+varying vec3 tint;
+varying float glut;
+void vertex() {
+	vec3 c = COLOR.rgb;
+	tint = mix(pow((c + vec3(0.055)) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045)));
+	glut = COLOR.a < 0.75 ? 1.0 : 0.0;
+}
+void fragment() {
+	ALBEDO = tint;
+	ROUGHNESS = 1.0;
+	EMISSION = tint * glut * (0.5 + 2.5 * abend);
+}
+"""
+
+static var _cache := {}
+static var _abend: ShaderMaterial
+
+
+static func _static_init() -> void:
+	var wege := {"pfad": "Trampelpfad", "pflaster": "Pflasterweg"}  # i18n: aus
+	var formen := {"gerade": "gerade", "kurve": "Kurve", "abzweig": "Abzweig", "kreuzung": "Kreuzung", "ende": "Ende"}  # i18n: aus
+	for art in WEG_ARTEN:
+		for form in WEG_FORMEN:
+			ARTEN["%s_%s" % [art, form]] = {"name": "%s %s" % [wege[art], formen[form]], "r": 2.0, "gruppe": "wege", "lang": 4.0, "weg": art}
+	var waren := {"holz": "Holz", "lehm": "Ziegel", "getreide": "Korn", "wolle": "Wolle", "erz": "Erz"}  # i18n: aus
+	for ware in WAREN:
+		for stufe in [1, 2, 3]:
+			ARTEN["lager_%s_%d" % [ware, stufe]] = {"name": "Lager %s %d/3" % [waren[ware], stufe], "r": 1.2, "gruppe": "lager", "ware": ware}  # i18n: aus
+	var biome := {"wiese": "Wiese", "wald": "Wald", "fels": "Felsland", "lehm": "Lehmhügel", "korn": "Kornaue", "heide": "Heide"}  # i18n: aus
+	for biom in BIOME:
+		ARTEN["deko_" + biom] = {"name": "Beiwerk %s" % biome[biom], "r": 1.0, "gruppe": "stimmung", "biom": biom}  # i18n: aus
+
+
+static func _bauen(typ: String, farbe: Color) -> Dictionary:
+	var key := "%s|%s" % [typ, farbe.to_html()]
+	if _cache.has(key):
+		return _cache[key]
+	var b := Kit.new(Gebaeude.stil(farbe), 2)
+	var teile := typ.split("_")
+	match teile[0]:
+		"pfad", "pflaster":
+			Wege.weg(b, teile[0], teile[1] if teile.size() > 1 and WEG_MUSTER.has(teile[1]) else "gerade")
+		"marktpflaster":
+			Wege.marktpflaster(b)
+		"marktmitte":
+			Wege.marktmitte(b)
+		"graben":
+			Wege.graben(b)
+		"bruecke":
+			Wege.bruecke(b)
+		"holzzaun":
+			Zaun.holzzaun(b)
+		"zauntor":
+			Zaun.zauntor(b)
+		"flechtzaun":
+			Zaun.flechtzaun(b)
+		"lesesteine":
+			Zaun.lesesteine(b)
+		"steinmauer":
+			Zaun.steinmauer(b)
+		"mauerpfeiler":
+			Zaun.mauerpfeiler(b)
+		"mauertor":
+			Zaun.mauertor(b)
+		"heuhaufen":
+			Zaun.heuhaufen(b)
+		"holzstapel":
+			Zaun.holzstapel(b)
+		"faesser":
+			Zaun.faesser(b)
+		"kisten":
+			Zaun.kisten(b)
+		"sackstapel":
+			Zaun.sackstapel(b)
+		"lager":
+			Zaun.lager(b, teile[1] if teile.size() > 1 else "holz", int(teile[2]) if teile.size() > 2 else 3)
+		"marktstand":
+			if teile.size() > 1 and teile[1] == "tuch":
+				Markt.marktstand(b, "wolle", "erz")
+			else:
+				Markt.marktstand(b)
+		"verkaufstisch":
+			Markt.verkaufstisch(b, teile[1] if teile.size() > 1 else "korn")
+		"banner":
+			Markt.banner(b)
+		"fahne":
+			Markt.fahne(b)
+		"wimpel":
+			Markt.wimpel(b)
+		"wimpelkette":
+			Markt.wimpelkette(b)
+		"fackel":
+			Markt.fackel(b)
+		"laterne":
+			Markt.laterne(b)
+		"lagerfeuer":
+			Markt.lagerfeuer(b)
+		"brunnen":
+			Markt.brunnen(b)
+		"bank":
+			Markt.bank(b)
+		"pflanzkuebel":
+			Markt.pflanzkuebel(b)
+		"wegweiser":
+			Markt.wegweiser(b, teile[1] if teile.size() > 1 else "")
+		"blumenbeet":
+			Stimmung.blumenbeet(b)
+		"laubhaufen":
+			Stimmung.laubhaufen(b)
+		"vogelscheuche":
+			Stimmung.vogelscheuche(b)
+		"deko":
+			Stimmung.biom(b, teile[1] if teile.size() > 1 else "wiese")
+		_:
+			push_error("Dekor: unbekannter Typ „%s“" % typ)  # i18n: aus
+			Zaun.kisten(b)
+	var m := b.mesh()
+	var out := {"mesh": m, "hoehe": m.get_aabb().end.y, "dreiecke": b.dreiecke}
+	_cache[key] = out
+	return out
+
+
+## Ein Dekor-Teil. Ein Mesh mit einer Fläche; je Typ und Farbe nur einmal gebaut.
+static func dekor_mesh(typ: String, volksfarbe := NEUTRAL) -> Mesh:
+	return _bauen(typ, volksfarbe).mesh
+
+
+## Gleicher Name wie bei den Gebäuden.
+static func mesh(typ: String, volksfarbe := NEUTRAL) -> Mesh:
+	return _bauen(typ, volksfarbe).mesh
+
+
+static func hoehe(typ: String, volksfarbe := NEUTRAL) -> float:
+	return _bauen(typ, volksfarbe).hoehe
+
+
+static func radius(typ: String) -> float:
+	return float((ARTEN.get(typ, {}) as Dictionary).get("r", 1.0))
+
+
+## Länge eines Abschnitts entlang X bzw. Kante einer Kachel; 0 bei Einzelteilen.
+static func laenge(typ: String) -> float:
+	return float((ARTEN.get(typ, {}) as Dictionary).get("lang", 0.0))
+
+
+static func name_von(typ: String) -> String:
+	return str((ARTEN.get(typ, {}) as Dictionary).get("name", typ))
+
+
+static func gruppe(typ: String) -> String:
+	return str((ARTEN.get(typ, {}) as Dictionary).get("gruppe", ""))
+
+
+## Alle Typen einer Gruppe (wege, zaun, lager, markt, licht, stimmung), in fester Reihenfolge.
+static func typen(gruppe_ := "") -> Array[String]:
+	var out: Array[String] = []
+	for typ in ARTEN:
+		if gruppe_ == "" or ARTEN[typ].gruppe == gruppe_:
+			out.append(typ)
+	return out
+
+
+## Lichtpunkt des Teils oder {}: {pos, farbe, energie, weite}.
+static func licht(typ: String) -> Dictionary:
+	return LICHT.get(typ, {})
+
+
+## Beiwerk, das zu einer Landschaft passt.
+static func fuer_biom(biom: String) -> Array:
+	return BIOM_DEKO.get(biom, [])
+
+
+## Füllung eines Lagers: ware holz/lehm/getreide/wolle/erz, anteil 0 bis 1. Leer: "".
+static func lager_typ(ware: String, anteil: float) -> String:
+	if anteil <= 0.0 or not WAREN.has(ware):
+		return ""
+	return "lager_%s_%d" % [ware, clampi(int(ceil(anteil * 3.0)), 1, 3)]
+
+
+## Wegstück aus den Anschlüssen der vier Nachbarn: art "pfad" oder "pflaster"; w = −X, s = +Z, o = +X, n = −Z.
+## Ergebnis {typ, dreh}: dreh ist die Drehung um Y (rotation.y) in Bogenmaß.
+static func weg_kachel(art: String, w: bool, s: bool, o: bool, n: bool) -> Dictionary:
+	var soll := [w, s, o, n]
+	for form in ["kreuzung", "abzweig", "gerade", "kurve", "ende"]:
+		var muster: Array = WEG_MUSTER[form]
+		for k in 4:
+			var passt := true
+			for i in 4:
+				if muster[i] != soll[(i + k) % 4]:
+					passt = false
+					break
+			if passt:
+				return {"typ": "%s_%s" % [art, form], "dreh": k * PI * 0.5}
+	return {"typ": art + "_ende", "dreh": 0.0}
+
+
+## Das Material der Gebäude: Die Farben stehen an den Ecken.
+static func material() -> StandardMaterial3D:
+	return Gebaeude.material()
+
+
+## Ein gemeinsames Material mit leuchtenden Flammen und Laternen. Uniform „abend“: 0 Tag, 1 Nacht.
+static func material_abend() -> ShaderMaterial:
+	if _abend == null:
+		var sh := Shader.new()
+		sh.code = ABEND_SHADER
+		_abend = ShaderMaterial.new()
+		_abend.shader = sh
+		_abend.set_shader_parameter("abend", 0.0)
+	return _abend
+
+
+## Fertiger Knoten für Demo und Vorschau; mit_licht setzt bei Fackel, Laterne und Feuer ein OmniLight3D dazu.
+static func knoten(typ: String, volksfarbe := NEUTRAL, mit_licht := false) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = dekor_mesh(typ, volksfarbe)
+	mi.material_override = material_abend()
+	var l := licht(typ)
+	if mit_licht and not l.is_empty():
+		var lampe := OmniLight3D.new()
+		lampe.name = "Licht"  # i18n: aus
+		lampe.position = l.pos
+		lampe.light_color = l.farbe
+		lampe.light_energy = l.energie
+		lampe.omni_range = l.weite
+		lampe.omni_attenuation = 1.4
+		mi.add_child(lampe)
+	return mi
