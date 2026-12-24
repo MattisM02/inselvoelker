@@ -2196,8 +2196,25 @@ func test_new_game_flow() -> void:
 	press(&"right")
 	eq(t.values.board, "gross", "⯈ Brett: Groß")
 	press(&"right")
+	eq(t.values.board, "riesig", "⯈ Sehr groß")
 	press(&"right")
-	eq(t.values.board, "standard", "⯈ umlaufend wieder Normal")
+	eq(t.values.board, "sehr_klein", "⯈ umlaufend: Sehr klein")
+	eq([t.values.win, t.win_max()], [6, 11], "Sehr klein: Vorgabe 6, höchstens 11 Punkte")
+	press(&"right")
+	eq(t.values.board, "klein", "⯈ Klein")
+	eq([t.values.win, t.win_max()], [8, 14], "Klein: Vorgabe 8, höchstens 14 Punkte")
+	press(&"right")
+	eq(t.values.board, "standard", "⯈ Normal")
+	press(&"left")
+	eq(t.values.board, "klein", "⯇ Klein")
+	press(&"left")
+	eq(t.values.board, "sehr_klein", "⯇ Sehr klein")
+	t.values.controllers = 4
+	t.values.players = 4
+	t._fit_players()
+	eq([t.values.controllers, t.values.players], [3, 3], "Sehr klein: höchstens 3 Spieler")
+	t.values.controllers = 1
+	t.values.players = 1
 	press(&"left")
 	eq(t.values.board, "riesig", "⯇ Sehr groß")
 	press(&"left")
