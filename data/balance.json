@@ -10,6 +10,8 @@
     "min_resource_pip_share": 0.6,
     "harbor_ratio": { "coast_edges": 30, "generic": 4, "per_resource": 1 },
     "presets": {
+      "sehr_klein": { "radius": 1, "win_points": 6, "bank_per_resource": 12, "pieces": { "road": 8, "settlement": 3, "city": 2 }, "harbors_generic": 1, "harbors_per_resource": 1 },
+      "klein": { "radius": 2, "trim": true, "win_points": 8, "bank_per_resource": 15, "pieces": { "road": 12, "settlement": 4, "city": 3 }, "harbors_generic": 2, "harbors_per_resource": 1 },
       "standard": { "radius": 2, "win_points": 10 },
       "gross": { "radius": 3, "win_points": 15, "bank_per_resource": 24, "pieces": { "road": 20, "settlement": 7, "city": 6 } },
       "riesig": { "radius": 4, "win_points": 20, "bank_per_resource": 29, "pieces": { "road": 25, "settlement": 9, "city": 8 } }

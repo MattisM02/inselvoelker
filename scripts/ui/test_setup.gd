@@ -346,6 +346,9 @@ static func build(device: int, v: Dictionary, rng: RandomNumberGenerator = null)
 	if mode == "dorf":
 		# Aufbau: allein oder mit bis zu drei Computer-Dörfern.
 		n = clampi(int(v.get("opponents", 0)) + humans, 1, mini(4, ids.size()))
+	elif str(v.get("board", "")) == "sehr_klein":
+		# Sehr kleines Brett (7 Felder): höchstens 3 Plätze (siehe Lobby.max_seats).
+		n = mini(n, 3)
 	var own := str(v.get("people", ""))
 	var own2 := str(v.get("people2", "")) if mode == "duo" else ""
 	var pool: Array = ids.duplicate()

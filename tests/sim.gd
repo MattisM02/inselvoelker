@@ -68,6 +68,9 @@ static func run_games(n: int, seed_value := 1, verbose := false, board_preset :=
 			var t = peoples[i]
 			peoples[i] = peoples[j]
 			peoples[j] = t
+		# „Sehr klein“ (7 Felder) spielt man zu dritt (siehe Lobby.max_seats).
+		if str(cfg.get("board", {}).get("preset", "")) == "sehr_klein":
+			peoples.resize(3)
 		var g = Game.new()
 		g.setup(cfg, peoples, seed_value * 100003 + gi)
 		var bot = Bot.new(seed_value * 31 + gi, bot_weights)
@@ -106,7 +109,7 @@ static func run_games(n: int, seed_value := 1, verbose := false, board_preset :=
 		for id in stats.uses:
 			ability_uses[id] += int(stats.uses[id])
 		wins[g.players[g.winner].people_id] += 1
-		seat_wins[(g.winner - g.start_player + 4) % 4] += 1
+		seat_wins[(g.winner - g.start_player + peoples.size()) % peoples.size()] += 1
 		total_turns += g.turn_number
 		turn_list.append(g.turn_number)
 		max_turns = maxi(max_turns, g.turn_number)
