@@ -11,6 +11,7 @@ extends Node
 ##   [--sprache=de|en|wechsel] (wechsel: Deutsch und Englisch abwechselnd je Partie)
 ##   [--siegpunkte=N] (3..99, klassisch: kurze Partien, um Siegtafel und Neustart oft zu durchlaufen)
 ##   [--weg=lobby|menu|revanche] (klassisch: immer dieser Weg ab der Siegtafel statt je Partie wechselnd)
+##   [--teil=K/N] (nur jede N-te Kombination ab K, 0 ≤ K < N: tools/alle_tests.py startet die Teile zugleich)
 ## Ohne Angaben: je Kombination eine Partie (kurz, für die Testreihe). Ausgabe: „DAUERTEST Ergebnis: …“.
 
 const Game = preload("res://scripts/core/game.gd")
@@ -62,6 +63,8 @@ func _ready() -> void:
 	var modes := "alle"
 	var only_size := -1
 	var only_players := -1
+	var part := 0
+	var parts := 1
 	for a in OS.get_cmdline_user_args():
 		var v := a.get_slice("=", 1)
 		match a.get_slice("=", 0):
@@ -76,6 +79,9 @@ func _ready() -> void:
 			"--sprache": _lang = v
 			"--siegpunkte": _win_points = int(v)
 			"--weg": _path = v
+			"--teil":
+				part = int(v.get_slice("/", 0))
+				parts = maxi(1, int(v.get_slice("/", 1)))
 	_rng.seed = seed_value
 	var runs: Array = []
 	if modes in ["alle", "klassisch"]:
@@ -86,6 +92,12 @@ func _ready() -> void:
 		for n in [2, 3, 4]:
 			runs.append({"mode": "archipel", "size": 0, "players": n})
 	runs = runs.filter(func(r): return (only_size < 0 or r.size == only_size) and (only_players < 0 or r.players == only_players))
+	if parts > 1:
+		var picked: Array = []
+		for i in runs.size():
+			if i % parts == part:
+				picked.append(runs[i])
+		runs = picked
 	var t0 := Time.get_ticks_msec()
 	# Eine Hauptszene für alle Partien: Neustart geht wie bei Spielern über Siegtafel und Hauptmenü, und
 	# was eine Partie liegen lässt, sammelt sich hier an (Speicher-Messung im Hauptmenü nach jeder Partie).

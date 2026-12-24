@@ -57,6 +57,11 @@ const BV := 1
 const WL := 2
 const SF := 3
 
+## Schwere Tests mit gemessener Dauer (s, 24.12.2026) für --teil=K/N; nur für die Aufteilung, nicht für die Auswahl.
+const HEAVY := {"test_board_extend_matches_build": 30.0, "test_board_nav_reachable": 27.0, "test_board_fair_many_seeds": 25.0,
+	"test_board_resource_fairness": 23.0, "test_smoke_sim": 16.0, "test_gains_archipel": 15.0, "test_save_old_builds": 13.0,
+	"test_archipel_board_fair_many_seeds": 8.0, "test_bot_thinker_same_moves": 7.0}
+
 var cfg: Dictionary
 var passed := 0
 var failed := 0
@@ -80,6 +85,9 @@ class ErrorCounter extends Logger:
 
 func _initialize() -> void:
 	OS.add_logger(_errlog)
+	# Fest Deutsch wie das Spiel ohne Optionsdatei: Sonst gilt die Sprache des Systems, und sobald ein Test die
+	# englische Tabelle lädt (I18n.english), übersetzt tr() in allen folgenden Tests – je nach Reihenfolge rot.
+	I18n.apply("de")
 	var saves := TestSaves.isolate("run_tests_saves")
 	cfg = Game.load_config()
 	var tests: Array[String] = [
@@ -111,11 +119,46 @@ func _initialize() -> void:
 		if arg.begins_with("--only="):
 			var only := arg.trim_prefix("--only=").split(",")
 			tests.assign(tests.filter(func(t): return t in only))
+		# Auslassen: -- --ohne=test_a,test_b (tools/alle_tests.py startet die Szenen-Tests als eigene Reihen).
+		elif arg.begins_with("--ohne="):
+			var ohne := arg.trim_prefix("--ohne=").split(",")
+			tests.assign(tests.filter(func(t): return not t in ohne))
+	# Teil K von N: jeder N-te Test ab K (tools/alle_tests.py startet die Teile zugleich).
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--teil="):
+			var k := int(arg.trim_prefix("--teil=").get_slice("/", 0))
+			var n := maxi(1, int(arg.get_slice("/", 1)))
+			# Die schweren Tests (gemessen, s) reihum nach Last, alle übrigen jeder N-te: die Teile dauern etwa gleich lang.
+			var load_of: Array = []
+			load_of.resize(n)
+			load_of.fill(0.0)
+			var owner := {}
+			for t in HEAVY:
+				var least := 0
+				for q in n:
+					if load_of[q] < load_of[least]:
+						least = q
+				owner[t] = least
+				load_of[least] += HEAVY[t]
+			var picked: Array[String] = []
+			var rest := 0
+			for t in tests:
+				if owner.has(t):
+					if owner[t] == k:
+						picked.append(t)
+				else:
+					if rest % n == k:
+						picked.append(t)
+					rest += 1
+			tests = picked
+	var slow: Array = []
 	for t in tests:
 		_current = t
 		var before := failed
 		var errors_before := _errlog.count
+		var t_start := Time.get_ticks_msec()
 		call(t)
+		slow.append([Time.get_ticks_msec() - t_start, t])
 		if _errlog.count != errors_before:
 			check(false, "Laufzeitfehler, Test abgebrochen")
 		if failed == before:
@@ -123,6 +166,8 @@ func _initialize() -> void:
 		else:
 			print("FAIL  ", t)
 	print("")
+	slow.sort_custom(func(a, b): return a[0] > b[0])
+	print("Langsamste: ", ", ".join(slow.slice(0, 8).map(func(x): return "%s %.1f s" % [x[1], x[0] / 1000.0])))
 	for f in _fails:
 		print("  - ", f)
 	TestSaves.clear(saves)

@@ -25,30 +25,25 @@ const ErrorGuard = preload("res://tests/error_guard.gd")
 
 func _initialize() -> void:
 	ErrorGuard.install()
-	_test_map()
-	_test_start()
-	_test_yield_and_fleiss()
-	_test_build_rules()
-	_test_workshops()
-	_test_sea()
-	_test_sealanes()
-	_test_monument_site()
-	_test_fleet()
-	_test_ship_lines()
-	_test_merchant_ship()
-	_test_storm()
-	_test_provision()
-	_test_purpose()
-	_test_trade()
-	_test_monument()
-	_test_tuning()
-	_test_save()
-	_test_save_edges()
-	_test_player_trade()
-	_test_trade_answers()
-	_test_bots()
-	_test_bot_thinker()
-	_test_rand_boxed_in()
+	# Die langsamen zuerst, abwechselnd: so teilen sich --teil=0/2 und 1/2 die Zeit etwa hälftig.
+	var tests: Array = ["_test_sealanes_a", "_test_sealanes_b", "_test_fleet", "_test_bots", "_test_map", "_test_start", "_test_yield_and_fleiss", "_test_build_rules", "_test_workshops", "_test_sea", "_test_monument_site", "_test_ship_lines", "_test_merchant_ship", "_test_storm", "_test_provision", "_test_purpose", "_test_trade", "_test_monument", "_test_tuning", "_test_save", "_test_save_edges", "_test_player_trade", "_test_trade_answers", "_test_bot_thinker", "_test_rand_boxed_in"]
+	# Teil K von N: jeder N-te Test ab K (tools/alle_tests.py startet die Teile zugleich).
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--teil="):
+			var k := int(arg.trim_prefix("--teil=").get_slice("/", 0))
+			var n := maxi(1, int(arg.get_slice("/", 1)))
+			var picked: Array = []
+			for i in tests.size():
+				if i % n == k:
+					picked.append(tests[i])
+			tests = picked
+	var slow: Array = []
+	for t in tests:
+		var t_start := Time.get_ticks_msec()
+		call(t)
+		slow.append([Time.get_ticks_msec() - t_start, t])
+	slow.sort_custom(func(a, b): return a[0] > b[0])
+	print("Langsamste: ", ", ".join(slow.slice(0, 6).map(func(x): return "%s %.1f s" % [x[1], x[0] / 1000.0])))
 	print("Archipel-Tests: %d Prüfungen, %d Fehler" % [_checks, _fails])
 	quit(ErrorGuard.code(_fails == 0))
 
@@ -98,10 +93,19 @@ func _test_monument_site() -> void:
 
 ## Je Seeweg genau eine Linie: von Liegeplatz zu Liegeplatz, übers Wasser, ohne Schleife und Knick, der Rumpf frei von Steg,
 ## Strand und fremden Liegeplätzen. Aus einem Hafen gehen mehrere Seewege zu allen anderen Inseln.
-func _test_sealanes() -> void:
+## Seewege in zwei Hälften (je drei Karten), damit die Teile von tools/alle_tests.py sie zugleich prüfen können.
+func _test_sealanes_a() -> void:
+	_test_sealanes([1, 3, 11])
+
+
+func _test_sealanes_b() -> void:
+	_test_sealanes([2, 7, 42])
+
+
+func _test_sealanes(seeds: Array) -> void:
 	const Sealanes = preload("res://scripts/archipel/a_sealanes.gd")
 	var count := 0
-	for sd in [1, 2, 3, 7, 11, 42]:
+	for sd in seeds:
 		var g := _game(sd)
 		var lanes := Sealanes.new()
 		lanes.setup(g.board)
