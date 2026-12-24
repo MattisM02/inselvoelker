@@ -9,6 +9,7 @@ const KtArt = preload("res://scripts/ui/kt_art.gd")
 const ResCoin = preload("res://scripts/ui/res_coin.gd")
 const Res = preload("res://scripts/core/res.gd")
 const Dekor = preload("res://scripts/aufbau/inhalt/dekor/dekor.gd")
+const ControllerType = preload("res://scripts/ui/controller_type.gd")
 
 const SLOT := Vector2(78, 84)
 const SLOT_GAP := 8.0
@@ -35,6 +36,8 @@ var _thumbs := {}
 var game: DGame
 var me := 0
 var device_kind := "keyboard"
+## Art des Controllers (Xbox, PlayStation, Switch …): Die Tasten heißen wie auf dem Gerät in der Hand.
+var pad_kind := "keyboard"
 ## Bauleiste mit Tasten bedient: gewählter Platz (-1 = Leiste ruht).
 var bar_sel := -1
 ## Platz unter dem Mauszeiger.
@@ -520,9 +523,8 @@ func _keys(pairs: Array) -> void:
 
 
 func _hints() -> void:
-	var pad := device_kind != "keyboard"
-	var ok := "A" if pad else "Enter"
-	var back := "B" if pad else "Esc"
+	var ok := _key(&"accept")
+	var back := _key(&"back")
 	if ghost == "abriss":
 		_keys([[ok, tr("Abreißen")], [back, tr("Zurück")]])
 	elif ghost != "":
@@ -530,9 +532,16 @@ func _hints() -> void:
 	elif bar_sel >= 0 or (pal_open and pal_sel >= 0):
 		_keys([[ok, tr("Wählen")], [back, tr("Zurück")]])
 	elif not hover.is_empty():
-		_keys([[ok, tr("Schicken")], ["X", tr("Abrufen")], ["Y", tr("Bauen")]])
+		_keys([[ok, tr("Schicken")], [_key(&"x"), tr("Abrufen")], [_key(&"y"), tr("Bauen")]])
 	else:
-		_keys([["Y", tr("Bauen")]])
+		_keys([[_key(&"y"), tr("Bauen")]])
+
+
+## Name einer Taste auf dem Gerät in der Hand (wie im übrigen Spiel: ControllerType).
+func _key(cmd: StringName) -> String:
+	if device_kind == "keyboard" or pad_kind == "keyboard":
+		return ControllerType.key_label(cmd)
+	return ControllerType.button_text(pad_kind, cmd)
 
 
 func _draw() -> void:

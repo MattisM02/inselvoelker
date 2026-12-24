@@ -35,6 +35,10 @@ Stück Land, nicht nah am Boden.
 - Neigung 38° bis 70° (nie flach am Boden, nie die senkrechte Draufsicht des Bretts), Abstand 22 bis 175
   (weit genug, um das ganze Land zu überblicken),
   Start 52° und 62: Man sieht das Dorf samt den angrenzenden Landschaften. Frei schwenken, drehen, zoomen.
+- Fahrten sind weich (`scripts/dorf/d_kamera.gd`): Tasten und Sticks fahren sanft an und gleiten aus, das Bild
+  folgt dem Ziel ohne Sprung, Doppelklick und Heimweg sind kurze Fahrten mit sanftem Anfang und Ende. Am Rand
+  des Landes und an den Grenzen von Neigung und Zoom läuft die Fahrt aus, statt anzuschlagen. Die Kamera sinkt
+  nie in den Boden, und kein Hügel schiebt sich zwischen Kamera und Blickpunkt.
 - Der Blickpunkt bleibt im bespielbaren Land. Dahinter steigen bewaldete Höhen an und verschwinden im warmen
   Dunst. Dort endet die Welt, ohne Wand und ohne Wasser.
 
@@ -212,14 +216,23 @@ sind spielbar; Gegner und Kampf sind offen (siehe Entscheidungen).
 | Zeigen | Zeiger | Fadenkreuz in der Bildmitte | Fadenkreuz in der Bildmitte | Tippen |
 | Schicken | Linksklick aufs Ziel | Enter | A | Tippen, noch einmal tippen |
 | Abrufen | Rechtsklick aufs Ziel | X | X | langes Tippen |
-| Schwenken | Linksziehen | WASD / Pfeile | linker Stick | ein Finger ziehen |
-| Drehen, Neigen | Rechts- oder Mittelziehen | Q / E (Achtel) | rechter Stick, LB / RB | zwei Finger drehen |
-| Zoom | Rad | – | rechter Stick hoch / runter | zwei Finger |
+| Schwenken | Linksziehen (greift den Boden), Zeiger am Bildrand | WASD / Pfeile | linker Stick (stufenlos), Steuerkreuz | ein Finger ziehen |
+| Drehen, Neigen | Rechts- oder Mittelziehen, Umschalt/Strg + Rad (drehen) | Q / E (Achtel) | rechter Stick: quer drehen, hoch / runter neigen | zwei Finger drehen |
+| Zoom | Rad (auf die Stelle unter dem Zeiger) | Bild auf / ab, H / N | LT / RT stufenlos, LB / RB in Stufen | zwei Finger |
+| Hinfahren | Doppelklick auf freien Boden | – | – | – |
+| Zurück zum Dorf | Doppelklick mit der mittleren Taste | Pos1, Q halten | LB halten | Doppeltippen |
 | Bauleiste | Klick auf den Platz | Y, dann links / rechts, Enter | Y, dann links / rechts, A | Tippen |
 | Schmucktafel | Klick auf „Schmuck“, Klick aufs Teil | Platz „Schmuck“, dann Pfeile, Enter | Platz „Schmuck“, dann Steuerkreuz, A | Tippen |
 | Weg oder Zaun fortlegen | Linke Taste halten und ziehen | Enter halten und schwenken | A halten und schwenken | – |
 | Setzen, Drehen, Abbrechen | Linksklick, Q / E, Rechtsklick | Enter, Q / E, Esc | A, LB / RB, B | Tippen, Knopf, Knopf |
 | Pause | – | Tab, Esc | Start, B | Knopf |
+
+Die Belegung ist die übliche und dieselbe wie im übrigen Spiel (LB / RB zoomen, LB halten zeigt die
+Gesamtansicht, hier das eigene Dorf). Mit einem Bauteil am Zeiger drehen LB / RB bzw. Q / E das Bauteil. Ein
+einzelner, quer gehaltener Joy-Con hat keinen zweiten Stick: SL / SR zoomen in Stufen, SR halten macht aus dem
+Stick den Kamerastick (drehen, neigen). Die Tasten in der Hinweiszeile heißen wie auf dem Gerät in der Hand
+(Xbox, PlayStation, Switch). Code: `scripts/dorf/d_steuerung.gd`, Test: `tests/dorf_kamera_test.tscn`,
+Film der Fahrten: `tools/dorf_kamera_film.tscn` und `tools/dorf_kamera_film.py`.
 
 Die Oberfläche: oben links Vorrat (fünf Münzen) und Insulaner (alle / Schlafplätze, daneben die Freien als hohle
 Figur), unten mittig die Bauleiste mit festen Plätzen (Bild und Kosten, keine Worte), rechts über der Leiste die
@@ -302,6 +315,7 @@ Werte und Aussehen entstehen hier; nichts davon stammt aus einem anderen Spiel.
 | Werte | `data/dorf.json` |
 | Regelkern ohne Anzeige | `scripts/dorf/d_game.gd` |
 | Welt (Gelände, Wald, Gebäude, Insulaner, Kamera) | `scripts/dorf/d_world.gd` |
+| Kamera (Fahrten, Grenzen) und Steuerung (Maus, Tasten, Controller, Finger) | `scripts/dorf/d_kamera.gd`, `scripts/dorf/d_steuerung.gd` |
 | Mitschnitt aller Funktionen (Drehbuch, Beschriftung, Schnitt) | `tools/dorf_film.gd`, `tools/dorf_film.json`, `tools/dorf_film.py` |
 | Modelle aus dem Code (Figuren, Quellen, Banner) | `scripts/dorf/d_mesh.gd` |
 | Gebäude (Bibliothek, Bauart je Volk) | `scripts/aufbau/inhalt/gebaeude/gebaeude.gd` |
