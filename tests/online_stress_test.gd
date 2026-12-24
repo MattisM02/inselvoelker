@@ -77,8 +77,9 @@ func _ready() -> void:
 	if guest:
 		# Jeder Gast merkt sich seine Kennung wie auf einem eigenen Rechner; die neu gestartete Instanz liest sie.
 		OnlineSession.rejoin_path = "user://stress_rejoin_%d.json" % _guest
-		if not _second and FileAccess.file_exists(OnlineSession.rejoin_path):
-			DirAccess.remove_absolute(OnlineSession.rejoin_path)
+		if not _second:
+			# Samt Zwischendatei und Sicherung (safe_file.gd), sonst gälte eine Kennung vom letzten Lauf.
+			load("res://scripts/core/safe_file.gd").delete(OnlineSession.rejoin_path)
 	MainMenu.online_enabled = true
 	PlayerNames.path = ""
 	router = get_tree().root.get_node_or_null("InputRouter")

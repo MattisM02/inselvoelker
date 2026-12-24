@@ -64,7 +64,7 @@ Dasselbe Symbol überall: Handkarten, Rohstoffauswahl, Leiste, Kosten, auf dem F
 | Handelsliga | `#E07A2E` (warmes Kupferorange; bis 22.12. Elfenbein, auf dem Brett zu schwer zu erkennen) |
 | Bergvolk | `#76132F` (tiefes Weinrot) |
 | Waldläufer | `#FFAEC9` (Paint-Rosa, Mattis 24.12.; bis 24.12. `#6C2A92` tiefes Purpur) |
-| Seefahrerbund | `#6AA3E0` (helles Königsblau; bis 23.12. `#4A8CD2`, bei Grünschwäche nur ΔE 23 vom Purpur, jetzt 32) |
+| Seefahrerbund | `#2F62AE` (dunkles Königsblau, 24.12.; vorher `#6AA3E0`: neben dem Waldläufer-Rosa bei Rotschwäche auf dem Brett nur ΔE 9, jetzt ≥ 22; die Helligkeit trennt beide) |
 
 Quelle: `data/balance.json`; Lobby, HUD und Brett nutzen dieselben Werte. Ausnahme: `board_color` (nur Waldläufer, `#F88AB0`) färbt die 3D-Figuren, weil Licht und Dämpfung das helle Rosa auf dem Brett sonst auf ein Drittel der Buntheit drücken (gemessen Lab-Buntheit 16 statt 33); kräftiger geht nicht, ohne bei Blauschwäche unter ΔE 20 zur Handelsliga zu fallen. Bekannt: bei Rotschwäche liegt Rosa auf dem Brett nur ΔE 9 vom Seefahrer-Blau (Mattis wählte das Rosa am 24.12. trotzdem); Raute und Quadrat trennen die beiden. Jedes Volk hat zusätzlich eine Form (Kreis, Dreieck, Raute, Quadrat) als Hilfe ohne Farbsehen; sie erscheint in der Lobby. Im HUD trägt das Porträt-Medaillon (Avatar bzw. Volkswappen) diese Aufgabe, auf dem Brett Volksfarbe plus Form über jeder Figur (Option „Volkssymbole auf Figuren“, Standard an).
 

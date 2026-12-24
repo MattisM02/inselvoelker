@@ -160,6 +160,7 @@ func _ready() -> void:
 	InputRouter.any_button.connect(_on_any_button)
 	InputRouter.pointer_moved.connect(handle_pointer)
 	InputRouter.device_connection.connect(_on_device_connection)
+	InputRouter.touch_mode_changed.connect(_on_touch_mode)
 	Audio.auto_ui = false
 	_refresh()
 
@@ -172,8 +173,15 @@ func _exit_tree() -> void:
 		InputRouter.any_button.disconnect(_on_any_button)
 	if InputRouter.pointer_moved.is_connected(handle_pointer):
 		InputRouter.pointer_moved.disconnect(handle_pointer)
+	if InputRouter.touch_mode_changed.is_connected(_on_touch_mode):
+		InputRouter.touch_mode_changed.disconnect(_on_touch_mode)
 	if InputRouter.device_connection.is_connected(_on_device_connection):
 		InputRouter.device_connection.disconnect(_on_device_connection)
+
+
+func _on_touch_mode(_on: bool) -> void:
+	if is_inside_tree():
+		_refresh()
 
 
 ## Leert alle Plätze und Optionen (z. B. nach einer beendeten Partie).
@@ -1631,7 +1639,7 @@ func _build_card(i: int) -> Dictionary:
 	var plus := _label("+", 56, UITheme.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 	plus.add_theme_font_override("font", UITheme.font_title())
 	c.join_box.add_child(plus)
-	c.join_text = _label("Beliebige Taste\ndrücken", UITheme.FS_SUBHEAD, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
+	c.join_text = _label(_join_prompt(), UITheme.FS_SUBHEAD, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
 	c.join_box.add_child(c.join_text)
 	# Freier Platz am eigenen Gerät gewählt (⯆): Taste zum Hinzufügen.
 	# Untereinander: Die Karte wird dadurch nicht breiter (nichts verschiebt sich).
@@ -1901,6 +1909,11 @@ func _who_text() -> String:
 	return "" if archipel else "Spieler 1 wählt das Tempo, sobald bereit"
 
 
+## Freier Platz: wie man beitritt (Finger: Tippen, sonst eine beliebige Taste).
+func _join_prompt() -> String:
+	return "Zum Mitspielen\ntippen" if ControllerType.touch else "Beliebige Taste\ndrücken"
+
+
 func _refresh_card(i: int) -> void:
 	var c: Dictionary = _cards[i]
 	if i >= _seats.size():
@@ -1918,7 +1931,7 @@ func _refresh_card(i: int) -> void:
 		var by := _free_focus_device() if i == _seats.size() else NO_FOCUS
 		_set_focused(c, by != NO_FOCUS)
 		c.panel.modulate = Color.WHITE
-		c.join_text.text = "Spieler hinzufügen" if by != NO_FOCUS else "Beliebige Taste\ndrücken"
+		c.join_text.text = "Spieler hinzufügen" if by != NO_FOCUS else _join_prompt()
 		c.join_keys.visible = by != NO_FOCUS
 		var jk := InputRouter.device_kind(by) if by != NO_FOCUS else ""
 		if c.join_kind != jk:

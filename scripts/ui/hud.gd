@@ -196,6 +196,8 @@ var _overlay_title: Label
 var _overlay_text: Label
 var _overlay_keys: HBoxContainer
 var _dice_call_full := ""
+## Geräteart, für die das Würfelschild gerade steht (Wechsel Finger/Tastatur baut es neu).
+var _dice_call_kind := ""
 var _overlay_extra: VBoxContainer
 
 
@@ -228,6 +230,9 @@ func _ready() -> void:
 		resized.connect(_fit_rooms)
 	if is_inside_tree() and not get_viewport().size_changed.is_connected(_apply_inset):
 		get_viewport().size_changed.connect(_apply_inset)
+	var router := get_node_or_null("/root/InputRouter") if is_inside_tree() else null
+	if router != null and not router.touch_mode_changed.is_connected(_on_touch_mode):
+		router.touch_mode_changed.connect(_on_touch_mode)
 
 	_players_row = Control.new()
 	_players_row.name = "Players"
@@ -1301,7 +1306,7 @@ func _fill_hint_row(sig: String, base: String, kind := "generic") -> void:
 		var key := ButtonGlyph.make(kind, &"volk", UITheme.KEY_GLYPH)
 		key.set_meta("cmd", &"volk")
 		_hint_row.add_child(key)
-		var l := KeyHints._label("Volk", UITheme.FS_BODY, false, true)
+		var l := KeyHints.key_text(kind, "Volk", UITheme.FS_BODY, true)
 		l.set_meta("cmd", &"volk")
 		_hint_row.add_child(l)
 
@@ -1579,7 +1584,15 @@ func hide_toast() -> void:
 
 ## Hinweis zum Würfeln groß unter den schwebenden Würfeln; anchor liefert den Bildpunkt (BoardView.dice_call_pos).
 ## kind gesetzt (Controller-Typ): Die Taste vor dem Doppelpunkt („Enter: Würfeln“) erscheint als Tastenbild.
+## Finger bzw. Taste/Maus gewechselt: Schild unter den Würfeln des Tastatur-Geräts neu („Tippen“ oder „Enter“).
+func _on_touch_mode(_on: bool) -> void:
+	if _dice_call != null and _dice_call.visible and _dice_call_kind in ["keyboard", "touch"]:
+		var DiceInput = load("res://scripts/game/dice_input.gd")
+		show_dice_call(DiceInput.roll_call(DiceInput.KEYBOARD, false, _dice_call_kind), _dice_call_anchor, _dice_call_kind)
+
+
 func show_dice_call(text: String, anchor := Callable(), kind := "") -> void:
+	_dice_call_kind = kind
 	text = tr(text)  # vor dem Zerlegen: „Würfeln“ allein steht nicht in der Tabelle
 	_dice_call_full = text
 	var glyph := _dice_call.get_node_or_null("Glyph")
@@ -1587,7 +1600,8 @@ func show_dice_call(text: String, anchor := Callable(), kind := "") -> void:
 		_dice_call.remove_child(glyph)
 		glyph.queue_free()
 	var colon := text.find(": ")
-	if kind != "" and colon > 0:
+	# Touch: kein Tastenbild, der ganze Satz („Tippen: Würfeln“) steht im Schild.
+	if kind != "" and colon > 0 and ControllerType.eff(kind) != "touch":
 		_dice_call.text = text.substr(colon + 2)
 		# Links ausgerichtet: zentriert würde das Label den ungleichen Rand (Platz fürs Tastenbild) ignorieren.
 		_dice_call.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT

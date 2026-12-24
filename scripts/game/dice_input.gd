@@ -9,6 +9,8 @@ const KEYBOARD := -1  # wie InputRouter.KEYBOARD
 ## Text unter den schwebenden Würfeln (je nach Gerät, mit Schütteln nur bei Bewegungssensor).
 ## kind: Controller-Typ (ControllerType), bestimmt die Beschriftung der Bestätigen-Taste.
 static func roll_call(device: int, shake: bool, kind := "generic") -> String:
+	if device == KEYBOARD and ControllerType.touch:
+		return ControllerType.hint_text("touch", "A: Würfeln")
 	if device == KEYBOARD:
 		var keys := keyboard_roll_keys()
 		if keys == [KEY_SPACE, KEY_ENTER]:

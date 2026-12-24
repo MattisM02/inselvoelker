@@ -404,6 +404,7 @@ func _begin() -> void:
 	InputRouter.wheel.connect(_on_wheel)
 	InputRouter.pointer_drag.connect(_on_drag)
 	InputRouter.camera_home.connect(_on_camera_home)
+	InputRouter.touch_mode_changed.connect(_on_touch_mode)
 	InputRouter.focus_changed.connect(_on_focus_changed)
 	InputRouter.woke.connect(_on_woke)
 	if fly_in and not bool(settings.get("reduce_motion", false)):
@@ -471,6 +472,8 @@ func _exit_tree() -> void:
 		InputRouter.wheel.disconnect(_on_wheel)
 		InputRouter.pointer_drag.disconnect(_on_drag)
 		InputRouter.camera_home.disconnect(_on_camera_home)
+		if InputRouter.touch_mode_changed.is_connected(_on_touch_mode):
+			InputRouter.touch_mode_changed.disconnect(_on_touch_mode)
 		InputRouter.focus_changed.disconnect(_on_focus_changed)
 		InputRouter.woke.disconnect(_on_woke)
 	Engine.time_scale = 1.0
@@ -1069,9 +1072,19 @@ func _refresh() -> void:
 	_apply_privacy()
 
 
+## Finger bzw. Taste/Maus gewechselt: „nur beim Halten“ gilt für Finger nicht, die Hand neu zeigen.
+func _on_touch_mode(_on: bool) -> void:
+	if game != null and hud != null:
+		_refresh()
+
+
 ## Option "Karten nur beim Halten zeigen": verdeckt, solange der aufgedeckte Spieler Y nicht hält.
 func _cards_hidden() -> bool:
 	if not options.get("hold_to_show", false):
+		return false
+	# Finger: Es gibt kein Y zum Halten (Mattis 24.12.2026: am Handy aus), die Karten bleiben sichtbar.
+	if revealed_for >= 0 and revealed_for < seats.size() and int(seats[revealed_for].device) == InputRouter.KEYBOARD \
+			and InputRouter.touch_mode:
 		return false
 	return not (revealed_for >= 0 and revealed_for < seats.size() and _y_devices.has(int(seats[revealed_for].device)))
 
@@ -1299,7 +1312,8 @@ func _show_intro() -> void:
 		list.append({"name": "Computer" if pl.is_computer() else pl.short_name(), "people": pl.people_id,
 			"people_name": pl.people_name(), "color": pl.color(), "device": int(seats[i].device), "bot": is_bot(i),
 			"shared": shared, "device_text": ("teilen sich %s" % ("die Tastatur" if dt == "Tastatur" else dt)) if shared else dt,
-			"accept_key": ControllerType.button_text(InputRouter.device_kind(int(seats[i].device)), &"accept")})
+			"accept_key": ControllerType.button_text(InputRouter.device_kind(int(seats[i].device)), &"accept"),
+			"touch": ControllerType.eff(InputRouter.device_kind(int(seats[i].device))) == "touch"})
 	if intro == null:
 		intro = IntroBoard.new()
 		_canvas.add_child(intro)
@@ -2639,6 +2653,7 @@ func _show_victory_board() -> void:
 
 
 func _on_victory_choice(id: String) -> void:
+	_flush_before_leave()
 	match id:
 		"rematch":
 			rematch_requested.emit()
@@ -2863,6 +2878,7 @@ func open_pause(device: int) -> void:
 			pause_menu.show_saved("✗ %s Erneut verlassen geht ohne Speichern." % err)
 			return
 		close_pause()
+		_flush_before_leave()
 		quit_to_menu.emit())
 
 
@@ -2878,7 +2894,16 @@ func restart() -> void:
 	if save_slot > 0 and SaveSlots.enabled():
 		SaveSlots.delete(save_slot)
 	save_slot = 0
+	_flush_before_leave()
 	rematch_requested.emit()
+
+
+## Vor dem Abbau der Partie (Revanche, Neustart, Lobby, Hauptmenü): Zurückgehaltene Erfolge gelten jetzt und
+## sind geschrieben (safe_file.gd), bevor Knoten freigegeben werden. Stürzt die Engine beim Abbau ab, geht so
+## nichts verloren; _exit_tree findet dann nichts mehr vor.
+func _flush_before_leave() -> void:
+	if achievements != null:
+		achievements.flush()
 
 
 ## „Spiel beenden“ bestätigt: erst speichern (schlägt das fehl, erst warnen; nochmals bestätigt beendet ohne

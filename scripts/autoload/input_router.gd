@@ -28,6 +28,9 @@ signal pointer_drag(button: int, rel: Vector2, pos: Vector2)
 signal camera_home(device: int)
 ## F11 oder Alt+Enter hat den Fenstermodus gewechselt (Optionen zeigen ihn sofort an).
 signal window_mode_changed(mode: String)
+## Ein Finger hat getippt (on) bzw. Taste, Maus oder Controller wurden wieder benutzt: Die Hinweise des
+## Tastatur-Geräts wechseln zwischen Tastenbildern und antippbaren Knöpfen (ControllerType.eff).
+signal touch_mode_changed(on: bool)
 
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 
@@ -205,6 +208,8 @@ var _key_repeat := {}
 const HOME_HOLD := 0.5
 ## device -> Sekunden, die LB schon gehalten wird (-1 = Gesamtansicht für diesen Druck schon gemeldet).
 var _home_hold := {}
+## Zuletzt hat ein Finger getippt (InputEventScreenTouch/-Drag); Taste, echte Maus oder Controller beenden es.
+var touch_mode := false
 ## Maus zuletzt benutzt (Bewegung oder Klick, Zeiger im Fenster). Eine Taste oder ein Controller beendet das.
 var mouse_active := false
 ## Letzte Zeigerposition (Viewport).
@@ -220,6 +225,22 @@ var _refresh_left := 0.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
+
+
+## Geräteart Touch an oder aus: Hinweiszeilen im Baum neu aufbauen, Bildschirme passen ihre Texte an.
+func set_touch_mode(on: bool) -> void:
+	if on == touch_mode:
+		return
+	touch_mode = on
+	ControllerType.touch = on
+	if is_inside_tree():
+		load("res://scripts/ui/key_hints.gd").refresh_all(get_tree())
+	touch_mode_changed.emit(on)
+
+
+## Kommt das Mausereignis von einem Finger (Godots Maus-Emulation für Touch)?
+static func is_emulated(event: InputEvent) -> bool:
+	return event.device == InputEvent.DEVICE_ID_EMULATION
 
 
 func device_name(device: int) -> String:
@@ -319,12 +340,17 @@ func nav_vector(device: int, cmd: StringName = &"") -> Vector2:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		# Tippen selbst kommt (Finger 0) über Godots Maus-Emulation als Klick an; hier nur die Geräteart.
+		set_touch_mode(true)
+		return
 	if event is InputEventJoypadButton:
 		var d: int = event.device
 		var b: int = event.button_index
 		if event.pressed:
 			last_button = b as JoyButton
 			mouse_active = false
+			set_touch_mode(false)
 		if JOY_DPAD.has(b):
 			var st := _state(d)
 			if event.pressed:
@@ -419,6 +445,7 @@ func _input(event: InputEvent) -> void:
 			# Wiederholung beim Halten macht _process selbst (gleichmäßig, wie am Controller).
 			if not event.echo:
 				mouse_active = false
+				set_touch_mode(false)
 				_held.get_or_add(KEYBOARD, {})[code] = cmd
 				last_key = code
 				if cmd in DIRECTIONS:
@@ -430,6 +457,8 @@ func _input(event: InputEvent) -> void:
 			released.emit(KEYBOARD, cmd)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseMotion:
+		if not is_emulated(event):
+			set_touch_mode(false)
 		mouse_active = true
 		mouse_pos = event.position
 		_refresh_left = POINTER_REFRESH
@@ -463,6 +492,8 @@ func _mouse_button(event: InputEventMouseButton) -> void:
 		return
 	if b != MOUSE_BUTTON_LEFT and b != MOUSE_BUTTON_RIGHT:
 		return
+	if event.pressed and not is_emulated(event):
+		set_touch_mode(false)
 	mouse_active = true
 	mouse_pos = event.position
 	# Ein Mausklick ist keine Taste: Sonst gälte „Zurück“ per Maus nach einem Esc weiter als Esc und öffnete die Pause.
@@ -577,6 +608,7 @@ func _update_dirs(device: int) -> void:
 		if not active.has(dir):
 			active[dir] = REPEAT_DELAY
 			mouse_active = false
+			set_touch_mode(false)
 			pressed.emit(device, dir)
 
 
