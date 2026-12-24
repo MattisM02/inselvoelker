@@ -31,7 +31,20 @@ var net_wait := false
 
 var game: BGame
 var view
+## Platz, für den gerade gezeichnet wird (bei mehreren Menschen am Gerät: der Reihe nach jeder, siehe _draw).
 var me := 0
+## Menschen an diesem Gerät (b_screen.hands): je Hand Cursor, Bauring, Handel. Leer = Zuschauen.
+var hands: Array = []
+## Plätze dieser Menschen (hervorgehobene Tafeln).
+var locals: Array = []
+## Rastplätze des Cursors zeigen (nur in der laufenden Partie).
+var show_spots := true
+## Hand, deren Tastenhinweise unten stehen (die zuletzt etwas gedrückt hat).
+var hint := 0
+## Führt die Maus eine Hand? (Sonst trifft sie nur Menü und Siegtafel.)
+var mouse_hand := true
+const HAND_FIELDS: Array[String] = ["cursor_kind", "cursor_id", "spots", "ring_open", "ring_at", "ring_sel", "ring_items",
+	"trade_open", "trade_row", "trade_give", "trade_get", "device_kind"]
 var names: Array = []
 ## Tastenbilder: "keyboard" oder "pad".
 var device_kind := "keyboard"
@@ -89,16 +102,32 @@ func _process(delta: float) -> void:
 
 # --- Lage der Teile ----------------------------------------------------------------
 
+func is_local(i: int) -> bool:
+	return locals.has(i) if not locals.is_empty() else i == me
+
+
 func tile_rect(i: int) -> Rect2:
-	return Rect2(TILE.position + Vector2(10.0 if i == me else 0.0, i * TILE_STEP), TILE.size)
+	return Rect2(TILE.position + Vector2(10.0 if is_local(i) else 0.0, i * TILE_STEP), TILE.size)
+
+
+## Stelle der Hand des Platzes me unter den Menschen am Gerät.
+func _hand_index() -> int:
+	for i in hands.size():
+		if int(hands[i].seat) == me:
+			return i
+	return 0
 
 
 func coin_pos(i: int, r: int) -> Vector2:
 	return tile_rect(i).position + Vector2(262 + r * 46, 26)
 
 
+## Knopf der Fähigkeit. Ein Mensch: neben dem Handel. Mehrere am Gerät: je Platz einer, übereinander am rechten
+## Rand über dem Handel (feste Plätze in Sitzfolge).
 func ability_rect() -> Rect2:
-	return Rect2(size.x - 216, size.y - 150, 90, 96)
+	if hands.size() <= 1:
+		return Rect2(size.x - 216, size.y - 150, 90, 96)
+	return Rect2(size.x - 114, size.y - 150 - (hands.size() - _hand_index()) * 102.0, 90, 96)
 
 
 func trade_rect() -> Rect2:
@@ -117,8 +146,12 @@ func ring_rect(i: int) -> Rect2:
 	return Rect2(ring_center() + Vector2.from_angle(a) * RING_R - RING_BOX * 0.5, RING_BOX)
 
 
+## Handelstafel. Mehrere am Gerät: jeder Platz hat seine feste Stelle (zwei nebeneinander, darüber die nächsten).
 func trade_panel() -> Rect2:
-	return Rect2(size.x * 0.5 - 220, size.y - 262, 440, 178)
+	if hands.size() <= 1:
+		return Rect2(size.x * 0.5 - 220, size.y - 262, 440, 178)
+	var i := _hand_index()
+	return Rect2(270.0 + (i % 2) * 450.0, size.y - 262 - (i / 2) * 190.0, 440, 178)
 
 
 func trade_coin(row: int, r: int) -> Vector2:
@@ -153,6 +186,8 @@ func hit(pos: Vector2) -> Dictionary:
 			if pause_row(i).has_point(pos):
 				return {"what": "pause", "i": i}
 		return {"what": "block"}
+	if not mouse_hand:
+		return {}
 	if trade_open:
 		for row in 2:
 			for r in Res.COUNT:
@@ -186,8 +221,8 @@ func fly_between(from_player: int, to_player: int, r: int) -> void:
 
 
 ## Geht nicht: Kosten erscheinen kurz am Cursor, Fehlendes rot.
-func deny(pos: Vector2, cost: Array) -> void:
-	_deny = {"pos": pos, "cost": cost, "t": 1.1}
+func deny(pos: Vector2, cost: Array, player := -1) -> void:
+	_deny = {"pos": pos, "cost": cost, "t": 1.1, "player": me if player < 0 else player}
 
 
 func pulse(what: String) -> void:
@@ -295,6 +330,13 @@ func _ring() -> void:
 	_cursor(c, me)
 
 
+## Cursor einer ruhenden Hand (ihr Gerät führt gerade ein anderer Platz): nur das Zeichen des Volks.
+func _cursor_idle(c: Vector2, player: int) -> void:
+	var info: Dictionary = KtArt.PEOPLE.get(_people_id(player), {"color": "#c9a45c", "shape": "circle"})
+	draw_circle(c, 19.0, Color(UITheme.GOLD_LIGHT, 0.35), false, 1.6, true)
+	_shape(c + Vector2(0, -32), 7.0, str(info.shape), Color(str(info.color)))
+
+
 func _head() -> void:
 	var w := size.x
 	draw_rect(Rect2(0, 0, w, HEAD_H), Color(UITheme.INK_BAND, 0.9))
@@ -317,7 +359,8 @@ func _head() -> void:
 
 func _tile(i: int) -> void:
 	var pid := _people_id(i)
-	var you := i == me
+	# Bei den Startplätzen leuchtet die Tafel dessen, der gerade setzt.
+	var you := is_local(i) if game.phase != "setup" else i == game.setup_player()
 	var rect := tile_rect(i)
 	_box("aktiv" if you else "still", rect)
 	_tex(KtArt.shield(pid, 50.0), rect.position + Vector2(34, 44), 50.0)
@@ -342,27 +385,33 @@ func _tile(i: int) -> void:
 			_txt(UITheme.font_bold(), c + Vector2(14, 8), str(n), 20, UITheme.GOLD_LIGHT)
 
 
-func _bar() -> void:
-	draw_texture_rect(_shade, Rect2(0, size.y - 64, size.x, 64), false)
-	if game.phase == "setup":
-		_keys([["A", tr("Setzen")]])
-		return
+## Knöpfe unten rechts für den Platz me: Fähigkeit (mit Ladung) und, wo die Maus diese Hand führt, Handel.
+func _buttons(with_trade: bool) -> void:
 	var r1 := ability_rect()
 	var r2 := trade_rect()
 	var ready := game.ability_block(me) == ""
 	_box("neutral", r1, "selected" if ready else "")
-	_box("neutral", r2, "selected" if trade_open else "")
+	if with_trade:
+		_box("neutral", r2, "selected" if trade_open else "")
+		_tex(KtArt.icon("handel", 44.0), r2.get_center() + Vector2(0, -6), 44.0)
 	var c1 := r1.get_center() + Vector2(0, -6)
 	var charge := clampf(float(game.px[me].charge) / float(maxi(1, game.cooldown(me))), 0.0, 1.0)
-	if _pulse.has("ability"):
-		draw_circle(c1, 34.0, Color(UITheme.GOLD_LIGHT, 0.5 * float(_pulse.ability)), true, -1.0, true)
+	var pk := "ability%d" % me
+	if _pulse.has(pk):
+		draw_circle(c1, 34.0, Color(UITheme.GOLD_LIGHT, 0.5 * float(_pulse[pk])), true, -1.0, true)
 	draw_arc(c1, 28.0, 0, TAU, 48, Color(UITheme.GOLD_SHADE, 0.7), 2.0, true)
 	if charge > 0.0:
 		draw_arc(c1, 28.0, -PI * 0.5, -PI * 0.5 + TAU * charge, 48, UITheme.GOLD_LIGHT if ready else UITheme.OLD_GOLD, 2.8, true)
 	_tex(KtArt.shield(_people_id(me), 38.0), c1 + Vector2(0, 2), 38.0, Color.WHITE if ready else Color(1, 1, 1, 0.6))
 	if game.market_open(me) or game.tick < int(game.px[me].shaft_until) or bool(game.px[me].free_road):
 		_tex(KtArt.icon("stern", 13.0, UITheme.GOLD_LIGHT), c1 + Vector2(0, -30), 13.0)
-	_tex(KtArt.icon("handel", 44.0), r2.get_center() + Vector2(0, -6), 44.0)
+
+
+## Tastenhinweise unten rechts für die Hand, die zuletzt etwas gedrückt hat.
+func _hints() -> void:
+	if game.phase == "setup":
+		_keys([["A" if device_kind != "keyboard" else "Enter", tr("Setzen")]])
+		return
 	var pad := device_kind != "keyboard"
 	var pairs: Array = []
 	if ring_open or trade_open:
@@ -457,6 +506,8 @@ func _sites() -> void:
 func _trade() -> void:
 	var p := trade_panel()
 	_box("tafel", p)
+	if hands.size() > 1:
+		_tex(KtArt.shield(_people_id(me), 26.0), p.position + Vector2(24, 24), 26.0)
 	var fb := UITheme.font_bold()
 	for row in 2:
 		for r in Res.COUNT:
@@ -511,9 +562,13 @@ func _over() -> void:
 	_scrim()
 	var p := over_panel()
 	_box("tafel", p)
-	var won := game.winner == me
-	_txt(UITheme.font_title(), Vector2(p.position.x, p.position.y + 52), tr("Sieg") if won else tr("Niederlage"), 32,
-		UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, p.size.x)
+	var won := is_local(game.winner)
+	var title := tr("Sieg") if won else tr("Niederlage")
+	if locals.size() > 1 and game.winner >= 0:
+		# Mehrere Menschen am Gerät: Für die einen ist es ein Sieg, für die anderen nicht – der Name sagt es allen.
+		title = tr("%s gewinnt!" % str(names[game.winner]))
+	_txt(UITheme.font_title(), Vector2(p.position.x + 20, p.position.y + 52), title, 32,
+		UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, p.size.x - 40)
 	var order: Array = range(names.size())
 	order.sort_custom(func(a, b): return game.vp(a) > game.vp(b) or (game.vp(a) == game.vp(b) and a == game.winner))
 	for k in order.size():
@@ -522,7 +577,7 @@ func _over() -> void:
 		if i == game.winner:
 			draw_rect(Rect2(p.position.x + 24, y - 2, p.size.x - 48, 42), Color(UITheme.GOLD_LIGHT, 0.12))
 		_tex(KtArt.shield(_people_id(i), 36.0), Vector2(p.position.x + 56, y + 19), 36.0)
-		_txt(UITheme.font_bold(), Vector2(p.position.x + 88, y + 27), str(names[i]), 21, UITheme.GOLD_LIGHT if i == me else UITheme.PARCHMENT)
+		_txt(UITheme.font_bold(), Vector2(p.position.x + 88, y + 27), str(names[i]), 21, UITheme.GOLD_LIGHT if is_local(i) else UITheme.PARCHMENT)
 		_tex(KtArt.seal(34.0), Vector2(p.end.x - 58, y + 19), 34.0)
 		_txt(UITheme.font_bold(), Vector2(p.end.x - 78, y + 27), str(game.vp(i)), 19, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, 40)
 	_rows(over_rows, over_row, over_sel)
@@ -543,38 +598,79 @@ func _draw() -> void:
 	_head()
 	for i in names.size():
 		_tile(i)
-	_bar()
-	if not over and not paused:
-		if not ring_open:
-			for s in spots:
-				var sp: Vector2 = view.screen_pos(str(s[0]), int(s[1]))
-				if s[0] == "edge":
-					draw_circle(sp, 4.5, Color(UITheme.TUSCHE, 0.45), true, -1.0, true)
-					draw_circle(sp, 3.2, Color(UITheme.PARCHMENT, 0.8), true, -1.0, true)
-				elif s[0] == "vertex" and not game.buildings.has(int(s[1])):
-					draw_circle(sp, 9.0, Color(UITheme.TUSCHE, 0.4), false, 4.0, true)
-					draw_circle(sp, 9.0, Color(UITheme.GOLD_LIGHT, 0.9), false, 2.0, true)
-		if ring_open:
-			_ring()
-		elif cursor_id >= 0 and cursor_kind != "":
-			var c: Vector2 = view.screen_pos(cursor_kind, cursor_id)
-			_cursor(c, me)
-			if cursor_kind == "hex" and game.phase == "run":
-				_slots(c, game.slots(me, cursor_id), game.workers(me, cursor_id))
-			elif cursor_kind == "edge" and game.phase == "run":
-				_costs(c + Vector2(0, 40), game.cost_of(me, "road", cursor_id), me)
-		if not _deny.is_empty():
-			var dp: Vector2 = _deny.pos
-			var a := clampf(float(_deny.t) / 0.3, 0.0, 1.0)
-			_box("plakette", Rect2(dp.x - 64, dp.y + 24, 128, 34))
-			_costs(dp + Vector2(0, 41), _deny.cost, me)
-			if a < 1.0:
-				draw_rect(Rect2(dp.x - 64, dp.y + 24, 128, 34), Color(UITheme.NIGHT, 1.0 - a))
-		if trade_open:
-			_trade()
+	draw_texture_rect(_shade, Rect2(0, size.y - 64, size.x, 64), false)
+	# Je Mensch am Gerät: Knöpfe, Cursor, Bauring, Handel. Die Felder dieser Oberfläche (me, cursor_*, ring_*,
+	# trade_*) gelten dabei der Reihe nach jeder Hand; danach wieder der, die der Bildschirm geladen hat.
+	var list: Array = hands if not hands.is_empty() else [null]
+	var keep := _held()
+	var hint_k := clampi(hint, 0, list.size() - 1)
+	for k in list.size():
+		var idle := false
+		if list[k] != null:
+			_load(list[k])
+			idle = bool(list[k].get("idle", false))
+		if game.phase != "setup":
+			_buttons(list.size() == 1 or device_kind == "keyboard")
+		if k == hint_k:
+			_hints()
+		if not over and not paused:
+			_hand_layer(idle)
+	if not hands.is_empty():
+		_load(keep)
+	if not over and not paused and not _deny.is_empty():
+		var dp: Vector2 = _deny.pos
+		var a := clampf(float(_deny.t) / 0.3, 0.0, 1.0)
+		_box("plakette", Rect2(dp.x - 64, dp.y + 24, 128, 34))
+		_costs(dp + Vector2(0, 41), _deny.cost, int(_deny.get("player", me)))
+		if a < 1.0:
+			draw_rect(Rect2(dp.x - 64, dp.y + 24, 128, 34), Color(UITheme.NIGHT, 1.0 - a))
 	if net_wait and not over:
 		_net_wait()
 	if paused and not over:
 		_pause()
 	if over:
 		_over()
+
+
+# --- Hände ------------------------------------------------------------------------
+
+func _held() -> Dictionary:
+	var h := {"seat": me}
+	for k in HAND_FIELDS:
+		h[k] = get(k)
+	return h
+
+
+func _load(h: Dictionary) -> void:
+	me = int(h.seat)
+	for k in HAND_FIELDS:
+		set(k, h[k])
+
+
+## Was zu einer Hand gehört: Rastplätze, Cursor mit Anzeige am Feld oder Weg, Bauring, Handelstafel.
+func _hand_layer(idle: bool) -> void:
+	if show_spots and not ring_open and not idle:
+		# Mehrere am Gerät: Die Punkte tragen die Farbe ihres Volks.
+		var dot: Color = UITheme.PARCHMENT if hands.size() <= 1 else Color(str(KtArt.PEOPLE_LIGHT.get(_people_id(me), "#f1e6c8")))
+		for s in spots:
+			var sp: Vector2 = view.screen_pos(str(s[0]), int(s[1]))
+			if s[0] == "edge":
+				draw_circle(sp, 4.5, Color(UITheme.TUSCHE, 0.45), true, -1.0, true)
+				draw_circle(sp, 3.2, Color(dot, 0.8), true, -1.0, true)
+			elif s[0] == "vertex" and not game.buildings.has(int(s[1])):
+				draw_circle(sp, 9.0, Color(UITheme.TUSCHE, 0.4), false, 4.0, true)
+				draw_circle(sp, 9.0, Color(UITheme.GOLD_LIGHT if hands.size() <= 1 else dot, 0.9), false, 2.0, true)
+	if ring_open:
+		_ring()
+	elif cursor_id >= 0 and cursor_kind != "":
+		var c: Vector2 = view.screen_pos(cursor_kind, cursor_id)
+		if idle:
+			_cursor_idle(c, me)
+		else:
+			_cursor(c, me)
+			if cursor_kind == "hex" and game.phase == "run":
+				_slots(c, game.slots(me, cursor_id), game.workers(me, cursor_id))
+			elif cursor_kind == "edge" and game.phase == "run":
+				_costs(c + Vector2(0, 40), game.cost_of(me, "road", cursor_id), me)
+	if trade_open:
+		_trade()
