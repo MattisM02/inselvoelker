@@ -35,7 +35,14 @@ void vertex() {
 }
 
 void fragment() {
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// Web-Renderer (Compatibility): Vertexfarben kommen dort schon linear an, unter Windows roh (W2). Zurückwandeln,
+	// sonst werden Felsmassive fast schwarz.
+	vec3 vc = mix(COLOR.rgb * 12.92, 1.055 * pow(COLOR.rgb, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), COLOR.rgb));
+	vec3 c = texture(albedo_tex, UV).rgb * albedo.rgb * vc;
+#else
 	vec3 c = texture(albedo_tex, UV).rgb * albedo.rgb * COLOR.rgb;
+#endif
 	float g = dot(c, vec3(0.299, 0.587, 0.114));
 	c = mix(vec3(g), c, saturation);
 	// Matt und pastellig wie bemaltes Holz (dunkle Töne leicht angehoben), sanftes Gegenlicht am Rand.

@@ -25,6 +25,23 @@ Alles hängt an `scripts/platform/web_env.gd` (`WebEnv.is_web()`); unter Windows
 | Tab im Hintergrund | Fokusverlust pausiert lokal | dasselbe, dazu Ton aus, solange der Tab verdeckt ist |
 | Privates Fenster | – | Hinweis unten links im Hauptmenü: Spielstände gehen beim Schließen verloren (Erkennung nach bestem Wissen je Browser) |
 | Hochformat | – | Tafel „Bitte Gerät drehen“ (am Rechner „Bitte Fenster breiter ziehen“), `scripts/ui/rotate_notice.gd`; im Vollbild hält das Handy das Querformat fest |
+| Sonnenschatten | weich, lange Schatten | aus (`BoardView.WEB_SUN_SHADOWS`): Der Web-Renderer (Compatibility, Godot 4.8) rechnet mit beschatteter Sonne Umgebungslicht, Nebel und Flächennormalen falsch, das Bild wurde deutlich heller und blass; die Schatten selbst waren dort ohnehin kaum zu sehen. Gebäude stehen über die Kontaktschatten des Geländes weiter am Boden. Nach einem Engine-Fix die Konstante auf `true` stellen und neu messen |
+| Vertexfarben (Felsmassive, Tiere) | roh | `prop_toon.gdshader`, `critter.gdshader`: im Web-Renderer zurückgewandelt (kommen dort schon linear an, sonst fast schwarze Berge) |
+| Musik | im Paket | eigenes Paket `musik_<prüfsumme>.pck` neben `index.pck`, nach dem ersten Menübild nachgeladen (`scripts/platform/web_musik.gd`), erster Download gepackt 49,7 → 26,5 MB |
+
+Farbabgleich Browser gegen Windows (W2, `tools/renderer_vergleich.tscn`, gleiche Szene und Kamera; mittlere Farbdifferenz ΔE in Lab, Helligkeit L, Sättigung in %, Bildmitte). Gemessen in Chrome (Testbau mit dieser Szene als Hauptszene) gegen Windows mit `--rendering-method mobile`:
+
+| Bild | Chrome vorher ΔE / L / Sättigung | Chrome jetzt ΔE / L / Sättigung | Windows L / Sättigung |
+| --- | --- | --- | --- |
+| klassische Partie | 14,5 / 77,1 / 23,9 | 5,7 / 65,2 / 29,8 | 65,2 / 28,1 |
+| klassische Partie nah | 14,4 / 78,5 / 25,5 | 6,8 / 67,3 / 32,7 | 67,7 / 29,6 |
+| Archipel | 17,4 / 80,0 / 24,1 | 5,8 / 65,0 / 29,3 | 64,8 / 29,8 |
+| Archipel nah | 16,0 / 81,9 / 24,4 | 3,7 / 67,4 / 30,8 | 67,2 / 30,8 |
+| Hauptmenü (unter Windows mit `--rendering-method gl_compatibility`) | 13,1 / 57,3 / 30,3 | 7,2 / 48,2 / 34,3 | 49,0 / 32,7 |
+
+Im Browser sieht das Hauptmenü anders aus (kein „Fortsetzen“, kein „Spiel beenden“), darum gilt dort der Vergleich im Compatibility-Renderer unter Windows. Bilder: `entwuerfe/web_touch2/w2/`.
+
+Zwei Windows-Läufe derselben Szene weichen schon um ΔE ~2 voneinander ab (Wellen, Vögel, Würfel). Der Rest kommt von fehlenden Schatten und kleinen Unterschieden im Glow.
 
 Spielstände, Optionen und Erfolge liegen im Speicher des Browsers (IndexedDB) und bleiben über Neuladen erhalten.
 
