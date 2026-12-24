@@ -50,12 +50,19 @@ const StormMarkFx = preload("res://scripts/view/storm_mark_fx.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
 const SafeFile = preload("res://scripts/core/safe_file.gd")
 const RandEnde = preload("res://tests/rand_ende.gd")
+const RegelLuecken = preload("res://tests/regel_luecken.gd")
+const Invarianten = preload("res://tests/invarianten.gd")
 
 const P4: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
 const HL := 0
 const BV := 1
 const WL := 2
 const SF := 3
+
+## Schwere Tests mit gemessener Dauer (s, 24.12.2026) für --teil=K/N; nur für die Aufteilung, nicht für die Auswahl.
+const HEAVY := {"test_board_extend_matches_build": 30.0, "test_board_nav_reachable": 27.0, "test_board_fair_many_seeds": 25.0,
+	"test_board_resource_fairness": 23.0, "test_smoke_sim": 16.0, "test_gains_archipel": 15.0, "test_save_old_builds": 13.0,
+	"test_archipel_board_fair_many_seeds": 8.0, "test_bot_thinker_same_moves": 7.0}
 
 var cfg: Dictionary
 var passed := 0
@@ -80,6 +87,9 @@ class ErrorCounter extends Logger:
 
 func _initialize() -> void:
 	OS.add_logger(_errlog)
+	# Fest Deutsch wie das Spiel ohne Optionsdatei: Sonst gilt die Sprache des Systems, und sobald ein Test die
+	# englische Tabelle lädt (I18n.english), übersetzt tr() in allen folgenden Tests – je nach Reihenfolge rot.
+	I18n.apply("de")
 	var saves := TestSaves.isolate("run_tests_saves")
 	cfg = Game.load_config()
 	var tests: Array[String] = [
@@ -100,30 +110,75 @@ func _initialize() -> void:
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_coin_flight", "test_coin_stack_cover", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
-		"test_mouse_scene", "test_archipel_input_scene", "test_sofa_scene", "test_controller_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_i18n_table", "test_achievements", "test_achievements_play", "test_victory_headline", "test_victory_stage_warm", "test_victory_wide_camera",
+		"test_mouse_scene", "test_touch_scene", "test_archipel_input_scene", "test_sofa_scene", "test_controller_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_web_env", "test_web_shell", "test_volk_card", "test_i18n", "test_i18n_table", "test_achievements", "test_achievements_play", "test_victory_headline", "test_victory_stage_warm", "test_victory_wide_camera",
 		"test_audio_mix",
 		"test_key_bindings", "test_hint_keys", "test_camera_stick", "test_accessibility_options",
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
-		"test_kritik_reste", "test_regel_grenzen", "test_online_resume_seats",
+		"test_kritik_reste", "test_regel_grenzen", "test_online_resume_seats", "test_regel_luecken", "test_invarianten_kurz",
 		"test_one_coin_source", "test_coin_becomes_symbol",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
+	# --failfast: beim ersten Fehler aufhören (Mutationstests, tools/mutation.py); --zeit: Dauer je Test.
+	var failfast := false
+	var timed := false
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
 			var only := arg.trim_prefix("--only=").split(",")
 			tests.assign(tests.filter(func(t): return t in only))
+		# Auslassen: -- --ohne=test_a,test_b (tools/alle_tests.py startet die Szenen-Tests als eigene Reihen).
+		elif arg.begins_with("--ohne="):
+			var ohne := arg.trim_prefix("--ohne=").split(",")
+			tests.assign(tests.filter(func(t): return not t in ohne))
+		failfast = failfast or arg == "--failfast"
+		timed = timed or arg == "--zeit"
+	# Teil K von N: jeder N-te Test ab K (tools/alle_tests.py startet die Teile zugleich).
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--teil="):
+			var k := int(arg.trim_prefix("--teil=").get_slice("/", 0))
+			var n := maxi(1, int(arg.get_slice("/", 1)))
+			# Die schweren Tests (gemessen, s) reihum nach Last, alle übrigen jeder N-te: die Teile dauern etwa gleich lang.
+			var load_of: Array = []
+			load_of.resize(n)
+			load_of.fill(0.0)
+			var owner := {}
+			for t in HEAVY:
+				var least := 0
+				for q in n:
+					if load_of[q] < load_of[least]:
+						least = q
+				owner[t] = least
+				load_of[least] += HEAVY[t]
+			var picked: Array[String] = []
+			var rest := 0
+			for t in tests:
+				if owner.has(t):
+					if owner[t] == k:
+						picked.append(t)
+				else:
+					if rest % n == k:
+						picked.append(t)
+					rest += 1
+			tests = picked
+	var slow: Array = []
 	for t in tests:
 		_current = t
 		var before := failed
 		var errors_before := _errlog.count
+		var t0 := Time.get_ticks_msec()
 		call(t)
+		slow.append([Time.get_ticks_msec() - t0, t])
 		if _errlog.count != errors_before:
 			check(false, "Laufzeitfehler, Test abgebrochen")
+		var ms := " (%d ms)" % (Time.get_ticks_msec() - t0) if timed else ""
 		if failed == before:
-			print("PASS  ", t)
+			print("PASS  ", t, ms)
 		else:
-			print("FAIL  ", t)
+			print("FAIL  ", t, ms)
+			if failfast:
+				break
 	print("")
+	slow.sort_custom(func(a, b): return a[0] > b[0])
+	print("Langsamste: ", ", ".join(slow.slice(0, 8).map(func(x): return "%s %.1f s" % [x[1], x[0] / 1000.0])))
 	for f in _fails:
 		print("  - ", f)
 	TestSaves.clear(saves)
@@ -133,6 +188,20 @@ func _initialize() -> void:
 
 
 # --- Hilfen ------------------------------------------------------------------
+
+## Lücken aus den Mutationstests (tests/regel_luecken.gd, tools/mutation.py).
+func test_regel_luecken() -> void:
+	RegelLuecken.run(self)
+
+
+## Regel-Invarianten über einige Zufallspartien (klassisch und Archipel); die lange Fassung: tests/invarianten.gd.
+func test_invarianten_kurz() -> void:
+	var c: Dictionary = Invarianten.run_classic(9, 11)
+	var a: Dictionary = Invarianten.run_archipel(6, 11)
+	for e in c.errors + a.errors:
+		check(false, str(e))
+	check(c.steps > 1000 and a.steps > 500 and c.follows > 0 and a.follows > 0 and c.rejected > 0, "Invarianten: genug geprüft")
+
 
 ## Volkswerte je Brettgröße und Spielerzahl ("tuning" in balance.json).
 func test_people_tuning() -> void:
@@ -3130,6 +3199,42 @@ func test_pause_menu() -> void:
 	var txt: String = PauseMenu.rules_text(cfg)
 	check(txt.contains("%d Siegpunkte" % int(cfg.win_points)), "Ziel aus Konfiguration")
 	check(txt.contains(Res.describe(Res.from_dict(cfg.costs.city))), "Stadtkosten aus Konfiguration")
+	# Neu starten und Spiel beenden: Reihenfolge wie im Hauptmenü (Beenden ganz unten), Sicherheitsfrage mit „Nein“
+	# vorgewählt; Nein und B führen auf denselben Knopf zurück, erst Ja meldet.
+	var ids := func() -> Array: return pm._widget._items.map(func(it): return it.id)
+	pm.show_main()
+	eq(ids.call().slice(-2), ["quit", "exit"], "„Spiel beenden“ unter „Zurück zum Hauptmenü“")
+	check(not ids.call().has("restart"), "ohne Revanche kein „Neu starten“")
+	pm.can_restart = true
+	pm.show_main()
+	eq(ids.call().slice(-3), ["restart", "quit", "exit"], "„Neu starten“ vor dem Verlassen")
+	var restarted := [0]
+	var exited := [0]
+	pm.restart_confirmed.connect(func(): restarted[0] += 1)
+	pm.exit_confirmed.connect(func(): exited[0] += 1)
+	for id in ["restart", "exit"]:
+		pm.show_main(id)
+		pm.handle(&"accept")
+		eq(pm.page, id, "%s: Sicherheitsfrage" % id)
+		eq(pm._widget.current().get("id"), "no", "%s: „Nein“ vorgewählt" % id)
+		pm.handle(&"accept")
+		eq([pm.page, pm._widget.current().get("id")], ["main", id], "%s: Nein -> zurück auf den Knopf" % id)
+		pm.handle(&"accept")
+		pm.handle(&"back")
+		eq([pm.page, pm._widget.current().get("id")], ["main", id], "%s: B -> zurück auf den Knopf" % id)
+		eq([restarted[0], exited[0]], [0, 0], "%s: Nein und B lösen nichts aus" % id)
+	pm.show_main("restart")
+	pm.handle(&"accept")
+	pm.handle(&"down")
+	pm.handle(&"accept")
+	eq(restarted[0], 1, "Ja startet neu")
+	pm.exit_question = "Spiel beenden? Die Partie wird gespeichert (Platz 2)."
+	pm.show_main("exit")
+	pm.handle(&"accept")
+	eq(pm._widget._title.text, pm.exit_question, "Frage nennt das Speichern")
+	pm.handle(&"down")
+	pm.handle(&"accept")
+	eq(exited[0], 1, "Ja beendet")
 	pm.free()
 
 
@@ -4987,6 +5092,17 @@ func test_music_moods() -> void:
 		check(AudioScript.NAMES.has(n) and float(AudioScript.DUCK_DB[n]) < 0.0, "Ausweichen %s gültig" % n)
 	a.stop_music()
 	eq(a.music_mood, "", "Musik gestoppt")
+	# Browser (web_musik.gd): Menü still, weil die Musik noch lädt; sobald sie da ist, kommt das Menüstück.
+	a.music_mood = "menu"
+	a.music_arrived()
+	eq(a.piece_path, AudioScript.music_path("menu"), "Musik nachgeladen: Menüstück setzt ein")
+	var running: String = a.piece_path
+	a.music_arrived()
+	eq(a.piece_path, running, "läuft schon ein Stück, bleibt es")
+	a.stop_music()
+	a.music_arrived()
+	eq(a.piece_path, "", "ohne Anlass bleibt es still")
+	check(not load("res://scripts/platform/web_musik.gd").wanted(), "Windows: Musik liegt im Paket, nichts nachladen")
 	a.free()
 
 
@@ -5536,7 +5652,18 @@ func test_coin_flight() -> void:
 	check(CF.stack_offset(40, 20.0) == CF.stack_offset(CF.STACK_SHOWN - 1, 20.0), "Münzflug: weitere Münzen verschmelzen mit der obersten")
 	check(CF.stack_offset(40, 20.0, 3.0).length() <= 3.0 + 0.001, "Münzflug: Stapel rückt nie weiter als der freie Platz")
 	check(absf(CF.stack_offset(40, 20.0).y) < 0.001, "Münzflug: Stapel wächst nicht nach oben in die Zeile darüber")
-	check(CF.stack_offset(1.5, 20.0).x < CF.stack_offset(1.0, 20.0).x and CF.stack_offset(1.0, 20.0).x < 0.0, "Münzflug: Nachrücken ohne Sprung")
+	check(CF.stack_offset(0.0, 20.0).x < CF.stack_offset(1.0, 20.0).x and CF.stack_offset(1.0, 20.0).x < 0.0, "Münzflug: die erste wartet am weitesten neben dem Symbol, weitere näher")
+	check(CF.stack_offset(0.0, 20.0).length() >= 0.5 * 20.0, "Münzflug: wartet sichtbar neben dem Symbol, nicht deckungsgleich darauf")
+	check(CF.stack_offset(CF.STACK_SHOWN - 1, 20.0, 3.0).length() > 0.5, "Münzflug: auch bei wenig Platz wartet keine deckungsgleich auf dem Symbol")
+	check(CF.stack_offset(0.0, 20.0, 5.0, 4.0).is_equal_approx(Vector2(-5.0, -4.0)), "Münzflug: mit Platz nach oben wartet sie schräg links oben")
+	# Hineingleiten: Tempo und Beschleunigung an beiden Enden 0 – kein Ruck beim Lösen, kein Einrasten im letzten Bild.
+	var sink_ok := true
+	for i in 10:
+		sink_ok = sink_ok and CF.sink((i + 1) / 10.0) > CF.sink(i / 10.0)
+	check(sink_ok and CF.sink(0.1) < 0.01 and CF.sink(0.9) > 0.99, "Hineingleiten: weich an beiden Enden")
+	check(absf(CF.pulse(0.05)) < CF.PULSE * 0.05, "Puls: beginnt ohne Ruck")
+	check(CF.pulse_rest(0.0) == 1.0 and CF.pulse_rest(1.0) == 0.0 and CF.pulse_rest(0.05) > 0.98, "Puls: ein laufender Puls geht ohne Sprung in den nächsten über")
+	check(CF.landed(0.0) == 1.0 and CF.landed(1.0) == 0.0, "Übergabe: Bild der angekommenen Münze liegt erst deckend auf dem Symbol und blendet aus")
 	# Schnelles Spieltempo kürzt den Flug nicht unter FLY_MIN_REAL (sonst ruckelt er).
 	var Fx = load("res://scripts/view/fx.gd")
 	check(Fx.FLY_MIN_REAL * 60.0 >= 15.0, "Münzflug: auch bei „Sehr schnell“ mindestens 15 Bilder")
@@ -5613,7 +5740,7 @@ func test_coin_becomes_symbol() -> void:
 	hud.show_hand(g, 0)
 	for n in hud._hand_res.get_child_count():
 		var field: Control = hud._hand_res.get_child(n)
-		field.position = Vector2(n * (field.size.x + Hud.HAND_RES_SEP), 0.0)
+		field.position = Vector2(n * (field.size.x + Hud.HAND_RES_SEP), 24.0)  # 24: Rand der Tafel über den Münzen
 	# „Hand klein“: Bei enger Anzeige (UI 125 %) ist die Hand verkleinert – die Münze geht in der kleineren Größe
 	# auf, zeigt aber weiter die Fassung, die die Hand zeichnet (volle Fassung, in 38 Einheiten gezeichnet).
 	for job in [[1, 2, "Leiste", ResStrip.COIN, 1.0], [0, 3, "Hand", Hud.RES_COIN, 1.0], [0, 1, "Hand klein", Hud.RES_COIN, 0.8]]:
@@ -5623,8 +5750,14 @@ func test_coin_becomes_symbol() -> void:
 		var d: float = px * float(job[4])
 		var name: String = job[2]
 		# UI-Größe 125 %: logische Breite 1024, die Hand wird auf 0,8 verkleinert (hud._fit_bottom).
-		# UI-Größe 125 %: logische Breite 1024, die Hand wird auf 0,8 verkleinert.
 		hud._fit_bottom(1280.0 * float(job[4]))
+		# Im Testlauf ordnen Container nicht wie im Spiel: die Münzen der Hand hier so wie dort (24 Einheiten unter dem
+		# oberen Rand der Tafel, nebeneinander).
+		for n in hud._hand_res.get_child_count():
+			var field: Control = hud._hand_res.get_child(n)
+			field.position = Vector2(n * (field.size.x + Hud.HAND_RES_SEP), 0.0)
+			var above: float = (field.get_global_rect().position.y - hud._hand_panel.get_global_rect().position.y) / float(job[4])
+			field.position.y = 24.0 - above
 		check(is_equal_approx(hud._hand_panel.scale.x, float(job[4])), "%s: Hand im Maßstab %.1f" % [name, float(job[4])])
 		var to: Callable = fx._res_target(p, r)
 		g.players[p].res[r] += 1
@@ -5636,12 +5769,19 @@ func test_coin_becomes_symbol() -> void:
 		var opaque_sink := true
 		var last := {}
 		var done := false
+		var landed := {}
+		var sink_step := 0.0
 		for step in 200:
 			fx._update_flyers(1.0 / 60.0)
 			fx._sync_held()
 			if not f.active:
 				done = true
 				break
+			var at_now: Vector2 = f.node.position + Fx.CARD_SIZE * 0.5
+			if landed.is_empty() and f.t - f.delay >= f.dur:
+				landed = {"c": at_now, "d": Fx.COIN_D * f.node.scale.x, "count": int(hud.shown_res(p)[r])}
+			if f.merge >= 0.0 and not last.is_empty():
+				sink_step = maxf(sink_step, at_now.distance_to(last.c))
 			same_image = same_image and f.icon.texture == Res.icon(r).pick(Vector2(px, px)) and f.icon.visible and not f.bg.visible
 			if f.merge >= 0.0:
 				opaque_sink = opaque_sink and is_equal_approx(f.node.modulate.a, 1.0)
@@ -5653,8 +5793,15 @@ func test_coin_becomes_symbol() -> void:
 		if last.is_empty():
 			continue
 		var anchor: Vector2 = to.call()
-		check((last.c as Vector2).distance_to(anchor) < 0.6, "%s: im letzten Bild auf der Mitte des Symbols (%.2f px)" % [name, (last.c as Vector2).distance_to(anchor)])
-		check(absf(float(last.d) - d) < d * 0.04, "%s: im letzten Bild so groß wie das Symbol (%.2f statt %.1f px)" % [name, float(last.d), d])
+		# Landung: in genau der Größe des Symbols, dicht daneben (nicht darauf); die Zahl wartet.
+		check(not landed.is_empty() and absf(float(landed.d) - d) < d * 0.11, "%s: landet in der Größe des Symbols (%.2f statt %.1f px)" % [name, float(landed.get("d", 0.0)), d])
+		var beside: float = (landed.get("c", anchor) as Vector2).distance_to(anchor)
+		check(beside > d * 0.3 and beside < d * 0.6, "%s: wartet dicht neben dem Symbol (%.1f px bei %.1f px Durchmesser)" % [name, beside, d])
+		eq(int(landed.get("count", -1)), 3, "%s: Zahl wartet, solange die Münze neben dem Symbol liegt" % name)
+		check(sink_step < d * 0.12, "%s: gleitet ohne Sprung hinein (größter Schritt %.2f px)" % [name, sink_step])
+		# Letztes Bild der Münze: deckungsgleich, auf den hundertstel Bildpunkt.
+		check((last.c as Vector2).distance_to(anchor) < 0.01, "%s: im letzten Bild auf der Mitte des Symbols (%.3f px)" % [name, (last.c as Vector2).distance_to(anchor)])
+		check(absf(float(last.d) - d) < 0.01, "%s: im letzten Bild so groß wie das Symbol (%.3f statt %.1f px)" % [name, float(last.d), d])
 		check(absf(float(last.rot)) < 0.001, "%s: im letzten Bild gerade wie das Symbol" % name)
 		check(float(last.shadow) < 0.03, "%s: Schatten ist unter die Münze zurückgezogen" % name)
 		eq(int(last.count), 3, "%s: Zahl springt nicht vor der Übergabe" % name)
@@ -5666,6 +5813,7 @@ func test_coin_becomes_symbol() -> void:
 			eq(int(strip.counts[r]), 4, "Leiste: zeigt die neue Zahl")
 			check(float(strip._pulse[r]) > 0.0 and float(strip._pop[r]) > 0.0, "Leiste: Symbol pulsiert, Zahl hüpft im selben Bild")
 			check(is_equal_approx(strip.pulse_scale(r), 1.0), "Leiste: Puls beginnt bei genau der Größe der Münze")
+			strip._set_frame = -1  # Im Bild der Änderung selbst läuft im Spiel noch keine Zeit.
 			strip._process(CF.PULSE_SECONDS * 0.36)
 			check(strip.pulse_scale(r) > 1.05 and strip.pulse_scale(r) * strip.coin_px() <= ResStrip.SLOT + 0.01, "Leiste: Puls sichtbar und in der Zeile (%.3f)" % strip.pulse_scale(r))
 			strip._process(CF.PULSE_SECONDS)
@@ -5674,6 +5822,7 @@ func test_coin_becomes_symbol() -> void:
 			var coin = hud._hand_res.get_child(r)
 			eq(int(coin.count), 4, "Hand: zeigt die neue Zahl")
 			check(is_equal_approx(coin.pulse_scale(), 1.0), "Hand: Puls beginnt bei genau der Größe der Münze")
+			coin._set_frame = -1  # Im Bild der Änderung selbst läuft im Spiel noch keine Zeit.
 			coin._process(CF.PULSE_SECONDS * 0.36)
 			check(coin.pulse_scale() > 1.05, "Hand: Symbol pulsiert (%.3f)" % coin.pulse_scale())
 			coin._process(CF.PULSE_SECONDS)
@@ -5691,6 +5840,7 @@ func test_coin_becomes_symbol() -> void:
 	ware.set_counts([0, 0, 0, 0, 0])
 	ware.set_counts([0, 1, 0, 0, 0])
 	check(is_equal_approx(ware.pulse_scale(1), 1.0) and float(ware._pulse[1]) > 0.0, "Archipel: Warensymbol pulsiert ab seiner Größe")
+	ware._set_frame = -1  # Im Bild der Änderung selbst läuft im Spiel noch keine Zeit.
 	ware._process(CF.PULSE_SECONDS * 0.36)
 	check(ware.pulse_scale(1) > 1.03 and ware.pulse_scale(1) * ware.coin_px() <= ResStrip.SLOT + 0.01, "Archipel: Puls bleibt in der Zeile")
 	ware.free()
@@ -5734,7 +5884,7 @@ func test_coin_stack_cover() -> void:
 	# Im Testlauf ordnen Container erst im nächsten Bild: die Münzen der Hand hier so nebeneinander wie im Spiel.
 	for n in hud._hand_res.get_child_count():
 		var field: Control = hud._hand_res.get_child(n)
-		field.position = Vector2(n * (field.size.x + Hud.HAND_RES_SEP), 0.0)
+		field.position = Vector2(n * (field.size.x + Hud.HAND_RES_SEP), 24.0)  # 24: Rand der Tafel über den Münzen
 	var fx = Fx.new()
 	root.add_child(fx)
 	fx.attach(g, bv, hud)
@@ -5764,13 +5914,18 @@ func test_coin_stack_cover() -> void:
 				var hits := {}
 				if hand:
 					var a: Vector2 = hud.hand_coin_anchor(p, r)
+					# Was in den Nachbarfeldern wirklich gezeichnet ist: die Münze und die Plakette mit der Zahl (so groß
+					# wie beim Hüpfer der Zahl). Die leere Ecke rechts oben im Nachbarfeld darf die wartende Münze nutzen.
 					for n in [r - 1, r + 1]:
 						if n >= 0 and n < Res.COUNT:
 							var field: Control = hud._hand_res.get_child(n)
-							hits["Nachbarfeld %d" % n] = _circle_into_rect(c, rad, field.get_global_rect())
+							var fr: Rect2 = field.get_global_rect()
+							var ph: float = (maxi(16, int(Hud.RES_COIN * 0.42)) * 1.3 + 4.0) * fr.size.y / field.size.y
+							hits["Nachbarmünze %d" % n] = _circle_into_circle(c, rad, hud.hand_coin_anchor(p, n), hud.hand_coin_d(p, n) * 0.5)
+							hits["Nachbarzahl %d" % n] = _circle_into_rect(c, rad, Rect2(fr.end - Vector2(ph, ph), Vector2(ph, ph)))
 					hits["über der Hand"] = maxf(0.0, hud._hand_panel.get_global_rect().position.y - (c.y - rad))
 					hits["unter der Hand"] = maxf(0.0, c.y + rad - hud._hand_panel.get_global_rect().end.y)
-					hits["Stapel weg von der eigenen Münze"] = maxf(0.0, a.x - c.x - (Hud.HAND_RES_SEP + 2.0))
+					hits["Stapel weg von der eigenen Münze"] = maxf(0.0, a.distance_to(c) - hud.hand_coin_d(p, r) * 0.5)
 				else:
 					var a: Vector2 = hud.res_anchor(p, r)
 					for n in [r - 1, r + 1]:
@@ -5792,12 +5947,11 @@ func test_coin_stack_cover() -> void:
 	# höchstens um den freien Platz links (Spaltenrand und Abstand zur Nachbarspalte) – nie in eine andere Zeile.
 	var AHud = load("res://scripts/archipel/a_hud.gd")
 	var ABaseHud = load("res://scripts/archipel/a_base_hud.gd")
-	var land_d: float = AHud.FLOAT_D * AHud.FLOAT_LAND
-	check(land_d <= ResStrip.COIN * Fx.REST_OVER + 0.01, "Archipel-Marke: landet in Münzgröße der Spalte")
+	var land_d: float = ResStrip.COIN * ResStrip.ICON_OVER * (1.0 + CF.REST_PULSE)
 	var strip = ResStrip.new()
 	for col in [["Rohstoff", ResStrip.PAD.x + Hud.STRIP_GAP], ["Ware", ResStrip.PAD.x + ABaseHud.WARE_GAP]]:
 		var gap: float = float(col[1]) - ResStrip.PAD.x
-		var room: float = float(col[1]) - (land_d - ResStrip.COIN) * 0.5
+		var room: float = float(col[1]) - ResStrip.COIN * ResStrip.ICON_OVER * CF.REST_PULSE * 0.5
 		var worst := 0.0
 		for row in Res.COUNT:
 			var a: Vector2 = strip.coin_center(row)
@@ -6702,6 +6856,20 @@ func test_mouse_scene() -> void:
 		if line.contains("FEHLER") or line.contains("SCRIPT ERROR"):
 			check(false, "mouse_test: " + line.strip_edges())
 	eq(code, 0, "mouse_test.tscn Exit-Code")
+
+
+## Touch in eigenem Prozess (tests/touch_test.gd): Fingerereignisse über Input.parse_input_event, Geräteart Touch
+## und Brett-Gesten.
+func test_touch_scene() -> void:
+	var out: Array = []
+	var code := OS.execute(OS.get_executable_path(), ["--headless", "--audio-driver", "Dummy", "--path", ProjectSettings.globalize_path("res://"),
+		"res://tests/touch_test.tscn"], out, true)
+	var text := "\n".join(out)
+	check(text.contains("TOUCH_TEST Ergebnis"), "Touch-Test lief durch")
+	for line in text.split("\n"):
+		if line.contains("FEHLER") or line.contains("SCRIPT ERROR"):
+			check(false, "touch_test: " + line.strip_edges())
+	eq(code, 0, "touch_test.tscn Exit-Code")
 
 
 ## Archipel ganz ohne Maus in eigenem Prozess: je eine Partie nur mit Controllern und nur mit der Tastatur,
@@ -7653,6 +7821,99 @@ func test_menu_release() -> void:
 	for gone in ["continue", "quick", "duo", "credits", "play"]:
 		check(not (gone in rel), "Hauptmenü ohne „%s“" % gone)
 	eq(rel.filter(func(i): return i != "load"), ["new", "online", "tutorial", "options", "quit"], "Hauptmenü: Neues Spiel, Online spielen, (Spiel laden,) Anleitung, Optionen | Spiel beenden")
+
+
+## Browser (Web-Export): kein „Spiel beenden“, Optionen ohne Auflösung/VSync, Fenster/Vollbild, Hochformat.
+## Unter Windows bleibt alles wie es ist.
+func test_web_env() -> void:
+	var MM = load("res://scripts/ui/main_menu.gd")
+	var Web = load("res://scripts/platform/web_env.gd")
+	var ids := func() -> Array: return MM.items().map(func(it): return it.id)
+	check(not Web.is_web(), "Tests laufen nicht als Browser")
+	# 3D-Auflösung am Handy: PC nie begrenzt, Handy auf höchstens 1600 × 900 Bildpunkte, nie unter die Hälfte.
+	eq(Web.cap_3d(Vector2i(3840, 2160), false), 1.0, "PC im Browser: volle 3D-Auflösung")
+	eq(Web.cap_3d(Vector2i(1280, 720), true), 1.0, "kleines Handybild: volle 3D-Auflösung")
+	var cap: float = Web.cap_3d(Vector2i(2532, 1170), true)
+	check(cap < 1.0 and absf(2532.0 * 1170.0 * cap * cap - float(Web.MAX_3D_PIXELS)) < 2000.0, "Handy 2532 × 1170: 3D auf 1600 × 900 Bildpunkte begrenzt (%.2f)" % cap)
+	eq(Web.cap_3d(Vector2i(7680, 4320), true), Web.MIN_3D_SCALE, "nie unter die halbe Auflösung")
+	var root_scale := root.scaling_3d_scale
+	Settings.apply_3d_scale(root)
+	eq(root.scaling_3d_scale, root_scale, "Windows: 3D-Auflösung unverändert")
+	check("quit" in ids.call(), "Windows: „Spiel beenden“ im Menü")
+	eq(Web.storage_note(), "", "Windows: kein Speicherhinweis")
+	var o = OptionsList.new()
+	o.save_path = ""
+	o.setup(Settings.defaults())
+	o.page = "graphics"
+	o._set_rows()
+	eq(o.rows, OptionsList.GRAPHICS_ROWS, "Windows: alle Grafikzeilen")
+	Web.force = 1
+	check(Web.is_web(), "force = 1: Browser")
+	check(not ("quit" in ids.call()), "Browser: kein „Spiel beenden“")
+	check("options" in ids.call() and "online" in ids.call(), "Browser: Optionen und Online spielen bleiben")
+	var m = MM.new()
+	m.settings_path = ""
+	get_root().add_child(m)
+	if m._buttons.is_empty():
+		m._ready()
+	eq(m._rows.map(func(r): return r.size()).max(), 1, "Browser: keine Paarzeile, Optionen allein")
+	eq(m._buttons[-1].id, "options", "Browser: Optionen ist der letzte Knopf")
+	eq(m._buttons[-1].custom_minimum_size.x, MM.COLUMN_W, "Browser: Optionen so breit wie die anderen Knöpfe")
+	check(not m._can_quit(), "Browser: Zurück im Hauptmenü fragt nicht nach dem Beenden")
+	m._show_online()
+	eq(m.page, "online", "Browser: Online spielen öffnet die Tafel")
+	eq(m._widget.current().id, "back", "Browser: Online zeigt nur „Zurück“ mit der Meldung")
+	check("Browser" in str(m._widget.current().hint), "Browser: klare Meldung statt stillem Rückfall")
+	m._widget.handle(&"accept")
+	eq(m.page, "main", "Browser: Zurück aus der Online-Tafel")
+	Web.private_window = true
+	check(Web.storage_note() != "", "Browser, privates Fenster: Hinweis")
+	m.refresh_storage_note()
+	eq(m._storage_note.text, Web.storage_note(), "Hinweis steht im Hauptmenü")
+	Web.private_window = false
+	m.free()
+	var pm = load("res://scripts/ui/pause_menu.gd").new()
+	get_root().add_child(pm)
+	pm.show_main()
+	check(not pm._widget._items.any(func(it): return str(it.id) == "exit"), "Browser: Pause ohne „Spiel beenden“")
+	Web.force = -1
+	pm.show_main()
+	check(pm._widget._items.any(func(it): return str(it.id) == "exit"), "Windows: Pause mit „Spiel beenden“")
+	Web.force = 1
+	pm.free()
+	o._set_rows()
+	check(not ("resolution" in o.rows) and not ("vsync" in o.rows), "Browser: ohne Auflösung und VSync")
+	check("window_mode" in o.rows and "quality" in o.rows, "Browser: Fenstermodus und Grafikstufe bleiben")
+	o.values.window_mode = "window"
+	o._index = o.rows.find("window_mode")
+	eq(Settings.web_mode_seen(true), "fullscreen", "Browser meldet Vollbild")
+	eq(Settings.web_mode_seen(false), "window", "Browser meldet Fenster (Esc)")
+	o.free()
+	Web.force = -1
+	check(Web.portrait(Vector2(390, 844)), "Hochformat erkannt")
+	check(not Web.portrait(Vector2(844, 390)) and not Web.portrait(Vector2(720, 720)), "Querformat und Quadrat: keine Tafel")
+	var n = load("res://scripts/ui/rotate_notice.gd").new()
+	get_root().add_child(n)
+	check(not n.visible, "Tafel „Gerät drehen“ ist anfangs aus")
+	n.set_shown(true)
+	check(n.visible and n.get_node("Tafel").mouse_filter == Control.MOUSE_FILTER_STOP, "Tafel an und schluckt Zeiger")
+	n.set_shown(false)
+	check(not n.visible, "Tafel wieder aus")
+	n.free()
+
+
+## Die Seite des Web-Exports (Ladebild, Shader-Vorrat) hängt an festen Namen in Vorgabe, Seite und Spiel.
+func test_web_shell() -> void:
+	var shell := FileAccess.get_file_as_string("res://tools/web/shell.html")
+	check(shell != "", "tools/web/shell.html vorhanden")
+	for mark in ["$GODOT_CONFIG", "$GODOT_URL", "$GODOT_THREADS_ENABLED", "$GODOT_PROJECT_NAME", "$GODOT_HEAD_INCLUDE"]:
+		check(mark in shell, "Seite enthält den Platzhalter %s" % mark)
+	check("window.ivBereit" in shell, "Seite wartet auf das erste Bild des Spiels")
+	check("shader_vorrat.bin" in shell and "KHR_parallel_shader_compile" in shell, "Seite wärmt die Shader vor")
+	check("ivBereit" in FileAccess.get_file_as_string("res://scripts/platform/web_env.gd"), "Spiel meldet das erste Bild")
+	var presets := FileAccess.get_file_as_string("res://export_presets.cfg")
+	check('html/custom_html_shell="res://tools/web/shell.html"' in presets, "Vorgabe „Web“ nutzt die eigene Seite")
+	check("variant/thread_support=false" in presets, "Web-Export bleibt bei einem Faden (läuft ohne besondere Kopfzeilen)")
 
 
 func test_credits() -> void:

@@ -1,0 +1,69 @@
+# Inselvölker im Browser
+
+Stand 24.12.2026. Befund und Plan: `entwuerfe/web_touch/plan.md` (Phase 1). Nichts ist veröffentlicht; alles wird nur lokal geprüft.
+
+## Bauen und ansehen
+
+- `sh tools/export_web.sh` schreibt nach `builds/web` (Vorgabe „Web“, ein Faden, Renderer Compatibility/WebGL 2).
+- `sh tools/export_web.sh --vorrat` nimmt danach den Shader-Vorrat auf (siehe „Erster Start“); für alles, was Spieler zu sehen bekommen.
+- Die Seite selbst ist `tools/web/shell.html` (Ladebild, Vorwärmen, Start des Spiels).
+- Lokal nimmt die Seite Startargumente über die Adresse: `http://127.0.0.1:8377/?arg=--&arg=--qa-autoplay`.
+- `python -m http.server 8377 --bind 127.0.0.1 --directory builds/web`, dann `http://127.0.0.1:8377/`.
+
+## Was im Browser anders ist
+
+Alles hängt an `scripts/platform/web_env.gd` (`WebEnv.is_web()`); unter Windows ist nichts davon aktiv. Tests schalten den Browser mit `WebEnv.force = 1` ein.
+
+| Fall | Windows | Browser |
+| --- | --- | --- |
+| Hauptmenü | Optionen und Spiel beenden nebeneinander | kein „Spiel beenden“, Optionen in voller Breite; Zurück im Hauptmenü tut nichts |
+| Pausemenü | mit „Spiel beenden“ | ohne (man schließt den Tab) |
+| Online spielen | Hosten, Fortsetzen, Beitreten | Tafel mit der Meldung, dass Online im Browser noch nicht geht (kein UDP, keine Fäden) |
+| Fenstermodus | Fenster, Vollbild, randlos; F11 | Fenster oder Vollbild; beim Start immer Fenster (Browser erlauben Vollbild nur nach Klick oder Taste); F11 gehört dem Browser |
+| Esc im Vollbild | Zurück/Pause | Chrome/Edge: Esc kommt im Spiel an, langes Halten verlässt das Vollbild (Keyboard Lock). Andere Browser: Esc verlässt das Vollbild, die Optionen zeigen danach wieder „Fenster“ |
+| Grafik-Optionen | mit Auflösung und VSync | ohne beide (bestimmt der Tab) |
+| Tab im Hintergrund | Fokusverlust pausiert lokal | dasselbe, dazu Ton aus, solange der Tab verdeckt ist |
+| Privates Fenster | – | Hinweis unten links im Hauptmenü: Spielstände gehen beim Schließen verloren (Erkennung nach bestem Wissen je Browser) |
+| Hochformat | – | Tafel „Bitte Gerät drehen“ (am Rechner „Bitte Fenster breiter ziehen“), `scripts/ui/rotate_notice.gd`; im Vollbild hält das Handy das Querformat fest |
+
+Spielstände, Optionen und Erfolge liegen im Speicher des Browsers (IndexedDB) und bleiben über Neuladen erhalten.
+
+## Erster Start
+
+Befund (Chrome, RTX 3080, erster Besuch mit leerem Shader-Speicher): Die Seite stand rund 40 s still, bevor das Menü erschien. 34–38 s davon wartete der Browser auf 105 Shader-Programme, die das Spiel im ersten Bild nacheinander verlangt (je rund 0,3 s, unter Windows übersetzt Chrome sie nach Direct3D).
+
+Lösung ohne Eingriff in die Engine: Die Seite übersetzt dieselben Programme vorab und gleichzeitig (Browser-Erweiterung `KHR_parallel_shader_compile`, die Seite bleibt dabei bedienbar und zeigt den Fortschritt). Der Browser legt fertige Programme in seinem Speicher ab; verlangt das Spiel danach dasselbe Programm, bekommt es das fertige. Dafür müssen Quelltext, Attribut-Bindungen und eingeschaltete WebGL-Erweiterungen genau gleich sein, darum wird der Vorrat aus einem echten Lauf aufgenommen:
+
+- `tools/web/start_messen.mjs --aufnehmen=…` hängt sich im Browser vor die WebGL-Aufrufe und schreibt alle Programme nach `builds/web/shader_vorrat.bin` (gzip, rund 2,4 MB für das Menü; mit Partie und Archipel mehr).
+- `tools/export_web.sh --vorrat` nimmt Menü, eine ganze klassische Partie (Autoplay) und den Start einer Archipel-Partie auf.
+- `shell.html` lädt die Datei neben dem Spiel, wärmt zuerst nur die Programme des Menüs vor (Feld `menue`) und startet das Spiel danach; den Rest (Partie, Archipel, Sieg) übersetzt die Seite in kleinen Portionen, während das Menü schon läuft. Fehlt die Datei, kann der Browser die Erweiterung nicht oder dauert es länger als 25 s, startet das Spiel wie bisher.
+
+Grenzen: Der Vorrat passt zu genau diesem Export und zu Browsern, die dieselben Shader-Quelltexte bekommen (gemessen: Chrome unter Windows). Wo er nicht passt, kostet er nur Rechenzeit im Hintergrund, nie einen Fehler. Nach jeder Änderung an Material oder Shadern neu aufnehmen (der Export löscht einen alten Vorrat). Die CI baut ohne Vorrat (keine Grafikkarte).
+
+Messen: `node tools/web/start_messen.mjs --sekunden=40` startet ein frisches Chrome-Profil (erster Besuch) und meldet Stillstände über 100 ms, die Zeit in den WebGL-Aufrufen und Fehler der Konsole; `--zweimal` misst danach den zweiten Besuch.
+
+## CI
+
+`.github/workflows/web.yml` exportiert das Spiel für den Browser und lässt dort in Chrome ohne Fenster eine ganze Partie laufen (Autoplay, „RELEASE_AUTOPLAY OK“). Der Lauf startet nachts, von Hand und bei Änderungen an der Seite, am Export oder an `web_env.gd`. Er ist kein Pflicht-Check für den Merge.
+
+- Nichts wird veröffentlicht, und es gibt kein Artefakt mit Spieldateien: Der Build bleibt auf dem Läufer und verschwindet mit ihm.
+- Die CI hat keine Grafikkarte: Chrome rechnet die Bilder selbst (kleines Bild 480×270), und es gibt keinen Shader-Vorrat (die Seite startet dann ohne Vorwärmen).
+- Die Zusammenfassung des Laufs nennt die Größe des ersten Downloads (roh und gzip).
+## Leistung am Handy
+
+Gemessen mit `node tools/web/bild_messen.mjs` (Chrome, Rechenzeit des Spiels je Bild im Hauptfaden, Menü und laufende Partie; `--drossel=4` bremst den Prozessor auf etwa ein Mittelklasse-Handy):
+
+| Fall | Rechenzeit je Bild (Median / 95 %) |
+| --- | --- |
+| PC 1280 × 720, Partie | 5,6 ms / 7,2 ms |
+| Handy 844 × 390 ×3, Partie, Bremse 4× | 14,5 ms / 17,2 ms |
+| Tablet 1180 × 820 ×2, Partie, Bremse 4× | 19 ms / 33 ms |
+| Menü, Bremse 4× | 8–10 ms |
+
+Der Prozessor reicht also auch gebremst für 50–60 Bilder je Sekunde am Handy und rund 45 am Tablet. Die Grafikkarte dieses Rechners sagt über ein Handy nichts aus; dafür gibt es eine feste Grenze:
+
+- Mit Finger (Handy, Tablet) rechnet der Browser die 3D-Welt mit höchstens 1600 × 900 Bildpunkten (`WebEnv.cap_3d`, nie unter der halben Auflösung). Ein Handy meldet sonst 2532 × 1170 Bildpunkte, gut doppelt so viele. Texte und Tafeln bleiben scharf, sie liegen über der 3D-Welt. Am PC ändert sich nichts.
+- Beim ersten Start mit Finger ist die Grafikstufe „Mittel“ (wie auf dem Steam Deck); in den Optionen änderbar.
+- Texturen: Keine einzige Textur nutzt ein Grafikkarten-Format (alle verlustfrei oder als WebP im Paket), es gibt also kein Format, das einem Handy fehlen könnte. Die Einstellung „für Mobilgeräte“ im Export spielt deshalb keine Rolle.
+
+Offen bis zum Test auf einem echten Handy (noch nicht freigegeben): Bildrate und Wärme der Grafikeinheit, Speicher beim Laden (32 MB Programm, 17 MB Daten, Musik kommt nach).

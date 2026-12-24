@@ -409,15 +409,16 @@ func _step_body() -> void:
 	if _lose_step(gs):
 		return
 	if _step >= _steps:
-		# Zum Schluss: Pause -> „Zurück zum Hauptmenü“ -> Ja muss im Hauptmenü landen.
+		# Zum Schluss: Pause -> „Zurück zum Hauptmenü“ (vorletzter Eintrag, unter ihm „Spiel beenden“) -> Ja muss
+		# im Hauptmenü landen.
 		if gs.mode != "lost" and gs.mode != "gameover" and not gs.is_paused():
 			_quit_msg = _ok_or_hold_error("OK: %d Schritte ohne Absturz, Zug %d erreicht, Phasen gesehen: %s" % [_step, _max_turn, _phase_names()])
-			_lobby_script.append_array([&"start", &"up", &"accept", "shot:pause_quit", &"down", &"accept", "wait:menu"])
+			_lobby_script.append_array([&"start", &"up", &"up", &"accept", "shot:pause_quit", &"down", &"accept", "wait:menu"])
 			return
 	if _load_test == 0 and _pause_test == -1 and game.turn_number >= 2 and gs.mode == "widget" and game.phase == Game.Phase.MAIN:
 		# Speichern und Fortsetzen: Pause -> Hauptmenü (speichert) -> Fortsetzen -> jedes Volk der Tastatur zuordnen.
 		_load_test = 1
-		_lobby_script.append_array([&"start", &"up", &"accept", &"down", &"accept", "wait:menu",
+		_lobby_script.append_array([&"start", &"up", &"up", &"accept", &"down", &"accept", "wait:menu",
 			"remember_save", "shot:menu_saved", &"accept"])  # „Fortsetzen“ steht ganz oben und ist vorgewählt
 		# Ein Mensch allein sitzt sofort wieder in der Partie; mehrere ordnen sich erst zu.
 		if _players > 1:
@@ -546,7 +547,8 @@ func _lose_step(gs) -> bool:
 	return true
 
 
-## Pausemenü in der Partie: +, Regeln, zurück, „Hauptmenü“ -> Nein, + schließt. Je Frame ein Schritt.
+## Pausemenü in der Partie: +, Regeln, zurück, „Neu starten“ -> Nein, „Hauptmenü“ -> Nein, „Spiel beenden“
+## -> Nein, + schließt. Je Frame ein Schritt. Einträge mit "restart" entfallen, wo es kein „Neu starten“ gibt.
 const PAUSE_SEQ: Array = [
 	[&"start", "main", "pause"],
 	[&"down", "main", ""],
@@ -566,8 +568,14 @@ const PAUSE_SEQ: Array = [
 	[&"down", "main", ""],
 	[&"accept", "resign", "pause_resign"],
 	[&"back", "main", ""],
+	[&"down", "main", "", "restart"],
+	[&"accept", "restart", "pause_restart", "restart"],
+	[&"accept", "main", "", "restart"],
 	[&"down", "main", ""],
 	[&"accept", "confirm", "pause_confirm"],
+	[&"accept", "main", ""],
+	[&"down", "main", ""],
+	[&"accept", "exit", "pause_exit"],
 	[&"accept", "main", ""],
 	[&"start", "closed", ""],
 ]
@@ -579,6 +587,9 @@ func _pause_step(gs) -> bool:
 	if _pause_test == 0 and (gs.mode != "widget" or gs.game.phase != Game.Phase.MAIN):
 		return false
 	var entry: Array = PAUSE_SEQ[_pause_test]
+	if entry.size() > 3 and entry[3] == "restart" and gs.is_paused() and not gs.pause_menu.can_restart:
+		_pause_test += 1
+		return true
 	var sounds_before := _ui_sounds(entry[0])
 	_press(entry[0])
 	if _ui_sounds(entry[0]) != sounds_before + 1:
