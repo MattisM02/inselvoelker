@@ -33,6 +33,12 @@
 				}
 			} catch (e) { /* Browser kann es nicht */ }
 		},
+		// Apple-Gerät (Mac, iPhone, iPad; iPadOS meldet sich als „Macintosh“, hat aber Touch-Punkte):
+		// das Spiel zeigt dann ⏎ ⎋ ⌘ statt Enter/Esc/Strg.
+		apple: function () {
+			const p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+			return /Mac|iPhone|iPad|iPod/.test(p) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+		},
 		verdeckt: function () {
 			return document.visibilityState === 'hidden';
 		},

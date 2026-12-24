@@ -49,6 +49,35 @@ const KEY_LABELS := {
 	&"lb": "Q", &"rb": "E", &"lt": "H", &"rt": "N", &"left": "⯇", &"right": "⯈", &"up": "⯅", &"down": "⯆",
 }
 
+## Apple-Tastatur (Mac/iPad, Safari): Symbole statt Wörter (⏎ ⎋ ⌘ ⌥ ⌃). null = noch nicht erkannt; Tests setzen es fest.
+static var apple_override = null
+static var _apple_cached := -1
+
+
+## Läuft das Spiel auf macOS/iOS/iPadOS? Web: ivWeb.apple() (Safari meldet auf dem iPad „Macintosh“, darum
+## prüft die Seite auch die Touch-Punkte); sonst OS.get_name().
+static func is_apple() -> bool:
+	if apple_override != null:
+		return bool(apple_override)
+	if _apple_cached < 0:
+		var a := OS.get_name() in ["macOS", "iOS"]
+		if not a and OS.has_feature("web"):
+			var w = JavaScriptBridge.get_interface("ivWeb")
+			a = w != null and bool(w.apple())
+		_apple_cached = 1 if a else 0
+	return _apple_cached == 1
+
+
+## Befehlstaste für Kurzbefehle: „⌘“ auf Apple, sonst „Strg“.
+static func mod_label() -> String:
+	return "⌘" if is_apple() else "Strg"
+
+
+## „Strg+V“ / „⌘V“.
+static func combo(letter: String) -> String:
+	return mod_label() + letter if is_apple() else "Strg+" + letter
+
+
 ## Tastatur: Haupttaste je Befehl, wenn die Belegung geändert wurde (InputRouter.set_key_bindings); leer = Grundbelegung.
 static var key_overrides := {}
 
@@ -89,6 +118,10 @@ static var split_start := false
 static func key_label(cmd: StringName) -> String:
 	if key_overrides.has(cmd):
 		return keycode_label(int(key_overrides[cmd]))
+	if is_apple() and cmd == &"accept":
+		return "⏎"
+	if is_apple() and cmd == &"back":
+		return "⎋"
 	return KEY_LABELS.get(cmd, str(cmd))
 
 
@@ -96,9 +129,15 @@ static func key_label(cmd: StringName) -> String:
 static func keycode_label(code: int) -> String:
 	match code:
 		KEY_ENTER, KEY_KP_ENTER:
-			return "Enter"
+			return "⏎" if is_apple() else "Enter"
 		KEY_ESCAPE:
-			return "Esc"
+			return "⎋" if is_apple() else "Esc"
+		KEY_META:
+			return "⌘" if is_apple() else OS.get_keycode_string(KEY_META)
+		KEY_ALT:
+			return "⌥" if is_apple() else OS.get_keycode_string(KEY_ALT)
+		KEY_CTRL:
+			return "⌃" if is_apple() else mod_label()
 		KEY_UP:
 			return "⯅"
 		KEY_DOWN:
