@@ -56,6 +56,7 @@ const ITEMS: Array = [
 	{"id": "online", "text": "Online spielen"},
 	{"id": "load", "text": "Spiel laden"},
 	{"id": "tutorial", "text": "Anleitung"},
+	{"id": "aufbau", "text": "Aufbau (Vorschau)"},
 	{"id": "test", "text": "Testpartie"},
 	{"id": "options", "text": "Optionen", "pair": true},
 	{"id": "quit", "text": "Spiel beenden", "pair": true},
@@ -121,7 +122,7 @@ static func items() -> Array:
 	return ITEMS.filter(func(it):
 		if it.id == "continue":
 			return resume
-		if it.id == "test":
+		if it.id == "test" or it.id == "aufbau":
 			return dev
 		if it.id == "load":
 			return has_saves
@@ -369,6 +370,10 @@ func _on_main_choice(id: String) -> void:
 			_show_options()
 		"test":
 			_show_test()
+		"aufbau":
+			# Dritter Modus als Vorschau (nur mit --dev): ein Mensch gegen drei Computer.
+			test_requested.emit(_last_device, {"mode": "aufbau", "opponents": 3, "board": "standard",
+				"speed": str(settings.get("bot_speed", "normal")), "name": str(test_values.get("name", ""))})
 		"load":
 			_show_load()
 

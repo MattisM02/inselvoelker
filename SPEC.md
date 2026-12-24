@@ -78,6 +78,10 @@ Jeder Spieler führt ein Volk. Alle Zahlen sind Startwerte und müssen ohne Code
 
 Zweiter Modus für 2–4 Spieler, lokal und online, im Spiel „Archipel“ (EN „Archipelago“; seit 23.12.2026 ohne „Test“) (Konzept: docs/inselvoelker_2_0.md, Stand und Regeln seit #270: docs/archipel_testmodus.md). Jeder startet auf seiner Heimatinsel mit Heimatfeld (Werkstätten und Monument), jedes Zahlenfeld hat einen Besitzer und Stufen 1–3. Ein Seeweg wird wie eine Straße gebaut und verbindet dauerhaft eine Insel; ihre Erträge liegen sofort im Lager, das Schiff darauf ist reine Ansicht. Seekarte, Ladung, Proviant, Segel und Abreißen gibt es nicht mehr. Gewonnen hat, wer im eigenen Zug sein Monument fertig baut.
 
+## Aufbau (Vorschau)
+
+Dritter Modus mit dem Arbeitsnamen „Aufbau“ (Mattis 24.12.2026; den Namen wählt er später), eigenständig in Inselvölkers Welt: dasselbe Brett, aber in Echtzeit im Tagestakt – Insulaner ernten sichtbar, alle bauen gleichzeitig, kein Würfel, kein direkter Kampf, kein Hunger (Wachstum kostet einmalig 1 Getreide + 1 Wolle), Sieg über Siegpunkte wie klassisch plus Wahrzeichen, 20–30 Minuten. Stand Phase 2: spielbarer Prototyp für einen Menschen gegen Computer, nur mit `--dev` im Hauptmenü („Aufbau (Vorschau)“). Regeln, Bedienung, Dateien und Messwerte: docs/aufbau.md; Werte in `data/aufbau.json`. Klassisch und Archipel bleiben davon unberührt.
+
 ## Handkarten und Controller
 
 - **Hauptmenü (Mattis 18.12.2026):** Fortsetzen (ganz oben, nur mit Spielständen; lädt die jüngste Partie direkt, Mattis 24.12.2026) · Neues Spiel · Spiel laden (nur mit Spielständen) · Anleitung (beginnt immer von vorne) · Optionen und Spiel beenden nebeneinander in einer Zeile (Links/Rechts wechselt), Beenden mit Sicherheitsfrage. Mitwirkende sowie Erfolge & Statistik stehen in den Optionen. Sieg-Erfolge (Inselherrschaft, Sieg mit einem Volk, alle Völker, Blitzsieg, Weite See) zählen nur, wenn das Siegziel mindestens die Vorgabe des Bretts ist (10/15/20; Mattis 23.12.2026); das Archipel spielt immer auf seine Vorgabe. Testpartie nur mit Startargument `--dev`.

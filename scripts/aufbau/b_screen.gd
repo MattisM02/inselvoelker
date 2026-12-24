@@ -1,0 +1,651 @@
+extends Node
+## Aufbau (dritter Modus, Vorschau): eine laufende Partie – ein Mensch gegen Computer.
+## Verbindet den Regelkern (b_game.gd) mit dem Brett (BoardView), den Insulanern (b_people.gd), den Baustellen
+## (b_sites.gd) und der Oberfläche (b_hud.gd). Die Uhr läuft in festen Schritten; die Spielgeschwindigkeit
+## dehnt und kürzt sie. Bedienung: Cursor rastet auf Ecken, Kanten und Feldern, an denen etwas geht;
+## A baut (Ecke: Bauring) bzw. schickt einen Insulaner, X ruft ab, Y Fähigkeit, LT/H Handel, Esc zurück/Pause.
+
+signal finished
+signal quit_to_menu
+signal rematch_requested
+signal settings_changed(values: Dictionary)
+
+const BGame = preload("res://scripts/aufbau/b_game.gd")
+const BBot = preload("res://scripts/aufbau/b_bot.gd")
+const BPeople = preload("res://scripts/aufbau/b_people.gd")
+const BSites = preload("res://scripts/aufbau/b_sites.gd")
+const BHud = preload("res://scripts/aufbau/b_hud.gd")
+const BoardView = preload("res://scripts/view/board_view.gd")
+const Game = preload("res://scripts/core/game.gd")
+const Res = preload("res://scripts/core/res.gd")
+const PlayerState = preload("res://scripts/core/player_state.gd")
+const Settings = preload("res://scripts/core/settings.gd")
+const Tempo = preload("res://scripts/core/tempo.gd")
+
+const STEP := 1.0 / BGame.TICKS_PER_SECOND
+## So lange zeigt ein Computer seinen Startplatz, bevor der nächste setzt.
+const SETUP_PAUSE := 0.7
+## Reichweite des Mauszeigers um einen Bauplatz (Bildpunkte bei 720 Zeilen).
+const POINTER_REACH := 34.0
+const MORNING := Color("#ffe6c2")
+const NOON := Color("#ffdcae")
+const EVENING := Color("#ffc089")
+
+var settings := {}
+var settings_path := ""
+var save_slot := 0
+var fly_in := false
+var net_host = null
+var seats: Array = []
+var options := {}
+var game: BGame
+var view: BoardView
+var people: BPeople
+var sites: BSites
+var hud: BHud
+var bots := {}
+## Platz des Menschen (-1: nur Computer, Zuschauen).
+var me := 0
+## "setup" (Startplätze), "play", "over".
+var mode := "setup"
+var cursor_kind := ""
+var cursor_id := -1
+## Wo der Cursor rasten kann: [[kind, id], …]
+var spots: Array = []
+var _acc := 0.0
+var _setup_vertex := -1
+var _setup_wait := SETUP_PAUSE
+var _spots_dirty := true
+var _view_dirty := false
+var _sun: DirectionalLight3D = null
+var _canvas: CanvasLayer
+
+
+func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
+	seats = seat_list
+	options = opts
+	var cfg := Game.load_config("res://data/balance.json", str(opts.get("board", "standard")))
+	var ids: Array = seats.map(func(s): return str(s.people))
+	game = BGame.new()
+	game.setup(cfg, BGame.load_aufbau(), ids, seed_value if seed_value >= 0 else int(randi()))
+	me = -1
+	for p in seats.size():
+		var bot := bool(seats[p].get("bot", false))
+		game.players[p].player_name = PlayerState.BOT_NAME if bot else str(seats[p].get("name", ""))
+		if bot:
+			bots[p] = BBot.new(game, p, str(seats[p].get("level", "medium")))
+		elif me < 0:
+			me = p
+		else:
+			bots[p] = BBot.new(game, p, "medium")  # Vorschau: ein Mensch; weitere Plätze spielt der Computer
+	_begin()
+
+
+func _begin() -> void:
+	Tempo.catch_up = false
+	Settings.apply_speed({"bot_speed": settings.get("bot_speed", options.get("speed", "normal"))})
+	view = BoardView.new()
+	view.fit_margins = [262, 52, 20, 76]
+	view.piece_symbols = bool(settings.get("piece_symbols", false))
+	add_child(view)
+	view.build(game)
+	var dice := view.get_node_or_null("Dice")
+	if dice != null:
+		dice.visible = false
+	_sun = view.find_child("Sun", true, false) as DirectionalLight3D
+	var colors: Array = []
+	var names: Array = []
+	for ps in game.players:
+		colors.append(ps.board_color())
+		names.append(ps.people_name() if ps.is_computer() else ps.short_name())
+	people = BPeople.new()
+	people.reduced = bool(settings.get("reduce_motion", false))
+	view.add_child(people)
+	people.setup(game, colors)
+	sites = BSites.new()
+	sites.game = game
+	sites.colors = colors
+	view.add_child(sites)
+	_canvas = CanvasLayer.new()
+	add_child(_canvas)
+	hud = BHud.new()
+	hud.game = game
+	hud.view = view
+	hud.me = maxi(me, 0)
+	hud.names = names
+	hud.reduced = people.reduced
+	_canvas.add_child(hud)
+	game.event.connect(_on_game_event)
+	InputRouter.pressed.connect(_on_pressed)
+	InputRouter.pointer_moved.connect(_on_pointer)
+	InputRouter.wheel.connect(_on_wheel)
+	InputRouter.pointer_drag.connect(_on_drag)
+	Audio.attach(null)
+	Audio.set_music("game")
+	view.sync(game)
+	_setup_targets()
+
+
+func _exit_tree() -> void:
+	if game != null and game.event.is_connected(_on_game_event):
+		game.event.disconnect(_on_game_event)
+	for pair in [[InputRouter.pressed, _on_pressed], [InputRouter.pointer_moved, _on_pointer], [InputRouter.wheel, _on_wheel],
+			[InputRouter.pointer_drag, _on_drag]]:
+		if pair[0].is_connected(pair[1]):
+			pair[0].disconnect(pair[1])
+
+
+## Für main.gd (Meldungen am Bildrand schweigen über der Siegtafel).
+func victory_open() -> bool:
+	return mode == "over"
+
+
+func ending() -> bool:
+	return false
+
+
+func is_paused() -> bool:
+	return hud != null and hud.paused
+
+
+func _color() -> Color:
+	return game.players[maxi(me, 0)].color()
+
+
+# --- Zeit -----------------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	if game == null or view == null:
+		return
+	var running := mode == "play" and not is_paused()
+	if mode == "setup":
+		_setup_tick(delta)
+	elif running:
+		_acc += delta * Tempo.rate()
+		var steps := 0
+		while _acc >= STEP and steps < 20 and game.phase == "run":
+			_acc -= STEP
+			steps += 1
+			game.step()
+			for p in bots:
+				bots[p].think()
+		_acc = minf(_acc, STEP)
+	if _view_dirty:
+		_view_dirty = false
+		view.sync(game)
+	if _spots_dirty:
+		_refresh_spots()
+	people.update(_acc / STEP, delta, running)
+	sites.sync()
+	_daylight()
+	hud.cursor_kind = cursor_kind
+	hud.cursor_id = cursor_id
+	hud.spots = spots if mode == "play" else []
+
+
+## Tageslicht wandert warm über die Insel: morgens hell, abends golden, nie dunkel.
+func _daylight() -> void:
+	if _sun == null or people.reduced:
+		return
+	var f := game.day_fraction() if game.phase != "setup" else 0.3
+	var col := MORNING.lerp(NOON, smoothstep(0.0, 0.45, f)).lerp(EVENING, smoothstep(0.55, 1.0, f))
+	_sun.light_color = col
+	_sun.light_energy = 2.15 * (1.0 - 0.14 * smoothstep(0.6, 1.0, f))
+
+
+# --- Startplätze ----------------------------------------------------------------
+
+func _setup_targets() -> void:
+	if game.phase != "setup":
+		return
+	if game.setup_player() != me:
+		view.set_targets("", [], _color())
+		spots = []
+		cursor_kind = ""
+		cursor_id = -1
+		return
+	if _setup_vertex < 0:
+		var ids: Array = game.setup_spots()
+		view.set_targets("vertex", ids, _color())
+		spots = ids.map(func(v): return ["vertex", int(v)])
+	else:
+		var ids: Array = game.setup_roads(_setup_vertex)
+		view.set_targets("edge", ids, _color())
+		spots = ids.map(func(e): return ["edge", int(e)])
+	_spots_dirty = false
+	_snap_cursor()
+
+
+func _setup_tick(delta: float) -> void:
+	if game.phase != "setup":
+		_start_play()
+		return
+	var p := game.setup_player()
+	if p == me:
+		return
+	_setup_wait -= delta * Tempo.rate()
+	if _setup_wait > 0.0:
+		return
+	_setup_wait = SETUP_PAUSE
+	var c: Array = bots[p].setup_choice()
+	game.setup_place(p, int(c[0]), int(c[1]))
+	_view_dirty = true
+	if game.phase == "setup":
+		_setup_targets()
+	else:
+		_start_play()
+
+
+func _start_play() -> void:
+	mode = "play"
+	view.set_targets("", [], _color())
+	_view_dirty = true
+	_spots_dirty = true
+	cursor_kind = ""
+	cursor_id = -1
+
+
+# --- Cursor ---------------------------------------------------------------------
+
+func _refresh_spots() -> void:
+	_spots_dirty = false
+	if mode != "play" or me < 0:
+		if mode != "setup":
+			spots = []
+		return
+	spots = []
+	for v in game.buildings:
+		if int(game.buildings[v].player) == me:
+			spots.append(["vertex", int(v)])
+	for v in game.valid_spots(me, "settlement"):
+		spots.append(["vertex", int(v)])
+	for e in game.valid_spots(me, "road"):
+		spots.append(["edge", int(e)])
+	for hi in game.board.hexes.size():
+		if game.slots(me, hi) > 0:
+			spots.append(["hex", hi])
+	if not _has_spot(cursor_kind, cursor_id):
+		_snap_cursor()
+
+
+func _has_spot(kind: String, id: int) -> bool:
+	for s in spots:
+		if s[0] == kind and int(s[1]) == id:
+			return true
+	return false
+
+
+func _spot_px(s: Array) -> Vector2:
+	return view.screen_pos(str(s[0]), int(s[1]))
+
+
+## Cursor auf den Platz, der dem bisherigen am nächsten liegt (sonst der Bildmitte).
+func _snap_cursor() -> void:
+	if spots.is_empty():
+		cursor_kind = ""
+		cursor_id = -1
+		return
+	var from: Vector2 = view.screen_pos(cursor_kind, cursor_id) if cursor_id >= 0 and cursor_kind != "" else hud.size * 0.5
+	var best: Array = spots[0]
+	var best_d := INF
+	for s in spots:
+		var d := _spot_px(s).distance_to(from)
+		if d < best_d:
+			best_d = d
+			best = s
+	cursor_kind = str(best[0])
+	cursor_id = int(best[1])
+
+
+## Ein Schritt in Richtung dir: der nächste Platz im Kegel dieser Richtung.
+func _step(dir: Vector2) -> bool:
+	if cursor_id < 0:
+		_snap_cursor()
+		return cursor_id >= 0
+	var from: Vector2 = view.screen_pos(cursor_kind, cursor_id)
+	var best: Array = []
+	var best_score := INF
+	for s in spots:
+		if s[0] == cursor_kind and int(s[1]) == cursor_id:
+			continue
+		var d := _spot_px(s) - from
+		var along := d.dot(dir)
+		var side := absf(d.cross(dir))
+		if along < 4.0 or side > along * 1.7:
+			continue
+		var score := along + side * 2.0
+		if score < best_score:
+			best_score = score
+			best = s
+	if best.is_empty():
+		return false
+	cursor_kind = str(best[0])
+	cursor_id = int(best[1])
+	return true
+
+
+# --- Eingaben -------------------------------------------------------------------
+
+func _on_pointer(pos: Vector2) -> void:
+	if hud == null or game == null:
+		return
+	var h: Dictionary = hud.hit(pos)
+	if not h.is_empty():
+		match str(h.what):
+			"ring":
+				hud.ring_sel = int(h.i)
+				InputRouter.claim_pointer(&"accept")
+			"pause":
+				hud.pause_sel = int(h.i)
+				InputRouter.claim_pointer(&"accept")
+			"over":
+				hud.over_sel = int(h.i)
+				InputRouter.claim_pointer(&"accept")
+			"trade_give":
+				hud.trade_row = 0
+				hud.trade_give = int(h.i)
+				InputRouter.claim_pointer(&"b_give")
+			"trade_get":
+				hud.trade_row = 1
+				hud.trade_get = int(h.i)
+				InputRouter.claim_pointer(&"accept")
+			"ability":
+				InputRouter.claim_pointer(&"y")
+			"trade":
+				InputRouter.claim_pointer(&"lt")
+			_:
+				InputRouter.claim_pointer(&"b_none")
+		return
+	if is_paused() or mode == "over" or hud.ring_open or hud.trade_open or me < 0:
+		return
+	var best: Array = []
+	var best_d := POINTER_REACH
+	for s in spots:
+		var d := _spot_px(s).distance_to(pos)
+		if d < best_d:
+			best_d = d
+			best = s
+	if best.is_empty():
+		return
+	cursor_kind = str(best[0])
+	cursor_id = int(best[1])
+	InputRouter.claim_pointer(&"accept", &"x" if cursor_kind == "hex" else &"")
+
+
+func _on_wheel(step: int, pos: Vector2) -> void:
+	if view != null and not is_paused() and mode != "over":
+		view.zoom_at(pos, -0.1 * step)
+
+
+func _on_drag(_button: int, rel: Vector2, pos: Vector2) -> void:
+	if view != null and not is_paused() and mode != "over":
+		view.pan_screen(pos - rel, pos)
+
+
+static func _dir(cmd: StringName) -> Vector2:
+	match cmd:
+		&"up":
+			return Vector2.UP
+		&"down":
+			return Vector2.DOWN
+		&"left":
+			return Vector2.LEFT
+		&"right":
+			return Vector2.RIGHT
+	return Vector2.ZERO
+
+
+func _on_pressed(device: int, cmd: StringName) -> void:
+	if game == null or hud == null:
+		return
+	hud.device_kind = "keyboard" if device == InputRouter.KEYBOARD else "pad"
+	var dir := _dir(cmd)
+	if mode == "over":
+		if dir.x != 0.0:
+			hud.over_sel = posmod(hud.over_sel + int(dir.x), BHud.OVER_ROWS.size())
+			Audio.play("ui_move")
+		elif cmd == &"accept":
+			Audio.play("ui_confirm")
+			if hud.over_sel == 0:
+				rematch_requested.emit()
+			else:
+				finished.emit()
+		return
+	if hud.paused:
+		if dir.y != 0.0:
+			hud.pause_sel = posmod(hud.pause_sel + int(dir.y), BHud.PAUSE_ROWS.size())
+			Audio.play("ui_move")
+		elif cmd == &"accept" and hud.pause_sel == 1:
+			quit_to_menu.emit()
+		elif cmd in [&"accept", &"back", &"start"]:
+			hud.paused = false
+			Audio.play("ui_back")
+		return
+	if cmd == &"start":
+		_pause()
+		return
+	if me < 0:
+		if cmd == &"back":
+			_pause()
+		return
+	if hud.trade_open:
+		_trade_input(cmd, dir)
+		return
+	if hud.ring_open:
+		_ring_input(cmd, dir)
+		return
+	if dir != Vector2.ZERO:
+		if _step(dir):
+			Audio.play("ui_move")
+		return
+	match cmd:
+		&"accept":
+			_act()
+		&"x":
+			if mode == "play" and cursor_kind == "hex":
+				_sound(game.recall(me, cursor_id), "ui_back")
+				_spots_dirty = true
+		&"y":
+			if mode == "play":
+				_sound(game.use_ability(me), "")
+		&"lt":
+			if mode == "play":
+				hud.trade_open = true
+				hud.trade_row = 0
+				Audio.play("ui_confirm")
+		&"lb":
+			view.zoom_by(0.12)
+		&"rb":
+			view.zoom_by(-0.12)
+		&"back":
+			if mode == "setup" and _setup_vertex >= 0:
+				_setup_vertex = -1
+				_setup_targets()
+				Audio.play("ui_back")
+			else:
+				_pause()
+
+
+func _pause() -> void:
+	hud.paused = true
+	hud.pause_sel = 0
+	hud.ring_open = false
+	hud.trade_open = false
+	Audio.play("pause")
+
+
+func _sound(r: Dictionary, ok_sound: String) -> bool:
+	if bool(r.ok):
+		if ok_sound != "":
+			Audio.play(ok_sound)
+	else:
+		Audio.play("not_allowed")
+	return bool(r.ok)
+
+
+func _act() -> void:
+	if cursor_id < 0:
+		return
+	if mode == "setup":
+		if game.setup_player() != me:
+			return
+		if cursor_kind == "vertex":
+			_setup_vertex = cursor_id
+			Audio.play("ui_confirm")
+			_setup_targets()
+		elif cursor_kind == "edge" and _setup_vertex >= 0:
+			if _sound(game.setup_place(me, _setup_vertex, cursor_id), ""):
+				_setup_vertex = -1
+				_setup_wait = SETUP_PAUSE
+				_view_dirty = true
+				_setup_targets()
+		return
+	match cursor_kind:
+		"edge":
+			var cost: Array = game.cost_of(me, "road", cursor_id)
+			if not _sound(game.order(me, "road", cursor_id), "ui_confirm"):
+				hud.deny(view.screen_pos("edge", cursor_id), cost)
+		"hex":
+			_sound(game.assign(me, cursor_id), "ui_confirm")
+		"vertex":
+			_open_ring(cursor_id)
+	_spots_dirty = true
+
+
+# --- Bauring --------------------------------------------------------------------
+
+func _ring_state(why: String) -> String:
+	return "ok" if why == "" else ("cost" if why == "cost" else "lock")
+
+
+func ring_items(v: int) -> Array:
+	return [
+		{"state": _ring_state(game.can_order(me, "settlement", v)), "cost": game.cost_of(me, "settlement", v)},
+		{"state": _ring_state(game.can_order(me, "city", v)), "cost": game.cost_of(me, "city", v)},
+		{"state": _ring_state(game.can_grow(me, v)), "cost": game.cost_of(me, "grow")},
+		{"state": _ring_state(game.can_guard(me, v)), "cost": game.cost_of(me, "guard")},
+		{"state": _ring_state(game.can_order(me, "landmark", v)), "cost": game.cost_of(me, "landmark", v)},
+	]
+
+
+func _open_ring(v: int) -> void:
+	hud.ring_at = v
+	hud.ring_items = ring_items(v)
+	hud.ring_sel = 0
+	for i in hud.ring_items.size():
+		if hud.ring_items[i].state == "ok":
+			hud.ring_sel = i
+			break
+	hud.ring_open = true
+	Audio.play("ui_confirm")
+
+
+func _ring_input(cmd: StringName, dir: Vector2) -> void:
+	if dir != Vector2.ZERO:
+		# Der Platz, der in dieser Richtung am nächsten liegt.
+		var best := hud.ring_sel
+		var best_dot := 0.3
+		var here: Vector2 = hud.ring_rect(hud.ring_sel).get_center()
+		for i in BHud.RING.size():
+			if i == hud.ring_sel:
+				continue
+			var d: Vector2 = (hud.ring_rect(i).get_center() - here).normalized()
+			if d.dot(dir) > best_dot:
+				best_dot = d.dot(dir)
+				best = i
+		if best != hud.ring_sel:
+			hud.ring_sel = best
+			Audio.play("ui_move")
+		return
+	if cmd == &"back" or cmd == &"b_none":
+		hud.ring_open = false
+		Audio.play("ui_back")
+		return
+	if cmd != &"accept":
+		return
+	var v: int = hud.ring_at
+	hud.ring_items = ring_items(v)
+	var it: Dictionary = hud.ring_items[hud.ring_sel]
+	if it.state != "ok":
+		Audio.play("not_allowed")
+		return
+	var r := {}
+	match str(BHud.RING[hud.ring_sel].id):
+		"grow":
+			r = game.grow(me, v)
+		"guard":
+			r = game.make_guard(me, v)
+		var kind:
+			r = game.order(me, kind, v)
+	_sound(r, "ui_confirm")
+	hud.ring_open = false
+	_spots_dirty = true
+
+
+# --- Handel ---------------------------------------------------------------------
+
+func _trade_input(cmd: StringName, dir: Vector2) -> void:
+	if dir.x != 0.0:
+		if hud.trade_row == 0:
+			hud.trade_give = posmod(hud.trade_give + int(dir.x), Res.COUNT)
+		else:
+			hud.trade_get = posmod(hud.trade_get + int(dir.x), Res.COUNT)
+		Audio.play("ui_move")
+	elif dir.y != 0.0:
+		hud.trade_row = 1 if dir.y > 0.0 else 0
+		Audio.play("ui_move")
+	elif cmd == &"b_give":
+		Audio.play("ui_move")
+	elif cmd == &"accept":
+		if hud.trade_row == 0:
+			hud.trade_row = 1
+			if hud.trade_get == hud.trade_give:
+				hud.trade_get = (hud.trade_give + 1) % Res.COUNT
+			Audio.play("ui_move")
+		else:
+			_sound(game.trade(me, hud.trade_give, hud.trade_get), "")
+	elif cmd in [&"back", &"lt"]:
+		hud.trade_open = false
+		Audio.play("ui_back")
+
+
+# --- Ereignisse des Regelkerns ---------------------------------------------------
+
+func _on_game_event(kind: String, d: Dictionary) -> void:
+	match kind:
+		"harvest":
+			hud.fly(view.screen_pos("vertex", int(d.home)), int(d.player), int(d.res))
+			if int(d.player) == me:
+				Audio.play("res_%s" % Res.KEYS[int(d.res)], -10.0)
+		"fish":
+			hud.fly(view.screen_pos("vertex", int(d.at)), int(d.player), int(d.res))
+		"built":
+			_view_dirty = true
+			_spots_dirty = true
+			Audio.play({"road": "build_road", "settlement": "build_settlement", "city": "build_city"}.get(str(d.kind), "bonus"),
+				0.0 if int(d.player) == me else -8.0)
+		"site", "grown", "guard", "assigned", "recalled":
+			_spots_dirty = true
+		"storm":
+			_view_dirty = true
+			Audio.play_storm_sting()
+		"ability":
+			Audio.play_ability(str(d.id))
+			if int(d.player) == me:
+				hud.pulse("ability")
+			if d.has("from"):
+				hud.fly_between(int(d.from), int(d.player), int(d.res))
+		"trade":
+			if int(d.player) == me:
+				Audio.play_trade()
+		"longest_road", "guard_title":
+			if int(d.player) >= 0:
+				Audio.play("bonus", 0.0 if int(d.player) == me else -8.0)
+		"win":
+			mode = "over"
+			hud.over = true
+			hud.over_sel = 0
+			hud.ring_open = false
+			hud.trade_open = false
+			_view_dirty = true
+			Audio.play("win" if int(d.player) == me else "notify")

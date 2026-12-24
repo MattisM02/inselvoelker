@@ -645,6 +645,9 @@ func start_quick_game(device: int) -> void:
 ## Testpartie: ein Gerät gegen Computer (oder reihum für alle); nach dem Ende zurück ins Hauptmenü.
 func start_test_game(device: int, values: Dictionary) -> void:
 	var built: Array = TestSetup.build(device, values)
+	if str(values.get("mode", "")) == "aufbau":
+		# Aufbau (dritter Modus, Vorschau, nur mit --dev): ein Mensch gegen Computer, eigener Bildschirm.
+		built[1]["mode"] = "aufbau"
 	_start_game(built[0], built[1])
 
 
@@ -653,8 +656,8 @@ func _start_game(seats: Array, options: Dictionary) -> void:
 	# Option „Rohstoffe offen“ gilt für jede neue Partie (Lobby, Testpartie, Zu zweit).
 	if not options.has("open_res"):
 		options["open_res"] = bool(settings.get("open_res", true))
-	if str(options.get("mode", "")) == "archipel":
-		# Testmodus Archipel: eigener Bildschirm, belegt keinen Speicherplatz des heutigen Spiels.
+	if str(options.get("mode", "")) in ["archipel", "aufbau"]:
+		# Archipel und Aufbau: eigener Bildschirm, belegt keinen Speicherplatz des heutigen Spiels.
 		_launch(seats, options, 0)
 		return
 	if not SaveSlots.enabled():
@@ -713,7 +716,10 @@ func _launch(seats: Array, options: Dictionary, slot: int) -> void:
 	_clear_screens()
 	_free_backdrop()
 	_fade_in()
-	_game = LateLoad.script(LateLoad.A_SCREEN).new() if str(options.get("mode", "")) == "archipel" else LateLoad.script(LateLoad.GAME_SCREEN).new()
+	if str(options.get("mode", "")) == "aufbau":
+		_game = load("res://scripts/aufbau/b_screen.gd").new()
+	else:
+		_game = LateLoad.script(LateLoad.A_SCREEN).new() if str(options.get("mode", "")) == "archipel" else LateLoad.script(LateLoad.GAME_SCREEN).new()
 	add_child(_game)
 	_game.finished.connect((_show_menu if options.get("test", false) or options.get("menu_return", false) else _show_lobby).call_deferred)
 	_game.quit_to_menu.connect(_show_menu.call_deferred)
