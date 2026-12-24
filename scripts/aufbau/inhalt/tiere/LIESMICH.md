@@ -1,0 +1,160 @@
+# Tier-Bibliothek für den Aufbau
+
+Wild und Hoftiere aus dem Code: Low Poly, flache Flächen, Farbe je Ecke, keine Texturen, keine Konturen.
+Eigenständig; ändert keine Spiel-Datei. Vom Rest des Spiels braucht sie nur das Gerüst und den Shader der
+Figuren-Bibliothek (`figuren/fig_rig.gd`, Bausteine aus `figuren/fig_netz.gd`). Schafe und kleine Vögel gibt es
+dort schon (`fig_tiere.gd`, `fig_heide.gd`); hier steht alles andere.
+
+| Datei | Inhalt |
+| --- | --- |
+| `tier_art.gd` | Katalog: Art → Mesh, Gerüst, Material, Tätigkeiten, Tempo; Besetzung je Lebensraum |
+| `tier_vier.gd` | Vierbeiner: Reh, Rehbock, Hirsch, Wildschwein, Fuchs, Ziege, Kuh, Schwein, Esel, Pferd |
+| `tier_klein.gd` | Kleintiere: Hase, Feldhase, Kaninchen, Eichhörnchen, Murmeltier, Maus |
+| `tier_leben.gd` | Das Leben: Tiere ruhen, äsen, wandern, sichern und fliehen von selbst |
+| `demo_tiere.gd`, `scenes/aufbau/demo_tiere.tscn` | Vorschau je Lebensraum |
+| `tiere_test.gd` | Test |
+
+## Arten
+
+1 Einheit = 1 m. Ursprung am Boden in der Mitte, Blick nach +Z. Kein Skalieren nötig; Jungtiere sind dieselbe
+Art auf etwa 0,55 skaliert.
+
+| Lebensraum | Art | Name im Code | Höhe | scheu (m) | Besonderes |
+| --- | --- | --- | --- | --- | --- |
+| Wald | Reh | `reh` | 0,8 | 10 | hebt beim Sichern einen Lauf, weißer Spiegel |
+| Wald | Rehbock | `rehbock` | 0,8 | 10 | kurzes Gehörn |
+| Wald | Hirsch | `hirsch` | 1,3 | 11 | Geweih, dunkler Hals |
+| Wald | Wildschwein | `wildschwein` | 0,8 | 6 | wühlt statt zu äsen, Hauer, Borstenkamm |
+| Wald | Fuchs | `fuchs` | 0,45 | 8 | buschiger Schwanz; Hasen, Kaninchen, Mäuse und Eichhörnchen weichen ihm |
+| Wald | Hase | `hase` | 0,25 | 6 | |
+| Wald | Eichhörnchen | `eichhoernchen` | 0,13 | 5 | frisst aufgerichtet, Schwanz über dem Rücken |
+| Fels | Ziege | `ziege` | 0,8 | 7 | helle Bergziege, Hörner, Bart |
+| Fels | Murmeltier | `murmeltier` | 0,32 | 7 | macht Männchen |
+| Wiese, Korn | Feldhase | `feldhase` | 0,26 | 8 | lange Ohren mit dunkler Spitze |
+| Wiese, Korn | Maus | `maus` | 0,07 | 3 | |
+| Heide | Kaninchen | `kaninchen` | 0,23 | 5 | lebt im Rudel |
+| Hof | Kuh | `kuh` | 1,25 | zahm | gefleckt, kaut im Liegen wieder |
+| Hof | Schwein | `schwein` | 0,65 | zahm | wühlt |
+| Hof | Esel | `esel` | 1,0 | zahm | |
+| Hof | Pferd | `pferd` | 1,35 | zahm | Blesse, Mähne, Schweif |
+
+Zahme Tiere fliehen nie; kommt jemand näher als 3 m, heben sie nur den Kopf.
+
+## Variante b: eigenes MultiMesh (für den Aufbau)
+
+Je Art ein Mesh und ein Material, Bewegung im Vertex-Shader. Dieselben Kanäle wie bei den Figuren.
+
+```gdscript
+const Art = preload("res://scripts/aufbau/inhalt/tiere/tier_art.gd")
+
+var mm := MultiMesh.new()
+mm.transform_format = MultiMesh.TRANSFORM_3D
+mm.use_custom_data = true
+mm.mesh = Art.netz("reh")
+mm.instance_count = 40
+var mi := MultiMeshInstance3D.new()
+mi.multimesh = mm
+mi.material_override = Art.material("reh")
+# je Bild und Tier:
+mm.set_instance_transform(i, Transform3D(Basis.from_euler(Vector3(0, gier, 0)), ort))
+mm.set_instance_custom_data(i, Color(takt, Art.nummer("reh", "aesen"), keim, 0.0))
+```
+
+`INSTANCE_CUSTOM`:
+
+| Kanal | Bedeutung |
+| --- | --- |
+| x | Takt: Phase im Bogenmaß, ein Durchlauf = TAU. Auf 0..TAU begrenzen (`fposmod`). |
+| y | Tätigkeit als Zahl (Tabellen unten) |
+| z | Keim 0..1 für kleine Unterschiede im Fell. 0 = Grundfarbe. |
+| w | Überblenden: alte Tätigkeit + ihr Anteil 0..0,99. 0 = hart umschalten. |
+
+- Am Ort: `takt += Art.tempo(art, nr) * delta`.
+- Unterwegs: `takt += strecke / Art.schritt(art, nr) * TAU`, dann rutschen die Hufe nicht.
+- `Art.hoehe(art)` und `Art.laenge(art)` geben die Maße, `Art.werte(art)` alle Werte der Art (auch `scheu`, `zahm`).
+
+### Tätigkeiten der Vierbeiner
+
+Für Reh, Rehbock, Hirsch, Wildschwein, Fuchs, Ziege, Kuh, Schwein, Esel, Pferd. Konstanten in `tier_vier.gd`
+(`Vier.STEHEN` …).
+
+| Nr. | Name | Zeigt | Tempo (rad/s) | Weg je Durchlauf |
+| --- | --- | --- | --- | --- |
+| 0 | stehen | atmet, Ohr und Schwanz zucken | 1,4 | |
+| 1 | gehen | Kreuzgang | 6,2 | 4 · Beinlänge · sin(w), Reh 0,82 |
+| 2 | aesen | Kopf am Boden, rupft; Wild- und Hausschwein wühlen | 1,5 | |
+| 3 | sichern | Kopf hoch, lauscht, blickt ruckartig links und rechts | 1,1 | |
+| 4 | liegen | Läufe untergeschlagen | 1,0 | |
+| 5 | fliehen | Galopp, Ohren angelegt, Schwanz hoch | 13,0 | Reh 2,3 |
+
+Das Tempo gilt mal `takt` der Art (Fuchs 1,5, Kuh 0,8); `Art.tempo()` rechnet das ein.
+
+### Tätigkeiten der Kleintiere
+
+Für Hase, Feldhase, Kaninchen, Eichhörnchen, Murmeltier, Maus. Konstanten in `tier_klein.gd` (`Klein.SITZEN` …).
+
+| Nr. | Name | Zeigt | Tempo (rad/s) | Weg je Durchlauf |
+| --- | --- | --- | --- | --- |
+| 0 | sitzen | mümmelt, sieht sich um | 1,6 | |
+| 1 | hoppeln | ein Hopser je Durchlauf | 7,0 | Hase 0,5 |
+| 2 | fressen | Kopf am Boden; Eichhörnchen, Murmeltier und Maus aufgerichtet mit den Pfoten am Maul | 1,8 | |
+| 3 | maennchen | richtet sich auf, schaut links und rechts, sinkt wieder | 0,9 | |
+| 4 | fliehen | lange flache Sätze, Ohren angelegt | 14,0 | Hase 1,5 |
+
+Die Nummern sind fest (der Test prüft sie); neue kommen hinten an.
+
+## Variante a: das Leben
+
+Nimmt alles ab: Besetzen, Wandern im Revier, wechselnde Ruheposen, Überblenden, Schritte passend zum Weg,
+Sichern und Fliehen. Zeichnet je Art ein MultiMesh, das von selbst wächst.
+
+```gdscript
+const TierLeben = preload("res://scripts/aufbau/inhalt/tiere/tier_leben.gd")
+var leben := TierLeben.new()
+leben.boden = func(x, z): return welt.ground(x, z)       # optional
+leben.begehbar = func(x, z): return welt.frei(x, z)      # optional: keine Ziele in Häusern oder Bäumen
+add_child(leben)
+leben.besiedle("wald", mitte, 14.0)                       # übliche Besetzung: wald, fels, wiese, korn, heide, hof
+leben.rudel("reh", mitte, 8.0, 4)                         # oder gezielt: lebt und flieht zusammen
+var id := leben.tier("fuchs", ort, 6.0)                   # ein einzelnes Tier mit Revier-Radius
+leben.stoerer = orte_der_insulaner                        # Array aus Vector3, je Bild oder seltener
+leben.scheuche(ort, 10.0)                                 # einmalig: ein Ruf, ein fallender Baum
+leben.aufgescheucht.connect(func(id): ...)                # für Ton oder aufstiebendes Laub
+```
+
+So reagieren die Tiere:
+
+- Störer näher als `scheu`: Flucht, weg vom Störer, höchstens bis zum 2,5-fachen Revier-Radius; dann dreht
+  sich das Tier um und sichert.
+- Störer näher als das 1,7-fache von `scheu`: sichern, Blick zum Störer.
+- Ein Rudel flieht gemeinsam, mit bis zu einer halben Sekunde Verzögerung je Tier.
+- Beute weicht dem Fuchs auf halbe Entfernung (`Art.RAEUBER`).
+- `leben.ruhig = true` (Option „weniger Bewegung“): kein Wandern von selbst, nur die erste Ruhepose.
+
+Einzelne Tiere steuern: `leben.gehe(id, ziel, eilig)`, `leben.spiele(id, "liegen")` hält eine Tätigkeit fest,
+`leben.frei(id)` gibt das Tier zurück. Abfragen: `ort(id)`, `zustand(id)` (`ruhe`, `gang`, `wach`, `flucht`),
+`taetigkeit(id)`, `art_von(id)`, `ids()`.
+
+Die Tiere weichen einander beim Wandern aus (kein Ziel, an dem schon eines steht), aber nicht unterwegs und
+nicht Bäumen oder Häusern: dafür `begehbar` setzen.
+
+## Vorschau und Test
+
+```
+godot --audio-driver Dummy --screen 1 --path . res://scenes/aufbau/demo_tiere.tscn
+godot --audio-driver Dummy --screen 1 --path . res://scenes/aufbau/demo_tiere.tscn -- --bilder=<ordner>
+godot --headless --audio-driver Dummy --path . -s res://scripts/aufbau/inhalt/tiere/tiere_test.gd
+```
+
+Die Vorschau zeigt je Lebensraum die übliche Besetzung; ein Insulaner geht seine Runde und scheucht das Wild
+auf. Mit `--bilder` entstehen je Lebensraum zwei Bilder (in Ruhe, aufgescheucht) und je Art ein Bogen mit jeder
+Tätigkeit in sechs Phasen. Die Beschriftung steht immer als Streifen unter dem Bild.
+
+## Neue Art, neue Tätigkeit
+
+- Neue Art mit vorhandenem Körperbau: eine Zeile in `ARTEN` des Moduls (nur die Werte, die von `GRUND`
+  abweichen), dazu ein Eintrag in `tier_art.gd` → `LEBENSRAUM` und ein Titel in der Vorschau.
+- Neue Tätigkeit: im Modul hinten an `NAMEN` und `TEMPO` anhängen, Konstante vergeben, in `pose` einen Zweig
+  schreiben. Die Textur backt sich beim Start neu.
+- Neuer Körperbau: eigenes Modul mit `NAMEN`, `TEMPO`, `RUHE`, `GANG`, `FLUCHT`, `WACH`, `ARTEN`, `art()`,
+  `rig()`, `netz()`, `tempo()`, `schritt()`, `hoehe()`, `laenge()`; in `tier_art.gd` → `MODULE` eintragen.
