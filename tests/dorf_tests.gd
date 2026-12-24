@@ -1,0 +1,401 @@
+extends SceneTree
+## Regeltests für Aufbau NEU („Dorf“, Vorschau): Gelände ohne Wasser, Ernten, Tragen, freies Bauen, Wachsen.
+##   godot --headless --audio-driver Dummy --path . -s res://tests/dorf_tests.gd
+## Ende mit Code 0, wenn alle Prüfungen bestehen.
+
+const DGame = preload("res://scripts/dorf/d_game.gd")
+const Res = preload("res://scripts/core/res.gd")
+const ErrorGuard = preload("res://tests/error_guard.gd")
+
+var _fails := 0
+var _checks := 0
+var _cfg := {}
+
+
+func _initialize() -> void:
+	ErrorGuard.install()
+	_cfg = DGame.load_config()
+	var tests: Array[String] = [
+		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
+		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run",
+	]
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--only="):
+			tests.assign(arg.trim_prefix("--only=").split(","))
+	for t in tests:
+		var before := _fails
+		call(t)
+		print("%s %s" % ["ok  " if _fails == before else "FEHL", t])
+	print("dorf_tests: %d Prüfungen, %d Fehler" % [_checks, _fails])
+	quit(ErrorGuard.code(_fails == 0))
+
+
+func check(cond: bool, msg: String) -> bool:
+	_checks += 1
+	if not cond:
+		_fails += 1
+		print("  FEHLER: " + msg)
+	return cond
+
+
+func eq(a, b, msg: String) -> bool:
+	return check(a == b, "%s (ist %s, soll %s)" % [msg, str(a), str(b)])
+
+
+func _new(players := 1, seed_value := 7) -> DGame:
+	var g := DGame.new()
+	g.setup(_cfg, ["bergvolk", "handelsliga", "waldlaeufer", "seefahrerbund"].slice(0, players), seed_value)
+	return g
+
+
+func _run(g: DGame, seconds: float) -> void:
+	for k in int(seconds * DGame.TICKS_PER_SECOND):
+		g.step()
+
+
+func _nearest(g: DGame, kind: String, at: Vector2) -> int:
+	var best := -1
+	var best_d := 1e9
+	for nd in g.nodes:
+		if str(nd.kind) == kind and int(nd.left) > 0:
+			var d := at.distance_to(Vector2(nd.x, nd.z))
+			if d < best_d:
+				best_d = d
+				best = int(nd.id)
+	return best
+
+
+## Freier Bauplatz in der Nähe des Dorfplatzes.
+func _spot(g: DGame, p: int, type: String) -> Vector2:
+	var s: Vector2 = g.players[p].start
+	for ring in range(4, 20):
+		for k in 16:
+			var at := s + Vector2.from_angle(TAU * k / 16.0) * (ring * 1.5)
+			if g.why_not_place(p, type, at.x, at.y, false) == "":
+				return at
+	return Vector2(999, 999)
+
+
+## Die Welt: eine Lichtung im Wald, kein Wasser, kein Sechseckbrett; jeder Dorfplatz hat alles Nötige in der Nähe.
+func _test_world() -> void:
+	for players in [1, 2, 4]:
+		var g := _new(players)
+		eq(g.players.size(), players, "Spielerzahl")
+		var lowest := 1e9
+		for j in g.grid_n:
+			for i in g.grid_n:
+				lowest = minf(lowest, g.grid_height(i, j))
+		check(lowest > 0.0, "kein Punkt des Geländes liegt unter null (kein Wasser, kein Meer)")
+		check(not ("board" in g), "kein Sechseckbrett im neuen Aufbau")
+		var edge := 0.0
+		var mid := 0.0
+		for k in 24:
+			var dir := Vector2.from_angle(TAU * k / 24.0)
+			edge += g.height(dir.x * (g.half - 2.0), dir.y * (g.half - 2.0)) / 24.0
+			mid += g.height(dir.x * 6.0, dir.y * 6.0) / 24.0
+		check(edge > mid + 6.0, "bewaldete Höhen umschließen die Lichtung (Rand %.1f, Mitte %.1f)" % [edge, mid])
+		for p in players:
+			var s: Vector2 = g.players[p].start
+			eq(g.pop(p), int(_cfg.start.islanders), "Start-Insulaner")
+			eq(g.beds(p), int(_cfg.buildings.dorfplatz.beds), "Schlafplätze am Dorfplatz")
+			for kind in ["tree", "rock", "clay", "grain"]:
+				var n := _nearest(g, kind, s)
+				check(n >= 0 and s.distance_to(Vector2(g.nodes[n].x, g.nodes[n].z)) < 30.0, "%s in Reichweite von Dorf %d" % [kind, p])
+			for nd in g.nodes:
+				check(s.distance_to(Vector2(nd.x, nd.z)) > float(_cfg.buildings.dorfplatz.radius) + 1.0, "nichts steht im Dorfplatz")
+		for nd in g.nodes:
+			if Vector2(nd.x, nd.z).length() > g.play_r + 2.5:
+				check(false, "Quelle außerhalb der Lichtung")
+				break
+		var trees := g.nodes.filter(func(nd): return str(nd.kind) == "tree").size()
+		check(trees >= int(_cfg.map.trees) * 0.7, "genug Bäume (%d)" % trees)
+
+
+## Der Kreislauf: schicken, ernten, tragen, einlagern – der Vorrat wächst, die Quelle nimmt ab.
+func _test_gather() -> void:
+	var g := _new()
+	var s: Vector2 = g.players[0].start
+	var tree := _nearest(g, "tree", s)
+	var before := int(g.players[0].res[Res.WOOD])
+	var full := int(g.nodes[tree].left)
+	eq(g.idle_count(0), 4, "alle frei")
+	check(g.cmd(0, "send", ["n", tree]), "Insulaner zum Baum geschickt")
+	eq(g.idle_count(0), 3, "einer arbeitet")
+	eq(g.workers_at("n", tree), 1, "Arbeiter am Baum")
+	var stored := {"n": 0}
+	g.event.connect(func(kind: String, data: Dictionary):
+		if kind == "stored":
+			stored.n += int(data.n))
+	_run(g, 60.0)
+	check(int(g.players[0].res[Res.WOOD]) > before, "Holz im Lager")
+	eq(int(g.players[0].res[Res.WOOD]) - before, stored.n, "eingelagert = gemeldet")
+	var carried := 0
+	for isl in g.islanders:
+		carried += int(isl.n)
+	var taken := 0
+	for nd in g.nodes:
+		if str(nd.kind) == "tree":
+			taken += int(_cfg.nodes.tree.amount) - int(nd.left)
+	eq(taken, stored.n + carried, "nichts geht verloren: geerntet = eingelagert + unterwegs")
+	check(int(g.nodes[tree].left) < full, "der Baum nimmt ab")
+
+
+func _test_slots_and_recall() -> void:
+	var g := _new()
+	var tree := _nearest(g, "tree", g.players[0].start)
+	check(g.cmd(0, "send", ["n", tree]) and g.cmd(0, "send", ["n", tree]), "zwei am Baum")
+	eq(g.why_not(0, "send", ["n", tree]), "full", "dritter findet keinen Platz")
+	check(g.cmd(0, "recall", ["n", tree]), "einer wird abgerufen")
+	eq(g.workers_at("n", tree), 1, "einer bleibt")
+	eq(g.idle_count(0), 3, "der Abgerufene ist frei")
+	check(g.cmd(0, "recall", ["n", tree]), "zweiter abgerufen")
+	eq(g.why_not(0, "recall", ["n", tree]), "nothing", "niemand mehr da")
+	# Wer etwas trägt, bringt es erst noch ins Lager.
+	var g2 := _new()
+	var t2 := _nearest(g2, "tree", g2.players[0].start)
+	g2.cmd(0, "send", ["n", t2])
+	var carrier := {}
+	for k in 600:
+		g2.step()
+		for isl in g2.islanders:
+			if int(isl.n) > 0:
+				carrier = isl
+		if not carrier.is_empty():
+			break
+	if check(not carrier.is_empty(), "Insulaner trägt Holz"):
+		var before := int(g2.players[0].res[Res.WOOD])
+		var load := int(carrier.n)
+		g2.cmd(0, "recall", ["n", t2])
+		_run(g2, 40.0)
+		eq(int(g2.players[0].res[Res.WOOD]), before + load, "die Last kommt noch an")
+		eq(str(carrier.task), "idle", "danach ist er frei")
+		eq(g2.idle_count(0), 4, "alle frei")
+
+
+## Ein gefällter Baum: der Insulaner geht von selbst zum nächsten; ohne Nachbarn wird er frei.
+func _test_exhaust() -> void:
+	var g := _new()
+	var tree := _nearest(g, "tree", g.players[0].start)
+	g.nodes[tree].left = 2
+	g.cmd(0, "send", ["n", tree])
+	var gone := {"n": 0}
+	g.event.connect(func(kind: String, _d: Dictionary):
+		if kind == "gone":
+			gone.n += 1)
+	_run(g, 45.0)
+	eq(int(g.nodes[tree].left), 0, "Baum gefällt")
+	check(gone.n >= 1, "Ereignis gemeldet")
+	var worker := {}
+	for isl in g.islanders:
+		if str(isl.task) == "gather":
+			worker = isl
+	if check(not worker.is_empty(), "der Insulaner arbeitet weiter"):
+		check(int(worker.t) != tree and str(g.nodes[int(worker.t)].kind) == "tree", "am nächsten Baum")
+	eq(g.why_not(0, "send", ["n", tree]), "gone", "zum Stumpf wird niemand geschickt")
+	# Einzige Quelle weit und breit: danach frei, die Last ist im Lager.
+	var g2 := _new()
+	var grain := _nearest(g2, "grain", g2.players[0].start)
+	for nd in g2.nodes:
+		if str(nd.kind) == "grain" and int(nd.id) != grain:
+			nd.left = 0
+	g2.nodes[grain].left = 3
+	var before := int(g2.players[0].res[Res.GRAIN])
+	g2.cmd(0, "send", ["n", grain])
+	_run(g2, 60.0)
+	eq(int(g2.players[0].res[Res.GRAIN]), before + 3, "alles Korn eingelagert")
+	eq(g2.idle_count(0), 4, "danach frei")
+
+
+## Frei setzen: kein Raster, aber nicht auf Gebäude, Bäume, Steilhang oder außerhalb der Lichtung.
+func _test_place() -> void:
+	var g := _new()
+	var s: Vector2 = g.players[0].start
+	eq(g.why_not_place(0, "huette", s.x, s.y), "blocked", "nicht auf dem Dorfplatz")
+	var tree := _nearest(g, "tree", s)
+	eq(g.why_not_place(0, "huette", g.nodes[tree].x, g.nodes[tree].z), "tree", "nicht auf einem Baum")
+	eq(g.why_not_place(0, "huette", g.play_r + 5.0, 0.0), "edge", "nicht im Wald jenseits der Lichtung")
+	eq(g.why_not_place(0, "dorfplatz", 10.0, 10.0), "blocked", "kein zweiter Dorfplatz")
+	var at := _spot(g, 0, "huette")
+	eq(g.why_not_place(0, "huette", at.x, at.y), "", "freier Platz")
+	# Kein Raster: ein krummer Ort daneben geht genauso.
+	var at2 := at + Vector2(0.37, -0.21)
+	eq(g.why_not_place(0, "huette", at2.x, at2.y), "", "beliebige Stelle, kein Feldraster")
+	g.players[0].res = Res.empty()
+	eq(g.why_not_place(0, "huette", at.x, at.y), "cost", "ohne Rohstoffe kein Bau")
+	eq(g.why_not_place(0, "huette", at.x, at.y, false), "", "der Platz selbst wäre frei")
+
+
+func _test_build() -> void:
+	var g := _new()
+	var at := _spot(g, 0, "huette")
+	var before: Array = (g.players[0].res as Array).duplicate()
+	var beds := g.beds(0)
+	check(g.cmd(0, "build", ["huette", at.x, at.y, 3]), "Hütte gesetzt")
+	var cost := g.cost_of("huette")
+	for r in Res.COUNT:
+		eq(int(g.players[0].res[r]), int(before[r]) - int(cost[r]), "sofort bezahlt (%s)" % Res.KEYS[r])
+	var site: Dictionary = g.buildings[g.buildings.size() - 1]
+	check(not bool(site.done), "erst Baustelle")
+	eq(int(site.rot), 3, "Drehung übernommen")
+	eq(g.beds(0), beds, "Baustelle gibt noch keine Schlafplätze")
+	eq(g.workers_at("b", int(site.id)), 1, "ein freier Insulaner baut von selbst")
+	eq(g.why_not_place(0, "huette", at.x + 0.5, at.y), "blocked", "die Baustelle hält den Platz")
+	_run(g, 40.0)
+	check(bool(site.done), "fertig gebaut")
+	eq(g.beds(0), beds + int(_cfg.buildings.huette.beds), "Hütte gibt Schlafplätze")
+	eq(g.idle_count(0), 4, "der Erbauer ist wieder frei")
+	# Abbrechen gibt die Rohstoffe zurück.
+	var at2 := _spot(g, 0, "lager")
+	var res2: Array = (g.players[0].res as Array).duplicate()
+	g.cmd(0, "build", ["lager", at2.x, at2.y, 0])
+	var site2: Dictionary = g.buildings[g.buildings.size() - 1]
+	check(g.cmd(0, "cancel", [int(site2.id)]), "Baustelle abgebrochen")
+	eq(g.players[0].res, res2, "Rohstoffe zurück")
+	eq(g.idle_count(0), 4, "Arbeiter frei")
+	eq(g.why_not(0, "cancel", [0]), "nothing", "Fertiges lässt sich nicht abbrechen")
+	# Ein Lager verkürzt den Weg: Es zählt als Ablage.
+	var tree := _nearest(g, "tree", g.players[0].start)
+	var near := Vector2(g.nodes[tree].x, g.nodes[tree].z)
+	var spot := Vector2(999, 999)
+	for k in 24:
+		for ring in [4.0, 5.5, 7.0]:
+			var c: Vector2 = near + Vector2.from_angle(TAU * k / 24.0) * float(ring)
+			if spot.x > 900 and g.why_not_place(0, "lager", c.x, c.y, false) == "":
+				spot = c
+	if check(spot.x < 900, "Platz für ein Lager am Wald"):
+		g.players[0].res = [20, 20, 20, 20, 20]
+		g.cmd(0, "build", ["lager", spot.x, spot.y, 0])
+		_run(g, 40.0)
+		var lager: Dictionary = g.buildings[g.buildings.size() - 1]
+		check(bool(lager.done), "Lager fertig")
+		g.cmd(0, "send", ["n", tree])
+		var seen := {"at": Vector2(999, 999)}
+		g.event.connect(func(kind: String, data: Dictionary):
+			if kind == "stored":
+				seen.at = Vector2(data.x, data.z))
+		_run(g, 40.0)
+		check(seen.at.distance_to(Vector2(lager.x, lager.z)) < float(_cfg.buildings.lager.radius) + 1.5, "Holz geht ins nahe Lager, nicht zum Dorfplatz")
+
+
+## Acker und Pferch: Der Erbauer bewirtschaftet sie gleich, sie liefern ohne Ende.
+func _test_farm() -> void:
+	var g := _new()
+	g.players[0].res = [20, 20, 0, 0, 0]
+	var at := _spot(g, 0, "acker")
+	g.cmd(0, "build", ["acker", at.x, at.y, 0])
+	var acker: Dictionary = g.buildings[g.buildings.size() - 1]
+	var at2 := _spot(g, 0, "pferch")
+	g.cmd(0, "build", ["pferch", at2.x, at2.y, 0])
+	var pferch: Dictionary = g.buildings[g.buildings.size() - 1]
+	_run(g, 120.0)
+	check(bool(acker.done) and bool(pferch.done), "beide gebaut")
+	check(int(g.players[0].res[Res.GRAIN]) >= 4, "Getreide vom Acker (%d)" % int(g.players[0].res[Res.GRAIN]))
+	check(int(g.players[0].res[Res.WOOL]) >= 4, "Wolle vom Pferch (%d)" % int(g.players[0].res[Res.WOOL]))
+	eq(g.workers_at("b", int(acker.id)), 1, "der Erbauer bleibt am Acker")
+	check(g.cmd(0, "send", ["b", int(acker.id)]), "zweiter Arbeiter am Acker")
+	eq(g.why_not(0, "send", ["b", int(acker.id)]), "full", "zwei Plätze")
+	eq(g.why_not(0, "send", ["b", 0]), "nothing", "am Dorfplatz gibt es nichts zu ernten")
+
+
+func _test_train() -> void:
+	var g := _new()
+	g.players[0].res = [0, 0, 3, 3, 0]
+	check(g.cmd(0, "train", []), "ein Insulaner mehr")
+	eq(g.pop(0), 5, "zählt sofort")
+	eq(g.why_not(0, "train", []), "beds", "kein Schlafplatz mehr frei")
+	eq(g.islanders.size(), 4, "er kommt erst nach der Wartezeit")
+	_run(g, float(_cfg.islander.train_ticks) / DGame.TICKS_PER_SECOND + 1.0)
+	eq(g.islanders.size(), 5, "da ist er")
+	eq(g.idle_count(0), 5, "und ist frei")
+	eq(int(g.players[0].res[Res.GRAIN]), 2, "1 Getreide bezahlt")
+	g.players[0].res = Res.empty()
+	eq(g.why_not(0, "train", []), "cost", "ohne Nahrung kein Wachstum")
+
+
+## Unsinnige Befehle (auch von der Leitung) ändern nichts und lassen nichts abstürzen.
+func _test_bad_commands() -> void:
+	var g := _new(2)
+	var snap := JSON.stringify(g.to_dict())
+	for c in [["send", []], ["send", ["n", -1]], ["send", ["n", 99999]], ["send", ["x", 0]], ["send", [3, "n"]], ["send", ["b", 99]],
+			["recall", ["n"]], ["recall", ["b", "x"]], ["build", ["schloss", 0, 0, 0]], ["build", ["huette", "a", 0, 0]], ["build", ["huette"]],
+			["cancel", []], ["cancel", ["x"]], ["cancel", [77]], ["fliegen", []], ["train", [1, 2]]]:
+		if str(c[0]) == "train":
+			continue
+		check(not g.cmd(0, str(c[0]), c[1]), "abgelehnt: %s %s" % [c[0], str(c[1])])
+	check(not g.cmd(5, "train", []) and not g.cmd(-1, "train", []), "fremde Plätze abgelehnt")
+	# Fremdes Eigentum: Spieler 1 darf die Baustelle von Spieler 0 weder bebauen noch abbrechen.
+	var at := _spot(g, 0, "huette")
+	eq(JSON.stringify(g.to_dict()), snap, "nichts verändert")
+	g.cmd(0, "build", ["huette", at.x, at.y, 0])
+	var site: Dictionary = g.buildings[g.buildings.size() - 1]
+	eq(g.why_not(1, "send", ["b", int(site.id)]), "nothing", "fremde Baustelle")
+	eq(g.why_not(1, "cancel", [int(site.id)]), "nothing", "fremde Baustelle nicht abbrechen")
+
+
+func _play(g: DGame, seconds: float) -> void:
+	# Ein einfaches Drehbuch: Holz, Lehm, Korn, dann bauen und wachsen.
+	var s: Vector2 = g.players[0].start
+	g.cmd(0, "send", ["n", _nearest(g, "tree", s)])
+	g.cmd(0, "send", ["n", _nearest(g, "clay", s)])
+	g.cmd(0, "send", ["n", _nearest(g, "grain", s)])
+	for k in int(seconds * DGame.TICKS_PER_SECOND):
+		g.step()
+		if k == 200:
+			var at := _spot(g, 0, "huette")
+			g.cmd(0, "build", ["huette", at.x, at.y, 1])
+		if k % 300 == 299:
+			g.cmd(0, "train", [])
+			if g.idle_count(0) > 0:
+				g.cmd(0, "send", ["n", _nearest(g, "tree", s)])
+
+
+func _test_same_seed() -> void:
+	var a := _new(1, 11)
+	var b := _new(1, 11)
+	var c := _new(1, 12)
+	eq(JSON.stringify(a.to_dict()), JSON.stringify(b.to_dict()), "gleicher Startwert, gleiche Welt")
+	check(JSON.stringify(a.to_dict()) != JSON.stringify(c.to_dict()), "anderer Startwert, andere Welt")
+	_play(a, 120.0)
+	_play(b, 120.0)
+	eq(JSON.stringify(a.to_dict()), JSON.stringify(b.to_dict()), "gleiche Befehle, gleiche Partie")
+
+
+## Stand sichern und laden (Spielstand, Anfangsstand der Gäste): danach läuft die Partie genauso weiter.
+func _test_snapshot() -> void:
+	var a := _new(2, 5)
+	_play(a, 60.0)
+	var text := JSON.stringify(a.to_dict())
+	var b := DGame.new()
+	check(b.from_dict(_cfg, JSON.parse_string(text)), "Stand geladen")
+	eq(b.tick, a.tick, "Zeit")
+	eq(b.islanders.size(), a.islanders.size(), "Insulaner")
+	check(absf(b.height(3.3, -7.1) - a.height(3.3, -7.1)) < 0.001, "dasselbe Gelände")
+	for k in 600:
+		a.step()
+		b.step()
+	eq(a.players[0].res, b.players[0].res, "gleicher Vorrat nach dem Laden")
+	for i in a.islanders.size():
+		check(Vector2(a.islanders[i].x, a.islanders[i].z).distance_to(Vector2(b.islanders[i].x, b.islanders[i].z)) < 0.01, "Insulaner %d am selben Ort" % i)
+	var bad := DGame.new()
+	check(not bad.from_dict(_cfg, {"v": 2}), "fremde Fassung abgelehnt")
+	check(not bad.from_dict(_cfg, {"v": 1, "players": [], "nodes": [], "buildings": [], "islanders": []}), "leerer Stand abgelehnt")
+	var broken: Dictionary = JSON.parse_string(text)
+	broken.buildings[0].type = "schloss"
+	check(not DGame.new().from_dict(_cfg, broken), "unbekanntes Gebäude abgelehnt")
+
+
+## Zehn Minuten Dorfleben: nie negativer Vorrat, niemand verlässt die Lichtung oder bleibt im Haus stecken.
+func _test_long_run() -> void:
+	for seed_value in [1, 2, 3]:
+		var g := _new(1, seed_value)
+		_play(g, 600.0)
+		for r in Res.COUNT:
+			check(int(g.players[0].res[r]) >= 0, "kein negativer Vorrat")
+		check(g.pop(0) <= g.beds(0), "nie mehr Insulaner als Schlafplätze")
+		check(g.pop(0) > 4, "das Dorf ist gewachsen (%d)" % g.pop(0))
+		check(int(g.players[0].res[Res.WOOD]) > 10, "Holz gesammelt")
+		for isl in g.islanders:
+			check(Vector2(isl.x, isl.z).length() < g.play_r + 4.0, "Insulaner bleibt in der Lichtung")
+			for b in g.buildings:
+				if str(isl.task) == "idle":
+					check(Vector2(isl.x, isl.z).distance_to(Vector2(b.x, b.z)) > float(g.btype(b).radius) * 0.6, "niemand steht im Haus")

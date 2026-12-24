@@ -697,6 +697,9 @@ func start_test_game(device: int, values: Dictionary) -> void:
 	if str(values.get("mode", "")) == "aufbau":
 		# Aufbau (dritter Modus, Vorschau, nur mit --dev): ein Mensch gegen Computer, eigener Bildschirm.
 		built[1]["mode"] = "aufbau"
+	elif str(values.get("mode", "")) == "dorf":
+		# Aufbau NEU (Vorschau, nur mit --dev): Dorf in Bodenperspektive, eigener Bildschirm (scripts/dorf).
+		built[1]["mode"] = "dorf"
 	_start_game(built[0], built[1])
 
 
@@ -705,7 +708,7 @@ func _start_game(seats: Array, options: Dictionary) -> void:
 	# Option „Rohstoffe offen“ gilt für jede neue Partie (Lobby, Testpartie, Zu zweit).
 	if not options.has("open_res"):
 		options["open_res"] = bool(settings.get("open_res", true))
-	if str(options.get("mode", "")) in ["archipel", "aufbau"]:
+	if str(options.get("mode", "")) in ["archipel", "aufbau", "dorf"]:
 		# Archipel und Aufbau: eigener Bildschirm, belegt keinen Speicherplatz des heutigen Spiels.
 		_launch(seats, options, 0)
 		return
@@ -767,6 +770,8 @@ func _launch(seats: Array, options: Dictionary, slot: int) -> void:
 	_fade_in()
 	if str(options.get("mode", "")) == "aufbau":
 		_game = load("res://scripts/aufbau/b_screen.gd").new()
+	elif str(options.get("mode", "")) == "dorf":
+		_game = load("res://scripts/dorf/d_screen.gd").new()
 	else:
 		_game = LateLoad.script(LateLoad.A_SCREEN).new() if str(options.get("mode", "")) == "archipel" else LateLoad.script(LateLoad.GAME_SCREEN).new()
 	add_child(_game)

@@ -384,8 +384,9 @@ func _on_main_choice(id: String) -> void:
 		"test":
 			_show_test()
 		"aufbau":
-			# Dritter Modus als Vorschau (nur mit --dev): ein Mensch gegen drei Computer.
-			test_requested.emit(_last_device, {"mode": "aufbau", "opponents": 3, "board": "standard",
+			# Dritter Modus als Vorschau (nur mit --dev): Aufbau NEU, ein Dorf in Bodenperspektive (scripts/dorf).
+			# Der alte Brett-Aufbau bleibt bis zur Ablösung nur noch über „Online hosten“ erreichbar.
+			test_requested.emit(_last_device, {"mode": "dorf", "opponents": 0, "board": "standard",
 				"speed": str(settings.get("bot_speed", "normal")), "name": str(test_values.get("name", ""))})
 		"load":
 			_show_load()

@@ -1,0 +1,408 @@
+extends Node
+## Aufbau NEU („Dorf“, Vorschau): der Spielbildschirm. Bodenkamera über der Lichtung, Eingaben, Uhr.
+## Bedienung nach dem Grundsatz „zeigen statt einzeln führen“: Auf ein Ziel zeigen und schicken – das Dorf schickt
+## den nächsten freien Insulaner. Maus zeigt mit dem Zeiger, Controller und Tastatur mit dem Fadenkreuz in der
+## Bildmitte. Regelkern: d_game.gd, Welt: d_world.gd, Oberfläche: d_hud.gd. Konzept: docs/aufbau_neu.md.
+
+signal finished
+signal quit_to_menu
+signal rematch_requested
+signal settings_changed(values: Dictionary)
+
+const DGame = preload("res://scripts/dorf/d_game.gd")
+const DWorld = preload("res://scripts/dorf/d_world.gd")
+const DHud = preload("res://scripts/dorf/d_hud.gd")
+const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
+const Settings = preload("res://scripts/core/settings.gd")
+const Tempo = preload("res://scripts/core/tempo.gd")
+
+const STEP := 1.0 / DGame.TICKS_PER_SECOND
+## Kamera: Welteinheiten je Sekunde beim Schwenken (bei Abstand 30), Drehung und Zoom je Sekunde am Stick.
+const PAN_SPEED := 22.0
+const TURN_SPEED := 1.9
+const ZOOM_SPEED := 26.0
+const HELP_LINES: Array = [
+	"Aufbau (Vorschau): Baue auf der Lichtung ein Dorf. Zeige auf Baum, Fels, Lehmgrube oder Korn und schicke einen freien Insulaner; er trägt den Rohstoff ins Lager.",
+	"Bauen: Gebäude in der Leiste wählen, Platz zeigen, setzen. Bezahlt wird sofort, ein Insulaner baut fertig.",
+	"Hütten geben Schlafplätze. Ein weiterer Insulaner kostet 1 Getreide und 1 Wolle. Acker und Pferch liefern Getreide und Wolle ohne Ende.",
+]
+
+var settings := {}
+var settings_path := ""
+var save_slot := 0
+var fly_in := false
+var net_host = null
+var seats: Array = []
+var options := {}
+var game: DGame
+var world: DWorld
+var hud: DHud
+var me := 0
+var mode := "play"
+var pause_menu: PauseMenu
+var _pause_layer: CanvasLayer
+var _canvas: CanvasLayer
+var _acc := 0.0
+var _device := InputRouter.KEYBOARD
+## Zeigt die Maus (true) oder das Fadenkreuz in der Bildmitte?
+var _mouse := false
+var _ghost_rot := 0
+var _ghost_at := Vector2.ZERO
+var _ghost_valid := false
+
+
+func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
+	seats = seat_list
+	options = opts
+	# Vorschau: ein Dorf, ein Mensch. Mitspieler, Computer und die Leitung folgen (docs/aufbau_neu.md, Stufen).
+	var people := "bergvolk"
+	for s in seats:
+		if not bool(s.get("bot", false)):
+			people = str(s.get("people", people))
+			_device = int(s.get("device", InputRouter.KEYBOARD))
+			break
+	game = DGame.new()
+	game.setup(DGame.load_config(), [people], seed_value if seed_value >= 0 else int(randi()))
+	_begin()
+
+
+func _begin() -> void:
+	Tempo.catch_up = false
+	Settings.apply_speed({"bot_speed": settings.get("bot_speed", options.get("speed", "normal"))})
+	world = DWorld.new()
+	world.reduced = bool(settings.get("reduce_motion", false))
+	add_child(world)
+	world.build(game)
+	_canvas = CanvasLayer.new()
+	add_child(_canvas)
+	hud = DHud.new()
+	hud.game = game
+	hud.me = me
+	hud.device_kind = "keyboard" if _device == InputRouter.KEYBOARD else "pad"
+	hud.reticle = true
+	_canvas.add_child(hud)
+	game.event.connect(_on_game_event)
+	InputRouter.pressed.connect(_on_pressed)
+	InputRouter.pointer_moved.connect(_on_pointer)
+	InputRouter.wheel.connect(_on_wheel)
+	InputRouter.pointer_drag.connect(_on_drag)
+	Audio.attach(null)
+	Audio.set_music("game")
+
+
+func _exit_tree() -> void:
+	if game != null and game.event.is_connected(_on_game_event):
+		game.event.disconnect(_on_game_event)
+	for pair in [[InputRouter.pressed, _on_pressed], [InputRouter.pointer_moved, _on_pointer], [InputRouter.wheel, _on_wheel],
+			[InputRouter.pointer_drag, _on_drag]]:
+		if pair[0].is_connected(pair[1]):
+			pair[0].disconnect(pair[1])
+
+
+## Für main.gd.
+func victory_open() -> bool:
+	return false
+
+
+func ending() -> bool:
+	return false
+
+
+func is_paused() -> bool:
+	return pause_menu != null
+
+
+func online() -> bool:
+	return false
+
+
+# --- Zeit -------------------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	if game == null or world == null:
+		return
+	var running := not is_paused()
+	if running:
+		_acc += delta * Tempo.rate()
+		var steps := 0
+		while _acc >= STEP and steps < 20:
+			_acc -= STEP
+			steps += 1
+			world.remember()
+			game.step()
+		_acc = minf(_acc, STEP)
+		_camera_input(delta)
+	_aim()
+	world.update(_acc / STEP, delta, running)
+
+
+## Schwenken (Tasten, linker Stick), Drehen und Zoomen (rechter Stick). Die Leiste hält die Richtungstasten fest.
+func _camera_input(delta: float) -> void:
+	var move := Vector2.ZERO
+	if hud.bar_sel < 0:
+		move = InputRouter.nav_vector(InputRouter.KEYBOARD)
+		for d in InputRouter.connected_joypads():
+			move += InputRouter.nav_vector(int(d))
+		move = move.limit_length(1.0)
+	if move != Vector2.ZERO:
+		world.pan(Vector2(move.x, -move.y) * PAN_SPEED * (world.cam_dist / 30.0) * delta)
+	var turn := InputRouter.camera_vector_all()
+	if turn != Vector2.ZERO:
+		world.cam_yaw -= turn.x * TURN_SPEED * delta
+		world.cam_dist += turn.y * ZOOM_SPEED * delta
+		world.clamp_camera()
+
+
+func _cursor() -> Vector2:
+	return InputRouter.mouse_pos if _mouse else hud.size * 0.5
+
+
+## Bestimmt, worauf der Zeiger zeigt: beim Bauen der Bauplatz, sonst das Ziel (Quelle, Baustelle, Acker).
+func _aim() -> void:
+	hud.reticle = not _mouse
+	hud.paused = is_paused()
+	var px := _cursor()
+	var at = null if (_mouse and hud.covers(px)) or is_paused() else world.ground_at(px)
+	if hud.ghost != "":
+		hud.hover = {}
+		world.mark("", -1)
+		if at == null:
+			_ghost_valid = false
+			world.ghost("")
+			return
+		_ghost_at = at
+		_ghost_valid = game.why_not_place(me, hud.ghost, _ghost_at.x, _ghost_at.y) == ""
+		hud.ghost_ok = _ghost_valid
+		world.ghost(hud.ghost, _ghost_at, _ghost_rot, _ghost_valid, me)
+		return
+	world.ghost("")
+	var target: Dictionary = {} if at == null else world.target_at(at, 1.6 if _mouse else 2.2)
+	if not target.is_empty() and str(target.tk) == "b":
+		var b := game.building(int(target.t))
+		if int(b.p) != me or (bool(b.done) and not game.btype(b).has("res")):
+			target = {}
+	hud.hover = target
+	if target.is_empty():
+		world.mark("", -1)
+	else:
+		world.mark(str(target.tk), int(target.t))
+		hud.hover_px = world.screen_of(game.target_pos(str(target.tk), int(target.t)), 3.2 if str(target.tk) == "b" else 4.5)
+
+
+# --- Eingaben ---------------------------------------------------------------------
+
+func _on_pointer(pos: Vector2) -> void:
+	if hud == null or game == null:
+		return
+	if pause_menu != null:
+		var pc: StringName = pause_menu.hover(pos)
+		if pc != &"":
+			InputRouter.claim_pointer(pc)
+		return
+	_mouse = true
+	hud.bar_hover = hud.hit(pos)
+	if hud.bar_hover >= 0:
+		hud.bar_sel = -1
+		InputRouter.claim_pointer(&"d_slot")
+		return
+	if hud.covers(pos):
+		InputRouter.claim_pointer(&"d_none")
+		return
+	if hud.ghost != "":
+		InputRouter.claim_pointer(&"accept")
+		return
+	var at = world.ground_at(pos)
+	if at != null and not world.target_at(at, 1.6).is_empty():
+		InputRouter.claim_pointer(&"accept", &"x")
+
+
+func _on_wheel(step: int, _pos: Vector2) -> void:
+	if world != null and not is_paused():
+		world.cam_dist *= 1.0 - 0.1 * step
+		world.clamp_camera()
+
+
+## Linksziehen verschiebt den Boden unter dem Zeiger, Rechts- oder Mittelziehen dreht und neigt die Kamera.
+func _on_drag(button: int, rel: Vector2, _pos: Vector2) -> void:
+	if world == null or is_paused():
+		return
+	if button == MOUSE_BUTTON_LEFT:
+		var k := world.cam_dist / 620.0
+		world.pan(Vector2(-rel.x, rel.y) * k)
+	else:
+		world.cam_yaw -= rel.x * 0.006
+		world.cam_pitch += rel.y * 0.18
+		world.clamp_camera()
+
+
+func _on_pressed(device: int, cmd: StringName) -> void:
+	if game == null or hud == null:
+		return
+	if pause_menu != null:
+		pause_menu.handle(cmd)
+		return
+	if cmd == &"start":
+		open_pause(device)
+		return
+	# Der Zeiger bleibt bei der Maus, solange sie klickt oder nur die Kamera geschwenkt wird; jede andere Taste und
+	# jeder Controller zeigt mit dem Fadenkreuz in der Bildmitte.
+	var by_mouse := device == InputRouter.KEYBOARD and (InputRouter.mouse_active or cmd in InputRouter.DIRECTIONS or cmd in [&"lb", &"rb"])
+	if cmd != &"d_slot" and cmd != &"d_none" and not by_mouse:
+		_mouse = false
+		hud.bar_hover = -1
+	hud.device_kind = "keyboard" if device == InputRouter.KEYBOARD else "pad"
+	match cmd:
+		&"d_slot":
+			_choose(hud.bar_hover)
+		&"d_none":
+			pass
+		&"y":
+			# Bauleiste mit Tasten: Y öffnet, links/rechts wählt.
+			if hud.ghost != "":
+				_stop_ghost()
+			hud.bar_sel = -1 if hud.bar_sel >= 0 else 0
+			Audio.play("ui_move")
+		&"left", &"right":
+			if hud.bar_sel >= 0:
+				hud.bar_sel = posmod(hud.bar_sel + (1 if cmd == &"right" else -1), hud.slots.size())
+				Audio.play("ui_move")
+		&"accept":
+			if hud.bar_sel >= 0:
+				_choose(hud.bar_sel)
+			elif hud.ghost != "":
+				_place()
+			else:
+				_send()
+		&"x":
+			if hud.ghost == "" and hud.bar_sel < 0:
+				_recall()
+		&"lb", &"rb":
+			var dir := 1 if cmd == &"rb" else -1
+			if hud.ghost != "":
+				_ghost_rot = posmod(_ghost_rot + dir, 8)
+			else:
+				world.cam_yaw += dir * PI * 0.25
+			Audio.play("ui_move")
+		&"back":
+			if hud.ghost != "":
+				_stop_ghost()
+				Audio.play("ui_back")
+			elif hud.bar_sel >= 0:
+				hud.bar_sel = -1
+				Audio.play("ui_back")
+			elif InputRouter.is_escape(device, cmd) or device != InputRouter.KEYBOARD:
+				open_pause(device)
+
+
+## Platz der Bauleiste gewählt: Gebäude an den Zeiger nehmen oder einen Insulaner rufen.
+func _choose(i: int) -> void:
+	if i < 0 or i >= hud.slots.size():
+		return
+	var kind := str(hud.slots[i])
+	if hud.slot_locked(i):
+		hud.deny(i)
+		Audio.play("not_allowed")
+		return
+	if kind == "insulaner":
+		if game.cmd(me, "train", []):
+			Audio.play("ui_confirm")
+		return
+	hud.ghost = kind
+	hud.bar_sel = -1
+	_ghost_rot = 0
+	Audio.play("ui_confirm")
+
+
+func _stop_ghost() -> void:
+	hud.ghost = ""
+	world.ghost("")
+
+
+func _place() -> void:
+	if not _ghost_valid or not game.cmd(me, "build", [hud.ghost, _ghost_at.x, _ghost_at.y, _ghost_rot]):
+		hud.deny(hud.slots.find(hud.ghost))
+		Audio.play("not_allowed")
+		return
+	Audio.play("build_settlement")
+	world.sync()
+	# Reicht der Vorrat, bleibt dasselbe Gebäude am Zeiger (mehrere Hütten hintereinander setzen).
+	if game.why_not_place(me, hud.ghost, 0.0, 0.0) == "cost" or not hud.slots.has(hud.ghost) or hud.slot_locked(hud.slots.find(hud.ghost)):
+		_stop_ghost()
+
+
+func _send() -> void:
+	if hud.hover.is_empty():
+		return
+	if game.cmd(me, "send", [str(hud.hover.tk), int(hud.hover.t)]):
+		Audio.play("ui_confirm")
+	else:
+		Audio.play("not_allowed")
+
+
+func _recall() -> void:
+	if hud.hover.is_empty():
+		return
+	if game.cmd(me, "recall", [str(hud.hover.tk), int(hud.hover.t)]):
+		Audio.play("ui_back")
+
+
+func _on_game_event(kind: String, data: Dictionary) -> void:
+	match kind:
+		"gone":
+			world.fell(int(data.node))
+			world.sync()
+		"built", "canceled":
+			world.sync()
+			if kind == "built" and int(data.p) == me:
+				Audio.play("bonus", -6.0)
+
+
+# --- Pause ------------------------------------------------------------------------
+
+func open_pause(device: int) -> void:
+	if pause_menu != null:
+		return
+	_stop_ghost()
+	hud.bar_sel = -1
+	_pause_layer = CanvasLayer.new()
+	_pause_layer.layer = 10
+	add_child(_pause_layer)
+	pause_menu = PauseMenu.new()
+	pause_menu.kind = InputRouter.device_kind(device)
+	pause_menu.settings = settings
+	pause_menu.settings_path = settings_path
+	pause_menu.show_history = false
+	var rules: Array = []
+	for line in HELP_LINES:
+		rules.append(tr(line))
+	pause_menu.rules_override = "\n".join(rules)
+	pause_menu.can_save = false
+	pause_menu.can_restart = not rematch_requested.get_connections().is_empty()
+	pause_menu.show_main()
+	_pause_layer.add_child(pause_menu)
+	pause_menu.resumed.connect(close_pause)
+	pause_menu.restart_confirmed.connect(func():
+		close_pause()
+		rematch_requested.emit())
+	pause_menu.exit_confirmed.connect(func():
+		close_pause()
+		Audio.quit_game())
+	pause_menu.options_changed.connect(func(v: Dictionary):
+		settings = v
+		world.reduced = bool(v.get("reduce_motion", false))
+		options["speed"] = str(v.get("bot_speed", Tempo.stage))
+		Settings.apply_speed({"bot_speed": options.speed})
+		settings_changed.emit(v))
+	pause_menu.quit_confirmed.connect(func():
+		close_pause()
+		quit_to_menu.emit())
+	Audio.play("pause", -8.0)
+
+
+func close_pause() -> void:
+	if pause_menu == null:
+		return
+	Audio.play("pause", -10.0, 0.9)
+	_pause_layer.queue_free()
+	_pause_layer = null
+	pause_menu = null

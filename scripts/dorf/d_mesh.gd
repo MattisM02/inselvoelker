@@ -1,0 +1,396 @@
+extends RefCounted
+## Aufbau NEU („Dorf“): alle Modelle aus dem Code, Low Poly mit flachen Flächen und Farbe je Fläche (keine Texturen,
+## keine Konturen). Maße in Welteinheiten (ein Insulaner ist etwa 1,3 hoch), Ursprung am Boden, Vorderseite +Z.
+
+const Res = preload("res://scripts/core/res.gd")
+
+const SKIN := Color("#d9a583")
+const TUNIC := Color("#efe4c8")
+const TROUSERS := Color("#5d4a3a")
+const BOOT := Color("#3f3026")
+const LOAD_COLORS: Array = [Color("#8a5d3a"), Color("#a9573a"), Color("#f1ead6"), Color("#dcb45e"), Color("#7b838c")]
+const STONE := Color("#cfc6b4")
+const WALL := Color("#eadcbd")
+const BEAM := Color("#6b4d34")
+const WOOD_LIGHT := Color("#a47a50")
+const STRAW := Color("#cfa860")
+const SOIL := Color("#8b6a49")
+const FIGURE := 7.5
+
+## Bewegt Arme und Beine der Figur. UV.x: 0 Rumpf, 1/2 Bein, 3/4 Arm; UV.y: Höhe des Gelenks.
+## INSTANCE_CUSTOM: x Schrittphase, y Art (0 steht, 1 geht, 2 arbeitet, 3 trägt).
+const FIGURE_SHADER := """
+shader_type spatial;
+render_mode cull_back, diffuse_lambert, specular_disabled;
+varying vec3 tint;
+void vertex() {
+	float part = UV.x;
+	float mode = INSTANCE_CUSTOM.y;
+	float swing = 0.0;
+	if (part > 0.5) {
+		float side = (part < 1.5 || part > 3.5) ? 1.0 : -1.0;
+		if (mode > 0.5 && (mode < 1.5 || mode > 2.5)) {
+			swing = sin(INSTANCE_CUSTOM.x) * 0.75 * side;
+		}
+		if (part > 2.5) {
+			if (mode > 2.5) {
+				swing = -2.5;
+			} else if (mode > 1.5) {
+				swing = -1.0 + sin(INSTANCE_CUSTOM.x) * 0.8;
+			}
+		}
+		vec3 v = VERTEX - vec3(0.0, UV.y, 0.0);
+		float c = cos(swing);
+		float s = sin(swing);
+		VERTEX = vec3(v.x, v.y * c - v.z * s, v.y * s + v.z * c) + vec3(0.0, UV.y, 0.0);
+		NORMAL = vec3(NORMAL.x, NORMAL.y * c - NORMAL.z * s, NORMAL.y * s + NORMAL.z * c);
+	}
+	vec3 c3 = COLOR.rgb;
+	tint = mix(pow((c3 + vec3(0.055)) / 1.055, vec3(2.4)), c3 / 12.92, lessThan(c3, vec3(0.04045)));
+}
+void fragment() {
+	ALBEDO = tint;
+	ROUGHNESS = 1.0;
+}
+"""
+
+static var _cache := {}
+
+
+static func add(st: SurfaceTool, mesh: Mesh, xf: Transform3D, col: Color, part := 0.0, pivot := 0.0) -> void:
+	var arrays := mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	st.set_smooth_group(-1)
+	st.set_color(col)
+	st.set_uv(Vector2(part, pivot))
+	for i in idx:
+		st.add_vertex(xf * verts[i])
+
+
+static func cyl(top: float, bottom: float, h: float, seg := 6) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = top
+	c.bottom_radius = bottom
+	c.height = h
+	c.radial_segments = seg
+	c.rings = 1
+	return c
+
+
+static func box(s: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = s
+	return b
+
+
+static func ball(r: float, seg := 6, rings := 3) -> SphereMesh:
+	var s := SphereMesh.new()
+	s.radius = r
+	s.height = r * 2.0
+	s.radial_segments = seg
+	s.rings = rings
+	return s
+
+
+static func at(x: float, y: float, z: float, rot := Vector3.ZERO, scale := Vector3.ONE) -> Transform3D:
+	return Transform3D(Basis.from_euler(rot).scaled_local(scale), Vector3(x, y, z))
+
+
+static func _begin() -> SurfaceTool:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	return st
+
+
+static func _end(st: SurfaceTool) -> ArrayMesh:
+	st.generate_normals()
+	return st.commit()
+
+
+## Satteldach: dreiseitiges Prisma, First längs X. w Breite (Z), h Höhe, l Länge (X).
+static func _roof(st: SurfaceTool, y: float, w: float, h: float, l: float, col: Color, x := 0.0, z := 0.0, yaw := 0.0) -> void:
+	# Ein dreiseitiger Zylinder mit Achse entlang X; die Spitze zeigt nach oben.
+	var prism := cyl(1.0, 1.0, 1.0, 3)
+	var basis := Basis.from_euler(Vector3(0, yaw, 0)) * Basis.from_euler(Vector3(0, 0, PI * 0.5)) * Basis.from_euler(Vector3(0, PI, 0))
+	basis = basis.scaled_local(Vector3(h / 1.5, l, w / 1.732))
+	add(st, prism, Transform3D(basis, Vector3(x, y + h / 3.0, z)), col)
+
+
+# --- Figur und Last ---------------------------------------------------------------
+
+## Der Insulaner: Stiefel und Hose, Kittel mit Schärpe, Arme, Kopf, Hut in Form und Farbe des Volks.
+static func figure(col: Color, shape: String) -> ArrayMesh:
+	var st := _begin()
+	var dark := col.darkened(0.25)
+	for side in [-1.0, 1.0]:
+		var part := 1.0 if side < 0.0 else 2.0
+		add(st, box(Vector3(0.024, 0.04, 0.026)), at(side * 0.017, 0.04, 0.0), TROUSERS, part, 0.06)
+		add(st, box(Vector3(0.027, 0.02, 0.036)), at(side * 0.017, 0.01, 0.004), BOOT, part, 0.06)
+		var arm := 3.0 if side < 0.0 else 4.0
+		add(st, box(Vector3(0.016, 0.046, 0.018)), at(side * 0.043, 0.104, 0.0), TUNIC.darkened(0.06), arm, 0.126)
+		add(st, box(Vector3(0.015, 0.014, 0.016)), at(side * 0.043, 0.075, 0.0), SKIN, arm, 0.126)
+	add(st, cyl(0.027, 0.041, 0.075), at(0, 0.094, 0), TUNIC)
+	add(st, cyl(0.0375, 0.041, 0.016), at(0, 0.072, 0), col)
+	add(st, cyl(0.014, 0.018, 0.012), at(0, 0.136, 0), SKIN.darkened(0.12))
+	add(st, ball(0.029), at(0, 0.164, 0), SKIN)
+	add(st, box(Vector3(0.008, 0.008, 0.01)), at(0, 0.162, 0.029), SKIN.darkened(0.1))
+	match shape:
+		"circle":
+			add(st, cyl(0.046, 0.048, 0.008, 8), at(0, 0.187, 0), col)
+			add(st, cyl(0.02, 0.026, 0.024, 8), at(0, 0.202, 0), dark)
+		"triangle":
+			add(st, cyl(0.0, 0.043, 0.066, 5), at(0, 0.217, 0), col)
+			add(st, cyl(0.044, 0.044, 0.006, 5), at(0, 0.185, 0), dark)
+		"diamond":
+			add(st, cyl(0.0, 0.041, 0.044, 4), at(0, 0.214, 0, Vector3(0, PI * 0.25, 0)), col)
+			add(st, cyl(0.041, 0.02, 0.018, 4), at(0, 0.184, 0, Vector3(0, PI * 0.25, 0)), dark)
+		_:
+			add(st, box(Vector3(0.07, 0.012, 0.07)), at(0, 0.188, 0), dark)
+			add(st, box(Vector3(0.05, 0.03, 0.05)), at(0, 0.208, 0), col)
+	return _end(st)
+
+
+## Was ein Insulaner trägt (über dem Kopf): Stamm, Ziegel, Wollballen, Garbe, Erzbrocken.
+static func load_mesh(r: int) -> ArrayMesh:
+	var st := _begin()
+	var c: Color = LOAD_COLORS[r]
+	match r:
+		Res.WOOD:
+			add(st, cyl(0.017, 0.017, 0.12, 6), at(0, 0.017, 0, Vector3(0, 0, PI * 0.5)), c)
+			add(st, cyl(0.0175, 0.0175, 0.004, 6), at(0.06, 0.017, 0, Vector3(0, 0, PI * 0.5)), c.lightened(0.35))
+			add(st, cyl(0.0175, 0.0175, 0.004, 6), at(-0.06, 0.017, 0, Vector3(0, 0, PI * 0.5)), c.lightened(0.35))
+		Res.BRICK:
+			add(st, box(Vector3(0.06, 0.022, 0.034)), at(0, 0.011, 0), c)
+			add(st, box(Vector3(0.06, 0.022, 0.034)), at(0.006, 0.034, 0, Vector3(0, 0.3, 0)), c.lightened(0.08))
+		Res.WOOL:
+			add(st, ball(0.03, 6, 3), at(0, 0.026, 0), c)
+			add(st, ball(0.022, 5, 3), at(0.028, 0.02, 0.004), c.darkened(0.05))
+			add(st, ball(0.02, 5, 3), at(-0.026, 0.018, -0.004), c.darkened(0.03))
+		Res.GRAIN:
+			add(st, cyl(0.03, 0.014, 0.07, 6), at(0, 0.035, 0), c)
+			add(st, cyl(0.016, 0.016, 0.01, 6), at(0, 0.022, 0), Color("#8a5d3a"))
+		_:
+			add(st, ball(0.03, 5, 2), at(0, 0.024, 0), c)
+			add(st, ball(0.018, 4, 2), at(0.022, 0.016, 0.01), c.lightened(0.12))
+	return _end(st)
+
+
+# --- Landschaft -------------------------------------------------------------------
+
+static func pine() -> ArrayMesh:
+	var st := _begin()
+	# Hoher Stamm: Wer am Baum arbeitet, bleibt unter der Krone sichtbar.
+	add(st, cyl(0.16, 0.26, 2.2, 5), at(0, 1.1, 0), Color("#6a4a33"))
+	var greens: Array = [Color("#4f6f45"), Color("#587a4b"), Color("#648853")]
+	for k in 3:
+		add(st, cyl(0.0, 1.3 - k * 0.33, 1.8 - k * 0.2, 6), at(0, 2.7 + k * 1.0, 0, Vector3(0, k * 0.5, 0)), greens[k])
+	return _end(st)
+
+
+static func leafy() -> ArrayMesh:
+	var st := _begin()
+	add(st, cyl(0.18, 0.28, 1.7, 5), at(0, 0.85, 0), Color("#735238"))
+	add(st, ball(1.35, 6, 3), at(0, 2.7, 0, Vector3.ZERO, Vector3(1, 0.85, 1)), Color("#7d9a56"))
+	add(st, ball(0.95, 5, 3), at(0.75, 3.3, 0.3), Color("#8caa62"))
+	add(st, ball(0.85, 5, 3), at(-0.7, 3.05, -0.35), Color("#6f8c4c"))
+	return _end(st)
+
+
+static func stump() -> ArrayMesh:
+	var st := _begin()
+	add(st, cyl(0.24, 0.3, 0.32, 6), at(0, 0.16, 0), Color("#6a4a33"))
+	add(st, cyl(0.235, 0.235, 0.02, 6), at(0, 0.33, 0), Color("#d7b98a"))
+	return _end(st)
+
+
+## Felsgruppe mit Erzadern (grau, wenige warme Flecken; keine Kristalle).
+static func rock() -> ArrayMesh:
+	var st := _begin()
+	var greys: Array = [Color("#908f8a"), Color("#a3a19b"), Color("#7d7c78")]
+	add(st, ball(1.25, 5, 3), at(0, 0.55, 0, Vector3(0.2, 0.4, 0.1), Vector3(1.1, 0.9, 0.95)), greys[0])
+	add(st, ball(0.85, 5, 2), at(1.0, 0.4, 0.55, Vector3(0, 1.0, 0.3)), greys[1])
+	add(st, ball(0.7, 4, 2), at(-0.95, 0.3, 0.6, Vector3(0.3, 0.2, 0)), greys[2])
+	add(st, ball(0.5, 4, 2), at(0.2, 0.2, 1.15), greys[1])
+	add(st, box(Vector3(0.3, 0.22, 0.24)), at(0.55, 1.05, 0.5, Vector3(0.5, 0.6, 0.2)), Color("#b3836a"))
+	add(st, box(Vector3(0.24, 0.2, 0.2)), at(-0.5, 0.95, 0.45, Vector3(0.2, 0.3, 0.6)), Color("#b3836a"))
+	return _end(st)
+
+
+## Lehmgrube: flacher roter Wall mit Mulde, ein Stapel Ziegel.
+static func clay() -> ArrayMesh:
+	var st := _begin()
+	add(st, cyl(1.25, 1.7, 0.3, 7), at(0, 0.13, 0), Color("#ad6d57"))
+	add(st, cyl(0.95, 0.75, 0.1, 7), at(0, 0.3, 0), Color("#8f5644"))
+	for k in 3:
+		add(st, box(Vector3(0.5, 0.2, 0.28)), at(1.25 + (0.12 if k == 2 else 0.0), 0.1 + (0.2 if k == 2 else 0.0), -0.3 + (k % 2) * 0.34), Color("#b9684d").lightened(0.06 * k))
+	return _end(st)
+
+
+## Wildkorn: ein Büschel goldener Halme.
+static func grain() -> ArrayMesh:
+	var st := _begin()
+	for k in 7:
+		var a := k * 0.9
+		var r := 0.15 + 0.1 * (k % 3)
+		add(st, cyl(0.02, 0.09, 0.9, 4), at(cos(a) * r * 2.2, 0.45, sin(a) * r * 2.2, Vector3(sin(a) * 0.25, 0, cos(a) * 0.25)), Color("#dcbb66").darkened(0.05 * (k % 3)))
+		add(st, ball(0.11, 4, 2), at(cos(a) * r * 2.8, 0.95, sin(a) * r * 2.8, Vector3.ZERO, Vector3(1, 1.7, 1)), Color("#edce83"))
+	return _end(st)
+
+
+static func sheep(st: SurfaceTool, x: float, z: float, yaw: float) -> void:
+	var xf := Transform3D(Basis.from_euler(Vector3(0, yaw, 0)), Vector3(x, 0, z))
+	add(st, ball(0.36, 6, 3), xf * at(0, 0.5, 0, Vector3.ZERO, Vector3(0.9, 0.85, 1.25)), Color("#f1ead6"))
+	add(st, ball(0.17, 5, 2), xf * at(0, 0.62, 0.48), Color("#4a3d33"))
+	for sx in [-0.16, 0.16]:
+		for sz in [-0.22, 0.22]:
+			add(st, box(Vector3(0.08, 0.3, 0.08)), xf * at(sx, 0.15, sz), Color("#4a3d33"))
+
+
+# --- Gebäude ----------------------------------------------------------------------
+
+static func building(type: String, col: Color) -> ArrayMesh:
+	var key := "%s|%s" % [type, col.to_html()]
+	if not _cache.has(key):
+		var st := _begin()
+		match type:
+			"dorfplatz":
+				_hall(st, col)
+			"huette":
+				_hut(st, col)
+			"lager":
+				_store(st, col)
+			"acker":
+				_field(st)
+			_:
+				_pen(st)
+		_cache[key] = _end(st)
+	return _cache[key]
+
+
+static func _frame(st: SurfaceTool, w: float, d: float, h: float, y: float) -> void:
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			add(st, box(Vector3(0.16, h, 0.16)), at(sx * w * 0.5, y + h * 0.5, sz * d * 0.5), BEAM)
+	for sz in [-1.0, 1.0]:
+		add(st, box(Vector3(w + 0.16, 0.14, 0.16)), at(0, y + h - 0.07, sz * d * 0.5), BEAM)
+
+
+static func _hut(st: SurfaceTool, col: Color) -> void:
+	add(st, box(Vector3(2.9, 0.3, 2.5)), at(0, 0.15, 0), STONE)
+	add(st, box(Vector3(2.5, 1.35, 2.1)), at(0, 0.97, 0), WALL)
+	_frame(st, 2.5, 2.1, 1.35, 0.3)
+	add(st, box(Vector3(0.7, 1.05, 0.1)), at(-0.35, 0.83, 1.06), BEAM.darkened(0.15))
+	add(st, box(Vector3(0.5, 0.45, 0.08)), at(0.65, 1.1, 1.06), Color("#f3d79a"))
+	_roof(st, 1.62, 3.2, 1.5, 3.1, col)
+	add(st, box(Vector3(0.4, 1.0, 0.4)), at(0.8, 2.4, -0.5), STONE.darkened(0.12))
+
+
+static func _hall(st: SurfaceTool, col: Color) -> void:
+	add(st, box(Vector3(5.4, 0.4, 4.2)), at(0, 0.2, 0), STONE)
+	add(st, box(Vector3(1.6, 0.2, 0.9)), at(0, 0.1, 2.4), STONE.darkened(0.06))
+	add(st, box(Vector3(4.8, 1.9, 3.5)), at(0, 1.35, 0), WALL)
+	_frame(st, 4.8, 3.5, 1.9, 0.4)
+	add(st, box(Vector3(0.16, 1.9, 0.12)), at(-1.2, 1.35, 1.76), BEAM)
+	add(st, box(Vector3(0.16, 1.9, 0.12)), at(1.2, 1.35, 1.76), BEAM)
+	add(st, box(Vector3(1.1, 1.5, 0.12)), at(0, 1.15, 1.77), BEAM.darkened(0.2))
+	for sx in [-1.9, 1.9]:
+		add(st, box(Vector3(0.55, 0.6, 0.08)), at(sx, 1.55, 1.77), Color("#f3d79a"))
+	_roof(st, 2.3, 5.0, 2.1, 5.6, col)
+	# Glockentürmchen mit spitzem Dach und Fahne.
+	add(st, box(Vector3(1.0, 1.5, 1.0)), at(0, 4.1, 0), WALL.darkened(0.04))
+	add(st, cyl(0.0, 1.0, 1.3, 4), at(0, 5.5, 0, Vector3(0, PI * 0.25, 0)), col.darkened(0.12))
+	add(st, box(Vector3(0.07, 1.5, 0.07)), at(0, 6.8, 0), BEAM)
+	add(st, box(Vector3(0.9, 0.5, 0.04)), at(0.48, 7.2, 0), col.lightened(0.1))
+	# Vorrat neben dem Tor: Kisten und Fass.
+	add(st, box(Vector3(0.7, 0.7, 0.7)), at(-2.2, 0.75, 2.2, Vector3(0, 0.3, 0)), WOOD_LIGHT)
+	add(st, box(Vector3(0.55, 0.55, 0.55)), at(-2.25, 1.37, 2.15, Vector3(0, 0.7, 0)), WOOD_LIGHT.lightened(0.1))
+	add(st, cyl(0.32, 0.32, 0.8, 7), at(2.2, 0.8, 2.2), Color("#8a6444"))
+
+
+static func _store(st: SurfaceTool, col: Color) -> void:
+	add(st, box(Vector3(3.2, 0.14, 2.8)), at(0, 0.07, 0), Color("#b9a98a"))
+	for sx in [-1.4, 1.4]:
+		for sz in [-1.2, 1.2]:
+			add(st, box(Vector3(0.2, 2.1 if sz < 0 else 1.6, 0.2)), at(sx, 1.05 if sz < 0 else 0.8, sz), BEAM)
+	add(st, box(Vector3(3.5, 0.16, 3.2)), at(0, 2.02, 0, Vector3(0.2, 0, 0)), STRAW)
+	add(st, box(Vector3(3.5, 0.1, 0.3)), at(0, 1.73, 1.56, Vector3(0.2, 0, 0)), col)
+	for k in 3:
+		add(st, cyl(0.24, 0.24, 2.0, 6), at(-0.3 + k * 0.5, 0.38, -0.5, Vector3(PI * 0.5, 0, 0)), Color("#8a5d3a").lightened(0.06 * k))
+	for k in 2:
+		add(st, cyl(0.24, 0.24, 2.0, 6), at(-0.05 + k * 0.5, 0.8, -0.5, Vector3(PI * 0.5, 0, 0)), Color("#96684a"))
+	add(st, box(Vector3(0.7, 0.6, 0.7)), at(-0.85, 0.44, 0.65), WOOD_LIGHT)
+	add(st, ball(0.36, 5, 3), at(0.95, 0.42, 0.7, Vector3.ZERO, Vector3(1, 1.2, 1)), Color("#d8c9a2"))
+
+
+static func _field(st: SurfaceTool) -> void:
+	add(st, box(Vector3(4.6, 0.12, 4.0)), at(0, 0.06, 0), SOIL)
+	for k in 6:
+		var z := -1.6 + k * 0.64
+		add(st, box(Vector3(4.2, 0.12, 0.3)), at(0, 0.16, z), SOIL.darkened(0.12))
+		add(st, box(Vector3(4.1, 0.62, 0.2)), at(0, 0.5, z), Color("#dcbb66") if k % 2 == 0 else Color("#e6c777"))
+	for sx in [-2.3, 2.3]:
+		for sz in [-2.0, 2.0]:
+			add(st, box(Vector3(0.14, 0.7, 0.14)), at(sx, 0.35, sz), BEAM)
+	# Vogelscheuche.
+	add(st, box(Vector3(0.1, 1.7, 0.1)), at(1.7, 0.85, -1.5), BEAM)
+	add(st, box(Vector3(1.0, 0.1, 0.1)), at(1.7, 1.3, -1.5), BEAM)
+	add(st, box(Vector3(0.5, 0.55, 0.2)), at(1.7, 1.15, -1.5), Color("#b9684d"))
+	add(st, ball(0.2, 5, 3), at(1.7, 1.72, -1.5), STRAW)
+	add(st, cyl(0.0, 0.3, 0.26, 6), at(1.7, 1.98, -1.5), STRAW.darkened(0.2))
+
+
+static func _pen(st: SurfaceTool) -> void:
+	add(st, cyl(2.5, 2.6, 0.1, 10), at(0, 0.05, 0), Color("#a9bf7c"))
+	var n := 10
+	for k in n:
+		var a := TAU * k / n
+		var b := TAU * (k + 1) / n
+		var p := Vector3(cos(a) * 2.4, 0, sin(a) * 2.4)
+		var q := Vector3(cos(b) * 2.4, 0, sin(b) * 2.4)
+		add(st, box(Vector3(0.14, 0.85, 0.14)), at(p.x, 0.42, p.z), BEAM)
+		if k == 2:
+			continue  # Tor
+		var mid := (p + q) * 0.5
+		var yaw := atan2(-(q.z - p.z), q.x - p.x)
+		for y in [0.35, 0.65]:
+			add(st, box(Vector3(p.distance_to(q), 0.08, 0.06)), at(mid.x, y, mid.z, Vector3(0, yaw, 0)), WOOD_LIGHT)
+	sheep(st, -0.7, 0.3, 0.6)
+	sheep(st, 0.8, -0.6, 2.4)
+	sheep(st, 0.3, 1.1, 4.0)
+	add(st, box(Vector3(1.0, 0.26, 0.4)), at(-1.0, 0.18, -1.2, Vector3(0, 0.5, 0)), WOOD_LIGHT.darkened(0.1))
+
+
+## Baugerüst: Grundriss aus Steinen, vier Stangen, Querholz. r = Radius des Gebäudes.
+static func scaffold(r: float) -> ArrayMesh:
+	var key := "scaffold|%.2f" % r
+	if not _cache.has(key):
+		var st := _begin()
+		var s := r * 0.72
+		for k in 8:
+			var a := TAU * k / 8.0
+			add(st, box(Vector3(0.42, 0.2, 0.3)), at(cos(a) * s * 1.15, 0.1, sin(a) * s * 1.15, Vector3(0, -a, 0)), STONE.darkened(0.05 * (k % 3)))
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				add(st, cyl(0.07, 0.09, 2.6, 5), at(sx * s, 1.3, sz * s), WOOD_LIGHT)
+		for sz in [-1.0, 1.0]:
+			add(st, box(Vector3(s * 2.0 + 0.3, 0.08, 0.16)), at(0, 1.7, sz * s), WOOD_LIGHT.lightened(0.1))
+		add(st, box(Vector3(0.16, 0.08, s * 2.0 + 0.3)), at(-s, 2.3, 0), WOOD_LIGHT.lightened(0.1))
+		_cache[key] = _end(st)
+	return _cache[key]
+
+
+## Flacher Ring am Boden (Zeiger auf ein Ziel, Grundriss beim Bauen).
+static func ring(r: float, width: float, seg := 28) -> ArrayMesh:
+	var st := _begin()
+	for k in seg:
+		var a := TAU * k / seg
+		var b := TAU * (k + 1) / seg
+		var p0 := Vector3(cos(a) * r, 0, sin(a) * r)
+		var p1 := Vector3(cos(b) * r, 0, sin(b) * r)
+		var q0 := Vector3(cos(a) * (r + width), 0, sin(a) * (r + width))
+		var q1 := Vector3(cos(b) * (r + width), 0, sin(b) * (r + width))
+		st.set_color(Color.WHITE)
+		for v in [p0, q1, q0, p0, p1, q1]:
+			st.add_vertex(v)
+	return _end(st)

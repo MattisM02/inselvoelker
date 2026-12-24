@@ -1,5 +1,10 @@
 # Aufbau (dritter Modus, Vorschau)
 
+> **Abgelöst (24.12.2026):** Mattis will den Aufbau als eigenes Spiel in Bodenperspektive ohne Wasser und ohne
+> Sechseckbrett. Konzept und Stand: `docs/aufbau_neu.md`. Was hier steht, beschreibt den alten Aufbau auf dem
+> Brett; er ist nur noch über „Online hosten“ (mit `--dev`) erreichbar und wird gelöscht, sobald Online, Speichern,
+> Computer und Handel ins Dorf übernommen sind.
+
 Arbeitsname „Aufbau“ (den endgültigen Namen wählt Mattis). Eigener Modus in Inselvölkers Welt: dasselbe Brett,
 aber niemand würfelt – Insulaner gehen sichtbar aufs Feld und tragen Rohstoffe heim, alle bauen gleichzeitig.
 Stand Phase 3 (24.12.2026): gegen Computer und online mit mehreren Menschen. Noch nicht im normalen Menü.
