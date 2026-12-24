@@ -355,9 +355,10 @@ static func _beine(st: SurfaceTool, a: Dictionary) -> void:
 		var x: float = float(e[0]) * float(a.breit)
 		var z: float = e[1]
 		var dick: float = e[4]
-		N.teil(st, N.box(d * 1.3, h * 0.5 + 0.06, d * 1.4 * dick), N.at(x, h * 0.75 + 0.02, z), fell.darkened(0.08), e[2], N.MASKE_STOFF)
-		N.teil(st, N.box(d, h * 0.5 - huf + 0.01, d), N.at(x, h * 0.25 + huf * 0.5, z), bein, e[3])
-		N.teil(st, N.box(d * 1.15, huf, d * 1.3), N.at(x, huf * 0.5, z + d * 0.08), HUF, e[3])
+		# Beine als verjüngte Säulen statt Kästen: oben kräftig (hinten mit Keule), zum Huf hin schlank.
+		N.teil(st, N.cyl(d * 0.84, d * 0.6, h * 0.5 + 0.06, 5), N.at(x, h * 0.75 + 0.02, z, Vector3.ZERO, Vector3(1.0, 1.0, dick)), fell.darkened(0.08), e[2], N.MASKE_STOFF)
+		N.teil(st, N.cyl(d * 0.58, d * 0.46, h * 0.5 - huf + 0.01, 5), N.at(x, h * 0.25 + huf * 0.5, z), bein, e[3])
+		N.teil(st, N.cyl(d * 0.52, d * 0.7, huf, 5), N.at(x, huf * 0.5, z + d * 0.08), HUF, e[3])
 
 
 static func _hals_kopf(st: SurfaceTool, a: Dictionary) -> void:
@@ -375,13 +376,14 @@ static func _hals_kopf(st: SurfaceTool, a: Dictionary) -> void:
 	var schn: Vector3 = a.schnauze
 	var kxf := Transform3D(Basis.from_euler(Vector3(float(a.kopf_w), 0, 0)), kp)
 	var schn_f: Color = a.schnauze_f if a.schnauze_f != null else fell.lightened(0.12)
-	N.teil(st, N.box(kopf.x, kopf.y, kopf.z), kxf * N.at(0, 0, kopf.z * 0.28), fell.lightened(0.03), KOPF, N.MASKE_STOFF)
+	# Kopf als facettierter Ballen, Schnauze als verjüngter Kegelstumpf (weicher und freundlicher als Kästen).
+	N.teil(st, N.ball(1.0, 6, 3), kxf * N.at(0, 0, kopf.z * 0.28, Vector3.ZERO, Vector3(kopf.x * 0.6, kopf.y * 0.6, kopf.z * 0.62)), fell.lightened(0.03), KOPF, N.MASKE_STOFF)
 	var sz := kopf.z * 0.78 + schn.z * 0.5 - 0.01
 	var sy := -(kopf.y - schn.y) * 0.5
-	N.teil(st, N.box(schn.x, schn.y, schn.z), kxf * N.at(0, sy, sz), schn_f, KOPF)
-	N.teil(st, N.box(schn.x * 0.72, schn.y * 0.5, 0.02), kxf * N.at(0, sy + schn.y * 0.22, sz + schn.z * 0.5), a.nase, KOPF)
+	N.teil(st, N.cyl(schn.x * 0.44, schn.x * 0.6, schn.z * 1.2, 5), kxf * N.at(0, sy, sz, Vector3(PI * 0.5, 0, 0), Vector3(1.0, 1.0, schn.y / maxf(0.001, schn.x))), schn_f, KOPF)
+	N.teil(st, N.box(schn.x * 0.6, schn.y * 0.42, 0.02), kxf * N.at(0, sy + schn.y * 0.16, sz + schn.z * 0.6), a.nase, KOPF)
 	if a.blesse:
-		N.teil(st, N.box(kopf.x * 0.36, 0.012, kopf.z * 0.9 + schn.z * 0.7), kxf * N.at(0, kopf.y * 0.5, kopf.z * 0.5, Vector3(0.12, 0, 0)), WEISS, KOPF)
+		N.teil(st, N.box(kopf.x * 0.36, 0.012, kopf.z * 0.9 + schn.z * 0.7), kxf * N.at(0, kopf.y * 0.56, kopf.z * 0.5, Vector3(0.12, 0, 0)), WEISS, KOPF)
 	if a.bart:
 		N.teil(st, N.box(0.03, 0.09, 0.035), kxf * N.at(0, sy - schn.y * 0.5 - 0.04, sz - schn.z * 0.2), fell.darkened(0.12), KOPF)
 	if a.maehne != null:
@@ -389,7 +391,7 @@ static func _hals_kopf(st: SurfaceTool, a: Dictionary) -> void:
 		N.teil(st, N.box(kopf.x * 0.5, 0.04, kopf.z * 0.5), kxf * N.at(0, kopf.y * 0.52, kopf.z * 0.12), a.maehne, KOPF)
 	for side in [1.0, -1.0]:
 		var s: float = side
-		N.teil(st, N.box(0.02, kopf.y * 0.22, kopf.y * 0.22), kxf * N.at(s * kopf.x * 0.5, kopf.y * 0.14, kopf.z * 0.42), AUGE, KOPF)
+		N.teil(st, N.box(0.03, kopf.y * 0.22, kopf.y * 0.22), kxf * N.at(s * kopf.x * 0.565, kopf.y * 0.14, kopf.z * 0.42), AUGE, KOPF)
 		var ohr: Vector2 = a.ohr
 		var ow: float = a.ohr_w
 		N.teil(st, N.box(ohr.y, ohr.x, 0.025), kxf * N.at(s * (kopf.x * 0.4 + sin(ow) * ohr.x * 0.5), kopf.y * 0.42 + cos(ow) * ohr.x * 0.5, 0.0, Vector3(0, 0, -ow * s)), fell.darkened(0.12), OHREN, N.MASKE_STOFF)
