@@ -37,8 +37,6 @@ var reduced := false
 const FigRig = preload("res://scripts/aufbau/inhalt/figuren/fig_rig.gd")
 const FigNetz = preload("res://scripts/aufbau/inhalt/figuren/fig_netz.gd")
 const FigPosen = preload("res://scripts/aufbau/inhalt/figuren/fig_posen.gd")
-## Der Schlag einer Arbeit fällt bei 0,60 bis 0,66 des Durchlaufs: dann fliegen Späne und der Baum ruckt.
-const IMPACT := 0.63
 const CHIPS := {"tree": Color("#c9a877"), "rock": Color("#b9b6ae"), "clay": Color("#c58a70"), "grain": Color("#e3c87a"), "schaf": Color("#f1ead6")}
 const BIRDS := 7
 const Wetter = preload("res://scripts/aufbau/inhalt/wetter/wetter.gd")
@@ -600,9 +598,10 @@ func _update_people(alpha: float, delta: float) -> void:
 			_restage(nd)
 			if mode == DMesh.MODE_CHOP:
 				shake[int(isl.t)] = float(fig.takt)
-			# Späne, Splitter, Staub genau im Aufprall.
-			if last < IMPACT * TAU and float(fig.takt) >= IMPACT * TAU:
-				puff(Vector3(nd.x, ground(nd.x, nd.z) + 0.7, nd.z).lerp(pos + Vector3(0, 0.7, 0), 0.35), CHIPS.get(str(nd.kind), Color.WHITE), 3)
+			# Späne, Splitter, Staub genau im Aufprall: Die Figuren-Bibliothek sagt, wann und wo das Werkzeug aufkommt.
+			if not FigPosen.SCHRITT.has(nr) and not FigPosen.ereignisse(nr, last, last + float(FigPosen.TEMPO[nr]) * delta).is_empty():
+				var hit: Vector3 = FigPosen.TREFFER.get(nr, Vector3(0.0, 0.7, 0.6))
+				puff(pos + Basis.from_euler(Vector3(0, yaw, 0)) * hit, CHIPS.get(str(nd.kind), Color.WHITE), 3)
 		var still := reduced and not (st == "work")
 		var custom := Color(0.0 if still else float(fig.takt), nr, fmod(id * 0.37, 1.0),
 			float(fig.old) + float(fig.mix) if float(fig.mix) > 0.0 and not reduced else 0.0)
@@ -658,7 +657,7 @@ func _shake_trees(shake: Dictionary) -> void:
 		_shaken[id] = true
 		var xf := _node_xf(nd)
 		# Der Ruck folgt dem Axthieb: stark im Aufprall, dann klingt er ab.
-		var since := fposmod(float(shake[id]) / TAU - IMPACT, 1.0)
+		var since := fposmod(float(shake[id]) / TAU - float(FigPosen.AUFPRALL[FigPosen.AXT]), 1.0)
 		var hit := exp(-since * 8.0)
 		xf.basis = Basis(Vector3(1, 0, 0.3).normalized(), sin(_clock * 31.0) * 0.03 * hit) * xf.basis
 		_node_set(int(id), BiProps.VOLL, xf)

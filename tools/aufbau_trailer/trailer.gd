@@ -544,7 +544,8 @@ func _arbeit(biom: String, art: String, tat: String, abstand: float, gleich: boo
 	schar.setze(id, _auf(ort.x, ort.z), atan2(fall.x, fall.z))
 	schar.spiele(id, tat)
 	var tempo: float = FigSchar.P.TEMPO[schar.taetigkeit(id)] * schar._figuren[id].tempo
-	schar.takt(id, fposmod((0.63 - 0.45 * tempo / TAU) * TAU, TAU))
+	# Der Aufprall der Tätigkeit (Figuren-Bibliothek) fällt 0,45 s nach dem Schnitt.
+	schar.takt(id, fposmod((float(FigSchar.P.AUFPRALL.get(schar.taetigkeit(id), 0.63)) - 0.45 * tempo / TAU) * TAU, TAU))
 	# Ein Zweiter trägt im Hintergrund vorbei.
 	var t2 := schar.insulaner(farbe, "triangle")
 	var seitlich := q.global_position + quer * -5.5
