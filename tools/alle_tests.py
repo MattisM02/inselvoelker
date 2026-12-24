@@ -133,6 +133,8 @@ REIHEN = [
      "Aufbau-Inhalt: Biom-Bibliothek"),
     ("aufbau_figuren", ["-s", "res://scripts/aufbau/inhalt/figuren/figuren_test.gd"], 600, True, 1, False,
      "Aufbau-Inhalt: Figuren-Bibliothek"),
+    ("aufbau_helden", ["-s", "res://scripts/aufbau/inhalt/helden/helden_test.gd"], 600, True, 1, False,
+     "Aufbau-Inhalt: Helden-Bibliothek (Anführer je Volk)"),
     ("aufbau_dekor", ["res://tests/aufbau_dekor_test.tscn"], 600, True, 1, False,
      "Aufbau-Inhalt: Dekor-Bibliothek"),
     ("aufbau_wetter", ["res://tests/aufbau_wetter_test.tscn"], 600, True, 1, False,

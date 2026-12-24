@@ -24,6 +24,8 @@ const STEP := 1.0 / DGame.TICKS_PER_SECOND
 const BOT_DEVICE := -10
 ## Kamera: Rechenmodell in d_kamera.gd (world.kam), Eingaben in d_steuerung.gd.
 const DSteuerung = preload("res://scripts/dorf/d_steuerung.gd")
+## Ton-Bus des Dorfs: Der Kern meldet, was geschieht; der Bus entscheidet, wie es klingt (scripts/dorf/ton/LIESMICH.md).
+const DorfTon = preload("res://scripts/dorf/ton/dorf_ton.gd")
 const HELP_LINES: Array = [
 	"Aufbau (Vorschau): Baue auf der Lichtung ein Dorf. Zeige auf Baum, Fels, Lehmgrube oder Korn und schicke einen freien Insulaner; er trägt den Rohstoff ins Lager.",
 	"Bauen: Gebäude in der Leiste wählen, Platz zeigen, setzen. Bezahlt wird sofort, ein Insulaner baut fertig.",
@@ -41,6 +43,7 @@ var game: DGame
 var world: DWorld
 var hud: DHud
 var steuerung: DSteuerung
+var ton: DorfTon
 var me := 0
 ## Computer-Dörfer: Platz -> DBot (d_bot.gd).
 var bots := {}
@@ -68,6 +71,23 @@ var resumed := false
 ## Zuletzt gewähltes Schmuckteil (dort steht die Wahl, wenn die Tafel wieder aufgeht).
 var _last_decor := ""
 
+# --- Geteilter Bildschirm (zwei Menschen an einem Rechner) --------------------------
+# Die zweite Bildhälfte ist ein eigener DScreen („pane“), der Partie, Welt und Ton dieses Bildschirms mitbenutzt:
+# eigener Blick in der Welt (world.add_view), eigene Leiste, eigene Kamerasteuerung, eigene Geräte.
+## Gerät der zweiten Hälfte, solange noch niemand beigetreten ist: Die erste Taste eines anderen Geräts übernimmt.
+const WAITING := -20
+## Bei der zweiten Hälfte: der Bildschirm, der die Partie führt (sonst null).
+var host = null
+## Beim führenden Bildschirm: die zweite Hälfte (sonst null).
+var pane = null
+## Blick in der Welt (0 = der erste).
+var blick := 0
+## Geräte dieser Hälfte; leer = alle (allein am Rechner).
+var devices: Array = []
+## Bildhälfte: Fläche im Fenster und Maßstab der Oberfläche darin (leer = ganzes Fenster).
+var _half := {}
+var _split_layer: CanvasLayer
+
 
 func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	seats = seat_list
@@ -79,6 +99,7 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 			human = s
 			_device = int(s.get("device", InputRouter.KEYBOARD))
 			break
+	# Ein zweiter Mensch am selben Rechner spielt in der anderen Bildhälfte (sein Gerät meldet sich mit einer Taste).
 	# Liegt ein Dorf im Spielstand, geht es dort weiter („Neu starten“ in der Pause beginnt ein neues).
 	var doc: Dictionary = {} if bool(opts.get("fresh", false)) else DSave.read()
 	var view: Dictionary = {}
@@ -94,6 +115,12 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 				var seat: Dictionary = (s as Dictionary).duplicate()
 				seat["device"] = BOT_DEVICE if bool(seat.get("bot", false)) else _device
 				seats.append(seat)
+			var humans := 0
+			for seat in seats:
+				if not bool(seat.bot):
+					humans += 1
+					if humans == 2:
+						seat["device"] = WAITING
 	else:
 		if seats.is_empty():
 			seats = [{"people": "bergvolk", "bot": false}]
@@ -107,12 +134,18 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 	for p in mini(seats.size(), game.players.size()):
 		if bool(seats[p].get("bot", false)):
 			bots[p] = DBot.new(game, p, str(seats[p].get("level", "medium")))
+	var me2 := -1
 	for p in mini(seats.size(), game.players.size()):
 		if not bool(seats[p].get("bot", false)):
+			if me2 == -2:
+				me2 = p
+				break
 			me = p
-			break
+			me2 = -2
 	_saved_tick = game.tick
 	_begin()
+	if me2 >= 0 and not online():
+		_open_pane(me2, int(seats[me2].get("device", WAITING)))
 	steuerung.home = game.players[me].start
 	world.cam_at = game.players[me].start
 	world._place_camera(true)
@@ -155,20 +188,34 @@ func _begin() -> void:
 	world.build(game)
 	_canvas = CanvasLayer.new()
 	add_child(_canvas)
+	_make_ui(_canvas)
+	game.event.connect(_on_game_event)
+	ton = DorfTon.new()
+	add_child(ton)
+	ton.verbinde(game, me)
+	world.figur.connect(ton.melde_figur)
+	_listen()
+
+
+## Leiste und Kamerasteuerung dieser Bildhälfte (unter parent: CanvasLayer oder die Bildhälfte).
+func _make_ui(parent: Node) -> void:
 	hud = DHud.new()
 	hud.game = game
 	hud.me = me
 	hud.device_kind = "keyboard" if _device == InputRouter.KEYBOARD else "pad"
 	hud.pad_kind = InputRouter.device_kind(_device)
 	hud.reticle = true
-	_canvas.add_child(hud)
+	parent.add_child(hud)
 	steuerung = DSteuerung.new()
-	steuerung.kam = world.kam
+	steuerung.kam = world.view_kam(blick)
 	steuerung.view = func() -> Vector2: return hud.size
-	steuerung.covered = _no_ground_click
-	steuerung.ground_at = world.ground_at
+	steuerung.covered = func(pos: Vector2) -> bool: return _no_ground_click(_local(pos))
+	steuerung.ground_at = func(pos: Vector2) -> Variant: return world.ground_at(_local(pos), blick)
+	steuerung.devices = devices
 	add_child(steuerung)
-	game.event.connect(_on_game_event)
+
+
+func _listen() -> void:
 	InputRouter.pressed.connect(_on_pressed)
 	InputRouter.released.connect(_on_released)
 	InputRouter.pointer_moved.connect(_on_pointer)
@@ -176,8 +223,112 @@ func _begin() -> void:
 	InputRouter.pointer_drag.connect(_on_drag)
 	InputRouter.camera_home.connect(_on_camera_home)
 	InputRouter.touch_gesture.connect(_on_touch_gesture)
-	Audio.attach(null)
-	Audio.set_music(music_mood())
+	if host == null:
+		Audio.attach(null)
+		Audio.set_music(music_mood())
+
+
+# --- Geteilter Bildschirm -------------------------------------------------------------
+
+## Öffnet die zweite Bildhälfte für den Platz p (Gerät device oder WAITING) und teilt das Bild.
+func _open_pane(p: int, device: int) -> void:
+	if device == _device:
+		device = WAITING
+	devices = [_device]
+	steuerung.devices = devices
+	pane = get_script().new()
+	pane.host = self
+	pane.game = game
+	pane.world = world
+	pane.ton = ton
+	pane.me = p
+	pane.settings = settings
+	pane._device = device
+	pane.devices = [device]
+	pane.blick = world.add_view(game.players[p].start)
+	pane.name = &"Pane"
+	add_child(pane)
+	pane._make_ui(pane)
+	pane.steuerung.home = game.players[p].start
+	pane.hud.waiting = device == WAITING
+	pane._listen()
+	_split()
+
+
+## Zwei Bildhälften nebeneinander: Jede zeigt ihren Blick und ihre Leiste. Die Oberfläche wird so verkleinert, dass
+## die feste Leiste ganz hineinpasst (Knöpfe bleiben in der Hälfte, wo sie sind).
+func _split() -> void:
+	var full: Vector2 = get_viewport().get_visible_rect().size
+	var w := floorf(full.x * 0.5) - 2.0
+	var n := hud.slots.size()
+	var bar := n * DHud.SLOT.x + (n - 1) * DHud.SLOT_GAP + 40.0
+	var top := DHud.WAPPEN.end.x + 8.0 + (game.players.size() - 1) * (DHud.NACHBAR.x + 8.0) + 14.0
+	var need := maxf(bar, top)
+	var scale := minf(1.0, w / need)
+	_split_layer = CanvasLayer.new()
+	_split_layer.layer = -1
+	add_child(_split_layer)
+	var back := ColorRect.new()
+	back.color = Color("#2a2219")
+	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_split_layer.add_child(back)
+	var k := 0
+	for half in [self, pane]:
+		var rect := Rect2(Vector2(k * (w + 4.0), 0.0), Vector2(w, full.y))
+		var vp := SubViewport.new()
+		vp.size = Vector2i(roundi(w / scale), roundi(full.y / scale))
+		vp.world_3d = get_viewport().find_world_3d()
+		vp.msaa_3d = Viewport.MSAA_2X
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		_split_layer.add_child(vp)
+		world.view_camera(half.blick).reparent(vp, false)
+		world.view_camera(half.blick).current = true
+		half.hud.reparent(vp, false)
+		half.hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var tex := TextureRect.new()
+		tex.texture = vp.get_texture()
+		tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_split_layer.add_child(tex)
+		# Das Bild der Hälfte ist größer gerechnet und wird auf die Hälfte verkleinert.
+		tex.position = rect.position
+		tex.size = Vector2(vp.size)
+		tex.scale = Vector2(scale, scale)
+		half._half = {"rect": rect, "scale": scale, "vp": vp}
+		half.steuerung.edge_scroll = false
+		k += 1
+	world._place_camera(true)
+
+
+## Fensterpunkt → Punkt in dieser Bildhälfte (ohne Teilung unverändert).
+func _local(pos: Vector2) -> Vector2:
+	if _half.is_empty():
+		return pos
+	return (pos - (_half.rect as Rect2).position) / float(_half.scale)
+
+
+## Liegt der Fensterpunkt in dieser Bildhälfte?
+func _inside(pos: Vector2) -> bool:
+	return _half.is_empty() or (_half.rect as Rect2).has_point(pos)
+
+
+## Gehört das Gerät dieser Bildhälfte? (Allein am Rechner: jedes.)
+func _mine(device: int) -> bool:
+	return devices.is_empty() or devices.has(device)
+
+
+## Wartet die zweite Hälfte noch auf ihr Gerät? Dann übernimmt es die erste Taste eines anderen Geräts.
+func _join(device: int, cmd: StringName) -> bool:
+	if pane == null or not pane.devices.has(WAITING) or devices.has(device) or cmd in [&"back", &"start"]:
+		return false
+	pane._device = device
+	pane.devices.clear()
+	pane.devices.append(device)
+	pane.hud.device_kind = "keyboard" if device == InputRouter.KEYBOARD else "pad"
+	pane.hud.pad_kind = InputRouter.device_kind(device)
+	pane.hud.waiting = false
+	Audio.play("ui_confirm")
+	return true
 
 
 func _exit_tree() -> void:
@@ -214,7 +365,7 @@ func ending() -> bool:
 
 
 func is_paused() -> bool:
-	return pause_menu != null
+	return host.is_paused() if host != null else pause_menu != null
 
 
 func online() -> bool:
@@ -224,7 +375,15 @@ func online() -> bool:
 # --- Zeit -------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
-	if game == null or world == null:
+	if game == null or world == null or hud == null:
+		return
+	if host != null:
+		# Zweite Bildhälfte: Uhr, Welt und Ton führt der erste Bildschirm.
+		if not is_paused():
+			_camera_input(delta)
+		else:
+			steuerung.rest()
+		_aim()
 		return
 	var running := not is_paused()
 	if running:
@@ -244,6 +403,10 @@ func _process(delta: float) -> void:
 	else:
 		steuerung.rest()
 	_aim()
+	ton.ohr = world.cam_at
+	# Atmosphäre: Wind beim Rauszoomen, Vögel am Tag, Grillen abends, Regen und Sturm; Boden-Geräusche weiter weg dumpfer.
+	var w: Dictionary = world.wetter.stand()
+	ton.umgebung(world.cam_dist, world.hour, str(w.get("art", "klar")), float(w.get("staerke", 1.0)), game.biome_at(world.cam_at.x, world.cam_at.y))
 	world.update(_acc / STEP, delta, running)
 
 
@@ -256,12 +419,12 @@ func _camera_input(delta: float) -> void:
 func _no_ground_click(pos: Vector2) -> bool:
 	if is_paused() or hud.ghost != "" or hud.covers(pos):
 		return true
-	var at = world.ground_at(pos)
+	var at = world.ground_at(pos, blick)
 	return at == null or not world.target_at(at, 1.6).is_empty()
 
 
 func _cursor() -> Vector2:
-	return InputRouter.mouse_pos if _mouse else hud.size * 0.5
+	return _local(InputRouter.mouse_pos) if _mouse else hud.size * 0.5
 
 
 ## Bestimmt, worauf der Zeiger zeigt: beim Bauen der Bauplatz, sonst das Ziel (Quelle, Baustelle, Acker).
@@ -269,13 +432,13 @@ func _aim() -> void:
 	hud.reticle = not _mouse
 	hud.paused = is_paused()
 	var px := _cursor()
-	var at = null if (_mouse and hud.covers(px)) or is_paused() else world.ground_at(px)
+	var at = null if (_mouse and hud.covers(px)) or is_paused() else world.ground_at(px, blick)
 	if hud.ghost != "":
 		hud.hover = {}
-		world.mark("", -1)
+		world.mark("", -1, blick)
 		if at == null:
 			_ghost_valid = false
-			world.ghost("")
+			world.ghost("", Vector2.ZERO, 0, true, 0, blick)
 			return
 		_ghost_at = at
 		if hud.ghost == "abriss":
@@ -299,20 +462,23 @@ func _aim() -> void:
 		else:
 			_ghost_valid = game.why_not_place(me, hud.ghost, _ghost_at.x, _ghost_at.y) == ""
 		hud.ghost_ok = _ghost_valid
-		world.ghost(hud.ghost, _ghost_at, _ghost_rot, _ghost_valid, me)
+		world.ghost(hud.ghost, _ghost_at, _ghost_rot, _ghost_valid, me, blick)
 		return
-	world.ghost("")
+	world.ghost("", Vector2.ZERO, 0, true, 0, blick)
 	var target: Dictionary = {} if at == null else world.target_at(at, 1.6 if _mouse else 2.2)
 	if not target.is_empty() and str(target.tk) == "b":
 		var b := game.building(int(target.t))
 		if int(b.p) != me or (bool(b.done) and not game.btype(b).has("res") and not game.btype(b).has("craft")):
 			target = {}
+	if target != hud.hover and not target.is_empty() and str(target.tk) == "b":
+		# Neues eigenes Gebäude unter dem Zeiger.
+		ton.melde("gebaeude_gewaehlt", {"p": me, "art": str(game.building(int(target.t)).type)})
 	hud.hover = target
 	if target.is_empty():
-		world.mark("", -1)
+		world.mark("", -1, blick)
 	else:
-		world.mark(str(target.tk), int(target.t))
-		hud.hover_px = world.screen_of(game.target_pos(str(target.tk), int(target.t)), 3.2 if str(target.tk) == "b" else 4.5)
+		world.mark(str(target.tk), int(target.t), blick)
+		hud.hover_px = world.screen_of(game.target_pos(str(target.tk), int(target.t)), 3.2 if str(target.tk) == "b" else 4.5, blick)
 
 
 # --- Eingaben ---------------------------------------------------------------------
@@ -325,6 +491,10 @@ func _on_pointer(pos: Vector2) -> void:
 		if pc != &"":
 			InputRouter.claim_pointer(pc)
 		return
+	# Die Maus gehört der Hälfte mit der Tastatur, und nur in ihrem Bild.
+	if is_paused() or not _mine(InputRouter.KEYBOARD) or not _inside(pos):
+		return
+	pos = _local(pos)
 	_mouse = true
 	hud.tr_hover = hud.tr_hit(pos)
 	if hud.tr_hover >= 0:
@@ -349,31 +519,32 @@ func _on_pointer(pos: Vector2) -> void:
 	if hud.ghost != "":
 		InputRouter.claim_pointer(&"accept")
 		return
-	var at = world.ground_at(pos)
+	var at = world.ground_at(pos, blick)
 	if at != null and not world.target_at(at, 1.6).is_empty():
 		InputRouter.claim_pointer(&"accept", &"x")
 
 
 func _on_wheel(step: int, pos: Vector2) -> void:
-	if world != null and not is_paused():
-		steuerung.on_wheel(step, pos)
+	if world != null and not is_paused() and _inside(pos):
+		steuerung.on_wheel(step, _local(pos))
 
 
 ## Linksziehen greift den Boden unter dem Zeiger, Rechts- oder Mittelziehen dreht und neigt die Kamera.
 func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
-	if world != null and not is_paused():
-		steuerung.on_drag(button, rel, pos)
+	if world != null and not is_paused() and _inside(pos):
+		var sc := 1.0 if _half.is_empty() else float(_half.scale)
+		steuerung.on_drag(button, rel / sc, _local(pos))
 
 
 func _on_touch_gesture(from_center: Vector2, to_center: Vector2, scale: float, angle: float) -> void:
-	if world != null and not is_paused():
-		steuerung.on_gesture(from_center, to_center, scale, angle)
+	if world != null and not is_paused() and _inside(to_center):
+		steuerung.on_gesture(_local(from_center), _local(to_center), scale, angle)
 
 
 ## Zurück zum Dorf (Pos1, Doppelklick Mitte, LB halten, Doppeltippen). Mit einem Bauteil am Zeiger drehen
 ## LB/RB das Bauteil: Dann fährt das Halten nicht heim.
 func _on_camera_home(device: int) -> void:
-	if world == null or is_paused():
+	if world == null or is_paused() or not _mine(device):
 		return
 	if hud.ghost != "" and steuerung._is_held(device, &"lb"):
 		return
@@ -385,6 +556,11 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		return
 	if pause_menu != null:
 		pause_menu.handle(cmd)
+		return
+	if is_paused() or _join(device, cmd):
+		return
+	# Zeiger-Befehle (d_slot, d_pal, d_tr, d_none) kommen von der Maus, also von der Tastatur.
+	if not _mine(device):
 		return
 	if cmd == &"start":
 		open_pause(device)
@@ -495,11 +671,11 @@ func _choose(i: int) -> void:
 		return
 	if kind == "insulaner":
 		if game.cmd(me, "train", []):
-			Audio.play("ui_confirm")
+			ton.melde("ausbildung_start", {"p": me, "volk": str(game.players[me].people), "art": "bewohner"})
 		return
 	if kind == "waechter":
-		if game.cmd(me, "enlist", []):
-			Audio.play("ui_confirm")
+		# Klingt über den Bus (enlisted → ausbildung_start).
+		game.cmd(me, "enlist", [])
 		return
 	if kind == "handel":
 		# Öffnet die Handelstafel (noch einmal: schließt sie). Mit Tasten steht die Wahl auf der ersten Gabe.
@@ -526,6 +702,8 @@ func _choose(i: int) -> void:
 	hud.pal_sel = -1
 	hud.ghost = kind
 	hud.bar_sel = -1
+	if kind == "banner":
+		ton.melde("einheit_gewaehlt", {"p": me, "volk": str(game.players[me].people)})
 	_ghost_rot = 0
 	Audio.play("ui_confirm")
 
@@ -599,6 +777,8 @@ func _paintable(type: String) -> bool:
 
 
 func _on_released(device: int, cmd: StringName) -> void:
+	if not _mine(device):
+		return
 	if cmd == &"accept":
 		_painting = false
 	if steuerung != null and steuerung.on_released(device, cmd, hud.ghost == "" and not is_paused()):
@@ -609,14 +789,13 @@ func _stop_ghost() -> void:
 	hud.ghost = ""
 	_painting = false
 	_raze = {}
-	world.ghost("")
+	world.ghost("", Vector2.ZERO, 0, true, 0, blick)
 
 
 func _place() -> void:
 	if hud.ghost == "banner":
 		# Sammelbanner: Alle Wächter ziehen dorthin.
 		if _ghost_valid and game.cmd(me, "rally", [_ghost_at.x, _ghost_at.y]):
-			Audio.play("build_settlement")
 			_stop_ghost()
 		else:
 			hud.deny(hud.slots.find("banner"))
@@ -627,7 +806,6 @@ func _place() -> void:
 		if not _raze.is_empty():
 			args = ["d", int(_raze.id)] if str(_raze.k) == "d" else ["w", (_raze.c as Vector2i).x, (_raze.c as Vector2i).y]
 		if not args.is_empty() and game.cmd(me, "raze", args):
-			Audio.play("ui_back")
 			_raze = {}
 		else:
 			Audio.play("not_allowed")
@@ -647,7 +825,6 @@ func _place() -> void:
 				Audio.play("not_allowed")
 			return
 		_painted = _ghost_at
-		Audio.play("build_road")
 		# Reicht der Vorrat nicht mehr, legt der Zeiger das Teil ab.
 		if not Res.covers(game.players[me].res, game.decor_cost(hud.ghost)):
 			_stop_ghost()
@@ -656,7 +833,6 @@ func _place() -> void:
 		hud.deny(hud.slots.find(hud.ghost))
 		Audio.play("not_allowed")
 		return
-	Audio.play("build_settlement")
 	world.sync()
 	# Reicht der Vorrat, bleibt dasselbe Gebäude am Zeiger (mehrere Hütten hintereinander setzen).
 	if game.why_not_place(me, hud.ghost, 0.0, 0.0) == "cost" or not hud.slots.has(hud.ghost) or hud.slot_locked(hud.slots.find(hud.ghost)):
@@ -667,7 +843,8 @@ func _send() -> void:
 	if hud.hover.is_empty():
 		return
 	if game.cmd(me, "send", [str(hud.hover.tk), int(hud.hover.t)]):
-		Audio.play("ui_confirm")
+		# Der Insulaner, der losgeht, antwortet (der Befehl selbst klingt über den Bus: sent).
+		ton.melde("bewohner_gewaehlt", {"p": me, "volk": str(game.players[me].people)})
 	else:
 		Audio.play("not_allowed")
 
@@ -675,8 +852,7 @@ func _send() -> void:
 func _recall() -> void:
 	if hud.hover.is_empty():
 		return
-	if game.cmd(me, "recall", [str(hud.hover.tk), int(hud.hover.t)]):
-		Audio.play("ui_back")
+	game.cmd(me, "recall", [str(hud.hover.tk), int(hud.hover.t)])
 
 
 func _on_game_event(kind: String, data: Dictionary) -> void:
@@ -686,12 +862,8 @@ func _on_game_event(kind: String, data: Dictionary) -> void:
 			world.sync()
 		"built", "canceled":
 			world.sync()
-			if kind == "built" and int(data.p) == me:
-				Audio.play("bonus", -6.0)
 			Audio.set_music(music_mood())
 		"guard":
-			if int(data.p) == me:
-				Audio.play("bonus", -6.0)
 			Audio.set_music(music_mood())
 		"deal":
 			if int(data.from) == me or int(data.to) == me:
@@ -701,8 +873,17 @@ func _on_game_event(kind: String, data: Dictionary) -> void:
 # --- Pause ------------------------------------------------------------------------
 
 func open_pause(device: int) -> void:
+	if host != null:
+		host.open_pause(device)
+		return
 	if pause_menu != null:
 		return
+	if pane != null:
+		pane._stop_ghost()
+		pane.hud.bar_sel = -1
+		pane.hud.pal_open = false
+		pane.hud.pal_sel = -1
+		pane._close_trade()
 	_stop_ghost()
 	hud.bar_sel = -1
 	hud.pal_open = false

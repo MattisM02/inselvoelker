@@ -63,6 +63,8 @@ var hover := {}
 var hover_px := Vector2.ZERO
 ## Fadenkreuz in der Bildmitte (Controller, Tastatur) statt Mauszeiger.
 var reticle := false
+## Geteilter Bildschirm: Diese Hälfte wartet auf ihr Gerät (eine Taste eines weiteren Controllers tritt bei).
+var waiting := false
 var paused := false
 var _flash: Array = [0.0, 0.0, 0.0, 0.0, 0.0]
 var _deny := 0.0
@@ -758,6 +760,9 @@ func _key(cmd: StringName) -> String:
 func _draw() -> void:
 	if game == null:
 		return
+	if waiting:
+		_join_sign()
+		return
 	if reticle and not paused:
 		var c := size * 0.5
 		var col := UITheme.GOLD_LIGHT if ghost == "" or ghost_ok else UITheme.LACQUER_LINE
@@ -772,6 +777,20 @@ func _draw() -> void:
 	_bar()
 	if not paused:
 		_hints()
+
+
+## Wartende Bildhälfte: eine Figur mit Plus und die Taste A – ohne Worte.
+func _join_sign() -> void:
+	var c := size * 0.5
+	var rect := Rect2(c - Vector2(90, 70), Vector2(180, 140))
+	_box("tafel", rect)
+	var col := Color(str(KtArt.PEOPLE_LIGHT.get(str(game.players[me].people), "#ecd08f")))
+	_person(c + Vector2(-22, -14), 60.0, col)
+	_line([c + Vector2(22, -22), c + Vector2(46, -22)], UITheme.GOLD_LIGHT, 3.0)
+	_line([c + Vector2(34, -34), c + Vector2(34, -10)], UITheme.GOLD_LIGHT, 3.0)
+	var key := Rect2(c + Vector2(-18, 22), Vector2(36, 30))
+	draw_style_box(UITheme.kt("pergfeld"), key)
+	draw_string(UITheme.font_bold(), key.position + Vector2(0, 22), "A", HORIZONTAL_ALIGNMENT_CENTER, key.size.x, 18, UITheme.TUSCHE)
 
 
 ## Prüft die festen Flächen (Tests, Layout-Matrix): nichts ragt aus dem Bild, nichts überlappt.

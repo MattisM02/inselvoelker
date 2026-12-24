@@ -121,6 +121,8 @@ func _run() -> void:
 	eq(scr.hud.hover, {"tk": "n", "t": int(tree.id)}, "das Fadenkreuz zeigt auf den Baum")
 	press(&"accept")
 	eq(g.workers_at("n", int(tree.id)), 1, "A schickt einen Insulaner")
+	check(scr.ton != null and int(scr.ton.gemeldet.get("befehl_bestaetigt", 0)) >= 1, "Ton-Bus hört den Befehl")
+	check(scr.world.figur.is_connected(scr.ton.melde_figur), "Arbeitsbewegungen gehen an den Ton-Bus")
 	press(&"accept")
 	press(&"accept")
 	eq(g.workers_at("n", int(tree.id)), 2, "höchstens zwei am Baum")
@@ -276,6 +278,7 @@ func _run() -> void:
 	await _decor()
 	await _music()
 	await _neighbours()
+	await _sofa()
 	scr.queue_free()
 	scr = null
 	await frames(2)
@@ -924,16 +927,16 @@ func _menu_neighbours(main) -> void:
 	t.kind = "dorf"
 	add_child(t)
 	t.setup({})
-	eq(t.rows(), ["opponents", "level", "people", "speed", "start"], "Zeilen der Aufbau-Tafel")
+	eq(t.rows(), ["humans", "opponents", "level", "people", "speed", "start"], "Zeilen der Aufbau-Tafel")
 	eq(int(t.values.opponents), 1, "Vorgabe: ein Nachbar")
 	eq(str(t.values.level), "medium", "Vorgabe: Mittel")
 	var seen := {}
-	t._index = 0
+	t._index = 1
 	for k in 4:
 		t.handle(&"right")
 		seen[int(t.values.opponents)] = true
 	eq(seen.size(), 4, "Nachbarn: 0 bis 3")
-	t._index = 1
+	t._index = 2
 	var levels := {}
 	for k in 3:
 		t.handle(&"right")
@@ -1039,3 +1042,72 @@ func _peoples() -> void:
 		var box := mesh.get_aabb()
 		seen["%.2f|%.2f|%.2f" % [box.size.x, box.size.y, box.size.z]] = true
 	eq(seen.size(), 4, "vier Völker, vier verschiedene Wahrzeichen")
+
+
+## Geteilter Bildschirm: zwei Menschen am Rechner, je Bildhälfte eigener Blick, eigene Leiste und eigene Geräte.
+func _sofa() -> void:
+	if scr != null:
+		scr.queue_free()
+		await frames(2)
+	scr = DScreen.new()
+	scr.settings = {"bot_speed": "normal", "reduce_motion": false}
+	add_child(scr)
+	scr.start([{"device": KB, "people": "waldlaeufer", "bot": false, "name": "Eins"},
+		{"device": KB, "people": "bergvolk", "bot": false, "name": "Zwei"},
+		{"device": -10, "people": "handelsliga", "bot": true, "level": "easy"}], {"test": true, "fresh": true}, 7)
+	await frames(3)
+	var g: DGame = scr.game
+	var pane = scr.pane
+	check(pane != null, "zweiter Mensch: zweite Bildhälfte")
+	if pane == null:
+		return
+	eq(scr.me, 0, "erste Hälfte spielt Platz 1")
+	eq(pane.me, 1, "zweite Hälfte spielt Platz 2")
+	eq(scr.bots.size(), 1, "der Computer bleibt Computer")
+	eq(scr.world.views.size(), 2, "zwei Blicke in der Welt")
+	check(scr.steuerung.kam != pane.steuerung.kam, "jede Hälfte hat ihre Kamera")
+	check(pane.hud.waiting, "die zweite Hälfte wartet auf ihr Gerät")
+	eq(pane.devices, [DScreen.WAITING], "noch kein Gerät")
+	var all = load("res://scripts/dorf/d_steuerung.gd").new()
+	check(all.uses(KB) and all.uses(0) and all.uses(3), "ohne Geräteliste hört die Steuerung auf alle (wie bisher)")
+	all.free()
+	check(scr.steuerung.uses(KB) and not scr.steuerung.uses(0), "erste Kamera hört nur auf die Tastatur")
+	check((scr._half.rect as Rect2).end.x <= (pane._half.rect as Rect2).position.x, "Hälften nebeneinander")
+	check(pane.hud.get_parent() is SubViewport and scr.hud.get_parent() is SubViewport, "jede Leiste in ihrer Hälfte")
+	eq(pane.hud.layout_findings(), [] as Array[String], "Leiste passt in die Hälfte")
+	# Ein Controller tritt mit einer Taste bei; die Taste selbst wirkt noch nicht.
+	press(&"accept", 0)
+	eq(pane.devices, [0], "Controller 0 spielt die zweite Hälfte")
+	check(not pane.hud.waiting, "beigetreten")
+	check(pane.steuerung.uses(0) and not pane.steuerung.uses(KB), "zweite Kamera hört nur auf ihren Controller")
+	# Jede Hälfte bedient nur ihre Leiste.
+	press(&"y", 0)
+	eq(pane.hud.bar_sel, 0, "Y am Controller öffnet die Leiste der zweiten Hälfte")
+	eq(scr.hud.bar_sel, -1, "die erste bleibt zu")
+	press(&"back", 0)
+	press(&"y")
+	eq(scr.hud.bar_sel, 0, "Y an der Tastatur öffnet die erste")
+	eq(pane.hud.bar_sel, -1, "die zweite bleibt zu")
+	press(&"back")
+	# Schicken in der zweiten Hälfte: ihr Fadenkreuz, ihr Dorf.
+	var s2: Vector2 = g.players[1].start
+	var tree := {}
+	var best := 1e9
+	for nd in g.nodes:
+		if str(nd.kind) == "tree" and int(nd.left) > 0 and s2.distance_to(Vector2(nd.x, nd.z)) < best:
+			best = s2.distance_to(Vector2(nd.x, nd.z))
+			tree = nd
+	scr.world.view_kam(pane.blick).at = Vector2(tree.x, tree.z)
+	scr.world._place_camera(true)
+	pane._mouse = false
+	pane._aim()
+	eq(pane.hud.hover, {"tk": "n", "t": int(tree.id)}, "das Fadenkreuz der zweiten Hälfte zeigt auf ihren Baum")
+	press(&"accept", 0)
+	eq(g.workers_at("n", int(tree.id), 1), 1, "Controller 0 schickt einen Insulaner aus Dorf 2")
+	eq(g.workers_at("n", int(tree.id), 0), 0, "aus Dorf 1 geht niemand")
+	# Pause gilt für beide Hälften.
+	press(&"start", 0)
+	check(scr.is_paused() and pane.is_paused(), "Start am Controller pausiert beide")
+	scr.close_pause()
+	await frames(2)
+	check(not scr.is_paused(), "weiter")

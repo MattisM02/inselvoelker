@@ -200,6 +200,20 @@ sind spielbar; Gegner und Kampf sind offen (siehe Entscheidungen).
   Spielstand merkt sich Nachbarn und Stufe.
 - Test: `tests/dorf_bot_test.gd` (Stufen in mehreren Welten, Laden, vier Dörfer, Feierabend); Messlauf: `tools/dorf_bot_sim.gd`.
 
+## Zu zweit an einem Rechner (geteilter Bildschirm)
+
+- Im Menü „Aufbau (Vorschau)“ stellt die Zeile **Spieler** 1 oder 2 Menschen ein. Zu zweit gründet jeder sein eigenes
+  Dorf; die Nachbarn kommen dazu (höchstens vier Dörfer).
+- Das Bild teilt sich in zwei Hälften nebeneinander. Jede hat ihren eigenen Blick (`world.add_view`), ihre Leiste,
+  ihr Fadenkreuz und ihre Kamerasteuerung (`d_steuerung.gd` `devices`). Die Oberfläche wird in der Hälfte so weit
+  verkleinert, dass die feste Leiste ganz hineinpasst; die Knöpfe stehen in jeder Hälfte an ihrem festen Platz.
+- Die erste Hälfte spielt das Gerät, das gestartet hat (Tastatur und Maus oder ein Controller). Die zweite zeigt eine
+  Figur mit Plus und „A“, bis ein anderes Gerät eine Taste drückt – dieses spielt dann dort. Die Maus gilt nur in der
+  Hälfte der Tastatur.
+- Pause, Speichern, Uhr, Welt und Ton gehören dem Bildschirm, der die Partie führt (`d_screen.gd`); die zweite Hälfte
+  ist ein weiterer `DScreen` mit `host`, der Partie und Welt mitbenutzt. Online gibt es den geteilten Bildschirm nicht.
+- Test: `tests/dorf_screen_test.gd` `_sofa`; Bilder: `tools/dorf_sofa_shots.tscn`.
+
 ## Handel unter den Dörfern
 
 - Ein Dorf bietet allen Nachbarn **5 Stück einer Ware gegen 5 einer anderen** an (`dorf.json` `trade.lot`). Wer
@@ -321,9 +335,8 @@ Werte und Aussehen entstehen hier; nichts davon stammt aus einem anderen Spiel.
 
 ## Entscheidungen für Mattis
 
-1. **Mehrere Menschen an einem Gerät.** Eine freie Kamera gehört einem Spieler. Möglich: geteilter Bildschirm
-   (jeder sein Bild, kostet Leistung und Platz) oder Sofa nur gemeinsam an einem Dorf oder Sofa gar nicht (nur
-   online). Empfehlung: geteilter Bildschirm zu zweit, sonst online.
+1. **Mehrere Menschen an einem Gerät.** Entschieden und gebaut: geteilter Bildschirm zu zweit (siehe oben), mehr
+   Menschen online.
 2. **Ziel der Partie.** Wahrzeichen als Erster fertig bauen (wie im Archipel) oder Punkte wie klassisch oder
    freies Bauen ohne Ende. Empfehlung: Wahrzeichen, dazu ein freier Modus ohne Ziel.
 3. **Militär: gegen wen und wie.** Mattis will Kaserne, Waffen und Soldaten. Offen: Gegner (wilde Räuber aus dem
