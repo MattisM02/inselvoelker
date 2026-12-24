@@ -43,13 +43,46 @@ const WINKEN := 22
 ## Empfohlener Takt in Bogenmaß je Sekunde (INSTANCE_CUSTOM.x += TEMPO * delta). Gehen und Laufen besser nach
 ## dem Weg takten: x += Strecke / SCHRITT[...] * TAU, dann rutschen die Füße nicht.
 const TEMPO: Array = [
-	1.6, 8.6, 5.2, 7.6, 4.6, 3.6, 5.6, 6.4, 7.4,
+	1.6, 8.6, 3.3, 6.0, 2.85, 2.17, 3.7, 1.96, 3.93,
 	1.2, 7.4, 4.4,
 	4.2, 7.0, 1.3, 1.5, 1.7, 1.0, 12.0,
 	7.6, 5.0, 2.4, 6.0,
 ]
 ## Weg je Durchlauf (zwei Schritte) bei Figurgröße 1.
-const SCHRITT := {GEHEN: 1.26, TRAGEN: 0.98, MARSCH: 1.2, SAEEN: 0.86, LAUFEN: 2.1, WAFFE_TRAGEN: 1.2}
+const SCHRITT := {GEHEN: 1.26, TRAGEN: 0.74, MARSCH: 1.2, SAEEN: 0.86, LAUFEN: 2.1, WAFFE_TRAGEN: 1.2}
+## Was in einem Durchlauf geschieht: je Tätigkeit [Phase 0..1, Name]. Die Phase ist INSTANCE_CUSTOM.x / TAU.
+## Genau dort kommt das Werkzeug auf (oder der Fuß, der Wurf, das Bündel): der Augenblick für Ton, Späne, Staub
+## und das Zucken des Rohstoffs. Jede Phase liegt auf einer Stützstelle (n/64), die Bewegung knickt dort hart.
+const EREIGNISSE := {
+	AXT: [[0.5625, "schlag"]],
+	HACKE: [[0.53125, "schlag"], [0.59375, "nachschlag"]],
+	SPATEN: [[0.171875, "stich"], [0.375, "tritt"], [0.78125, "wurf"]],
+	SICHEL: [[0.40625, "schnitt"], [0.71875, "ablegen"]],
+	SCHERE: [
+		[0.0625, "schnitt"], [0.125, "schnitt"], [0.1875, "schnitt"], [0.3125, "schnitt"], [0.375, "schnitt"],
+		[0.4375, "schnitt"], [0.5625, "schnitt"], [0.625, "schnitt"], [0.6875, "schnitt"], [0.84375, "vlies"],
+	],
+	HAMMER: [[0.25, "schlag"], [0.59375, "schlag"]],
+	TRAGEN: [[0.0, "tritt"], [0.5, "tritt"]],
+}
+## Die Phase des Aufpralls, auf die es ankommt (der erste Eintrag aus EREIGNISSE).
+const AUFPRALL := {AXT: 0.5625, HACKE: 0.53125, SPATEN: 0.171875, SICHEL: 0.40625, SCHERE: 0.0625, HAMMER: 0.25}
+## Arbeitspunkt jedes Werkzeugs im Raum der rechten Hand (Schneide, Spitze, Bahn): mit FigRig.gelenk_xf(...) * Punkt
+## liegt er im Raum der Figur.
+const WZ_SPITZE := {
+	AXT: Vector3(-0.29, 0.34, 0.46), HACKE: Vector3(-0.29, 0.25, 0.6), SPATEN: Vector3(-0.29, 0.56, 0.89),
+	SICHEL: Vector3(-0.29, 0.36, 0.3), SCHERE: Vector3(-0.29, 0.56, 0.28), HAMMER: Vector3(-0.29, 0.45, 0.34),
+}
+
+## Wo das Werkzeug im Aufprall liegt, im Raum der Figur (+Z vorn, +X links, Meter): Dorthin gehört der Rohstoff.
+##   AXT: Kerbe an der Vorderseite des Stamms. HACKE: Oberseite des Felsbrockens. SPATEN: Einstich im Boden.
+##   SICHEL: Halme, eine Handbreit über dem Boden. SCHERE: Flanke des Schafs, das quer vor der Figur steht
+##   (seine Mitte liegt 0,34 dahinter). HAMMER: Kopf des Pfostens oder Nagels.
+const TREFFER := {
+	AXT: Vector3(0.04, 0.47, 0.82), HACKE: Vector3(0.06, 0.24, 0.92), SPATEN: Vector3(0.0, 0.0, 0.5),
+	SICHEL: Vector3(0.15, 0.34, 0.6), SCHERE: Vector3(0.05, 0.6, 0.5), HAMMER: Vector3(-0.05, 0.88, 0.5),
+}
+
 ## Ruhe-Varianten, zwischen denen eine wartende Figur wechseln kann.
 const RUHE: Array = [WARTEN, UMSEHEN, STRECKEN, STIRN, WARTEN, UMSEHEN]
 
@@ -78,6 +111,11 @@ const SR := 10
 const HR := 11
 const HL := 12
 const LA := 13
+const FL := 14
+const FR := 15
+
+## Stützstellen je Durchlauf (mehr als bei den Tieren, damit ein Schlag hart aufkommt).
+const PROBEN := 64
 
 const BEIN := 0.56
 const HUEFTE := 0.56
@@ -98,11 +136,30 @@ const GELENKE: Array = [
 	["hand_r", 6, Vector3(-0.29, 0.56, 0)],
 	["hand_l", 4, Vector3(0.29, 0.56, 0)],
 	["last", 1, Vector3(0, 1.0, -0.3)],
+	["fuss_l", 8, Vector3(0.11, 0.08, 0)],
+	["fuss_r", 10, Vector3(-0.11, 0.08, 0)],
 ]
 
 
 static func rig() -> Dictionary:
-	return FigRig.neu("mensch", GELENKE, NAMEN, pose)
+	return FigRig.neu("mensch", GELENKE, NAMEN, pose, PROBEN)
+
+
+## Ereignisse (Namen aus EREIGNISSE), die fällig wurden, während der Takt von takt_alt auf takt_neu stieg.
+## Beide im Bogenmaß und fortlaufend, also vor dem Begrenzen auf 0..TAU:
+##   var neu := takt + P.TEMPO[nr] * delta
+##   for name in P.ereignisse(nr, takt, neu): …   # "schlag": Späne, Ton, der Baum zuckt
+##   takt = fposmod(neu, TAU)
+static func ereignisse(nr: int, takt_alt: float, takt_neu: float) -> Array:
+	var aus: Array = []
+	for e in EREIGNISSE.get(nr, []):
+		var faellig := float(e[0]) * TAU
+		faellig += ceilf((takt_alt - faellig) / TAU) * TAU
+		if faellig <= takt_alt:
+			faellig += TAU
+		if faellig <= takt_neu:
+			aus.append(e[1])
+	return aus
 
 
 static func v(x: float, y := 0.0, z := 0.0) -> Vector3:
@@ -139,20 +196,35 @@ static func _atmen(t: float, p: FigRig.Pose, staerke := 1.0) -> void:
 const SOHLE: Array = [Vector3(0.11, 0, -0.095), Vector3(0.11, 0, 0.175)]
 ## Tätigkeiten mit Flugphase: hier wird die Figur nur angehoben, nie auf den Boden gezogen.
 const SPRUNG: Array = [JUBELN, LAUFEN]
+## Tätigkeiten, die fig_arbeit.gd aus Werkzeugbahn und Standfüßen rechnet.
+const ARBEIT: Array = [AXT, TRAGEN, HACKE, SPATEN, SICHEL, SCHERE, HAMMER]
+
+static var _arbeit: GDScript = null
 
 
 static func pose(nr: int, t: float, p: FigRig.Pose) -> void:
+	if nr in ARBEIT:
+		# Abbau und Arbeit: Werkzeugbahn und feste Füße, vorab durchgerechnet (fig_arbeit.gd).
+		if _arbeit == null:
+			_arbeit = load("res://scripts/aufbau/inhalt/figuren/fig_arbeit.gd")
+		_arbeit.pose(nr, t, p)
+		return
 	_roh(nr, t, p)
 	if nr == SITZEN:
 		return
-	# Erden: Der tiefste Punkt beider Sohlen liegt genau auf dem Boden, wie auch immer die Beine stehen.
+	erde(p, nr not in SPRUNG)
+
+
+## Erden: Der tiefste Punkt beider Sohlen liegt genau auf dem Boden, wie auch immer die Beine stehen.
+## senken = false: nur aus dem Boden holen, nie hinunterziehen (Flugphase).
+static func erde(p: FigRig.Pose, senken := true) -> void:
 	var rig := {"gelenke": GELENKE}
 	var tief := INF
-	for seite in [[SL, 1.0], [SR, -1.0]]:
+	for seite in [[FL, 1.0], [FR, -1.0]]:
 		var xf := FigRig._kette(rig, p, seite[0])
 		for punkt in SOHLE:
 			tief = minf(tief, (xf * Vector3(punkt.x * seite[1], punkt.y, punkt.z)).y)
-	if tief < 0.0 or nr not in SPRUNG:
+	if tief < 0.0 or senken:
 		p.ort.y -= tief
 
 
@@ -304,7 +376,7 @@ static func _roh(nr: int, t: float, p: FigRig.Pose) -> void:
 			# Langsamer Schritt, die Rechte greift in den Beutel und wirft im Bogen aus.
 			_schritt(t, p, 0.4, 0.55)
 			var wurf2 := FigRig.puls(t, 0.3, 0.55, 0.85)
-			var griff := FigRig.puls(t, 0.0, 0.14, 0.34) + FigRig.puls(t, 0.86, 1.0, 1.2)
+			var griff := 1.0 - smoothstep(0.0, 0.2, t) + smoothstep(0.86, 1.0, t)
 			p.wz = WZ_SAAT
 			p.d[R] = v(0.06, 0.3 * wurf2 - 0.2 * griff)
 			p.d[K] = v(0.08, -0.2 * wurf2)
