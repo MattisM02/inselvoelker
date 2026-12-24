@@ -112,6 +112,11 @@ const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const ValueCell = preload("res://scripts/ui/value_cell.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const InputRouterScript = preload("res://scripts/autoload/input_router.gd")
+const WebEnv = preload("res://scripts/platform/web_env.gd")
+## Browser: Größe und Bildtakt bestimmt der Tab, darum ohne diese Zeilen.
+const WEB_HIDDEN_ROWS: Array = ["resolution", "vsync"]
+const WEB_WINDOW_HINT := "Fenster oder Vollbild."
+const WEB_GRAPHICS_HINT := "Fenstermodus, Grafikqualität, Kantenglättung und Bildratenlimit."
 
 ## Controller-Typ für die Tastenbilder.
 var kind := "generic"
@@ -231,6 +236,8 @@ func setup(current: Dictionary) -> void:
 func _set_rows() -> void:
 	if page == "graphics":
 		rows = GRAPHICS_ROWS.duplicate()
+		if WebEnv.is_web():
+			rows = rows.filter(func(r): return not (r in WEB_HIDDEN_ROWS))
 	elif page == "display":
 		rows = DISPLAY_ROWS.duplicate()
 	elif page == "keys":
@@ -379,8 +386,11 @@ func _change(step: int) -> void:
 			if is_inside_tree():
 				KeyHints.refresh_all(get_tree())
 		"window_mode":
-			var w := posmod(Settings.window_mode_index(values.window_mode) + step, Settings.WINDOW_MODES.size())
-			values.window_mode = Settings.WINDOW_MODES[w][0]
+			if WebEnv.is_web():
+				values.window_mode = "fullscreen" if values.window_mode == "window" else "window"
+			else:
+				var w := posmod(Settings.window_mode_index(values.window_mode) + step, Settings.WINDOW_MODES.size())
+				values.window_mode = Settings.WINDOW_MODES[w][0]
 			Settings.apply_display(values)
 		"resolution":
 			values.resolution = Settings.cycle(Settings.RESOLUTIONS, values.resolution, step)
@@ -527,7 +537,8 @@ func _render() -> void:
 	if hk.begins_with("key_") and hk != "key_reset":
 		hk = "key_wait" if _capturing != &"" else "key"
 	var h: Array = HINTS[hk]
-	_hint.text = ControllerType.hint_text(kind, h[0])
+	var web_hint := {"window_mode": WEB_WINDOW_HINT, "graphics": WEB_GRAPHICS_HINT}
+	_hint.text = ControllerType.hint_text(kind, web_hint[hk] if web_hint.has(hk) and WebEnv.is_web() else h[0])
 
 	KeyHints.fill(_keys, kind, h[1])
 	_list.queue_redraw()

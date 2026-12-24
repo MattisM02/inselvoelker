@@ -1,0 +1,211 @@
+[
+ {
+  "id": "a_game:141",
+  "file": "scripts/archipel/a_game.gd",
+  "line": 243,
+  "op": "num",
+  "old": "for j in range(i + 1, verts.size()):",
+  "new": "for j in range(i + 2, verts.size()):",
+  "status": "überlebt",
+  "detail": "",
+  "sec": 48.4
+ },
+ {
+  "id": "a_game:148",
+  "file": "scripts/archipel/a_game.gd",
+  "line": 253,
+  "op": "const",
+  "old": "cover[hi] = true",
+  "new": "cover[hi] = false",
+  "status": "überlebt",
+  "detail": "",
+  "sec": 49.7
+ },
+ {
+  "id": "a_game:425",
+  "file": "scripts/archipel/a_game.gd",
+  "line": 535,
+  "op": "arith",
+  "old": "n += 1",
+  "new": "n -= 1",
+  "status": "getötet",
+  "detail": "FAIL  test_regel_luecken",
+  "sec": 47.2
+ },
+ {
+  "id": "a_game:463",
+  "file": "scripts/archipel/a_game.gd",
+  "line": 583,
+  "op": "const",
+  "old": "return false",
+  "new": "return true",
+  "status": "getötet",
+  "detail": "FAIL  test_regel_luecken",
+  "sec": 45.0
+ },
+ {
+  "id": "a_game:552",
+  "file": "scripts/archipel/a_game.gd",
+  "line": 644,
+  "op": "const",
+  "old": "got[host] = true",
+  "new": "got[host] = false",
+  "status": "überlebt",
+  "detail": "",
+  "sec": 52.1
+ },
+ {
+  "id": "a_game:587",
+  "file": "scripts/archipel/a_game.gd",
+  "line": 673,
+  "op": "cmp",
+  "old": "players[p].stock[good] = mini(limit, before + n) if before < limit else before",
+  "new": "players[p].stock[good] = mini(limit, before + n) if before <= limit else before",
+  "status": "überlebt",
+  "detail": "",
+  "sec": 52.1
+ },
+ {
+  "id": "a_game:1061",
+  "file": "scripts/archipel/a_game.gd",
+  "line": 1039,
+  "op": "delete",
+  "old": "return false",
+  "new": "pass",
+  "status": "getötet",
+  "detail": "FAIL  test_regel_luecken",
+  "sec": 43.9
+ },
+ {
+  "id": "a_game:1183",
+  "file": "scripts/archipel/a_game.gd",
+  "line": 1138,
+  "op": "logic",
+  "old": "if not _can_build(p) or hi < 0 or hi >= slots.size() or s < 0 or s >= slots[hi].size():",
+  "new": "if not _can_build(p) and hi < 0 or hi >= slots.size() or s < 0 or s >= slots[hi].size():",
+  "status": "getötet",
+  "detail": "FAIL  test_regel_luecken",
+  "sec": 43.9
+ },
+ {
+  "id": "a_game:1260",
+  "file": "scripts/archipel/a_game.gd",
+  "line": 1185,
+  "op": "logic",
+  "old": "if from_v < 0 or to_v < 0 or from_v >= village.size() or to_v >= village.size():",
+  "new": "if from_v < 0 and to_v < 0 or from_v >= village.size() or to_v >= village.size():",
+  "status": "überlebt",
+  "detail": "",
+  "sec": 49.5
+ },
+ {
+  "id": "a_game:1626",
+  "file": "scripts/archipel/a_game.gd",
+  "line": 1495,
+  "op": "num",
+  "old": "if int(d.get(\"phase\", 0)) < 0 or int(d.get(\"phase\", 0)) > Phase.GAME_OVER:",
+  "new": "if int(d.get(\"phase\", 1)) < 0 or int(d.get(\"phase\", 0)) > Phase.GAME_OVER:",
+  "status": "überlebt",
+  "detail": "",
+  "sec": 49.5
+ },
+ {
+  "id": "a_game:1779",
+  "file": "scripts/archipel/a_game.gd",
+  "line": 1604,
+  "op": "num",
+  "old": "if storm_hex < 0 or storm_hex >= board.hexes.size() or not board.hexes[storm_hex].land:",
+  "new": "if storm_hex < 1 or storm_hex >= board.hexes.size() or not board.hexes[storm_hex].land:",
+  "status": "überlebt",
+  "detail": "",
+  "sec": 61.9
+ },
+ {
+  "id": "game:1519",
+  "file": "scripts/core/game.gd",
+  "line": 1508,
+  "op": "const",
+  "old": "starts[board.edges[ei].a] = true",
+  "new": "starts[board.edges[ei].a] = false",
+  "status": "überlebt",
+  "detail": "",
+  "sec": 55.6
+ },
+ {
+  "id": "hex_board:101",
+  "file": "scripts/core/hex_board.gd",
+  "line": 104,
+  "op": "num",
+  "old": "rem.sort_custom(func(a, b): return a[0] > b[0] + 1e-9 or (absf(a[0] - b[0]) <= 1e-9 and (a[1] > b[1] or (a[1] == b[1] and a[2] < b[2]))))",
+  "new": "rem.sort_custom(func(a, b): return a[0] > b[0] + 1e-9 or (absf(a[0] - b[0]) <= 1e-9 and (a[1] > b[1] or (a[1] == b[2] and a[2] < b[2]))))",
+  "status": "überlebt",
+  "detail": "",
+  "sec": 109.0
+ },
+ {
+  "id": "hex_board:127",
+  "file": "scripts/core/hex_board.gd",
+  "line": 115,
+  "op": "arith",
+  "old": "out[b] -= 1",
+  "new": "out[b] += 1",
+  "status": "überlebt",
+  "detail": "",
+  "sec": 109.1
+ },
+ {
+  "id": "hex_board:131",
+  "file": "scripts/core/hex_board.gd",
+  "line": 116,
+  "op": "const",
+  "old": "changed = true",
+  "new": "changed = false",
+  "status": "überlebt",
+  "detail": "",
+  "sec": 103.9
+ },
+ {
+  "id": "hex_board:366",
+  "file": "scripts/core/hex_board.gd",
+  "line": 321,
+  "op": "delete",
+  "old": "continue",
+  "new": "pass",
+  "status": "überlebt",
+  "detail": "",
+  "sec": 104.6
+ },
+ {
+  "id": "hex_board:403",
+  "file": "scripts/core/hex_board.gd",
+  "line": 356,
+  "op": "logic",
+  "old": "if not _equal_neighbor(bad) and not _equal_neighbor(j):",
+  "new": "if not _equal_neighbor(bad) or not _equal_neighbor(j):",
+  "status": "überlebt",
+  "detail": "",
+  "sec": 113.8
+ },
+ {
+  "id": "hex_board:690",
+  "file": "scripts/core/hex_board.gd",
+  "line": 604,
+  "op": "const",
+  "old": "used[edges[ei].b] = true",
+  "new": "used[edges[ei].b] = false",
+  "status": "überlebt",
+  "detail": "",
+  "sec": 116.5
+ },
+ {
+  "id": "player_state:39",
+  "file": "scripts/core/player_state.gd",
+  "line": 80,
+  "op": "cmp",
+  "old": "if cd > 0:",
+  "new": "if cd >= 0:",
+  "status": "überlebt",
+  "detail": "",
+  "sec": 73.0
+ }
+]

@@ -27,6 +27,7 @@ const AchievementToast = preload("res://scripts/ui/achievement_toast.gd")
 const LateLoad = preload("res://scripts/core/late_load.gd")
 const WebMusik = preload("res://scripts/platform/web_musik.gd")
 const Game = preload("res://scripts/core/game.gd")
+const WebEnv = preload("res://scripts/platform/web_env.gd")
 
 ## Überblendung beim Bildschirmwechsel (Sekunden), unter 250 ms.
 const FADE_TIME := UiTheme.T_STD
@@ -121,12 +122,27 @@ func _ready() -> void:
 	toast.reduced = func(): return bool(settings.get("reduce_motion", false))
 	add_child(toast)
 	SteamLayer.on_unlock = toast.push
+	if WebEnv.is_web():
+		_add_web_env()
 	_show_menu()
 	_late_load.call_deferred()
 	if "--ladezeit" in OS.get_cmdline_user_args():
 		_print_start_time.call_deferred()
 	if qa:
 		add_child(QaAutoplay.new())
+
+
+## Browser: Vollbild mit den Optionen abgleichen (Esc beendet es dort am Spiel vorbei), Hinweis bei privatem
+## Fenster ins Menü, Tafel „Gerät drehen“, Pause im verdeckten Tab (web_env.gd).
+func _add_web_env() -> void:
+	var web := WebEnv.new()
+	web.name = "WebEnv"  # i18n: aus
+	web.mode_wanted = func(): return Settings.shown_mode() != "window"
+	web.mode_seen = func(full: bool): InputRouter.window_mode_changed.emit(Settings.web_mode_seen(full))
+	web.storage_note_changed.connect(func():
+		if is_instance_valid(_menu_layer) and _menu_layer.get_child_count() > 0 and _menu_layer.get_child(0).has_method("refresh_storage_note"):
+			_menu_layer.get_child(0).refresh_storage_note())
+	add_child(web)
 
 
 ## Nach dem ersten Bild des Menüs: Lobby, Partie und Archipel im Hintergrund übersetzen.
