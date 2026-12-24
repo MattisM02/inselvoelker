@@ -14,7 +14,7 @@ const Game = preload("res://scripts/core/game.gd")
 
 const TICKS_PER_SECOND := 5
 ## Fassung der Regeln im Spielstand (b_save.gd): hochzählen, wenn ein alter Stand nicht mehr passt.
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
 const CONFIG_PATH := "res://data/aufbau.json"
 ## Ergiebigkeit eines Felds: die Punkte unter der Zahl.
 const PIPS := {2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 8: 5, 9: 4, 10: 3, 11: 2, 12: 1}
@@ -109,7 +109,8 @@ func _seat(people_ids: Array) -> void:
 		p.settlements_left = int(pieces.get("settlement", 5))
 		p.cities_left = int(pieces.get("city", 4))
 		players.append(p)
-		px.append({"charge": 0, "market_until": 0, "market_left": 0, "shaft_until": 0, "free_road": false, "harvested": 0})
+		px.append({"charge": 0, "market_until": 0, "market_left": 0, "shaft_until": 0, "free_road": false, "harvested": 0,
+			"offer_give": -1, "offer_get": -1, "offer_until": 0})
 	setup_step = 0
 	phase = "setup"
 	tick = 0
@@ -881,6 +882,82 @@ func trade(p: int, give: int, get_res: int) -> Dictionary:
 	return _did(p, "trade", [give, get_res])
 
 
+# --- Handel unter Spielern --------------------------------------------------------
+# Ein Angebot gilt allen Mitspielern: 1 Rohstoff gegen 1 anderen, eine kurze Zeit lang (aufbau.json offer_seconds).
+# Wer zuerst annimmt, bekommt es. Je Spieler steht höchstens eins; ein neues ersetzt das alte.
+
+func has_offer(p: int) -> bool:
+	return int(px[p].offer_give) >= 0
+
+
+## Angebot von Spieler p: {give, get, until} (aus seiner Sicht: gibt give, will get); leer = keins.
+func offer_of(p: int) -> Dictionary:
+	if not has_offer(p):
+		return {}
+	return {"give": int(px[p].offer_give), "get": int(px[p].offer_get), "until": int(px[p].offer_until)}
+
+
+func can_offer(p: int, give: int, want: int) -> String:
+	if phase != "run":
+		return "phase"
+	if give < 0 or give >= Res.COUNT or want < 0 or want >= Res.COUNT or give == want:
+		return "spot"
+	return "" if int(players[p].res[give]) >= 1 else "cost"
+
+
+func offer(p: int, give: int, want: int) -> Dictionary:
+	var why := can_offer(p, give, want)
+	if why != "":
+		return _fail(why)
+	px[p].offer_give = give
+	px[p].offer_get = want
+	px[p].offer_until = tick + ticks(float(acfg.get("offer_seconds", 20)))
+	_emit("offer", {"player": p, "give": give, "get": want})
+	return _did(p, "offer", [give, want])
+
+
+func withdraw(p: int) -> Dictionary:
+	if phase != "run" or not has_offer(p):
+		return _fail("none")
+	_end_offer(p)
+	return _did(p, "withdraw", [])
+
+
+func _end_offer(p: int) -> void:
+	px[p].offer_give = -1
+	px[p].offer_get = -1
+	px[p].offer_until = 0
+	_emit("offer_end", {"player": p})
+
+
+## Kann Spieler p das Angebot von from annehmen? "cost" = ihm fehlt, was der andere will.
+func can_accept(p: int, from: int) -> String:
+	if phase != "run":
+		return "phase"
+	if from < 0 or from >= players.size() or from == p or not has_offer(from):
+		return "none"
+	if int(players[from].res[int(px[from].offer_give)]) < 1:
+		return "none"
+	return "" if int(players[p].res[int(px[from].offer_get)]) >= 1 else "cost"
+
+
+func accept(p: int, from: int) -> Dictionary:
+	var why := can_accept(p, from)
+	if why != "":
+		return _fail(why)
+	var give := int(px[from].offer_give)
+	var want := int(px[from].offer_get)
+	players[from].res[give] -= 1
+	players[p].res[give] += 1
+	players[p].res[want] -= 1
+	players[from].res[want] += 1
+	px[from].offer_give = -1
+	px[from].offer_get = -1
+	px[from].offer_until = 0
+	_emit("deal", {"from": from, "to": p, "give": give, "get": want})
+	return _did(p, "accept", [from])
+
+
 func ability_id(p: int) -> String:
 	return str(players[p].people.get("ability", {}).get("id", ""))
 
@@ -1117,6 +1194,10 @@ func step() -> void:
 		if phase != "run":
 			break
 		_advance(isl)
+	# Angebote verfallen nach ihrer Zeit, oder wenn der Anbieter das Gebotene nicht mehr hat.
+	for p in players.size():
+		if has_offer(p) and (tick >= int(px[p].offer_until) or int(players[p].res[int(px[p].offer_give)]) < 1):
+			_end_offer(p)
 	if journal != null:
 		journal.append(["s", _take_drawn()])
 
@@ -1212,7 +1293,7 @@ func restore(d: Dictionary) -> void:
 	px = []
 	for src in d.px:
 		var e: Dictionary = src.duplicate()
-		for k in ["charge", "market_until", "market_left", "shaft_until", "harvested"]:
+		for k in ["charge", "market_until", "market_left", "shaft_until", "harvested", "offer_give", "offer_get", "offer_until"]:
 			e[k] = int(e[k])
 		px.append(e)
 	for i in players.size():
@@ -1229,7 +1310,7 @@ func restore(d: Dictionary) -> void:
 ## Befehle, die über die Leitung gehen dürfen: Name -> Art jeder Angabe nach dem Spieler
 ## ("v" Ecke, "e" Kante, "h" Feld, "r" Rohstoff, "k" Bauart).
 const COMMANDS := {"setup_place": ["v", "e"], "assign": ["h"], "recall": ["h"], "grow": ["v"], "make_guard": ["v"],
-	"order": ["k", "x"], "trade": ["r", "r"], "use_ability": []}
+	"order": ["k", "x"], "trade": ["r", "r"], "use_ability": [], "offer": ["r", "r"], "accept": ["p"], "withdraw": []}
 
 
 ## Passen die Angaben zu diesem Befehl (Zahl, Art, Bereich)? Ob er erlaubt ist, sagt why_not.
@@ -1253,6 +1334,9 @@ func args_ok(a: String, args: Array) -> bool:
 					return false
 			"r":
 				if not v is int or v < 0 or v >= Res.COUNT:
+					return false
+			"p":
+				if not v is int or v < 0 or v >= players.size():
 					return false
 			_:
 				if not v is int or v < 0 or v >= maxi(board.vertices.size(), board.edges.size()):
@@ -1285,6 +1369,12 @@ func why_not(p: int, a: String, args: Array) -> String:
 			return can_trade(p, int(args[0]), int(args[1]))
 		"use_ability":
 			return ability_block(p)
+		"offer":
+			return can_offer(p, int(args[0]), int(args[1]))
+		"accept":
+			return can_accept(p, int(args[0]))
+		"withdraw":
+			return "" if phase == "run" and has_offer(p) else "none"
 	return "spot"
 
 
@@ -1349,5 +1439,6 @@ func checksum() -> int:
 	for s in sites:
 		a.append_array([int(s.id), str(s.kind).hash(), int(s.at), int(s.player), int(s.worker), int(s.progress), int(s.need)])
 	for e in px:
-		a.append_array([int(e.charge), int(e.market_until), int(e.market_left), int(e.shaft_until), int(bool(e.free_road)), int(e.harvested)])
+		a.append_array([int(e.charge), int(e.market_until), int(e.market_left), int(e.shaft_until), int(bool(e.free_road)), int(e.harvested),
+			int(e.offer_give), int(e.offer_get), int(e.offer_until)])
 	return a.hash()

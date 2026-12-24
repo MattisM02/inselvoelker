@@ -72,7 +72,7 @@ var _hand := -1
 var _lead := {}
 const HAND_SCREEN: Array[String] = ["cursor_kind", "cursor_id", "spots", "_setup_vertex", "_setup_sent"]
 const HAND_HUD: Array[String] = ["ring_open", "ring_at", "ring_sel", "ring_items", "trade_open", "trade_row", "trade_give",
-	"trade_get", "device_kind"]
+	"trade_get", "trade_slot", "device_kind"]
 ## "setup" (Startplätze), "play", "over".
 var mode := "setup"
 var cursor_kind := ""
@@ -92,6 +92,8 @@ var _afk := 0.0
 var _afk_step := -1
 var _resync_sent := false
 var _canvas: CanvasLayer
+## Angebot unter dem Mauszeiger (Platz des Anbieters): Ein Klick nimmt es an.
+var _pointer_offer := -1
 var pause_menu: PauseMenu
 var _pause_layer: CanvasLayer
 var _exit_unsaved := false
@@ -106,7 +108,7 @@ const HELP_LINES: Array = [
 	"Bauen: Cursor auf einen Platz, dann wählen. Bezahlt wird sofort, ein Insulaner baut fertig.",
 	"Wachsen: 1 Getreide und 1 Wolle für einen weiteren Insulaner, solange ein Schlafplatz frei ist.",
 	"Sturm: Er zieht jeden zweiten Tag weiter, ein Pfeil zeigt wohin. Unter dem Sturm wird nicht geerntet. Wächter lenken ihn von ihren Feldern ab.",
-	"Handel: Bank 4:1, Häfen 3:1 und 2:1.",
+	"Handel: Bank 4:1, Häfen 3:1 und 2:1. Mit Mitspielern 1:1: ein Angebot an alle, wer zuerst annimmt, bekommt es.",
 ]
 
 
@@ -179,7 +181,7 @@ func online() -> bool:
 func _add_hand(seat: int, device: int) -> void:
 	hands.append({"seat": seat, "device": device, "idle": false, "cursor_kind": "", "cursor_id": -1, "spots": [],
 		"_setup_vertex": -1, "_setup_sent": false, "ring_open": false, "ring_at": -1, "ring_sel": 0, "ring_items": [],
-		"trade_open": false, "trade_row": 0, "trade_give": 0, "trade_get": 1,
+		"trade_open": false, "trade_row": 0, "trade_give": 0, "trade_get": 1, "trade_slot": 0,
 		"device_kind": "keyboard" if device == InputRouter.KEYBOARD else "pad"})
 
 
@@ -588,6 +590,7 @@ func _on_pointer(pos: Vector2) -> void:
 	var hi := _hand_for(InputRouter.KEYBOARD)
 	_use(hi)
 	hud.mouse_hand = hi >= 0 or hands.is_empty()
+	_pointer_offer = -1
 	var h: Dictionary = hud.hit(pos)
 	if not h.is_empty():
 		match str(h.what):
@@ -605,6 +608,13 @@ func _on_pointer(pos: Vector2) -> void:
 				hud.trade_row = 1
 				hud.trade_get = int(h.i)
 				InputRouter.claim_pointer(&"accept")
+			"trade_slot":
+				hud.trade_row = 2
+				hud.trade_slot = int(h.i)
+				InputRouter.claim_pointer(&"accept")
+			"offer":
+				_pointer_offer = int(h.i)
+				InputRouter.claim_pointer(&"b_take")
 			"ability":
 				InputRouter.claim_pointer(&"y")
 			"trade":
@@ -690,6 +700,10 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	hud.device_kind = "keyboard" if device == InputRouter.KEYBOARD else "pad"
 	if cmd == &"rt" and _next_on_device(device):
 		Audio.play("ui_move")
+		return
+	if cmd == &"b_take":
+		if mode == "play" and _pointer_offer >= 0:
+			_cmd("accept", [_pointer_offer], "")
 		return
 	if hud.trade_open:
 		_trade_input(cmd, dir)
@@ -955,11 +969,13 @@ func _trade_input(cmd: StringName, dir: Vector2) -> void:
 	if dir.x != 0.0:
 		if hud.trade_row == 0:
 			hud.trade_give = posmod(hud.trade_give + int(dir.x), Res.COUNT)
-		else:
+		elif hud.trade_row == 1:
 			hud.trade_get = posmod(hud.trade_get + int(dir.x), Res.COUNT)
+		else:
+			hud.trade_slot = posmod(hud.trade_slot + int(dir.x), hud.others().size() + 1)
 		Audio.play("ui_move")
 	elif dir.y != 0.0:
-		hud.trade_row = 1 if dir.y > 0.0 else 0
+		hud.trade_row = clampi(hud.trade_row + (1 if dir.y > 0.0 else -1), 0, 2)
 		Audio.play("ui_move")
 	elif cmd == &"b_give":
 		Audio.play("ui_move")
@@ -969,8 +985,16 @@ func _trade_input(cmd: StringName, dir: Vector2) -> void:
 			if hud.trade_get == hud.trade_give:
 				hud.trade_get = (hud.trade_give + 1) % Res.COUNT
 			Audio.play("ui_move")
-		else:
+		elif hud.trade_row == 1:
 			_cmd("trade", [hud.trade_give, hud.trade_get], "")
+		elif hud.trade_slot == 0:
+			# Mit den Mitspielern: anbieten, was oben gewählt ist (1 gegen 1); steht schon eins, zieht A es zurück.
+			if game.has_offer(me):
+				_cmd("withdraw", [], "ui_back")
+			else:
+				_cmd("offer", [hud.trade_give, hud.trade_get], "ui_confirm")
+		else:
+			_cmd("accept", [int(hud.others()[hud.trade_slot - 1])], "")
 	elif cmd in [&"back", &"lt"]:
 		hud.trade_open = false
 		Audio.play("ui_back")
@@ -1009,6 +1033,17 @@ func _on_game_event(kind: String, d: Dictionary) -> void:
 				hud.fly_between(int(d.from), int(d.player), int(d.res))
 		"trade":
 			if is_local(int(d.player)):
+				Audio.play_trade()
+		"offer":
+			# Ein Angebot an alle: Das Schild am Anbieter blinkt kurz auf.
+			hud.pulse("offer%d" % int(d.player))
+			if not is_local(int(d.player)):
+				Audio.play("notify", -12.0)
+		"deal":
+			# Getauscht: Die beiden Rohstoffe fliegen zwischen den Tafeln hin und her.
+			hud.fly_between(int(d.from), int(d.to), int(d.give))
+			hud.fly_between(int(d.to), int(d.from), int(d.get))
+			if is_local(int(d.from)) or is_local(int(d.to)):
 				Audio.play_trade()
 		"longest_road", "guard_title":
 			if int(d.player) >= 0:
