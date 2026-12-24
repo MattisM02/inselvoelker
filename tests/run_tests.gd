@@ -50,6 +50,8 @@ const StormMarkFx = preload("res://scripts/view/storm_mark_fx.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
 const SafeFile = preload("res://scripts/core/safe_file.gd")
 const RandEnde = preload("res://tests/rand_ende.gd")
+const RegelLuecken = preload("res://tests/regel_luecken.gd")
+const Invarianten = preload("res://tests/invarianten.gd")
 
 const P4: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
 const HL := 0
@@ -104,25 +106,34 @@ func _initialize() -> void:
 		"test_audio_mix",
 		"test_key_bindings", "test_hint_keys", "test_camera_stick", "test_accessibility_options",
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
-		"test_kritik_reste", "test_regel_grenzen", "test_online_resume_seats",
+		"test_kritik_reste", "test_regel_grenzen", "test_online_resume_seats", "test_regel_luecken", "test_invarianten_kurz",
 		"test_one_coin_source", "test_coin_becomes_symbol",
 	]
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
+	# --failfast: beim ersten Fehler aufhören (Mutationstests, tools/mutation.py); --zeit: Dauer je Test.
+	var failfast := false
+	var timed := false
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
 			var only := arg.trim_prefix("--only=").split(",")
 			tests.assign(tests.filter(func(t): return t in only))
+		failfast = failfast or arg == "--failfast"
+		timed = timed or arg == "--zeit"
 	for t in tests:
 		_current = t
 		var before := failed
 		var errors_before := _errlog.count
+		var t0 := Time.get_ticks_msec()
 		call(t)
 		if _errlog.count != errors_before:
 			check(false, "Laufzeitfehler, Test abgebrochen")
+		var ms := " (%d ms)" % (Time.get_ticks_msec() - t0) if timed else ""
 		if failed == before:
-			print("PASS  ", t)
+			print("PASS  ", t, ms)
 		else:
-			print("FAIL  ", t)
+			print("FAIL  ", t, ms)
+			if failfast:
+				break
 	print("")
 	for f in _fails:
 		print("  - ", f)
@@ -133,6 +144,20 @@ func _initialize() -> void:
 
 
 # --- Hilfen ------------------------------------------------------------------
+
+## Lücken aus den Mutationstests (tests/regel_luecken.gd, tools/mutation.py).
+func test_regel_luecken() -> void:
+	RegelLuecken.run(self)
+
+
+## Regel-Invarianten über einige Zufallspartien (klassisch und Archipel); die lange Fassung: tests/invarianten.gd.
+func test_invarianten_kurz() -> void:
+	var c: Dictionary = Invarianten.run_classic(9, 11)
+	var a: Dictionary = Invarianten.run_archipel(6, 11)
+	for e in c.errors + a.errors:
+		check(false, str(e))
+	check(c.steps > 1000 and a.steps > 500 and c.follows > 0 and a.follows > 0 and c.rejected > 0, "Invarianten: genug geprüft")
+
 
 ## Volkswerte je Brettgröße und Spielerzahl ("tuning" in balance.json).
 func test_people_tuning() -> void:
@@ -3130,6 +3155,42 @@ func test_pause_menu() -> void:
 	var txt: String = PauseMenu.rules_text(cfg)
 	check(txt.contains("%d Siegpunkte" % int(cfg.win_points)), "Ziel aus Konfiguration")
 	check(txt.contains(Res.describe(Res.from_dict(cfg.costs.city))), "Stadtkosten aus Konfiguration")
+	# Neu starten und Spiel beenden: Reihenfolge wie im Hauptmenü (Beenden ganz unten), Sicherheitsfrage mit „Nein“
+	# vorgewählt; Nein und B führen auf denselben Knopf zurück, erst Ja meldet.
+	var ids := func() -> Array: return pm._widget._items.map(func(it): return it.id)
+	pm.show_main()
+	eq(ids.call().slice(-2), ["quit", "exit"], "„Spiel beenden“ unter „Zurück zum Hauptmenü“")
+	check(not ids.call().has("restart"), "ohne Revanche kein „Neu starten“")
+	pm.can_restart = true
+	pm.show_main()
+	eq(ids.call().slice(-3), ["restart", "quit", "exit"], "„Neu starten“ vor dem Verlassen")
+	var restarted := [0]
+	var exited := [0]
+	pm.restart_confirmed.connect(func(): restarted[0] += 1)
+	pm.exit_confirmed.connect(func(): exited[0] += 1)
+	for id in ["restart", "exit"]:
+		pm.show_main(id)
+		pm.handle(&"accept")
+		eq(pm.page, id, "%s: Sicherheitsfrage" % id)
+		eq(pm._widget.current().get("id"), "no", "%s: „Nein“ vorgewählt" % id)
+		pm.handle(&"accept")
+		eq([pm.page, pm._widget.current().get("id")], ["main", id], "%s: Nein -> zurück auf den Knopf" % id)
+		pm.handle(&"accept")
+		pm.handle(&"back")
+		eq([pm.page, pm._widget.current().get("id")], ["main", id], "%s: B -> zurück auf den Knopf" % id)
+		eq([restarted[0], exited[0]], [0, 0], "%s: Nein und B lösen nichts aus" % id)
+	pm.show_main("restart")
+	pm.handle(&"accept")
+	pm.handle(&"down")
+	pm.handle(&"accept")
+	eq(restarted[0], 1, "Ja startet neu")
+	pm.exit_question = "Spiel beenden? Die Partie wird gespeichert (Platz 2)."
+	pm.show_main("exit")
+	pm.handle(&"accept")
+	eq(pm._widget._title.text, pm.exit_question, "Frage nennt das Speichern")
+	pm.handle(&"down")
+	pm.handle(&"accept")
+	eq(exited[0], 1, "Ja beendet")
 	pm.free()
 
 

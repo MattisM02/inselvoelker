@@ -34,6 +34,7 @@ jobs:
             reihen: |
               logik|--headless -s res://tests/run_tests.gd
               archipel|--headless -s res://tests/archipel_tests.gd
+              invarianten|--headless -s res://tests/invarianten.gd -- --partien=200
               net|--headless -s res://tests/net_test.gd
               archipel_net|--headless -s res://tests/archipel_net_test.gd
               net_fuzz|--headless -s res://tests/net_fuzz_test.gd

@@ -1486,6 +1486,10 @@ func leave(p: int) -> Dictionary:
 	var was_active := p == active
 	var next := _next_in_turn(p)
 	turn_order.erase(p)
+	# Stieg er aus, während der Dieb sein Opfer wählt, ist er (ohne Karten) kein Opfer mehr.
+	steal_candidates.erase(p)
+	if phase == Phase.STEAL and steal_candidates.is_empty():
+		phase = return_phase
 	_emit("left", {"player": p, "res": back})
 	if was_active:
 		active = next
