@@ -11,6 +11,8 @@ const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
 const LobbyScript = preload("res://scripts/ui/lobby.gd")
+const AScreen = preload("res://scripts/archipel/a_screen.gd")
+const BoardView = preload("res://scripts/view/board_view.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
 const P := Game.Phase
 
@@ -27,6 +29,9 @@ func _ready() -> void:
 		await test_hint_rows()
 		await test_lobby_prompt()
 		await test_game_hints()
+		await test_board_taps()
+		await test_board_gestures()
+		await test_archipel_pick()
 	router.set_touch_mode(false)
 	TestSaves.clear(saves)
 	print("TOUCH_TEST Ergebnis: %d Prüfungen bestanden, %d fehlgeschlagen" % [passed, failed])
@@ -75,12 +80,14 @@ func drag(pos: Vector2, rel: Vector2, index := 0) -> void:
 	Input.flush_buffered_events()
 
 
-## Kurzes Tippen (ab, auf) an pos.
-func tap(pos: Vector2) -> void:
+## Kurzes Tippen (ab, auf) an pos; danach eine Pause, damit das nächste Tippen kein Doppeltippen ist.
+func tap(pos: Vector2, pause := true) -> void:
 	touch(pos, true)
 	await frames(1)
 	touch(pos, false)
 	await frames(1)
+	if pause:
+		await get_tree().create_timer(0.45).timeout
 
 
 func mouse_move(pos: Vector2) -> void:
@@ -237,3 +244,219 @@ func test_game_hints() -> void:
 	check(gs._cards_hidden(), "mit der Maus gilt die Option wieder")
 	remove_child(gs)
 	gs.free()
+
+
+## Klassisches Spiel mit der Tastatur (Finger) als Startspieler, im Aufbau auf dem Brett.
+func _board_game():
+	router.set_touch_mode(false)
+	var gs = GameScreen.new()
+	add_child(gs)
+	gs.start([
+		{"device": router.KEYBOARD, "people": "handelsliga"},
+		{"device": 0, "people": "bergvolk"},
+		{"device": 1, "people": "waldlaeufer"},
+	], {"start_roll": false}, 7)
+	var first: int = gs.mode_player
+	gs.seats[0].device = gs.seats[first].device
+	gs.seats[first].device = router.KEYBOARD
+	await frames(10)
+	await tap(Vector2(5, 5))
+	await settle(gs.view)
+	return gs
+
+
+## Kamera fährt weich nach: warten, bis sie steht (Bildpositionen sind dann verlässlich).
+func settle(view, n := 120) -> void:
+	await frames(n)
+
+
+## T2: Tippen markiert (Vorschau), zweites Tippen auf denselben Platz baut, Tippen daneben wechselt die Markierung;
+## Ziehen, das auf einem Bauplatz beginnt, baut nichts; Trefferradius für Finger mindestens 44 px.
+func test_board_taps() -> void:
+	var gs = await _board_game()
+	eq(gs.mode, "board", "Aufbau: auf dem Brett")
+	var first: int = gs.mode_player
+	var ids: Array = gs.game.valid_settlement_spots(first)
+	var center_px := get_viewport().get_visible_rect().size * 0.5
+	# Zwei Plätze nahe der Bildmitte (sicher im Bild, nicht unter HUD-Leisten).
+	ids.sort_custom(func(a, b): return gs.view.screen_pos("vertex", a).distance_to(center_px) < gs.view.screen_pos("vertex", b).distance_to(center_px))
+	var a: int = ids[0]
+	var b: int = ids[1]
+	var pa: Vector2 = gs.view.screen_pos("vertex", a)
+	var pb: Vector2 = gs.view.screen_pos("vertex", b)
+	await tap(pa)
+	check(not gs.game.buildings.has(a), "erstes Tippen baut nicht")
+	eq(gs._board_sel, a, "erstes Tippen markiert den Platz (Vorschau)")
+	await tap(pb)
+	check(not gs.game.buildings.has(a) and not gs.game.buildings.has(b), "Tippen daneben baut nicht")
+	eq(gs._board_sel, b, "Tippen daneben wechselt die Markierung")
+	# Ziehen über das Brett, beginnend auf dem markierten Platz: verschiebt, baut nicht.
+	var pan0: Vector3 = gs.view.pan()
+	touch(pb, true)
+	await frames(1)
+	for k in 6:
+		drag(pb + Vector2(0, 12 * (k + 1)), Vector2(0, 12))
+		await frames(1)
+	touch(pb + Vector2(0, 72), false)
+	await frames(2)
+	check(not gs.game.buildings.has(b), "Ziehen ab dem markierten Platz baut nicht")
+	check(gs.view.pan() != pan0, "ein Finger ziehen verschiebt das Brett")
+	gs.view.reset_view()
+	await settle(gs.view)
+	pa = gs.view.screen_pos("vertex", a)
+	pb = gs.view.screen_pos("vertex", b)
+	await tap(pa)
+	eq(gs._board_sel, a, "Markierung zurück auf den ersten Platz")
+	# Trefferradius: knapp neben dem Platz (außerhalb der Mausreichweite) trifft der Finger noch.
+	var r: float = 0.0
+	router.touch_pointer = true
+	r = router.touch_radius()
+	var dpx: float = r * get_tree().root.get_final_transform().get_scale().x / DisplayServer.screen_get_scale()
+	check(dpx >= 21.9, "Trefferradius für Finger ≥ 22 Geräte-px, also ≥ 44 px Ziel (ist %.1f)" % dpx)
+	router.touch_pointer = false
+	var nearest_other := INF
+	for v in ids:
+		if v != b:
+			nearest_other = minf(nearest_other, gs.view.screen_pos("vertex", v).distance_to(pb))
+	var off := Vector2(minf(r * 0.9, nearest_other * 0.45), 0)
+	check(gs.view.target_at(pb + off, r) == b, "neben dem Platz (%.0f px) trifft der Finger ihn noch" % off.x)
+	await tap(pb + off)
+	eq(gs._board_sel, b, "Tippen knapp daneben markiert den nächsten Platz")
+	check(not gs.game.buildings.has(b), "noch nicht gebaut (erst markiert)")
+	await tap(pb)
+	check(gs.game.buildings.has(b), "zweites Tippen auf denselben Platz baut die Siedlung")
+	eq(gs.game.phase, P.SETUP_ROAD, "weiter zur Straße")
+	await frames(3)
+	# Straße: Tippen markiert, Knopf in der Tastenzeile bestätigt die Markierung.
+	var roads: Array = gs.game.valid_road_spots(first)
+	var pr: Vector2 = gs.view.screen_pos("edge", roads[0])
+	await tap(pr)
+	check(not gs.game.roads.has(roads[0]), "Straße: erstes Tippen baut nicht")
+	eq(gs.game.phase, P.SETUP_ROAD, "Straße noch offen")
+	var ok_btn: Label = null
+	for c in gs.hud._hint_row.get_children():
+		if c is Label and c.get_meta("cmd", &"") == &"accept":
+			ok_btn = c
+	if check(ok_btn != null, "Knopf zum Bestätigen in der Tastenzeile"):
+		await tap(center(ok_btn))
+		check(gs.game.roads.has(gs._board_sel) or gs.game.roads.has(roads[0]), "Knopf baut die markierte Straße")
+	remove_child(gs)
+	gs.free()
+
+
+## Bildwinkel eines Bretteckpunkts um die Bildmitte.
+func _screen_angle(view, v: int, c: Vector2) -> float:
+	return (view.screen_pos("vertex", v) - c).angle()
+
+
+## T2: Zwei Finger spreizen zoomt heran, zusammen weg; Drehen dreht die Insel mit den Fingern; Doppeltippen auf
+## freie Fläche = Gesamtansicht. Gleichzeitig baut nichts.
+func test_board_gestures() -> void:
+	var gs = await _board_game()
+	var view = gs.view
+	var c := get_viewport().get_visible_rect().size * 0.5
+	var z0: float = view.zoom()
+	var built0: int = gs.game.buildings.size()
+	# Spreizen: Finger 0 links, Finger 1 rechts, auseinander.
+	touch(c - Vector2(60, 0), true, 0)
+	await frames(1)
+	touch(c + Vector2(60, 0), true, 1)
+	await frames(1)
+	for k in 8:
+		drag(c - Vector2(60 + 10 * (k + 1), 0), Vector2(-10, 0), 0)
+		drag(c + Vector2(60 + 10 * (k + 1), 0), Vector2(10, 0), 1)
+		await frames(1)
+	touch(c - Vector2(140, 0), false, 0)
+	touch(c + Vector2(140, 0), false, 1)
+	await frames(2)
+	var z1: float = view.zoom()
+	check(z1 < z0 - 0.1, "Spreizen zoomt heran (Zoom %.2f -> %.2f)" % [z0, z1])
+	eq(gs.game.buildings.size(), built0, "Spreizen baut nichts")
+	# Zusammenführen: wieder weg.
+	touch(c - Vector2(140, 0), true, 0)
+	touch(c + Vector2(140, 0), true, 1)
+	await frames(1)
+	for k in 6:
+		drag(c - Vector2(140 - 12 * (k + 1), 0), Vector2(12, 0), 0)
+		drag(c + Vector2(140 - 12 * (k + 1), 0), Vector2(-12, 0), 1)
+		await frames(1)
+	touch(c - Vector2(68, 0), false, 0)
+	touch(c + Vector2(68, 0), false, 1)
+	await frames(2)
+	check(view.zoom() > z1 + 0.05, "Zusammenführen zoomt weg (%.2f -> %.2f)" % [z1, view.zoom()])
+	# Drehen: im Uhrzeigersinn (Bild: y nach unten) um etwa 20°.
+	await settle(view)
+	var v: int = 0
+	var best := INF
+	for id in range(gs.game.board.vertices.size()):
+		var d: float = absf(view.screen_pos("vertex", id).distance_to(c) - 150.0)
+		if d < best:
+			best = d
+			v = id
+	var ang0 := _screen_angle(view, v, c)
+	var yaw0: float = view.yaw()
+	var r := 100.0
+	touch(c + Vector2(-r, 0), true, 0)
+	touch(c + Vector2(r, 0), true, 1)
+	await frames(1)
+	for k in 5:
+		var a := deg_to_rad(4.0 * (k + 1))
+		var a_prev := deg_to_rad(4.0 * k)
+		drag(c + Vector2(-r, 0).rotated(a), Vector2(-r, 0).rotated(a) - Vector2(-r, 0).rotated(a_prev), 0)
+		drag(c + Vector2(r, 0).rotated(a), Vector2(r, 0).rotated(a) - Vector2(r, 0).rotated(a_prev), 1)
+		await frames(1)
+	touch(c + Vector2(-r, 0).rotated(deg_to_rad(20)), false, 0)
+	touch(c + Vector2(r, 0).rotated(deg_to_rad(20)), false, 1)
+	await frames(1)
+	check(absf(view.yaw() - yaw0) > deg_to_rad(10), "Zwei-Finger-Drehen dreht die Kamera (%.1f°)" % rad_to_deg(view.yaw() - yaw0))
+	await settle(view)
+	var turned := wrapf(_screen_angle(view, v, c) - ang0, -PI, PI)
+	check(turned > deg_to_rad(5), "die Insel dreht im Bild mit den Fingern (im Uhrzeigersinn, %.1f°)" % rad_to_deg(turned))
+	eq(gs.game.buildings.size(), built0, "Drehen baut nichts")
+	# Doppeltippen, auch mitten aufs Brett (dort liegt überall ein Bauplatz): Gesamtansicht, baut nicht.
+	var spot := c + Vector2(30, 20)
+	await tap(spot, false)
+	await tap(spot)
+	check(is_equal_approx(view.zoom(), BoardView.default_zoom(gs.game.board.radius)) and view.yaw() == 0.0 and view.pan() == Vector3.ZERO,
+		"Doppeltippen: Gesamtansicht (Zoom %.2f, Drehung %.2f)" % [view.zoom(), view.yaw()])
+	eq(gs.game.buildings.size(), built0, "Doppeltippen baut nichts")
+	remove_child(gs)
+	gs.free()
+
+
+## T2 im Archipel: Platzwahl auf der Karte – erst markieren, zweites Tippen wählt; zwei Finger zoomen.
+func test_archipel_pick() -> void:
+	router.set_touch_mode(false)
+	var s = AScreen.new()
+	add_child(s)
+	s.start([{"device": router.KEYBOARD, "people": "handelsliga", "bot": false, "name": "Test 1"},
+		{"device": -10, "people": "bergvolk", "bot": true, "name": ""}], {"mode": "archipel", "test": true}, 5)
+	await frames(10)
+	var ids: Array = range(mini(40, s.game.board.vertices.size()))
+	var picked := [-1]
+	s.pick_board("vertex", ids, "", func(v): picked[0] = int(v), s.show_main)
+	await settle(s.view, 150)
+	var c := get_viewport().get_visible_rect().size * 0.5
+	ids.sort_custom(func(a, b): return s.view.screen_pos("vertex", a).distance_to(c) < s.view.screen_pos("vertex", b).distance_to(c))
+	var a: int = ids[0]
+	var pa: Vector2 = s.view.screen_pos("vertex", a)
+	router.set_touch_mode(true)
+	await tap(pa)
+	eq(picked[0], -1, "Archipel: erstes Tippen wählt noch nicht")
+	eq(s._sel, a, "Archipel: erstes Tippen markiert")
+	await tap(pa)
+	eq(picked[0], a, "Archipel: zweites Tippen auf denselben Platz wählt ihn")
+	var z0: float = s.view.zoom()
+	touch(c - Vector2(140, 0), true, 0)
+	touch(c + Vector2(140, 0), true, 1)
+	await frames(1)
+	for k in 6:
+		drag(c - Vector2(140 - 12 * (k + 1), 0), Vector2(12, 0), 0)
+		drag(c + Vector2(140 - 12 * (k + 1), 0), Vector2(-12, 0), 1)
+		await frames(1)
+	touch(c - Vector2(68, 0), false, 0)
+	touch(c + Vector2(68, 0), false, 1)
+	await frames(2)
+	check(s.view.zoom() > z0 + 0.05 or z0 >= 0.999, "Archipel: Zusammenführen zoomt weg (%.2f -> %.2f)" % [z0, s.view.zoom()])
+	s.queue_free()
+	await frames(2)

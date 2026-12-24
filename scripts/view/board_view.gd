@@ -1179,6 +1179,19 @@ func zoom_at(px: Vector2, d: float) -> void:
 	_clamp_pan()
 
 
+## Zwei Finger (InputRouter.touch_gesture): Mitte verschiebt das Brett mit, Spreizen zoomt zur Mitte hin,
+## Drehen der Finger dreht die Insel mit (in den Grenzen von Zoom und Drehung).
+func touch_gesture(from_center: Vector2, to_center: Vector2, scale: float, angle: float) -> void:
+	pan_screen(from_center, to_center)
+	if scale > 0.0:
+		zoom_at(to_center, _zoom / scale - _zoom)
+	rotate_by(TOUCH_YAW_SIGN * angle)
+
+
+## Fingerdrehung -> Kameradrehung: so, dass die Insel im Bild mit den Fingern mitdreht (Test touch_test).
+const TOUCH_YAW_SIGN := 1.0
+
+
 ## Gesamtansicht (Pos1, Doppelklick mittlere Maustaste): Verschiebung, Drehung und Zoom zurück.
 func reset_view() -> void:
 	_glide_left = 0.0
@@ -1265,9 +1278,16 @@ func screen_pos(kind: String, id: int) -> Vector2:
 	return _camera.unproject_position(world_pos(kind, id))
 
 
+## Art der wählbaren Ziele („vertex“, „edge“, „hex“; leer = keine).
+func target_kind() -> String:
+	return _target_kind
+
+
 ## Ziel unter dem Bildpunkt px (Mauszeiger): das nächste Ziel in Reichweite auf dem Brett, sonst -1.
 ## Der Zeigerstrahl wird je Ziel auf dessen Höhe geschnitten (Reichweite in Feldmaß, Ecke = 1).
-func target_at(px: Vector2) -> int:
+## min_px > 0 (Finger, InputRouter.touch_radius): Jedes Ziel ist mindestens so weit (Bildpunkte) um seine Lage im
+## Bild treffbar; es gewinnt das im Bild nächste.
+func target_at(px: Vector2, min_px := 0.0) -> int:
 	if _camera == null or not _camera.is_inside_tree() or _target_kind == "":
 		return -1
 	var from := _camera.project_ray_origin(px)
@@ -1277,11 +1297,19 @@ func target_at(px: Vector2) -> int:
 	var reach := 0.85 if _target_kind == "hex" else 0.4
 	var best := -1
 	var best_d := reach
+	var best_px := INF
 	for id in _target_ids:
 		var w := _hex_ring_pos(int(id)) if _target_kind == "hex" else world_pos(_target_kind, int(id))
 		var hit := from + dir * ((w.y - from.y) / dir.y)
 		var d := Vector2(hit.x - w.x, hit.z - w.z).length()
-		if d < best_d:
+		if min_px > 0.0:
+			if _camera.is_position_behind(w):
+				continue
+			var sd := _camera.unproject_position(w).distance_to(px)
+			if (d < reach or sd <= min_px) and sd < best_px:
+				best_px = sd
+				best = int(id)
+		elif d < best_d:
 			best_d = d
 			best = int(id)
 	return best
