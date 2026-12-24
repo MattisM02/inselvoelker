@@ -109,7 +109,7 @@ func _initialize() -> void:
 		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_terrain_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_camera_home_hold", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
-		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_coin_flight", "test_coin_stack_cover", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
+		"test_controller_type", "test_apple_keyboard", "test_music_moods", "test_crest_cut_out", "test_fx", "test_coin_flight", "test_coin_stack_cover", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_touch_scene", "test_archipel_input_scene", "test_sofa_scene", "test_controller_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_web_env", "test_web_shell", "test_volk_card", "test_i18n", "test_i18n_table", "test_achievements", "test_achievements_play", "test_victory_headline", "test_victory_stage_warm", "test_victory_wide_camera",
 		"test_audio_mix",
 		"test_key_bindings", "test_hint_keys", "test_camera_stick", "test_accessibility_options",
@@ -4970,6 +4970,53 @@ func test_controller_type() -> void:
 	eq(InputRouterScript.button_command("xbox", JOY_BUTTON_A), &"accept", "Xbox: untere Taste bestätigt")
 	eq(InputRouterScript.button_command("playstation", JOY_BUTTON_B), &"back", "PlayStation: Kreis zurück")
 	eq(InputRouterScript.button_command("pro", JOY_BUTTON_X), &"x", "Pro: X unverändert")
+
+
+## Apple-Tastatur (Mac/iPad): Symbole ⏎ ⎋ ⌘ statt Enter/Esc/Strg; Windows bleibt wie gehabt; Tastenbelegung gleich.
+func test_apple_keyboard() -> void:
+	var old = ControllerType.apple_override
+	ControllerType.apple_override = false
+	eq(ControllerType.key_label(&"accept"), "Enter", "Windows: Enter bleibt")
+	eq(ControllerType.key_label(&"back"), "Esc", "Windows: Esc bleibt")
+	eq(ControllerType.keycode_label(KEY_ENTER), "Enter", "Windows: Keycode Enter")
+	eq(ControllerType.keycode_label(KEY_ESCAPE), "Esc", "Windows: Keycode Esc")
+	eq(ControllerType.combo("V"), "Strg+V", "Windows: Strg+V")
+	var g_win = ButtonGlyphScript.new()
+	g_win.cmd = &"paste"
+	eq(g_win._label(), "Strg+V", "Windows: Einfügen-Hinweis")
+	ControllerType.apple_override = true
+	eq(ControllerType.key_label(&"accept"), "⏎", "Apple: Return als ⏎")
+	eq(ControllerType.key_label(&"back"), "⎋", "Apple: Esc als ⎋")
+	eq(ControllerType.keycode_label(KEY_ENTER), "⏎", "Apple: Keycode Return")
+	eq(ControllerType.keycode_label(KEY_KP_ENTER), "⏎", "Apple: Enter (Ziffernblock)")
+	eq(ControllerType.keycode_label(KEY_ESCAPE), "⎋", "Apple: Keycode Esc")
+	eq(ControllerType.keycode_label(KEY_BACKSPACE), "⌫", "Apple: Rücktaste ⌫")
+	eq(ControllerType.keycode_label(KEY_META), "⌘", "Apple: Befehl ⌘")
+	eq(ControllerType.keycode_label(KEY_ALT), "⌥", "Apple: Wahl ⌥")
+	eq(ControllerType.keycode_label(KEY_CTRL), "⌃", "Apple: Steuerung ⌃")
+	eq(ControllerType.keycode_label(KEY_UP), "⯅", "Apple: Pfeil hoch")
+	eq(ControllerType.combo("C"), "⌘C", "Apple: ⌘C")
+	var g_mac = ButtonGlyphScript.new()
+	g_mac.cmd = &"paste"
+	eq(g_mac._label(), "⌘V", "Apple: Einfügen-Hinweis")
+	g_mac.cmd = &"enter"
+	eq(g_mac._label(), "⏎", "Apple: Enter-Hinweis")
+	g_mac.cmd = &"accept"
+	g_mac.kind = "keyboard"
+	eq(g_mac._label(), "⏎", "Apple: Bestätigen-Taste")
+	# Belegung unverändert: Return/Enter/Leertaste bestätigen, Esc zurück, Pfeile bewegen.
+	var K = InputRouterScript.KEYS
+	eq(K[KEY_ENTER], &"accept", "Return bestätigt")
+	eq(K[KEY_KP_ENTER], &"accept", "Enter (Ziffernblock) bestätigt")
+	eq(K[KEY_SPACE], &"accept", "Leertaste bestätigt")
+	eq(K[KEY_ESCAPE], &"back", "Esc ist Zurück")
+	eq(K[KEY_UP], &"up", "Pfeil hoch")
+	eq(K[KEY_DOWN], &"down", "Pfeil runter")
+	eq(K[KEY_LEFT], &"left", "Pfeil links")
+	eq(K[KEY_RIGHT], &"right", "Pfeil rechts")
+	ControllerType.apple_override = old
+	g_win.free()
+	g_mac.free()
 
 
 
