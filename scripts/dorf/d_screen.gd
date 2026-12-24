@@ -16,6 +16,7 @@ const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const DSave = preload("res://scripts/dorf/d_save.gd")
 const Settings = preload("res://scripts/core/settings.gd")
 const Tempo = preload("res://scripts/core/tempo.gd")
+const Res = preload("res://scripts/core/res.gd")
 
 const STEP := 1.0 / DGame.TICKS_PER_SECOND
 ## Kamera: Welteinheiten je Sekunde beim Schwenken (bei Abstand 30), Drehung und Zoom je Sekunde am Stick.
@@ -50,11 +51,18 @@ var _mouse := false
 var _ghost_rot := 0
 var _ghost_at := Vector2.ZERO
 var _ghost_valid := false
+## Abriss: das Teil unter dem Zeiger ({} = nichts).
+var _raze := {}
+## Hält der Spieler „Setzen“ gedrückt? Dann legen sich Wege und Zäune im Ziehen von selbst weiter.
+var _painting := false
+var _painted := Vector2(1e9, 1e9)
 ## Spielzeit (Takte) beim letzten Speichern; alle AUTOSAVE_TICKS wird von selbst gespeichert.
 const AUTOSAVE_TICKS := 1200
 var _saved_tick := 0
 ## Wurde dieses Dorf aus dem Spielstand fortgesetzt?
 var resumed := false
+## Zuletzt gewähltes Schmuckteil (dort steht die Wahl, wenn die Tafel wieder aufgeht).
+var _last_decor := ""
 
 
 func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
@@ -125,6 +133,7 @@ func _begin() -> void:
 	_canvas.add_child(hud)
 	game.event.connect(_on_game_event)
 	InputRouter.pressed.connect(_on_pressed)
+	InputRouter.released.connect(_on_released)
 	InputRouter.pointer_moved.connect(_on_pointer)
 	InputRouter.wheel.connect(_on_wheel)
 	InputRouter.pointer_drag.connect(_on_drag)
@@ -135,7 +144,7 @@ func _begin() -> void:
 func _exit_tree() -> void:
 	if game != null and game.event.is_connected(_on_game_event):
 		game.event.disconnect(_on_game_event)
-	for pair in [[InputRouter.pressed, _on_pressed], [InputRouter.pointer_moved, _on_pointer], [InputRouter.wheel, _on_wheel],
+	for pair in [[InputRouter.pressed, _on_pressed], [InputRouter.released, _on_released], [InputRouter.pointer_moved, _on_pointer], [InputRouter.wheel, _on_wheel],
 			[InputRouter.pointer_drag, _on_drag]]:
 		if pair[0].is_connected(pair[1]):
 			pair[0].disconnect(pair[1])
@@ -183,7 +192,7 @@ func _process(delta: float) -> void:
 ## Schwenken (Tasten, linker Stick), Drehen und Zoomen (rechter Stick). Die Leiste hält die Richtungstasten fest.
 func _camera_input(delta: float) -> void:
 	var move := Vector2.ZERO
-	if hud.bar_sel < 0:
+	if hud.bar_sel < 0 and not (hud.pal_open and hud.pal_sel >= 0):
 		move = InputRouter.nav_vector(InputRouter.KEYBOARD)
 		for d in InputRouter.connected_joypads():
 			move += InputRouter.nav_vector(int(d))
@@ -215,7 +224,23 @@ func _aim() -> void:
 			world.ghost("")
 			return
 		_ghost_at = at
-		if hud.ghost == "banner":
+		if hud.ghost == "abriss":
+			_raze = world.raze_at(at, me)
+			_ghost_valid = not _raze.is_empty()
+			if _ghost_valid:
+				_ghost_at = Vector2(float(_raze.x), float(_raze.z))
+		elif hud.ghost_decor():
+			if bool(game.decor_spec(hud.ghost).get("path", false)):
+				var cell: Vector2i = game.path_cell(at.x, at.y)
+				_ghost_at = game.path_mid(cell)
+				_ghost_valid = game.why_not_path(me, hud.ghost, cell.x, cell.y) == ""
+			else:
+				_ghost_at = game.snap_decor(hud.ghost, at.x, at.y, _ghost_rot)
+				_ghost_valid = game.why_not_decor(me, hud.ghost, _ghost_at.x, _ghost_at.y, _ghost_rot) == ""
+			# Gedrückt halten und ziehen: Wege und Abschnitte legen sich fort.
+			if _painting and _ghost_valid and _ghost_at.distance_to(_painted) > 0.5 and _paintable(hud.ghost):
+				_place()
+		elif hud.ghost == "banner":
 			_ghost_valid = game.why_not(me, "rally", [_ghost_at.x, _ghost_at.y]) == ""
 		else:
 			_ghost_valid = game.why_not_place(me, hud.ghost, _ghost_at.x, _ghost_at.y) == ""
@@ -247,6 +272,12 @@ func _on_pointer(pos: Vector2) -> void:
 			InputRouter.claim_pointer(pc)
 		return
 	_mouse = true
+	hud.pal_hover = hud.pal_hit(pos)
+	if hud.pal_hover >= 0:
+		hud.pal_sel = -1
+		hud.bar_hover = -1
+		InputRouter.claim_pointer(&"d_pal")
+		return
 	hud.bar_hover = hud.hit(pos)
 	if hud.bar_hover >= 0:
 		hud.bar_sel = -1
@@ -294,29 +325,43 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	# Der Zeiger bleibt bei der Maus, solange sie klickt oder nur die Kamera geschwenkt wird; jede andere Taste und
 	# jeder Controller zeigt mit dem Fadenkreuz in der Bildmitte.
 	var by_mouse := device == InputRouter.KEYBOARD and (InputRouter.mouse_active or cmd in InputRouter.DIRECTIONS or cmd in [&"lb", &"rb"])
-	if cmd != &"d_slot" and cmd != &"d_none" and not by_mouse:
+	if cmd != &"d_slot" and cmd != &"d_none" and cmd != &"d_pal" and not by_mouse:
 		_mouse = false
 		hud.bar_hover = -1
+		hud.pal_hover = -1
 	hud.device_kind = "keyboard" if device == InputRouter.KEYBOARD else "pad"
 	match cmd:
 		&"d_slot":
 			_choose(hud.bar_hover)
 		&"d_none":
 			pass
+		&"d_pal":
+			_choose_pal(hud.pal_hover)
 		&"y":
 			# Bauleiste mit Tasten: Y öffnet, links/rechts wählt.
 			if hud.ghost != "":
 				_stop_ghost()
-			hud.bar_sel = -1 if hud.bar_sel >= 0 else 0
+			var was_open: bool = hud.bar_sel >= 0 or hud.pal_open
+			hud.pal_open = false
+			hud.pal_sel = -1
+			hud.bar_sel = -1 if was_open else 0
 			Audio.play("ui_move")
-		&"left", &"right":
-			if hud.bar_sel >= 0:
+		&"left", &"right", &"up", &"down":
+			if hud.pal_open and hud.pal_sel >= 0:
+				hud.pal_move(int(cmd == &"right") - int(cmd == &"left"), int(cmd == &"down") - int(cmd == &"up"))
+				Audio.play("ui_move")
+			elif cmd in [&"up", &"down"]:
+				pass
+			elif hud.bar_sel >= 0:
 				hud.bar_sel = posmod(hud.bar_sel + (1 if cmd == &"right" else -1), hud.slots.size())
 				Audio.play("ui_move")
 		&"accept":
-			if hud.bar_sel >= 0:
+			if hud.pal_open and hud.pal_sel >= 0:
+				_choose_pal(hud.pal_sel)
+			elif hud.bar_sel >= 0:
 				_choose(hud.bar_sel)
 			elif hud.ghost != "":
+				_painting = true
 				_place()
 			else:
 				_send()
@@ -332,7 +377,17 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			Audio.play("ui_move")
 		&"back":
 			if hud.ghost != "":
+				# Schmuck kommt aus der Tafel: Zurück führt wieder dorthin.
+				var from_pal := hud.ghost_decor()
 				_stop_ghost()
+				if from_pal:
+					hud.pal_open = true
+					hud.pal_sel = -1 if _mouse else _pal_home()
+				Audio.play("ui_back")
+			elif hud.pal_open:
+				hud.pal_open = false
+				hud.pal_sel = -1
+				hud.bar_sel = -1 if _mouse else hud.slots.find("schmuck")
 				Audio.play("ui_back")
 			elif hud.bar_sel >= 0:
 				hud.bar_sel = -1
@@ -358,14 +413,59 @@ func _choose(i: int) -> void:
 		if game.cmd(me, "enlist", []):
 			Audio.play("ui_confirm")
 		return
+	if kind == "schmuck":
+		# Öffnet die Schmucktafel (noch einmal: schließt sie). Mit Tasten steht die Wahl gleich im Raster.
+		_stop_ghost()
+		hud.pal_open = not hud.pal_open
+		hud.pal_sel = -1 if _mouse or not hud.pal_open else _pal_home()
+		hud.bar_sel = -1
+		Audio.play("ui_confirm" if hud.pal_open else "ui_back")
+		return
+	hud.pal_open = false
+	hud.pal_sel = -1
 	hud.ghost = kind
 	hud.bar_sel = -1
 	_ghost_rot = 0
 	Audio.play("ui_confirm")
 
 
+## Platz der Schmucktafel gewählt: das Teil an den Zeiger nehmen (die Tafel schließt und gibt den Blick frei).
+func _choose_pal(i: int) -> void:
+	if i < 0 or i >= hud.palette.size() or str(hud.palette[i]) == "":
+		return
+	if hud.pal_locked(i):
+		hud.deny_pal(i)
+		Audio.play("not_allowed")
+		return
+	_last_decor = str(hud.palette[i])
+	hud.ghost = _last_decor
+	hud.pal_open = false
+	hud.pal_sel = -1
+	_ghost_rot = 0
+	_painted = Vector2(1e9, 1e9)
+	Audio.play("ui_confirm")
+
+
+## Wo die Wahl steht, wenn die Schmucktafel mit Tasten aufgeht: beim zuletzt gewählten Teil, sonst vorn.
+func _pal_home() -> int:
+	return maxi(0, hud.palette.find(_last_decor)) if _last_decor != "" else 0
+
+
+## Legt sich dieses Teil im Ziehen fort? (Wege und Abschnitte, keine Einzelteile.)
+func _paintable(type: String) -> bool:
+	var spec: Dictionary = game.decor_spec(type)
+	return bool(spec.get("path", false)) or float(spec.get("len", 0.0)) > 0.0
+
+
+func _on_released(_device: int, cmd: StringName) -> void:
+	if cmd == &"accept":
+		_painting = false
+
+
 func _stop_ghost() -> void:
 	hud.ghost = ""
+	_painting = false
+	_raze = {}
 	world.ghost("")
 
 
@@ -378,6 +478,36 @@ func _place() -> void:
 		else:
 			hud.deny(hud.slots.find("banner"))
 			Audio.play("not_allowed")
+		return
+	if hud.ghost == "abriss":
+		var args: Array = []
+		if not _raze.is_empty():
+			args = ["d", int(_raze.id)] if str(_raze.k) == "d" else ["w", (_raze.c as Vector2i).x, (_raze.c as Vector2i).y]
+		if not args.is_empty() and game.cmd(me, "raze", args):
+			Audio.play("ui_back")
+			_raze = {}
+		else:
+			Audio.play("not_allowed")
+		return
+	if hud.ghost_decor():
+		var done := false
+		if _ghost_valid:
+			if bool(game.decor_spec(hud.ghost).get("path", false)):
+				var cell: Vector2i = game.path_cell(_ghost_at.x, _ghost_at.y)
+				done = game.cmd(me, "path", [hud.ghost, cell.x, cell.y])
+			else:
+				done = game.cmd(me, "decor", [hud.ghost, _ghost_at.x, _ghost_at.y, _ghost_rot])
+		if not done:
+			# Im Ziehen bleibt es still; nur der einzelne Klick meldet, dass es hier nicht geht.
+			if _painted.x > 1e8 or not _painting:
+				hud.deny_pal(hud.palette.find(hud.ghost))
+				Audio.play("not_allowed")
+			return
+		_painted = _ghost_at
+		Audio.play("build_road")
+		# Reicht der Vorrat nicht mehr, legt der Zeiger das Teil ab.
+		if not Res.covers(game.players[me].res, game.decor_cost(hud.ghost)):
+			_stop_ghost()
 		return
 	if not _ghost_valid or not game.cmd(me, "build", [hud.ghost, _ghost_at.x, _ghost_at.y, _ghost_rot]):
 		hud.deny(hud.slots.find(hud.ghost))
@@ -427,6 +557,8 @@ func open_pause(device: int) -> void:
 		return
 	_stop_ghost()
 	hud.bar_sel = -1
+	hud.pal_open = false
+	hud.pal_sel = -1
 	_pause_layer = CanvasLayer.new()
 	_pause_layer.layer = 10
 	add_child(_pause_layer)

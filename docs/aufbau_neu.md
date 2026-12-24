@@ -100,6 +100,28 @@ selbst, weitere kann man schicken (bis 3). Wer Acker oder Pferch baut, bewirtsch
 Geplant (Stufen 2 bis 4): Forsthaus, Ziegelei, Werkstatt (Werkzeug macht Arbeit schneller), Wege (schneller
 laufen), Wachturm, Markt (Handel), Wahrzeichen je Volk als Ziel.
 
+## Selbst gesetzt: Wege, Zäune, Mauern, Schmuck
+
+Der Platz „Schmuck“ am Ende der Bauleiste öffnet die Schmucktafel: ein festes Raster über der Leiste, je Platz das
+Bild des Teils (aus seinem Modell gerendert) und sein Preis, keine Worte. Der letzte Platz ist die Spitzhacke.
+
+- **Wege** liegen auf einem Raster von 4 × 4: Trampelpfad (frei), Pflasterweg, Marktpflaster, Marktplatz-Mitte.
+  Die Form (gerade, Kurve, Abzweig, Kreuzung, Ende) ergibt sich aus den Nachbarn. Jede Kachel schmiegt sich der
+  Neigung des Bodens an. Auf Wegen laufen Insulaner schneller (Pfad 1,15-fach, Pflaster 1,3-fach).
+- **Zäune, Mauern, Tore** sind Abschnitte von 4 Länge, frei gesetzt und in Achtelschritten gedreht. Ein neuer
+  Abschnitt rastet an das Ende eines stehenden (auch über Eck), Pfeiler rasten auf ein Ende. Die Enden stehen auf
+  dem Boden, die Pfosten bleiben senkrecht. Zäune sind bisher Zierde: Niemand wird aufgehalten.
+- **Schmuck** aus der Dekor-Bibliothek: Brunnen, Bank, Marktstände, Fahne, Wegweiser, Pflanzkübel, Blumenbeet,
+  Vorräte, Vogelscheuche. Fackel, Laterne und Lagerfeuer leuchten bei Nacht (höchstens 10 echte Lichter, der Rest
+  glüht nur). Einzelteile stehen auf dem tiefsten Punkt ihres Platzes.
+- Bezahlt wird sofort, ohne Baustelle. Das Teil bleibt am Zeiger; wer „Setzen“ gedrückt hält und zieht, legt Wege
+  und Abschnitte fort. Die Spitzhacke nimmt eigene Teile weg und gibt den Preis zurück. Ein neues Haus verdrängt
+  den Weg darunter; auf Zaun und Schmuck lässt sich kein Haus setzen.
+- Überall im Land erlaubt, nicht nur am Dorfplatz. Nicht auf Gebäuden, Quellen, zu steilem Hang.
+- Befehle im Regelkern: `decor [typ, x, z, rot]`, `path [art, cx, cz]`, `raze ["d", nr]` / `raze ["w", cx, cz]`,
+  einrasten über `snap_decor()`. Teile, Maße und Preise in `data/dorf.json` (`decor`, `decor_order`); Schmuck und
+  Wege stehen im Spielstand.
+
 ## Leben in der Welt (Animationen)
 
 Mattis: „vielfältige Animationen“ – Insulaner und Welt sollen leben, Low Poly, aber abwechslungsreich.
@@ -159,11 +181,14 @@ sind spielbar; Gegner und Kampf sind offen (siehe Entscheidungen).
 | Drehen, Neigen | Rechts- oder Mittelziehen | Q / E (Achtel) | rechter Stick, LB / RB | zwei Finger drehen |
 | Zoom | Rad | – | rechter Stick hoch / runter | zwei Finger |
 | Bauleiste | Klick auf den Platz | Y, dann links / rechts, Enter | Y, dann links / rechts, A | Tippen |
+| Schmucktafel | Klick auf „Schmuck“, Klick aufs Teil | Platz „Schmuck“, dann Pfeile, Enter | Platz „Schmuck“, dann Steuerkreuz, A | Tippen |
+| Weg oder Zaun fortlegen | Linke Taste halten und ziehen | Enter halten und schwenken | A halten und schwenken | – |
 | Setzen, Drehen, Abbrechen | Linksklick, Q / E, Rechtsklick | Enter, Q / E, Esc | A, LB / RB, B | Tippen, Knopf, Knopf |
 | Pause | – | Tab, Esc | Start, B | Knopf |
 
 Die Oberfläche: oben links Vorrat (fünf Münzen) und Insulaner (alle / Schlafplätze, daneben die Freien als hohle
-Figur), unten mittig die Bauleiste mit festen Plätzen (Bild und Kosten, keine Worte), unten rechts die Tasten. Am
+Figur), unten mittig die Bauleiste mit festen Plätzen (Bild und Kosten, keine Worte), rechts über der Leiste die
+Tasten (dort verdecken sie keinen Platz). Am
 Ziel unter dem Zeiger ein kleines Schild: Rohstoff, Rest, Arbeitsplätze. Keine Erklärtexte im Spiel. Kein Knopf
 bewegt sich (Test `dorf_screen_test`, „Plätze der Leiste unverändert“).
 
@@ -256,6 +281,7 @@ Werte und Aussehen entstehen hier; nichts davon stammt aus einem anderen Spiel.
 | Regeltests | `tests/dorf_tests.gd` |
 | Test am Bildschirm | `tests/dorf_screen_test.tscn` |
 | Standbilder | `tools/dorf_shots.tscn` |
+| Standbilder der Runde 2 (Streifen unter dem Bild) | `tools/dorf_runde2.tscn` |
 
 Starten: `godot --path . -- --dev`, Hauptmenü **Aufbau (Vorschau)**.
 

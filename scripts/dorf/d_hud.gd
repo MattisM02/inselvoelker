@@ -8,6 +8,7 @@ const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const KtArt = preload("res://scripts/ui/kt_art.gd")
 const ResCoin = preload("res://scripts/ui/res_coin.gd")
 const Res = preload("res://scripts/core/res.gd")
+const Dekor = preload("res://scripts/aufbau/inhalt/dekor/dekor.gd")
 
 const SLOT := Vector2(78, 84)
 const SLOT_GAP := 8.0
@@ -15,8 +16,21 @@ const STOCK := Rect2(14, 12, 372, 46)
 const FOLK := Rect2(394, 12, 168, 46)
 ## Wehr: Waffen im Vorrat und Wächter.
 const WEHR := Rect2(570, 12, 150, 46)
-## Plätze der Bauleiste: Gebäude aus dorf.json, dann Insulaner, Wächter und Sammelbanner.
+## Plätze der Bauleiste: Gebäude aus dorf.json, dann Insulaner, Wächter, Sammelbanner und Schmuck.
 var slots: Array = []
+## Schmucktafel über der Leiste: festes Raster, je Platz ein Teil aus dorf.json ("" = leer), zuletzt der Abriss.
+const PAL_COLS := 8
+const PAL_SLOT := Vector2(62, 62)
+const PAL_GAP := 6.0
+const PAL_PAD := 10.0
+var palette: Array = []
+var pal_open := false
+## Mit Tasten gewählter Platz der Schmucktafel (-1 = keiner) und der unter dem Mauszeiger.
+var pal_sel := -1
+var pal_hover := -1
+var _deny_pal := -1
+## Bilder der Schmuckteile (aus ihren Modellen gerendert; ohne Fenster bleiben sie leer).
+var _thumbs := {}
 
 var game: DGame
 var me := 0
@@ -47,7 +61,60 @@ func _ready() -> void:
 	slots.append("insulaner")
 	slots.append("waechter")
 	slots.append("banner")
+	slots.append("schmuck")
+	palette = (game.cfg.get("decor_order", []) as Array).duplicate()
+	while palette.size() % PAL_COLS != PAL_COLS - 1:
+		palette.append("")
+	palette.append("abriss")
 	_shown = (game.players[me].res as Array).duplicate()
+	if DisplayServer.get_name() != "headless":
+		_build_thumbs()
+
+
+## Rendert je Schmuckteil einmal ein kleines Bild seines Modells (eigene kleine Welt je Bild).
+func _build_thumbs() -> void:
+	var col := Color(str((KtArt.PEOPLE.get(str(game.players[me].people), {}) as Dictionary).get("color", "#b9a27c")))
+	for type in palette:
+		if str(type) in ["", "abriss"]:
+			continue
+		var typ := str(type) + "_gerade" if Dekor.WEG_ARTEN.has(str(type)) else str(type)
+		var mesh: Mesh = Dekor.dekor_mesh(typ, col)
+		var box := mesh.get_aabb()
+		var vp := SubViewport.new()
+		vp.size = Vector2i(112, 112)
+		vp.own_world_3d = true
+		vp.transparent_bg = true
+		vp.msaa_3d = Viewport.MSAA_4X
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+		add_child(vp)
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = Dekor.material()
+		vp.add_child(mi)
+		var sun := DirectionalLight3D.new()
+		sun.rotation_degrees = Vector3(-48, -35, 0)
+		sun.light_energy = 1.15
+		sun.light_color = Color("#fff1d6")
+		vp.add_child(sun)
+		var cam := Camera3D.new()
+		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+		var env := Environment.new()
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = Color(0, 0, 0, 0)
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color("#d9cdb8")
+		env.ambient_light_energy = 0.75
+		cam.environment = env
+		var mid := box.get_center()
+		var flat := box.size.y < 0.4
+		var from := Vector3(0.9, 1.5, 1.2) if flat else Vector3(1.0, 0.7, 1.25)
+		if game.decor_len(str(type)) > 0.0:
+			# Abschnitte von vorn, leicht schräg: So füllen Zaun und Mauer das Bild.
+			from = Vector3(0.45, 0.5, 1.0)
+		cam.size = maxf(maxf(box.size.x, box.size.z) * (1.05 if flat else 1.0), box.size.y * 1.15) + 0.3
+		vp.add_child(cam)
+		cam.look_at_from_position(mid + from.normalized() * 30.0, mid, Vector3.UP)
+		_thumbs[str(type)] = vp.get_texture()
 
 
 func _process(delta: float) -> void:
@@ -76,14 +143,64 @@ func hit(pos: Vector2) -> int:
 
 ## Liegt der Punkt auf einer Tafel der Oberfläche? (Dann gilt ein Klick nicht der Welt.)
 func covers(pos: Vector2) -> bool:
-	return hit(pos) >= 0 or STOCK.has_point(pos) or FOLK.has_point(pos) or WEHR.has_point(pos)
+	return hit(pos) >= 0 or STOCK.has_point(pos) or FOLK.has_point(pos) or WEHR.has_point(pos) or (pal_open and pal_panel().has_point(pos))
+
+
+## Fläche der ganzen Schmucktafel (fest über der Bauleiste, mittig).
+func pal_panel() -> Rect2:
+	var rows := int(ceil(palette.size() / float(PAL_COLS)))
+	var inner := Vector2(PAL_COLS * PAL_SLOT.x + (PAL_COLS - 1) * PAL_GAP, rows * PAL_SLOT.y + (rows - 1) * PAL_GAP)
+	var full := inner + Vector2(PAL_PAD, PAL_PAD) * 2.0
+	return Rect2(Vector2((size.x - full.x) * 0.5, size.y - SLOT.y - 14.0 - 10.0 - full.y), full)
+
+
+func pal_rect(i: int) -> Rect2:
+	var at := pal_panel().position + Vector2(PAL_PAD, PAL_PAD)
+	return Rect2(at + Vector2((i % PAL_COLS) * (PAL_SLOT.x + PAL_GAP), (i / PAL_COLS) * (PAL_SLOT.y + PAL_GAP)), PAL_SLOT)
+
+
+## Platz der Schmucktafel unter einem Bildpunkt (-1 = keiner, auch wenn sie zu ist oder der Platz leer).
+func pal_hit(pos: Vector2) -> int:
+	if not pal_open:
+		return -1
+	for i in palette.size():
+		if str(palette[i]) != "" and pal_rect(i).has_point(pos):
+			return i
+	return -1
+
+
+func pal_cost(i: int) -> Array:
+	return Res.empty() if str(palette[i]) in ["", "abriss"] else game.decor_cost(str(palette[i]))
+
+
+func pal_locked(i: int) -> bool:
+	return not Res.covers(game.players[me].res, pal_cost(i))
+
+
+## Schritt in der Schmucktafel mit den Richtungstasten; leere Plätze werden übersprungen.
+func pal_move(dx: int, dy: int) -> void:
+	var rows := palette.size() / PAL_COLS
+	var i := maxi(pal_sel, 0)
+	for k in palette.size():
+		var col := posmod(i % PAL_COLS + dx, PAL_COLS)
+		var row := posmod(i / PAL_COLS + dy, rows)
+		i = row * PAL_COLS + col
+		if str(palette[i]) != "":
+			break
+	pal_sel = i
+
+
+func deny_pal(i: int) -> void:
+	_deny = 1.0
+	_deny_slot = -1
+	_deny_pal = i
 
 
 func slot_cost(i: int) -> Array:
 	match str(slots[i]):
 		"insulaner":
 			return game.islander_cost()
-		"waechter", "banner":
+		"waechter", "banner", "schmuck":
 			return Res.empty()
 	return game.cost_of(str(slots[i]))
 
@@ -104,10 +221,16 @@ func slot_locked(i: int) -> bool:
 	return str(slots[i]) == "insulaner" and game.pop(me) >= game.beds(me)
 
 
+## Ist das gerade gesetzte Teil Schmuck oder der Abriss (also keins aus der Bauleiste)?
+func ghost_decor() -> bool:
+	return ghost == "abriss" or (ghost != "" and not game.decor_spec(ghost).is_empty())
+
+
 ## Kurzes rotes Aufleuchten der Kosten (Bau abgelehnt). Der Platz selbst bleibt, wo er ist.
 func deny(i: int) -> void:
 	_deny = 1.0
 	_deny_slot = i
+	_deny_pal = -1
 
 
 func _txt(font: Font, pos: Vector2, s: String, fsize: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
@@ -174,6 +297,18 @@ func _glyph(kind: String, c: Vector2, col: Color) -> void:
 			_person(c + Vector2(-4, 2), 30.0, col)
 			_line([c + Vector2(11, 13), c + Vector2(11, -15)], col, 2.0)
 			draw_colored_polygon(PackedVector2Array([c + Vector2(8, -13), c + Vector2(11, -20), c + Vector2(14, -13)]), col)
+		"schmuck":
+			# Zaun mit Blume: alles, was das Dorf schmückt.
+			for k in 3:
+				_line([c + Vector2(-15 + k * 9, 12), c + Vector2(-15 + k * 9, -4), c + Vector2(-12 + k * 9, -8), c + Vector2(-9 + k * 9, -4), c + Vector2(-9 + k * 9, 12)], col, 1.8)
+			_line([c + Vector2(-18, 5), c + Vector2(6, 5)], col, 1.8)
+			_line([c + Vector2(13, 12), c + Vector2(13, -6)], col, 1.8)
+			for k in 5:
+				draw_circle(c + Vector2(13, -10) + Vector2.from_angle(TAU * k / 5.0 - PI * 0.5) * 4.6, 2.6, col, true, -1.0, true)
+		"abriss":
+			# Spitzhacke.
+			_line([c + Vector2(-11, 12), c + Vector2(8, -9)], col, 2.4)
+			draw_polyline(PackedVector2Array([c + Vector2(-6, -12), c + Vector2(4, -13), c + Vector2(12, -6), c + Vector2(14, 4)]), col, 3.0, true)
 		"banner":
 			_line([c + Vector2(-9, 13), c + Vector2(-9, -16)], col, 2.2)
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-7, -15), c + Vector2(14, -15), c + Vector2(8, -7), c + Vector2(14, 1), c + Vector2(-7, 1)]), col)
@@ -281,6 +416,55 @@ func _bar() -> void:
 			_txt(UITheme.font_bold(), cost_c + Vector2(3, 5), str(slot_arms(i)), 14, acol)
 		else:
 			_costs(cost_c, slot_cost(i), _deny if i == _deny_slot else 0.0)
+	if pal_open:
+		_palette()
+
+
+## Die Schmucktafel: festes Raster, je Platz Bild und Preis. Sie öffnet und schließt, verschiebt aber nichts.
+func _palette() -> void:
+	_box("tafel", pal_panel())
+	var fb := UITheme.font_bold()
+	for i in palette.size():
+		var kind := str(palette[i])
+		if kind == "":
+			continue
+		var rect := pal_rect(i)
+		var locked := pal_locked(i)
+		var state := ""
+		if ghost == kind:
+			state = "selected"
+		elif locked:
+			state = "disabled"
+		elif i == pal_sel or i == pal_hover:
+			state = "focus"
+		_box("neutral", rect, state)
+		var cost := pal_cost(i)
+		var paid := false
+		for r in cost.size():
+			paid = paid or int(cost[r]) > 0
+		var art := Rect2(rect.position + Vector2(9, 3 if paid else 9), Vector2(44, 44))
+		if _thumbs.has(kind):
+			draw_texture_rect(_thumbs[kind], art, false, Color(1, 1, 1, 0.5) if locked else Color.WHITE)
+		else:
+			_glyph(kind if kind == "abriss" else "schmuck", art.get_center() + Vector2(0, 2), UITheme.ASH_TEXT if locked else UITheme.GOLD_LIGHT)
+		# Preis klein unter dem Bild.
+		var shown := 0
+		for r in cost.size():
+			if int(cost[r]) > 0:
+				shown += 1
+		var x := rect.get_center().x - shown * 13.0
+		var alarm := _deny if i == _deny_pal else 0.0
+		for r in cost.size():
+			var n := int(cost[r])
+			if n <= 0:
+				continue
+			var lack: bool = int(game.players[me].res[r]) < n
+			draw_texture_rect(Res.icon(r), Rect2(x, rect.end.y - 17, 13, 13), false, Color(1, 1, 1, 0.55) if lack else Color.WHITE)
+			var col := UITheme.LACQUER_LINE if lack else UITheme.GOLD_LIGHT
+			if lack and alarm > 0.0:
+				col = col.lerp(Color("#ffd9cc"), alarm)
+			_txt(fb, Vector2(x + 14, rect.end.y - 6), str(n), 12, col)
+			x += 26.0
 
 
 ## Schild am Ziel unter dem Zeiger: Münze und Rest der Quelle, darunter die Arbeitsplätze (besetzt / frei).
@@ -318,8 +502,9 @@ func _hover() -> void:
 
 
 func _keys(pairs: Array) -> void:
+	# Die Tasten stehen rechts über der Bauleiste: Dort verdecken sie keinen Platz, wie breit die Leiste auch ist.
 	var x := size.x - 20.0
-	var y := size.y - 14.0
+	var y := size.y - SLOT.y - 14.0 - 14.0
 	var f := UITheme.font_body()
 	var fb := UITheme.font_bold()
 	var fsz := UITheme.fs(15)
@@ -338,9 +523,11 @@ func _hints() -> void:
 	var pad := device_kind != "keyboard"
 	var ok := "A" if pad else "Enter"
 	var back := "B" if pad else "Esc"
-	if ghost != "":
+	if ghost == "abriss":
+		_keys([[ok, tr("Abreißen")], [back, tr("Zurück")]])
+	elif ghost != "":
 		_keys([[ok, tr("Setzen")], [back, tr("Zurück")]])
-	elif bar_sel >= 0:
+	elif bar_sel >= 0 or (pal_open and pal_sel >= 0):
 		_keys([[ok, tr("Wählen")], [back, tr("Zurück")]])
 	elif not hover.is_empty():
 		_keys([[ok, tr("Schicken")], ["X", tr("Abrufen")], ["Y", tr("Bauen")]])
@@ -372,6 +559,8 @@ func layout_findings() -> Array[String]:
 	var rects: Array = [STOCK, FOLK, WEHR]
 	for i in slots.size():
 		rects.append(bar_rect(i))
+	# Die Schmucktafel zählt immer mit: Sie darf auch offen nichts verdecken und nicht aus dem Bild ragen.
+	rects.append(pal_panel())
 	var screen := Rect2(Vector2.ZERO, size)
 	for a in rects.size():
 		if not screen.encloses(rects[a]):

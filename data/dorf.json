@@ -181,5 +181,228 @@
     "arms": 1,
     "drill_ticks": 50,
     "ring": 2.2
-  }
+  },
+  "decor": {
+    "pfad": {
+      "path": true,
+      "speed": 1.15,
+      "cost": {}
+    },
+    "pflaster": {
+      "path": true,
+      "speed": 1.3,
+      "cost": {
+        "brick": 1
+      }
+    },
+    "marktpflaster": {
+      "path": true,
+      "speed": 1.3,
+      "cost": {
+        "brick": 1
+      }
+    },
+    "marktmitte": {
+      "path": true,
+      "speed": 1.3,
+      "cost": {
+        "brick": 2
+      }
+    },
+    "holzzaun": {
+      "r": 2.0,
+      "len": 4.0,
+      "cost": {
+        "wood": 1
+      }
+    },
+    "zauntor": {
+      "r": 2.0,
+      "len": 4.0,
+      "cost": {
+        "wood": 1
+      }
+    },
+    "flechtzaun": {
+      "r": 2.0,
+      "len": 4.0,
+      "cost": {
+        "wood": 1
+      }
+    },
+    "lesesteine": {
+      "r": 2.0,
+      "len": 4.0,
+      "cost": {}
+    },
+    "steinmauer": {
+      "r": 2.0,
+      "len": 4.0,
+      "cost": {
+        "brick": 1
+      }
+    },
+    "mauerpfeiler": {
+      "r": 0.6,
+      "cost": {
+        "brick": 1
+      },
+      "post": true
+    },
+    "mauertor": {
+      "r": 2.0,
+      "len": 4.0,
+      "cost": {
+        "brick": 2
+      }
+    },
+    "wimpelkette": {
+      "r": 2.0,
+      "len": 4.0,
+      "cost": {
+        "wool": 1
+      }
+    },
+    "fahne": {
+      "r": 1.8,
+      "cost": {
+        "wood": 1,
+        "wool": 1
+      }
+    },
+    "wegweiser": {
+      "r": 1.1,
+      "cost": {
+        "wood": 1
+      }
+    },
+    "marktstand": {
+      "r": 2.0,
+      "cost": {
+        "wood": 2,
+        "wool": 1
+      }
+    },
+    "marktstand_tuch": {
+      "r": 2.0,
+      "cost": {
+        "wood": 2,
+        "wool": 1
+      }
+    },
+    "brunnen": {
+      "r": 1.4,
+      "cost": {
+        "brick": 3
+      }
+    },
+    "bank": {
+      "r": 0.9,
+      "cost": {
+        "wood": 1
+      }
+    },
+    "pflanzkuebel": {
+      "r": 0.5,
+      "cost": {
+        "brick": 1
+      }
+    },
+    "blumenbeet": {
+      "r": 1.2,
+      "cost": {}
+    },
+    "laubhaufen": {
+      "r": 1.2,
+      "cost": {}
+    },
+    "vogelscheuche": {
+      "r": 0.8,
+      "cost": {
+        "wood": 1,
+        "wool": 1
+      }
+    },
+    "fackel": {
+      "r": 0.3,
+      "cost": {
+        "wood": 1
+      }
+    },
+    "laterne": {
+      "r": 0.5,
+      "cost": {
+        "wood": 1,
+        "ore": 1
+      }
+    },
+    "lagerfeuer": {
+      "r": 1.8,
+      "cost": {
+        "wood": 2
+      }
+    },
+    "heuhaufen": {
+      "r": 1.2,
+      "cost": {
+        "grain": 1
+      }
+    },
+    "holzstapel": {
+      "r": 1.2,
+      "cost": {
+        "wood": 2
+      }
+    },
+    "faesser": {
+      "r": 0.9,
+      "cost": {
+        "wood": 1
+      }
+    },
+    "kisten": {
+      "r": 0.9,
+      "cost": {
+        "wood": 1
+      }
+    },
+    "sackstapel": {
+      "r": 1.2,
+      "cost": {
+        "grain": 1
+      }
+    }
+  },
+  "decor_order": [
+    "pfad",
+    "pflaster",
+    "marktpflaster",
+    "marktmitte",
+    "holzzaun",
+    "zauntor",
+    "flechtzaun",
+    "lesesteine",
+    "steinmauer",
+    "mauerpfeiler",
+    "mauertor",
+    "wimpelkette",
+    "fahne",
+    "wegweiser",
+    "marktstand",
+    "marktstand_tuch",
+    "brunnen",
+    "bank",
+    "pflanzkuebel",
+    "blumenbeet",
+    "laubhaufen",
+    "vogelscheuche",
+    "fackel",
+    "laterne",
+    "lagerfeuer",
+    "heuhaufen",
+    "holzstapel",
+    "faesser",
+    "kisten",
+    "sackstapel"
+  ]
 }
