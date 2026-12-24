@@ -177,7 +177,8 @@ Schloss, Fehlendes steht rot an den Kosten.
 | Bildschirm (Eingaben, Uhr) | `scripts/aufbau/b_screen.gd` |
 | Oberfläche (gezeichnet, Kartentisch) | `scripts/aufbau/b_hud.gd` |
 | Insulaner (Low Poly aus dem Code, MultiMesh) | `scripts/aufbau/b_people.gd` |
-| Baustellen, Wahrzeichen | `scripts/aufbau/b_sites.gd` |
+| Baustellen, Wahrzeichen je Volk | `scripts/aufbau/b_sites.gd` |
+| Reagierende Felder (Saum, Erntespuren, Nachfedern) | `scripts/aufbau/b_fields.gd` |
 | Online: Mitschrift des Hosts, Prüfung der Wünsche, Anfangsstand | `scripts/net/net_aufbau.gd` |
 | Online: Abbild beim Gast | `scripts/aufbau/b_replica.gd` |
 | Regeltests (CI-Reihe „aufbau“) | `tests/aufbau_tests.gd`, `tests/aufbau_screen_test.tscn`, `tests/aufbau_net_test.gd` |
@@ -203,7 +204,27 @@ Zwischenstand vor dem Nachstellen (mit den Stufen, „Mittel“): Handelsliga 9�
 Änderungen brachten es zurück: Der Computer tauscht am Markttag ohne Wartezeit (vorher ließ er die Stärke der
 Handelsliga liegen), und der Pfadfinder der Waldläufer lädt 4 statt 3 Tage.
 
+## Politur (Phase 4)
+
+- **Münzflug**: Ein Ertrag fliegt als Münze im Bogen vom Feld zur Tafel des Spielers, wartet in Symbolgröße links
+  über ihrem Symbol, gleitet deckungsgleich hinein und liegt ein Bild lang genau darauf; erst dann pulsiert das
+  Symbol und die Zahl zählt (`b_hud.gd`: `fly`, `flight_pose`, gemeinsame Kurven aus `scripts/view/coin_flight.gd`).
+  Mehrere Münzen warten als flacher Stapel, jede geht einzeln auf, der Ton steigt an. Handel und Kaperfahrt heben
+  deckungsgleich vom Symbol ab (`fly_between`). „Weniger Bewegung“: kein Flug, die Zahl zählt sofort.
+- **Schriftgröße**: Die Option (100/115/130 %) wirkt im ganzen HUD. Die Flächen bleiben fest; die Münzen rücken
+  auseinander (`coin_step`), lange Texte weichen in der Größe aus (`_fit`). Kleinste Schrift ist 16.
+- **Reagierende Felder** (`b_fields.gd`, nur Ansicht): Das Feld unter dem Cursor trägt einen ruhig atmenden Saum in
+  der hellen Farbe des Volks (am Sofa je Hand einer). Schicken, Abrufen und die eigene Ernte lassen den Saum kurz
+  aufleuchten. Jede Ernte hinterlässt eine Spur ihres Geländes (Baumstumpf, Lehmgrube, geschorener Fleck, gemähter
+  Streifen, Bruchsteine) und ein paar Späne in der Farbe der Ware; Spuren wachsen nach gut einem Tag zu, höchstens
+  60 liegen zugleich. Ein fertiges Bauwerk federt nach, am Boden läuft ein Ring, etwas Staub steigt auf. Was beim
+  Start oder Laden schon steht, bleibt ruhig. „Weniger Bewegung“: Spur und Saum ja, Späne/Federn/Staub nein.
+- **Wahrzeichen je Volk** (`b_sites.gd`, Low Poly aus dem Code, je ein Netz mit Farben an den Ecken plus leuchtende
+  Fenster): Handelsliga – Kontor mit Glockenturm · Bergvolk – Bergfried · Waldläufer – Hüterbaum mit Hütte ·
+  Seefahrerbund – Leuchtturm. Es steht dicht neben seiner Stadt auf Land, nie auf einem der drei Wege und nicht auf
+  oder vor einem Zahlenchip (`_landmark_offset`).
+- Standbilder davon: `tools/aufbau_politur_shots.tscn -- --out=<ordner>` (mit Fenster).
+
 ## Offen (Phase 3 und 4)
 
-Eine online gespeicherte Partie später fortsetzen, Anleitung in Bildern, Felder reagieren (Stümpfe, gemähte
-Streifen), Wahrzeichen je Volk als Modell, Schriftgröße aus den Optionen im HUD (es zeichnet mit festen Größen).
+Eine online gespeicherte Partie später fortsetzen, Anleitung in Bildern.

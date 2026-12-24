@@ -20,6 +20,8 @@ const BBot = preload("res://scripts/aufbau/b_bot.gd")
 const BPeople = preload("res://scripts/aufbau/b_people.gd")
 const BSites = preload("res://scripts/aufbau/b_sites.gd")
 const BHud = preload("res://scripts/aufbau/b_hud.gd")
+const BFields = preload("res://scripts/aufbau/b_fields.gd")
+const KtArt = preload("res://scripts/ui/kt_art.gd")
 const BoardView = preload("res://scripts/view/board_view.gd")
 const Game = preload("res://scripts/core/game.gd")
 const Res = preload("res://scripts/core/res.gd")
@@ -59,6 +61,7 @@ var game: BGame
 var view: BoardView
 var people: BPeople
 var sites: BSites
+var fields: BFields
 var hud: BHud
 var bots := {}
 ## Platz des Menschen, dessen Hand gerade geladen ist (-1: nur Computer, Zuschauen).
@@ -311,6 +314,10 @@ func _begin() -> void:
 	sites.game = game
 	sites.colors = colors
 	view.add_child(sites)
+	fields = BFields.new()
+	fields.reduced = people.reduced
+	fields.locals = hands.map(func(h): return int(h.seat))
+	view.add_child(fields)
 	_canvas = CanvasLayer.new()
 	add_child(_canvas)
 	hud = BHud.new()
@@ -340,6 +347,9 @@ func _begin() -> void:
 	Audio.attach(null)
 	Audio.set_music("game")
 	view.sync(game)
+	# Erst jetzt hören die Felder zu: Was beim Start (oder Laden) schon steht, federt nicht nach.
+	fields.setup(game, view, people, colors)
+	sites.raised.connect(func(node: Node3D): fields._on_piece(node, "landmark"))
 	_setup_targets()
 
 
@@ -410,12 +420,24 @@ func _process(delta: float) -> void:
 	people.update(_acc / STEP, delta, running)
 	sites.sync()
 	_daylight()
+	_fields_tick(delta)
 	hud.show_spots = mode == "play"
 	if hands.is_empty():
 		hud.cursor_kind = cursor_kind
 		hud.cursor_id = cursor_id
 		hud.spots = spots
 	_store()
+
+
+## Reagierende Felder: Spuren und Bewegungen weiterführen; das Feld unter jedem Cursor trägt den Saum seines Volks.
+func _fields_tick(delta: float) -> void:
+	fields.update(delta)
+	_store()
+	var show := mode == "play" and not is_paused()
+	for i in hands.size():
+		var h: Dictionary = hands[i]
+		var on: bool = show and str(h.cursor_kind) == "hex" and not bool(h.idle) and not bool(h.ring_open) and not bool(h.trade_open)
+		fields.select_hex(i, int(h.cursor_id) if on else -1, Color(str(KtArt.PEOPLE_LIGHT.get(str(game.players[int(h.seat)].people_id), "#f1e6c8"))))
 
 
 ## Tageslicht wandert warm über die Insel: morgens hell, abends golden, nie dunkel.
@@ -781,6 +803,7 @@ func open_pause(device: int) -> void:
 		settings = v
 		people.reduced = bool(v.get("reduce_motion", false))
 		hud.reduced = people.reduced
+		fields.reduced = people.reduced
 		view.piece_symbols = bool(v.get("piece_symbols", false))
 		options["speed"] = str(v.get("bot_speed", Tempo.stage))
 		Settings.apply_speed({"bot_speed": options.speed})
@@ -1020,7 +1043,12 @@ func _on_game_event(kind: String, d: Dictionary) -> void:
 				_setup_dirty = true
 			Audio.play({"road": "build_road", "settlement": "build_settlement", "city": "build_city"}.get(str(d.kind), "bonus"),
 				0.0 if is_local(int(d.player)) else -8.0)
-		"site", "grown", "guard", "assigned", "recalled":
+		"assigned", "recalled":
+			_spots_dirty = true
+			# Geschickt oder abgerufen: Der Saum des Felds leuchtet kurz in der Farbe des Volks.
+			if is_local(int(d.player)):
+				fields.flash_hex(int(d.hex), Color(str(KtArt.PEOPLE_LIGHT.get(str(game.players[int(d.player)].people_id), "#f1e6c8"))))
+		"site", "grown", "guard":
 			_spots_dirty = true
 		"storm":
 			_view_dirty = true

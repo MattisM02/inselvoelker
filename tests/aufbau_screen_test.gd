@@ -9,6 +9,9 @@ const BHud = preload("res://scripts/aufbau/b_hud.gd")
 const Res = preload("res://scripts/core/res.gd")
 const ErrorGuard = preload("res://tests/error_guard.gd")
 const BSave = preload("res://scripts/aufbau/b_save.gd")
+const BFields = preload("res://scripts/aufbau/b_fields.gd")
+const BSites = preload("res://scripts/aufbau/b_sites.gd")
+const BoardView = preload("res://scripts/view/board_view.gd")
 
 const KB := -1
 ## Eigener Ordner für die Spielstände dieses Tests.
@@ -111,6 +114,7 @@ func _ready() -> void:
 	await test_save_sofa()
 	await test_sofa()
 	await test_sofa_shared()
+	await test_fields_landmarks()
 	print("aufbau_screen_test: %d Prüfungen, %d Fehler" % [_checks, _fails])
 	scr.queue_free()
 	await frames(2)
@@ -406,6 +410,153 @@ func test_coin_flight() -> void:
 	hud.set_process(true)
 
 
+## Reagierende Felder (b_fields.gd) und die Wahrzeichen der vier Völker (b_sites.gd).
+func test_fields_landmarks() -> void:
+	await open(7)
+	var f = scr.fields
+	eq(f.pops(), 0, "beim Start federt nichts nach (das Brett steht schon)")
+	eq(f.ripples(), 0, "beim Start läuft kein Ring")
+	await do_setup()
+	var g = scr.game
+	check(f.pops() + f.ripples() > 0, "ein gesetztes Bauwerk federt nach, am Boden läuft ein Ring")
+	# Auswahl: Das Feld unter dem Cursor trägt den Saum; auf einer Ecke oder in der Pause nicht.
+	var field := -1
+	for s in scr.spots:
+		if s[0] == "hex" and g.workers(0, int(s[1])) > 0:
+			field = int(s[1])
+	check(field >= 0, "eigenes Feld mit Arbeiter")
+	cursor("hex", field)
+	await frames(2)
+	eq(f.hem_hex(0), field, "das Feld unter dem Cursor trägt den Saum")
+	var hem: Node3D = f._hems[0].node
+	var at: Vector2 = g.board.hexes[field].pos
+	check(Vector2(hem.position.x, hem.position.z).distance_to(at) < 0.001, "der Saum liegt genau auf dem Feld")
+	cursor("vertex", own())
+	await frames(2)
+	eq(f.hem_hex(0), -1, "auf einer Ecke gibt es keinen Saum")
+	cursor("hex", field)
+	await frames(2)
+	press(&"start")
+	await frames(2)
+	eq(f.hem_hex(0), -1, "in der Pause gibt es keinen Saum")
+	press(&"start")
+	await frames(2)
+	eq(f.hem_hex(0), field, "nach der Pause ist er wieder da")
+	# Schicken und Abrufen: Der Saum leuchtet kurz auf und verschwindet wieder.
+	var fl: int = f.flashes()
+	press(&"x")
+	check(f.flashes() > fl, "Abrufen lässt das Feld aufleuchten")
+	press(&"accept")
+	check(f.flashes() > fl + 1, "Schicken auch")
+	for n in 90:
+		f._move(0.02)
+	eq(f.flashes(), 0, "das Aufleuchten klingt ab")
+	# Ernte: Wechselt ein Insulaner vom Arbeiten zum Heimtragen, bleibt eine Spur auf seinem Feld.
+	for n in 4000:
+		if f.marks() > 0:
+			break
+		await get_tree().process_frame
+	check(f.marks() > 0, "die Ernte hinterlässt eine Spur")
+	var m: Dictionary = f._marks[0]
+	var hex: Dictionary = g.board.hexes[int(m.hex)]
+	check(Vector2(m.node.position.x, m.node.position.z).distance_to(hex.pos) < 1.0, "die Spur liegt auf dem geernteten Feld")
+	eq(f.marks_on(int(m.hex)) > 0, true, "und zählt zu diesem Feld")
+	check(Vector2(m.node.position.x, m.node.position.z).distance_to(hex.pos + BoardView.TERRACE_C) > 0.2 or int(hex.number) <= 0,
+		"nie auf dem Zahlenchip")
+	# Jedes Gelände hat seine eigene Spur.
+	var seen := {}
+	for t in ["forest", "hills", "pasture", "fields", "mountains"]:
+		var mesh: Mesh = BFields.mark_mesh(t)
+		check(mesh != null and mesh.get_faces().size() > 0, "Spur für %s" % t)
+		seen[mesh.get_faces().size()] = true
+	check(seen.size() >= 4, "die Spuren der Gelände unterscheiden sich")
+	# Spuren wachsen zu: nach gut einem Tag sind sie fort; mehr als MARKS_MAX gibt es nie.
+	var isl: Dictionary = {}
+	for i in g.islanders:
+		if int(i.hex) >= 0:
+			isl = i.duplicate()
+	check(not isl.is_empty(), "ein Insulaner auf einem Feld")
+	isl["carry"] = Res.WOOD
+	for n in BFields.MARKS_MAX + 5:
+		f.harvested(isl)
+	eq(f.marks(), BFields.MARKS_MAX, "höchstens MARKS_MAX Spuren")
+	for mk in f._marks:
+		mk.born = g.tick - g.ticks(float(g.acfg.get("day_seconds", 40)) * BFields.MARK_DAYS) - 1
+	f._age_marks()
+	eq(f.marks(), 0, "alte Spuren verschwinden")
+	# Weniger Bewegung: Spur ohne Späne, kein Nachfedern.
+	f.reduced = true
+	for n in 60:
+		f._move(0.02)
+	var chips: int = f._chips.size()
+	f.harvested(isl)
+	eq(f._chips.size(), chips, "weniger Bewegung: keine Späne")
+	check(is_equal_approx(f._marks[-1].node.scale.x, 1.0), "weniger Bewegung: die Spur ist sofort da")
+	var pops: int = f.pops()
+	f._on_piece(scr.view.get_child(0) as Node3D if scr.view.get_child(0) is Node3D else Node3D.new(), "city")
+	eq(f.pops(), pops, "weniger Bewegung: nichts federt nach")
+	f.reduced = false
+	# Nachfedern endet genau in der Ausgangsgröße.
+	check(BFields.pop_scale(1.0).is_equal_approx(Vector3.ONE), "das Nachfedern endet in der Ruhegröße")
+	check(BFields.pop_scale(0.0).y < 0.8, "und beginnt gestaucht")
+	# Wahrzeichen: je Volk ein eigenes Modell.
+	var shapes := {}
+	for pid in ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]:
+		var node: Node3D = BSites.landmark_node(pid, Color("#76132f"))
+		var body: MeshInstance3D = node.get_node("Body")
+		var box: AABB = body.mesh.get_aabb()
+		check(box.size.y * node.scale.y > 0.9, "%s: das Wahrzeichen überragt eine Stadt" % pid)
+		check(absf(box.position.y) < 0.06, "%s: steht auf dem Boden" % pid)
+		check(node.get_node_or_null("Glow") != null, "%s: Fenster oder Feuer leuchten" % pid)
+		shapes["%d|%.2f" % [body.mesh.get_faces().size(), box.size.y]] = true
+		node.free()
+	eq(shapes.size(), 4, "vier verschiedene Wahrzeichen")
+	check(BSites.landmark_meshes("bergvolk", Color.RED)[0] == BSites.landmark_meshes("bergvolk", Color.RED)[0], "die Modelle werden nur einmal gebaut")
+	# Im Spiel: Es steht neben der Stadt auf Land, nicht auf einem Weg, und federt beim Fertigwerden nach.
+	for v in g.board.vertices.size():
+		var hexes: Array = g.board.vertices[v].hexes
+		if hexes.filter(func(hi): return g.board.hexes[hi].land).is_empty():
+			continue
+		var off: Vector3 = scr.sites._landmark_offset(v)
+		var d := Vector2(off.x, off.z)
+		if not check(absf(d.length() - BSites.LANDMARK_AWAY) < 0.001, "Ecke %d: Wahrzeichen im festen Abstand" % v):
+			break
+		var on_land := false
+		for hi in hexes:
+			var local: Vector2 = g.board.vertices[v].pos + d - g.board.hexes[hi].pos
+			if g.board.hexes[hi].land and BoardView.hex_r(local.x, local.y) < 0.9:
+				on_land = true
+		if not check(on_land, "Ecke %d: Wahrzeichen steht auf Land" % v):
+			break
+		var clear := true
+		for hi in hexes:
+			var road: Vector2 = (g.board.vertices[v].pos - g.board.hexes[hi].pos).normalized()
+			if d.distance_to(road * clampf(d.dot(road), 0.0, 1.0)) < 0.2:
+				clear = false
+		if not check(clear, "Ecke %d: Wahrzeichen steht auf keinem Weg" % v):
+			break
+	pops = f.pops()
+	g.landmarks[0] = own()
+	await frames(2)
+	var mark: Node3D = scr.sites.landmark_of(0)
+	check(mark != null, "das Wahrzeichen steht")
+	check(f.pops() > pops, "ein fertiges Wahrzeichen federt nach")
+	for n in 60:
+		f._move(0.02)
+	check(mark.scale.is_equal_approx(Vector3.ONE * float(BSites.LANDMARK_SCALE["bergvolk"])), "danach hat es wieder seine Größe")
+	# Geladene Partie: Was schon steht, federt nicht nach.
+	var again := BSites.new()
+	again.game = g
+	again.colors = scr.sites.colors
+	var raised := [0]
+	again.raised.connect(func(_n): raised[0] += 1)
+	add_child(again)
+	again.sync()
+	eq(raised[0], 0, "ein schon stehendes Wahrzeichen federt beim Laden nicht nach")
+	check(again.landmark_of(0) != null, "es steht aber da")
+	again.queue_free()
+
+
 func test_pause_and_mouse() -> void:
 	var g = scr.game
 	press(&"back")
@@ -696,8 +847,9 @@ func test_save_sofa() -> void:
 		st["device"] = -10 if bool(st.bot) else [0, KB][i]
 		seats.append(st)
 	scr.start_loaded(seats, doc.options, g2, BSave.preset_of(doc))
-	await frames(3)
+	# Gleich prüfen, nicht erst nach ein paar Bildern: Auf einem ausgelasteten Rechner läuft sonst schon ein Takt.
 	eq(scr.game.checksum(), sum, "derselbe Stand")
+	await frames(3)
 	eq([scr.mode, scr.hands.size(), scr.bots.size()], ["play", 2, 2], "zwei Menschen und zwei Computer spielen weiter")
 	eq([int(scr.hands[0].device), int(scr.hands[1].device)], [0, KB], "jeder mit seinem Gerät von heute")
 	eq(scr.hud.names[0], "Anna", "die Namen stehen wieder an den Tafeln")
