@@ -19,30 +19,30 @@ const Wahrzeichen = preload("res://scripts/aufbau/inhalt/gebaeude/g_wahrzeichen.
 const GRUNDRISS := 0
 const HALBFERTIG := 1
 const FERTIG := 2
-const STUFEN: Array[String] = ["Grundriss", "Halbfertig", "Fertig"]
+const STUFEN: Array[String] = ["Grundriss", "Halbfertig", "Fertig"]  # i18n: aus
 
 ## Typ -> Name, Radius am Boden, Gruppe. Die ersten neun Namen sind die Typnamen des Aufbaus (d_game.gd).
 const ARTEN := {
-	"dorfplatz": {"name": "Dorfplatz", "r": 3.4, "gruppe": "dorf"},
-	"huette": {"name": "Wohnhaus (klein)", "r": 2.0, "gruppe": "dorf"},
-	"lager": {"name": "Lagerhaus", "r": 2.1, "gruppe": "dorf"},
-	"acker": {"name": "Kornspeicher mit Mühle", "r": 2.8, "gruppe": "arbeit"},
-	"pferch": {"name": "Schafstall", "r": 2.8, "gruppe": "arbeit"},
-	"schmiede": {"name": "Schmiede", "r": 2.2, "gruppe": "militaer"},
-	"kaserne": {"name": "Kaserne", "r": 2.6, "gruppe": "militaer"},
-	"wachturm": {"name": "Wachturm", "r": 1.6, "gruppe": "militaer"},
-	"wahrzeichen": {"name": "Wahrzeichen", "r": 4.0, "gruppe": "wahrzeichen"},
-	"wohnhaus_mittel": {"name": "Wohnhaus (mittel)", "r": 2.5, "gruppe": "dorf"},
-	"wohnhaus_gross": {"name": "Wohnhaus (groß)", "r": 3.0, "gruppe": "dorf"},
-	"holzfaeller": {"name": "Holzfällerhütte", "r": 2.5, "gruppe": "arbeit"},
-	"bergwerk": {"name": "Bergwerkshaus", "r": 2.9, "gruppe": "arbeit"},
-	"lehmhuette": {"name": "Lehmhütte", "r": 2.5, "gruppe": "arbeit"},
-	"palisade": {"name": "Palisade", "r": 2.0, "gruppe": "militaer"},
-	"palisadentor": {"name": "Palisadentor", "r": 2.0, "gruppe": "militaer"},
-	"wahrzeichen_handelsliga": {"name": "Kontor der Handelsliga", "r": 4.0, "gruppe": "wahrzeichen"},
-	"wahrzeichen_bergvolk": {"name": "Bergfried des Bergvolks", "r": 4.0, "gruppe": "wahrzeichen"},
-	"wahrzeichen_waldlaeufer": {"name": "Hüterbaum der Waldläufer", "r": 4.0, "gruppe": "wahrzeichen"},
-	"wahrzeichen_seefahrerbund": {"name": "Leuchtfeuer des Seefahrerbunds", "r": 4.0, "gruppe": "wahrzeichen"},
+	"dorfplatz": {"name": "Dorfplatz", "r": 3.4, "gruppe": "dorf"},  # i18n: aus
+	"huette": {"name": "Wohnhaus (klein)", "r": 2.0, "gruppe": "dorf"},  # i18n: aus
+	"lager": {"name": "Lagerhaus", "r": 2.1, "gruppe": "dorf"},  # i18n: aus
+	"acker": {"name": "Kornspeicher mit Mühle", "r": 2.8, "gruppe": "arbeit"},  # i18n: aus
+	"pferch": {"name": "Schafstall", "r": 2.8, "gruppe": "arbeit"},  # i18n: aus
+	"schmiede": {"name": "Schmiede", "r": 2.2, "gruppe": "militaer"},  # i18n: aus
+	"kaserne": {"name": "Kaserne", "r": 2.6, "gruppe": "militaer"},  # i18n: aus
+	"wachturm": {"name": "Wachturm", "r": 1.6, "gruppe": "militaer"},  # i18n: aus
+	"wahrzeichen": {"name": "Wahrzeichen", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus
+	"wohnhaus_mittel": {"name": "Wohnhaus (mittel)", "r": 2.5, "gruppe": "dorf"},  # i18n: aus
+	"wohnhaus_gross": {"name": "Wohnhaus (groß)", "r": 3.0, "gruppe": "dorf"},  # i18n: aus
+	"holzfaeller": {"name": "Holzfällerhütte", "r": 2.5, "gruppe": "arbeit"},  # i18n: aus
+	"bergwerk": {"name": "Bergwerkshaus", "r": 2.9, "gruppe": "arbeit"},  # i18n: aus
+	"lehmhuette": {"name": "Lehmhütte", "r": 2.5, "gruppe": "arbeit"},  # i18n: aus
+	"palisade": {"name": "Palisade", "r": 2.0, "gruppe": "militaer"},  # i18n: aus
+	"palisadentor": {"name": "Palisadentor", "r": 2.0, "gruppe": "militaer"},  # i18n: aus
+	"wahrzeichen_handelsliga": {"name": "Kontor der Handelsliga", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus
+	"wahrzeichen_bergvolk": {"name": "Bergfried des Bergvolks", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus
+	"wahrzeichen_waldlaeufer": {"name": "Hüterbaum der Waldläufer", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus
+	"wahrzeichen_seefahrerbund": {"name": "Leuchtfeuer des Seefahrerbunds", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus
 }
 
 ## Farben der vier Völker (Stand data/balance.json); nur für die Zuordnung Farbe -> Volk und die Demo.
@@ -161,7 +161,7 @@ static func _bauen(typ: String, farbe: Color, stufe: int) -> Dictionary:
 			if typ.begins_with("wahrzeichen_"):
 				Wahrzeichen.bauen(b, typ.trim_prefix("wahrzeichen_"))
 			else:
-				push_error("Gebaeude: unbekannter Typ „%s“" % typ)
+				push_error("Gebaeude: unbekannter Typ „%s“" % typ)  # i18n: aus
 				Zivil.wohnhaus_klein(b)
 	var m := b.mesh()
 	var out := {"mesh": m, "hoehe": m.get_aabb().end.y, "flaeche": b.fl, "dreiecke": b.dreiecke}

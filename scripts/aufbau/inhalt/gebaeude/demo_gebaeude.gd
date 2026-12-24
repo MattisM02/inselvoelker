@@ -10,10 +10,10 @@ const Kit = preload("res://scripts/aufbau/inhalt/gebaeude/g_kit.gd")
 
 const REIHE := 12.0
 const GRUPPEN: Array = [
-	["dorf", "Dorf", ["dorfplatz", "huette", "wohnhaus_mittel", "wohnhaus_gross", "lager"]],
-	["arbeit", "Arbeit", ["holzfaeller", "bergwerk", "lehmhuette", "acker", "pferch"]],
-	["militaer", "Militär", ["schmiede", "kaserne", "wachturm", "palisade", "palisadentor"]],
-	["wahrzeichen", "Wahrzeichen", ["wahrzeichen_handelsliga", "wahrzeichen_bergvolk", "wahrzeichen_waldlaeufer", "wahrzeichen_seefahrerbund"]],
+	["dorf", "Dorf", ["dorfplatz", "huette", "wohnhaus_mittel", "wohnhaus_gross", "lager"]],  # i18n: aus
+	["arbeit", "Arbeit", ["holzfaeller", "bergwerk", "lehmhuette", "acker", "pferch"]],  # i18n: aus
+	["militaer", "Militär", ["schmiede", "kaserne", "wachturm", "palisade", "palisadentor"]],  # i18n: aus
+	["wahrzeichen", "Wahrzeichen", ["wahrzeichen_handelsliga", "wahrzeichen_bergvolk", "wahrzeichen_waldlaeufer", "wahrzeichen_seefahrerbund"]],  # i18n: aus
 ]
 const DORF: Array[String] = ["huette", "wohnhaus_mittel", "lager", "schmiede", "wachturm"]
 
@@ -135,7 +135,7 @@ func _figur(col: Color) -> Mesh:
 func _stelle(typ: String, col: Color, stufe: int, pos: Vector3) -> MeshInstance3D:
 	var mi := Gebaeude.knoten(typ, col, stufe)
 	mi.position = pos
-	mi.name = "%s_%d_%d" % [typ, stufe, gebaeude.size()]
+	mi.name = "%s_%d_%d" % [typ, stufe, gebaeude.size()]  # i18n: aus
 	add_child(mi)
 	gebaeude.append(mi)
 	return mi
@@ -174,7 +174,7 @@ func _reihe() -> void:
 			_schild(Gebaeude.name_von(typ), Vector3(x, 0.5, REIHE + r * 0.6 + 1.6))
 			x += r + 1.2
 			volk_i += 1
-		ansichten.append({"id": g[0], "titel": g[1], "text": "%s  ·  vorn Grundriss, Mitte halbfertig, hinten fertig" % g[1], "mitte": Vector3((start + x) * 0.5, 0, 0), "breite": x - start, "tiefe": REIHE * 2.0 + 14.0})
+		ansichten.append({"id": g[0], "titel": g[1], "text": "%s  ·  vorn Grundriss, Mitte halbfertig, hinten fertig" % g[1], "mitte": Vector3((start + x) * 0.5, 0, 0), "breite": x - start, "tiefe": REIHE * 2.0 + 14.0})  # i18n: aus
 		x += 14.0
 
 
@@ -192,7 +192,7 @@ func _voelker() -> void:
 			x += r + 0.8
 		breite = x
 		row += 1
-	ansichten.append({"id": "voelker", "titel": "Völker", "text": "Je Volk eine Reihe (von hinten: Handelsliga, Bergvolk, Waldläufer, Seefahrerbund): gleiche Bauten, eigenes Dach, Holz und Putz", "mitte": Vector3(breite * 0.5, 0, z0 + 13.5), "breite": breite, "tiefe": 40.0})
+	ansichten.append({"id": "voelker", "titel": "Völker", "text": "Je Volk eine Reihe (von hinten: Handelsliga, Bergvolk, Waldläufer, Seefahrerbund): gleiche Bauten, eigenes Dach, Holz und Putz", "mitte": Vector3(breite * 0.5, 0, z0 + 13.5), "breite": breite, "tiefe": 40.0})  # i18n: aus
 
 
 ## Höhen-Schnitt: dasselbe fertige Mesh, Uniform „cut“ bei 25 %, 50 %, 75 % – und eines, das laufend wächst.
@@ -211,7 +211,7 @@ func _schnitt() -> void:
 		mi.material_override = mat
 		_schnitt_mats.append({"mat": mat, "hoehe": h, "fest": fest})
 		x += r + 1.0
-	ansichten.append({"id": "schnitt", "titel": "Schnitt", "text": "Höhen-Schnitt (cut): Kaserne bei 25 %, 50 %, 75 %, 100 %  ·  rechts ein Wahrzeichen, das aus dem Boden wächst", "mitte": Vector3(x * 0.5, 0, z0), "breite": x, "tiefe": 16.0})
+	ansichten.append({"id": "schnitt", "titel": "Schnitt", "text": "Höhen-Schnitt (cut): Kaserne bei 25 %, 50 %, 75 %, 100 %  ·  rechts ein Wahrzeichen, das aus dem Boden wächst", "mitte": Vector3(x * 0.5, 0, z0), "breite": x, "tiefe": 16.0})  # i18n: aus
 
 
 func zeige(i: int) -> void:
