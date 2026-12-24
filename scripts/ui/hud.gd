@@ -1701,6 +1701,8 @@ func cue(text: String, player := -1, seconds := 3.2) -> void:
 	if _game != null and player >= 0 and player < _game.players.size():
 		_cue.accent = _game.players[player].color()
 		_cue.emblem = Crest.texture(_game.players[player].people_id)
+	# Höchstens so breit wie die Lücke zwischen Spielerspalte und Protokoll (schmale Fenster, große Schrift).
+	_cue.max_w = _cue_room()
 	_cue.text = text
 	_cue.play(seconds, 0.2, 0.3)
 	_place_cue()
@@ -1719,9 +1721,22 @@ func cue_text() -> String:
 func _place_cue() -> void:
 	var vp := _vp_size()
 	# Zwischen Spielerspalte und Protokoll mittig, damit das Band das Protokoll nicht verdeckt.
+	var gap := _cue_gap()
+	_cue.place_center(Vector2(gap.x + gap.y * 0.5, 30.0 + (UITheme.HEAD_BAND_H if _head_band() else 0.0)), vp)
+
+
+## Lücke für das Hinweis-Band: (linker Rand, Breite).
+func _cue_gap() -> Vector2:
+	var vp := _vp_size()
 	var left := BOARD_MARGINS[0] as float
 	var right := vp.x - (LOG_SIZE.x + LOG_RIGHT + 8.0 if _log_panel != null and _log_panel.visible else 12.0)
-	_cue.place_center(Vector2((left + right) * 0.5, 30.0 + (UITheme.HEAD_BAND_H if _head_band() else 0.0)), vp)
+	return Vector2(left, right - left)
+
+
+## Breitestes Hinweis-Band ohne die Enden: so breit wie die Lücke (die Enden und der Rand des Bands sind
+## durchsichtig, das sichtbare Band bleibt darin).
+func _cue_room() -> float:
+	return minf(EventRibbon.MAX_W, maxf(EventRibbon.MIN_W, _cue_gap().y))
 
 
 ## Option „Bewegung reduzieren“ auch für die Bänder der HUD (setzt game_screen.apply_settings).

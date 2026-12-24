@@ -397,10 +397,20 @@ func show_trader(text: String, seconds: float, player: int, trades := -1) -> voi
 	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0))
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	UITheme.fit_text(l, UITheme.fs(UITheme.FS_SUBHEAD))
+	# Breite aus dem echten Bild (schmale Fenster, UI 125 %): sonst ragt das Band über das Protokoll.
+	var w := minf(TRADER_W, base._vp_size().x - LEFT_UI - RIGHT_UI - 20.0) if base != null else TRADER_W
+	var room := w - 36.0 - 54.0 - 12.0
+	var font: Font = l.get_theme_font("font")
+	if font != null and font.get_string_size(tr(text), HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.MIN_FONT).x > room:
+		# Passt auch klein nicht in eine Zeile: zweizeilig statt gekürzt.
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = room
+		l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
+	else:
+		UITheme.fit_text(l, UITheme.fs(UITheme.FS_SUBHEAD))
 	row.add_child(l)
 	add_child(_trader)
-	_place(_trader, 0.5, 0.0, Rect2((LEFT_UI - RIGHT_UI - TRADER_W) * 0.5, TOP, TRADER_W, 0.0))
+	_place(_trader, 0.5, 0.0, Rect2((LEFT_UI - RIGHT_UI - w) * 0.5, TOP, w, 0.0))
 	var band := _trader
 	var tw := band.create_tween()
 	tw.set_speed_scale(Tempo.text_rate())
