@@ -149,6 +149,8 @@ func _wolken() -> void:
 		check(m.surface_get_arrays(0)[Mesh.ARRAY_COLOR] != null, "Wolkenform %d: Vertexfarben" % i)
 		check(m.get_aabb().position.y > -0.01, "Wolkenform %d: unten gerade" % i)
 	var w: Wolken = Wolken.new()
+	# d_kamera.gd: höchste Kamera = DIST_MAX 175 · sin(PITCH_MAX 70°) ≈ 165.
+	check(w.hoehe > 175.0 * sin(deg_to_rad(70.0)) + 20.0, "Wolken liegen klar über der höchsten Kamera (%.0f)" % w.hoehe)
 	add_child(w)
 	w.setze_dichte(0.0, true)
 	check(w.sichtbare() == 0, "Dichte 0: keine Wolke")

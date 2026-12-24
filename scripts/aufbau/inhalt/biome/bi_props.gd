@@ -45,7 +45,7 @@ const WOLLE := Color("#efe6d0")
 const GESCHOREN := Color("#e3cdb6")
 const FELL_DUNKEL := Color("#5a4a40")
 const FELL_HELL := Color("#d8c6ae")
-const HEIDE: Array = [Color("#a07a9c"), Color("#8c6a8f"), Color("#b792ac")]
+const HEIDE: Array = [Color("#96768a"), Color("#80647a"), Color("#a98c9b")]
 const BLUETE: Array = [Color("#f1ead6"), Color("#e3c56a"), Color("#d99a8f")]
 
 ## Baumarten: Stammhöhe bis zur Krone, Stammradius, Gesamthöhe, Rindenfarbe.
