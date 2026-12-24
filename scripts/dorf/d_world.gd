@@ -38,6 +38,8 @@ const TOOLS: Array = ["axe", "pick", "spade", "sickle", "shears", "hammer"]
 const TOOL_OF := {2: 0, 4: 1, 5: 2, 6: 3, 7: 4, 8: 5}
 const BIRDS := 7
 var _tools: Array = []
+var _gear: Array = []
+var _banners: Array = []
 var _sway_tree: ShaderMaterial
 var _sway_grass: ShaderMaterial
 var _shaken := {}
@@ -428,10 +430,27 @@ func _build_people() -> void:
 		_loads.append(_mm(DMesh.load_mesh(r), MAX_PEOPLE))
 	for kind in TOOLS:
 		_tools.append(_mm(DMesh.tool(kind), MAX_PEOPLE, false, true, mat))
+	for p in game.players.size():
+		_gear.append(_mm(DMesh.gear(_colors[p]), MAX_PEOPLE, false, true, mat))
+		var flag := MeshInstance3D.new()
+		flag.mesh = DMesh.building("banner", _colors[p])
+		flag.material_override = _plain
+		flag.visible = false
+		add_child(flag)
+		_banners.append(flag)
 
 
 ## Tätigkeit eines Insulaners für die Ansicht: jede Arbeit hat ihre eigene Bewegung und ihr Werkzeug.
 func mode_of(isl: Dictionary, moving: bool) -> float:
+	match str(isl.task):
+		"guard":
+			return DMesh.MODE_MARCH if moving else DMesh.MODE_GUARD
+		"drill":
+			return DMesh.MODE_DRILL if str(isl.st) == "work" else DMesh.MODE_WALK
+		"craft":
+			if str(isl.st) == "work":
+				return DMesh.MODE_HAMMER
+			return DMesh.MODE_WALK if moving else DMesh.MODE_IDLE
 	if str(isl.st) == "work":
 		if str(isl.task) == "build":
 			return DMesh.MODE_HAMMER
@@ -482,6 +501,9 @@ func _update_people(alpha: float, delta: float) -> void:
 	var tools: Array = []
 	for k in TOOLS.size():
 		tools.append(0)
+	var gear: Array = []
+	for p in game.players.size():
+		gear.append(0)
 	var shake := {}
 	modes.clear()
 	for isl in game.islanders:
@@ -508,7 +530,11 @@ func _update_people(alpha: float, delta: float) -> void:
 		if mode == DMesh.MODE_CHOP:
 			shake[int(isl.t)] = true
 		# Wer wartet, sieht sich um.
-		var look := sin(_clock * 0.45 + id * 2.3) * 0.7 if mode == DMesh.MODE_IDLE and not reduced else 0.0
+		var look := 0.0
+		if not reduced and mode == DMesh.MODE_IDLE:
+			look = sin(_clock * 0.45 + id * 2.3) * 0.7
+		elif not reduced and mode == DMesh.MODE_GUARD:
+			look = sin(_clock * 0.3 + id * 1.9) * 0.45
 		var basis := Basis.from_euler(Vector3(0, yaw + look, 0)).scaled(Vector3.ONE * DMesh.FIGURE)
 		var mm: MultiMesh = _bodies[p]
 		mm.set_instance_transform(counts[p], Transform3D(basis, pos))
@@ -528,6 +554,10 @@ func _update_people(alpha: float, delta: float) -> void:
 				speed = 6.0
 			DMesh.MODE_HAMMER:
 				speed = 8.0
+			DMesh.MODE_GUARD:
+				speed = 6.0
+			DMesh.MODE_DRILL:
+				speed = 3.4
 		var phase := _clock * speed + id * 1.7
 		var still := reduced and (mode == DMesh.MODE_WALK or mode == DMesh.MODE_IDLE or mode == DMesh.MODE_CARRY)
 		var custom := Color(0.0 if still else phase, mode, fmod(id * 0.37, 1.0), 1.0 if moving else 0.0)
@@ -539,6 +569,11 @@ func _update_people(alpha: float, delta: float) -> void:
 			tm.set_instance_transform(tools[k], Transform3D(basis, pos))
 			tm.set_instance_custom_data(tools[k], custom)
 			tools[k] += 1
+		if mode >= DMesh.MODE_GUARD:
+			var gm: MultiMesh = _gear[p]
+			gm.set_instance_transform(gear[p], Transform3D(basis, pos))
+			gm.set_instance_custom_data(gear[p], custom)
+			gear[p] += 1
 		if int(isl.n) > 0 and int(isl.res) >= 0:
 			var r := int(isl.res)
 			var lm: MultiMesh = _loads[r]
@@ -550,6 +585,13 @@ func _update_people(alpha: float, delta: float) -> void:
 		(_loads[r] as MultiMesh).visible_instance_count = loads[r]
 	for k in TOOLS.size():
 		(_tools[k] as MultiMesh).visible_instance_count = tools[k]
+	for p in game.players.size():
+		(_gear[p] as MultiMesh).visible_instance_count = gear[p]
+		var pl: Dictionary = game.players[p]
+		var flag: MeshInstance3D = _banners[p]
+		flag.visible = bool(pl.rally)
+		if flag.visible:
+			flag.position = Vector3(pl.rx, ground(pl.rx, pl.rz), pl.rz)
 	_shake_trees(shake)
 
 
@@ -732,6 +774,8 @@ func _sync_buildings() -> void:
 			body_mi.material_override = _plain
 			if str(b.type) == "huette":
 				_smoke(e.root, Vector3(0.8, 3.0, -0.5))
+			elif str(b.type) == "schmiede":
+				_smoke(e.root, Vector3(0.95, 3.7, -0.75))
 		elif not done:
 			var top := body_mi.mesh.get_aabb().end.y
 			(body_mi.material_override as ShaderMaterial).set_shader_parameter("cut", 0.25 + (top - 0.2) * grown)
@@ -832,7 +876,7 @@ func ghost(type: String, at := Vector2.ZERO, rot := 0, ok := true, p := 0) -> vo
 	_ghost_mesh.mesh = DMesh.building(type, _colors[p])
 	_ghost_mesh.rotation.y = rot * PI * 0.25
 	_ghost_mat.albedo_color = Color(0.85, 1.0, 0.8, 0.72) if ok else Color(1.0, 0.55, 0.45, 0.6)
-	var r := float(game.cfg.buildings[type].radius)
+	var r := float(game.cfg.guard.ring) + 0.8 if type == "banner" else float(game.cfg.buildings[type].radius)
 	if _ghost_ring.mesh == null:
 		_ghost_ring.mesh = DMesh.ring(1.0, 0.1)
 	_ghost_ring.scale = Vector3(r, 1, r)

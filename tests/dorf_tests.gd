@@ -17,7 +17,7 @@ func _initialize() -> void:
 	_cfg = DGame.load_config()
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
-		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run",
+		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -332,13 +332,102 @@ func _test_train() -> void:
 	eq(g.why_not(0, "train", []), "cost", "ohne Nahrung kein Wachstum")
 
 
+## Baut ein Gebäude sofort fertig (für Prüfungen, die erst danach beginnen).
+func _built(g: DGame, p: int, type: String) -> Dictionary:
+	var at := _spot(g, p, type)
+	g.players[p].res = [40, 40, 40, 40, 40]
+	check(g.cmd(p, "build", [type, at.x, at.y, 0]), "%s gesetzt" % type)
+	var b: Dictionary = g.buildings[g.buildings.size() - 1]
+	_run(g, 60.0)
+	check(bool(b.done), "%s fertig" % type)
+	for isl in g.islanders:
+		if str(isl.task) != "idle" and str(isl.task) != "guard":
+			g.cmd(p, "recall", [str(isl.tk), int(isl.t)])
+	_run(g, 20.0)
+	return b
+
+
+## Schmiede: Ein Insulaner macht aus Erz und Holz Waffen. Ohne Erz wartet er, verbraucht nichts und macht nichts.
+func _test_smithy() -> void:
+	var g := _new()
+	eq(g.arms(0), 0, "am Anfang keine Waffen")
+	var b := _built(g, 0, "schmiede")
+	check(g.crafts(b), "an der Schmiede wird gearbeitet")
+	eq(g.slots_at("b", int(b.id)), 1, "ein Schmied")
+	g.players[0].res = [5, 0, 0, 0, 2]
+	eq(g.why_not(0, "send", ["b", int(b.id)]), "", "Insulaner zur Schmiede schicken")
+	check(g.cmd(0, "send", ["b", int(b.id)]), "geschickt")
+	eq(g.why_not(0, "send", ["b", int(b.id)]), "full", "kein zweiter Schmied")
+	var smith: Dictionary = g.islanders.filter(func(i): return str(i.task) == "craft")[0]
+	_run(g, 30.0)
+	eq(g.arms(0), 2, "aus 2 Erz werden 2 Waffen")
+	eq(int(g.players[0].res[Res.ORE]), 0, "Erz verbraucht")
+	eq(int(g.players[0].res[Res.WOOD]), 3, "je Waffe 1 Holz")
+	eq(str(smith.st), "wait", "ohne Erz wartet der Schmied")
+	_run(g, 30.0)
+	eq(g.arms(0), 2, "ohne Erz keine weitere Waffe")
+	eq(int(g.players[0].res[Res.WOOD]), 3, "und kein Holz verbraucht")
+	g.players[0].res[Res.ORE] = 1
+	_run(g, 10.0)
+	eq(g.arms(0), 3, "mit Erz geht es weiter")
+	check(g.cmd(0, "recall", ["b", int(b.id)]), "Schmied abrufen")
+	eq(str(smith.task), "idle", "er ist wieder frei")
+
+
+## Kaserne: Aus einem freien Insulaner und einer Waffe wird ein Wächter. Wächter sammeln nicht, stehen an der
+## Kaserne und ziehen zum Sammelbanner.
+func _test_guards() -> void:
+	var g := _new()
+	eq(g.why_not(0, "enlist", []), "nothing", "ohne Kaserne kein Wächter")
+	eq(g.why_not(0, "rally", [3.0, 3.0]), "nothing", "ohne Wächter kein Banner")
+	var b := _built(g, 0, "kaserne")
+	eq(g.why_not(0, "enlist", []), "cost", "ohne Waffe kein Wächter")
+	g.players[0].arms = 2
+	var pop := g.pop(0)
+	check(g.cmd(0, "enlist", []), "Insulaner zur Ausbildung")
+	eq(g.arms(0), 1, "eine Waffe ausgegeben")
+	eq(g.guards(0).size(), 0, "erst üben")
+	eq(g.idle_count(0), pop - 1, "er fehlt bei den Freien")
+	_run(g, 40.0)
+	eq(g.guards(0).size(), 1, "ein Wächter")
+	eq(g.pop(0), pop, "Wächter zählen zum Dorf")
+	var guard: Dictionary = g.guards(0)[0]
+	var home := Vector2(b.x, b.z)
+	check(Vector2(guard.x, guard.z).distance_to(home) < float(_cfg.buildings.kaserne.radius) + 4.0, "er steht an der Kaserne")
+	# Wächter arbeiten nicht: Zum Baum geht ein anderer.
+	var tree := _nearest(g, "tree", g.players[0].start)
+	check(g.cmd(0, "send", ["n", tree]), "Holz holen")
+	eq(str(guard.task), "guard", "der Wächter bleibt Wächter")
+	check(g.cmd(0, "enlist", []), "zweiter Wächter")
+	_run(g, 40.0)
+	eq(g.guards(0).size(), 2, "zwei Wächter")
+	eq(g.why_not(0, "enlist", []), "cost", "Waffen aufgebraucht")
+	# Sammelbanner: beide ziehen dorthin und stehen im Ring.
+	eq(g.why_not(0, "rally", [900.0, 0.0]), "edge", "Banner nur im Land")
+	var spot: Vector2 = g.players[0].start + Vector2(-9, -9)
+	check(g.cmd(0, "rally", [spot.x, spot.y]), "Banner gesetzt")
+	_run(g, 40.0)
+	for w in g.guards(0):
+		var d := Vector2(w.x, w.z).distance_to(spot)
+		check(d < float(_cfg.guard.ring) + 2.5, "Wächter am Banner (%.1f)" % d)
+		eq(str(w.st), "idle", "er steht Wache")
+	check(Vector2(g.guards(0)[0].x, g.guards(0)[0].z).distance_to(Vector2(g.guards(0)[1].x, g.guards(0)[1].z)) > 1.0, "sie stehen nicht ineinander")
+	# Stand: Waffen, Wächter und Banner überstehen Speichern und Laden.
+	var copy := DGame.new()
+	check(copy.from_dict(_cfg, JSON.parse_string(JSON.stringify(g.to_dict()))), "Stand geladen")
+	eq(copy.guards(0).size(), 2, "Wächter geladen")
+	eq(copy.arms(0), 0, "Waffen geladen")
+	check(bool(copy.players[0].rally) and absf(float(copy.players[0].rx) - spot.x) < 0.001, "Banner geladen")
+
+
 ## Unsinnige Befehle (auch von der Leitung) ändern nichts und lassen nichts abstürzen.
 func _test_bad_commands() -> void:
 	var g := _new(2)
 	var snap := JSON.stringify(g.to_dict())
 	for c in [["send", []], ["send", ["n", -1]], ["send", ["n", 99999]], ["send", ["x", 0]], ["send", [3, "n"]], ["send", ["b", 99]],
 			["recall", ["n"]], ["recall", ["b", "x"]], ["build", ["schloss", 0, 0, 0]], ["build", ["huette", "a", 0, 0]], ["build", ["huette"]],
-			["cancel", []], ["cancel", ["x"]], ["cancel", [77]], ["fliegen", []], ["train", [1, 2]]]:
+			["cancel", []], ["cancel", ["x"]], ["cancel", [77]], ["fliegen", []], ["train", [1, 2]],
+			["enlist", []], ["rally", []], ["rally", ["a", 1]], ["rally", [0, 0]]]:
 		if str(c[0]) == "train":
 			continue
 		check(not g.cmd(0, str(c[0]), c[1]), "abgelehnt: %s %s" % [c[0], str(c[1])])

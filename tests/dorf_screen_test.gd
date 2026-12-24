@@ -197,8 +197,8 @@ func _run() -> void:
 	check(g.beds(0) > 5, "mehr Schlafplätze")
 
 	# Insulaner rufen: Platz in der Leiste; ohne Nahrung gesperrt (er bleibt, wo er ist).
-	var last: int = scr.hud.slots.size() - 1
-	eq(str(scr.hud.slots[last]), "insulaner", "letzter Platz: Insulaner")
+	var last: int = scr.hud.slots.find("insulaner")
+	eq(scr.hud.slots.slice(last), ["insulaner", "waechter", "banner"], "nach den Gebäuden: Insulaner, Wächter, Banner")
 	g.players[0].res = [9, 9, 0, 0, 0]
 	check(scr.hud.slot_locked(last), "ohne Getreide und Wolle gesperrt")
 	var pop := g.pop(0)
@@ -269,6 +269,7 @@ func _run() -> void:
 	await frames(2)
 	check(scr.hud.reticle, "Fadenkreuz in der Bildmitte")
 	_animations()
+	await _military()
 	scr.queue_free()
 	scr = null
 	await frames(2)
@@ -326,6 +327,103 @@ func _animations() -> void:
 	w.reduced = false
 
 
+## Militär in der Oberfläche: Wächter und Banner sind gesperrt, bis Kaserne, Waffe und Wächter da sind. Die Plätze
+## der Leiste bleiben dabei, wo sie sind.
+func _military() -> void:
+	var DMesh = load("res://scripts/dorf/d_mesh.gd")
+	var g: DGame = scr.game
+	var hud = scr.hud
+	var rects := bar_rects()
+	var i_guard: int = hud.slots.find("waechter")
+	var i_flag: int = hud.slots.find("banner")
+	check(hud.slots.has("schmiede") and hud.slots.has("kaserne"), "Schmiede und Kaserne in der Leiste")
+	check(hud.slot_locked(i_guard) and hud.slot_locked(i_flag), "ohne Kaserne gesperrt")
+	check(hud.layout_findings().is_empty(), "Flächen sauber: %s" % str(hud.layout_findings()))
+	check(hud.covers(hud.WEHR.get_center()), "Tafel für Waffen und Wächter")
+	for i in hud.slots.size():
+		check(hud.bar_rect(i).size.x >= 44.0 and hud.bar_rect(i).position.x >= 0.0, "Platz %d im Bild" % i)
+	# Kaserne sofort fertig stellen (die Bauzeit prüft dorf_tests).
+	g.players[0].res = [40, 40, 40, 40, 40]
+	var at := free_spot("kaserne")
+	check(g.cmd(0, "build", ["kaserne", at.x, at.y, 0]), "Kaserne gesetzt")
+	var b: Dictionary = g.buildings[g.buildings.size() - 1]
+	for k in 900:
+		scr.world.remember()
+		g.step()
+		if bool(b.done):
+			break
+	check(bool(b.done), "Kaserne fertig")
+	for isl in g.islanders:
+		if str(isl.task) != "idle":
+			g.cmd(0, "recall", [str(isl.tk), int(isl.t)])
+	for k in 300:
+		g.step()
+	check(hud.slot_locked(i_guard), "ohne Waffe gesperrt")
+	var before := g.guards(0).size()
+	click(hud.bar_rect(i_guard).get_center())
+	eq(g.islanders.filter(func(i): return str(i.task) == "drill").size(), 0, "gesperrt: niemand rückt ein")
+	g.players[0].arms = 1
+	check(not hud.slot_locked(i_guard), "mit Waffe frei")
+	click(hud.bar_rect(i_guard).get_center())
+	eq(g.arms(0), 0, "Klick gibt die Waffe aus")
+	for k in 600:
+		scr.world.remember()
+		g.step()
+		if g.guards(0).size() > before:
+			break
+	eq(g.guards(0).size(), before + 1, "ein Wächter")
+	scr.world.update(1.0, 0.05, true)
+	check(scr.world.modes.values().has(DMesh.MODE_GUARD) or scr.world.modes.values().has(DMesh.MODE_MARCH), "Wächter hat eigene Haltung")
+	eq(scr.world._gear[0].visible_instance_count, 1, "Speer und Schild sind zu sehen")
+	# Banner: Platz wählen, in die Welt klicken, die Wächter ziehen los.
+	check(not hud.slot_locked(i_flag), "Banner frei, sobald es Wächter gibt")
+	click(hud.bar_rect(i_flag).get_center())
+	eq(hud.ghost, "banner", "Banner am Zeiger")
+	var spot: Vector2 = g.players[0].start + Vector2(-8, -7)
+	look_at(spot)
+	await frames(2)
+	click(scr.world.screen_of(spot))
+	check(bool(g.players[0].rally), "Banner gesetzt")
+	check(Vector2(g.players[0].rx, g.players[0].rz).distance_to(spot) < 2.5, "dort, wo geklickt wurde")
+	eq(hud.ghost, "", "Zeiger wieder frei")
+	scr.world.update(1.0, 0.05, true)
+	check(scr.world._banners[0].visible, "Banner steht in der Welt")
+	eq(bar_rects(), rects, "Plätze der Leiste unverändert")
+
+
+func free_spot_in(g: DGame, type: String) -> Vector2:
+	var s: Vector2 = g.players[0].start
+	for ring in range(4, 20):
+		for k in 16:
+			var at := s + Vector2.from_angle(TAU * k / 16.0) * (ring * 1.5)
+			if g.why_not_place(0, type, at.x, at.y, false) == "":
+				return at
+	return Vector2(999, 999)
+
+
+## Wählt im Hauptmenü „Aufbau (Vorschau)“ und wartet auf das Dorf.
+func _menu_start(main) -> Node:
+	for i in 300:
+		if main.screen() == "menu":
+			break
+		await get_tree().process_frame
+	eq(main.screen(), "menu", "Hauptmenü erreicht")
+	var menu = main.get("_menu_layer").get_child(0)
+	for i in 8:
+		if menu._buttons[menu._index].id == "aufbau":
+			break
+		press(&"down")
+	eq(menu._buttons[menu._index].id, "aufbau", "Eintrag erreichbar")
+	var before = main.get("_game")
+	press(&"accept")
+	for i in 300:
+		var cur = main.get("_game")
+		if is_instance_valid(cur) and cur != before and cur.get("game") != null:
+			break
+		await get_tree().process_frame
+	return main.get("_game")
+
+
 ## Hauptmenü: „Aufbau (Vorschau)“ gibt es nur mit --dev; der Eintrag startet das Dorf, die Pause führt zurück.
 func _menu() -> void:
 	var MainMenu = load("res://scripts/ui/main_menu.gd")
@@ -339,28 +437,22 @@ func _menu() -> void:
 	main.settings_path = ""
 	main.saves_dir = "user://dorf_screen_test_saves"
 	add_child(main)
-	for i in 300:
-		if main.screen() == "menu":
-			break
-		await get_tree().process_frame
-	eq(main.screen(), "menu", "Hauptmenü erreicht")
-	var menu = main.get("_menu_layer").get_child(0)
-	for i in 8:
-		if menu._buttons[menu._index].id == "aufbau":
-			break
-		press(&"down")
-	eq(menu._buttons[menu._index].id, "aufbau", "Eintrag erreichbar")
-	press(&"accept")
-	for i in 300:
-		if is_instance_valid(main.get("_game")) and main._game.get("game") != null:
-			break
-		await get_tree().process_frame
-	var game_screen = main.get("_game")
+	var DSave = load("res://scripts/dorf/d_save.gd")
+	check(DSave.enabled(), "das Dorf hat einen eigenen Spielstand-Ordner")
+	check(str(DSave.dir).ends_with("dorf"), "getrennt von den anderen Spielständen")
+	DSave.delete()
+	var game_screen = await _menu_start(main)
 	if check(game_screen is DScreen, "der Eintrag startet das Dorf (Bodenansicht), nicht das Brett"):
 		eq(game_screen.game.players.size(), 1, "ein Dorf")
 		check(game_screen.game.seed_value == 4242, "Startwert übernommen")
 		await frames(5)
 		check(game_screen.game.tick > 0, "die Uhr läuft")
+		check(not game_screen.resumed, "ohne Spielstand ein neues Dorf")
+		var spot := free_spot_in(game_screen.game, "huette")
+		check(game_screen.game.cmd(0, "build", ["huette", spot.x, spot.y, 0]), "Hütte gesetzt")
+		var left_buildings: int = game_screen.game.buildings.size()
+		game_screen.world.cam_yaw = 1.25
+		var left_tick: int = game_screen.game.tick
 		press(&"start")
 		check(game_screen.pause_menu != null, "Pause im Dorf")
 		game_screen.pause_menu.quit_confirmed.emit()
@@ -369,6 +461,36 @@ func _menu() -> void:
 				break
 			await get_tree().process_frame
 		eq(main.screen(), "menu", "zurück im Hauptmenü")
+		# Das Dorf bleibt: Der Eintrag setzt es fort (gleiche Welt, Zeit läuft weiter, Kamera wie verlassen).
+		check(DSave.exists(), "beim Verlassen gespeichert")
+		var again = await _menu_start(main)
+		if check(again is DScreen and again.resumed, "der Eintrag setzt das Dorf fort"):
+			eq(again.game.seed_value, 4242, "dieselbe Welt")
+			check(again.game.tick >= left_tick, "die Zeit geht weiter (%d ≥ %d)" % [again.game.tick, left_tick])
+			eq(again.game.buildings.size(), left_buildings, "Gebäude erhalten")
+			check(absf(again.world.cam_yaw - 1.25) < 0.01, "Blick wie verlassen")
+			# Speichern in der Pause, dann „Neu starten“: neues Dorf, alter Stand weg.
+			press(&"start")
+			check(again.pause_menu.can_save, "Pause bietet Speichern an")
+			again.pause_menu.save_requested.emit()
+			check(DSave.exists(), "gespeichert")
+			again.pause_menu.restart_confirmed.emit()
+			for i in 300:
+				var cur = main.get("_game")
+				if is_instance_valid(cur) and cur != again and cur.get("game") != null:
+					break
+				await get_tree().process_frame
+			var fresh = main.get("_game")
+			check(fresh is DScreen and not fresh.resumed, "Neu starten beginnt ein neues Dorf")
+			eq(fresh.game.buildings.size(), 1, "nur der Dorfplatz")
+			# Beschädigte Datei: kein Absturz, neues Dorf.
+			fresh.save_now()
+			var f := FileAccess.open(DSave.path(), FileAccess.WRITE)
+			f.store_string("{kaputt")
+			f.close()
+			DirAccess.remove_absolute(DSave.path() + ".bak")
+			check(DSave.read().is_empty(), "beschädigter Stand wird nicht geladen")
+		DSave.delete()
 	MainMenu.force_dev = false
 	main.queue_free()
 	await frames(3)
