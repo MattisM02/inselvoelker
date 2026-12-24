@@ -2,15 +2,21 @@ extends PanelContainer
 ## Tafel in der Online-Lobby: beim Host der kurze Einladungscode mit Knopf „Kopieren“ und ob er schon über das
 ## Internet gilt; beim Gast nur „Verbunden“. Feste Größe: nichts in der Lobby verschiebt sich, auch der Knopf nicht.
 ## Kopieren: Klick auf Knopf oder Code, Controller LT, Tastatur Strg+C oder H (Lobby ruft copy_code()).
+## Beim Hosten liegt der Code sofort in der Zwischenablage; ein Häkchen am Code zeigt das kurz an.
 
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const OnlineSession = preload("res://scripts/net/online_session.gd")
+const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
 
 const SIZE := Vector2(1150, 76)
 const CODE_W := 520.0
 const COPY_SIZE := Vector2(190, 42)
 ## So lange steht „Kopiert ✓“ am Knopf.
 const COPIED_SECONDS := 1.6
+## Häkchen am Code nach dem selbsttätigen Kopieren: so lange sichtbar, davon die letzte Spanne Ausblenden.
+const TICK_SIZE := 28.0
+const TICK_SECONDS := 3.0
+const TICK_FADE := 0.6
 
 var session: OnlineSession
 var _code: Label
@@ -20,6 +26,9 @@ var _copy: Panel
 var _copy_text: Label
 var _copied := ""
 var _copied_time := 0.0
+## Häkchen am Code: feste Fläche in der Zeile (auch unsichtbar belegt), damit der Knopf nie rückt.
+var _tick: Control
+var _tick_time := 0.0
 var _hover := false
 ## Zuletzt in die Zwischenablage gelegter Text (auch ohne Zwischenablage, für Tests).
 var last_copied := ""
@@ -56,6 +65,10 @@ func _ready() -> void:
 	_code.clip_text = true
 	_code.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_row.add_child(_code)
+	_tick = SymbolIcon.make("haken", TICK_SIZE)
+	_tick.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_tick.modulate.a = 0.0
+	_row.add_child(_tick)
 	# Der Knopf ist eine Fläche fester Größe, die Schrift liegt mittig darin und wird beschnitten: Das Häkchen in
 	# „Kopiert ✓“ kommt aus einer Ersatzschrift und ist höher als die Buchstaben. Hinge die Größe am Text,
 	# wüchse der Knopf beim Kopieren und bei großer Schrift.
@@ -94,6 +107,9 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if _tick_time > 0.0:
+		_tick_time = maxf(_tick_time - delta, 0.0)
+		_tick.modulate.a = clampf(_tick_time / TICK_FADE, 0.0, 1.0)
 	if _copied_time > 0.0:
 		_copied_time -= delta
 		if _copied_time <= 0.0:
@@ -103,6 +119,11 @@ func _process(delta: float) -> void:
 ## Gibt es etwas zu kopieren (Host mit Code)?
 func can_copy() -> bool:
 	return session != null and session.role == "host" and copy_text() != ""
+
+
+## Steht gerade das Häkchen „automatisch kopiert“ am Code?
+func tick_shown() -> bool:
+	return _tick != null and _tick.modulate.a > 0.0
 
 
 ## Was „Kopieren“ in die Zwischenablage legt: nur der Code (Einfügen beim Beitreten klappt so sicher);
@@ -174,6 +195,7 @@ func refresh() -> void:
 		_code.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_code.custom_minimum_size.x = SIZE.x - 28
 		_copy.visible = false
+		_tick.visible = false
 		_code.text = "Online-Lobby"
 		_info.text = "Verbunden. Volk wählen und bereit melden – der Host startet die Partie."
 		return
@@ -184,16 +206,18 @@ func refresh() -> void:
 	if text != _copied and text != "":
 		_copied = text
 		_put(text)
-	# Eine Zeile, die sagt, wo der Code gerade gilt. Der Ersatzcode steht nur da, wenn der Treffpunkt ausfällt.
+		_tick_time = TICK_SECONDS
+		_tick.modulate.a = 1.0
+	# Eine Zeile, die sagt, wo der Code gerade gilt (dass er kopiert ist, zeigt das Häkchen). Der Ersatzcode steht nur da, wenn der Treffpunkt ausfällt.
 	if session.meet_failed():
 		var spare := _spare()
 		if spare != "":
-			_info.text = tr("Kopiert. Der Treffpunkt im Internet ist nicht erreichbar – Ersatzcode: %s") % spare
+			_info.text = tr("Der Treffpunkt im Internet ist nicht erreichbar – Ersatzcode: %s") % spare
 		else:
-			_info.text = "Kopiert. Gilt gerade nur im selben WLAN – der Treffpunkt im Internet ist nicht erreichbar."
+			_info.text = "Gilt gerade nur im selben WLAN – der Treffpunkt im Internet ist nicht erreichbar."
 	elif not OnlineSession.internet_enabled:
-		_info.text = "Kopiert. Gilt im selben WLAN."
+		_info.text = "Gilt im selben WLAN."
 	elif session.meet_online():
-		_info.text = "Kopiert. Gib den Code deinen Mitspielern – mehr ist nicht nötig."
+		_info.text = "Gib den Code deinen Mitspielern – mehr ist nicht nötig."
 	else:
-		_info.text = "Kopiert. Der Code wird gerade freigeschaltet …"
+		_info.text = "Der Code wird gerade freigeschaltet …"

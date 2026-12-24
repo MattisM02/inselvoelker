@@ -129,6 +129,8 @@ var bot_delay := -1.0
 ## Marken des letzten eigenen Wurfs (_show_yield); -1 = unbekannt (z. B. online gewertet).
 var _yield_marks := -1
 var pause_menu: PauseMenu
+## „Spiel beenden“: Speichern schlug fehl, die nächste Bestätigung beendet ohne Speichern.
+var _exit_unsaved := false
 var _pause_layer: CanvasLayer
 var _pause_device := 0
 var _history_device := -1000
@@ -401,6 +403,7 @@ func _begin() -> void:
 	InputRouter.wheel.connect(_on_wheel)
 	InputRouter.pointer_drag.connect(_on_drag)
 	InputRouter.camera_home.connect(_on_camera_home)
+	InputRouter.touch_gesture.connect(_on_touch_gesture)
 	InputRouter.device_connection.connect(_on_device_connection)
 	InputRouter.focus_changed.connect(_on_focus_changed)
 	InputRouter.woke.connect(_on_woke)
@@ -429,7 +432,7 @@ func _exit_tree() -> void:
 	if game != null and game.event.is_connected(_on_game_event):
 		game.event.disconnect(_on_game_event)
 	for pair in [[InputRouter.any_button, _on_any_button], [InputRouter.pressed, _on_pressed], [InputRouter.released, _on_released], [InputRouter.pointer_moved, _on_pointer], [InputRouter.wheel, _on_wheel],
-			[InputRouter.pointer_drag, _on_drag], [InputRouter.camera_home, _on_camera_home],
+			[InputRouter.pointer_drag, _on_drag], [InputRouter.camera_home, _on_camera_home], [InputRouter.touch_gesture, _on_touch_gesture],
 			[InputRouter.device_connection, _on_device_connection], [InputRouter.focus_changed, _on_focus_changed], [InputRouter.woke, _on_woke]]:
 		if pair[0].is_connected(pair[1]):
 			pair[0].disconnect(pair[1])
@@ -1763,6 +1766,11 @@ func open_pause(device: int) -> void:
 	pause_menu.settings_path = settings_path
 	_offer_resign(device)
 	pause_menu.resign_confirmed.connect(resign)
+	pause_menu.can_restart = can_restart()
+	if pause_menu.can_save:
+		pause_menu.exit_question = "Spiel beenden? Die Partie wird gespeichert."
+	pause_menu.restart_confirmed.connect(restart)
+	pause_menu.exit_confirmed.connect(exit_game)
 	pause_menu.show_main()
 	_pause_layer.add_child(pause_menu)
 	pause_menu.resumed.connect(close_pause)
@@ -1787,6 +1795,34 @@ func open_pause(device: int) -> void:
 		close_pause()
 		quit_to_menu.emit())
 	Audio.play("pause", -8.0)
+
+
+## „Neu starten“ im Pausemenü: nur am eigenen Tisch und wenn main.gd eine Revanche starten kann.
+func can_restart() -> bool:
+	return net_host == null and net_client == null and game != null and game.phase != AGame.Phase.GAME_OVER \
+		and not rematch_requested.get_connections().is_empty()
+
+
+## „Neu starten“ bestätigt: main.gd startet die Partie mit denselben Plätzen und Einstellungen neu (wie die
+## Revanche); die neue Partie überschreibt den Spielstand beim ersten Speichern.
+func restart() -> void:
+	close_pause()
+	rematch_requested.emit()
+
+
+## „Spiel beenden“ bestätigt: erst speichern, online die Partie verlassen wie über das Hauptmenü, dann das
+## Programm schließen.
+func exit_game() -> void:
+	if saves():
+		var err := save_now()
+		if err != "" and pause_menu != null and not _exit_unsaved:
+			_exit_unsaved = true
+			pause_menu.show_saved("✗ %s Erneut beenden geht ohne Speichern." % tr(err))
+			return
+	close_pause()
+	if net_host != null or net_client != null:
+		quit_to_menu.emit()
+	Audio.quit_game()
 
 
 ## „Aufgeben“ im Pausemenü (K-06), wie im klassischen Spiel: die Menschen an diesem Gerät; der Computer spielt
@@ -2317,13 +2353,12 @@ func _on_pointer(pos: Vector2) -> void:
 			if wb_cmd != &"":
 				InputRouter.claim_pointer(wb_cmd)
 		"pick":
-			var id: int = view.target_at(pos)
-			if id >= 0:
-				if id != _sel:
-					_sel = id
-					view.set_selected(id, false)
-					_pick_note()
-				InputRouter.claim_pointer()
+			var id: int = view.target_at(pos, InputRouter.touch_radius())
+			# Finger: erstes Tippen markiert, zweites Tippen auf denselben Platz wählt (claim_board).
+			if id >= 0 and InputRouter.claim_board("pick:%s:%d" % [view.target_kind(), id]) and id != _sel:  # i18n: aus
+				_sel = id
+				view.set_selected(id, false)
+				_pick_note()
 		"list":
 			if bar.hover(pos):
 				InputRouter.claim_pointer()
@@ -2331,17 +2366,15 @@ func _on_pointer(pos: Vector2) -> void:
 				InputRouter.claim_pointer(&"wb_none")
 		"slot":
 			var best := -1
-			var best_d := 52.0
+			var best_d := maxf(52.0, InputRouter.touch_radius())
 			for i in _slot_ids.size():
 				var d := _world_px(extras.slot_pos(_slot_hex, _slot_ids[i])).distance_to(pos)
 				if d < best_d:
 					best_d = d
 					best = i
-			if best >= 0:
-				if best != _slot_i:
-					_slot_i = best
-					_slot_update()
-				InputRouter.claim_pointer()
+			if best >= 0 and InputRouter.claim_board("slot:%d:%d" % [_slot_hex, best]) and best != _slot_i:  # i18n: aus
+				_slot_i = best
+				_slot_update()
 		"over":
 			if is_instance_valid(_victory):
 				var hit: StringName = _victory.hover(pos)
@@ -2355,6 +2388,11 @@ func _on_wheel(step: int, pos: Vector2) -> void:
 		return
 	if view != null and not is_paused():
 		view.zoom_at(pos, -BoardView.ZOOM_STEP * step)
+
+
+func _on_touch_gesture(from_center: Vector2, to_center: Vector2, scale: float, angle: float) -> void:
+	if view != null and not is_paused():
+		view.touch_gesture(from_center, to_center, scale, angle)
 
 
 func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:

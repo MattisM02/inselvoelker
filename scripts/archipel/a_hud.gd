@@ -15,6 +15,7 @@ const TraderSign = preload("res://scripts/ui/trader_sign.gd")
 const GainShelf = preload("res://scripts/ui/gain_shelf.gd")
 const ABaseHud = preload("res://scripts/archipel/a_base_hud.gd")
 const CoinFlight = preload("res://scripts/view/coin_flight.gd")
+const PixelXform = preload("res://scripts/ui/pixel_xform.gd")
 const ResStrip = preload("res://scripts/ui/res_strip.gd")
 const KtBox = preload("res://scripts/ui/kt_box.gd")
 
@@ -114,11 +115,10 @@ class WareRow extends Control:
 ## Ertragsmarke: Aufsteigen am Feld und Flug zur Tafel (s); zusammen wie bisher, damit die Wartezeit der Computer passt.
 const POP_RISE := 0.34
 const POP_FLY := 0.56
-## Durchmesser der Münze einer Marke (ihr Ring in Volksfarbe blendet im Anflug aus) und ihre Größe am Ziel: wie im
-## klassischen Spiel etwas größer als die Münze der Spalte, auf der sie landet – so bleibt sie in ihrer Zeile und
-## deckt keine andere zu. Danach sinkt sie deckungsgleich in das Symbol der Spalte (CoinFlight.sink).
+## Durchmesser der Münze einer Marke (ihr Ring in Volksfarbe blendet im Anflug aus). Am Ziel landet sie wie im
+## klassischen Spiel in genau der Größe des Symbols der Spalte dicht daneben, wartet dort (A-19) und gleitet dann
+## deckungsgleich in das Symbol (CoinFlight.sink).
 const FLOAT_D := 28.0
-const FLOAT_LAND := ResStrip.COIN * ABaseHud.Fx.REST_OVER / FLOAT_D
 
 
 class GoodFloat extends Control:
@@ -131,6 +131,22 @@ class GoodFloat extends Control:
 	var player := -1
 	## Noch nicht auf der Tafel gezählt: Die Zahl dort steigt erst, wenn die Marke an ihr gewartet hat.
 	var held := true
+	## Deckungsgleich im Symbol der Spalte angekommen: Im nächsten Bild übernimmt das Symbol.
+	var docked := false:
+		set(v):
+			docked = v
+			set_process(v)
+
+	## Ein Bild nach der Deckung: Die Tafel zählt hoch (ihr Symbol pulsiert), die Marke ist weg.
+	func _process(_delta: float) -> void:
+		if not docked:
+			set_process(false)
+			return
+		held = false
+		visible = false
+		set_process(false)
+		hud.base.refresh_held()
+		queue_free()
 	## Deckkraft von „+n“: Beim Landen blendet die Zahl aus, die Marke wird zur Münze in der Spalte.
 	var label_a := 1.0:
 		set(v):
@@ -146,8 +162,11 @@ class GoodFloat extends Control:
 				queue_redraw()
 
 	func _draw() -> void:
-		# Dieselbe Glättung wie die Spalte (res_coin.gd), damit Marke und Symbol am Ziel gleich aussehen.
-		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		# Dieselbe Glättung wie die Spalte, damit Marke und Symbol am Ziel gleich aussehen: Rohstoffmünzen wie
+		# res_coin.gd, Waren wie die Warenspalte (res_strip.gd zeichnet eigene Bilder mit dem Filter der Tafel).
+		var filter := CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if good < AGame.RAW else CanvasItem.TEXTURE_FILTER_PARENT_NODE
+		if texture_filter != filter:
+			texture_filter = filter
 		# Das Symbol (Münze) steht für sich, ein feiner Ring in Volksfarbe sagt, wessen Ertrag es ist.
 		if ring_a > 0.0:
 			draw_arc(Vector2(17, 17), 18.5, 0, TAU, 32, Color(color, color.a * ring_a), 1.7, true)
@@ -333,30 +352,30 @@ func pop(at: Vector2, good: int, amount: int, player: int, delay := 0.0, to := V
 	for o in _floats.get_children():
 		if o is GoodFloat and o != f and o.held and o.player == player and o.good == good:
 			rank += 1
-	var land_d := FLOAT_D * FLOAT_LAND
-	var room := base.good_room(player, good) - (land_d - ResStrip.COIN) * 0.5
+	var land_d: float = base.good_px(player, good)
+	var land := land_d / FLOAT_D
+	var room := base.good_room(player, good) - land_d * CoinFlight.REST_PULSE * 0.5
 	var off := CoinFlight.stack_offset(rank, land_d, room) - Vector2(17, 17)
 	tw.tween_method(func(k: float):
 		var goal: Vector2 = base.good_anchor(player, good) + off
 		f.position = CoinFlight.pos(lifted, goal, k)
 		f.rotation = CoinFlight.lean(k, lifted, goal) * 0.6
-		f.scale = Vector2.ONE * lerpf(1.0 + 0.1 * CoinFlight.height(k), FLOAT_LAND, smoothstep(0.45, 1.0, k))
+		f.scale = Vector2.ONE * lerpf(1.0 + 0.1 * CoinFlight.height(k), land, smoothstep(0.45, 1.0, k))
 		f.label_a = 1.0 - smoothstep(0.25, 0.7, k)
 		f.ring_a = 1.0 - smoothstep(0.45, 0.9, k), 0.0, 1.0, POP_FLY)
-	# Auf der Anzeige kurz liegen bleiben (A-19), dann sinkt die Marke deckend in das Symbol der Spalte: auf seine
-	# Mitte und seine Größe. Deckungsgleich angekommen übernimmt im selben Bild das Symbol (es pulsiert, die Zahl
-	# springt) und die Marke ist weg – kein Überblenden, kein Doppelbild.
+	# Neben dem Symbol kurz warten (A-19), dann gleitet die Marke deckend in das Symbol der Spalte: auf seine Mitte
+	# und seine Größe (pulsiert es noch von der Marke davor, auf genau diese Größe). Ein Bild lang liegt sie
+	# deckungsgleich darauf, im nächsten übernimmt das Symbol (es pulsiert, die Zahl springt) und die Marke ist weg –
+	# kein Überblenden, kein Doppelbild.
 	tw.tween_interval(ABaseHud.Fx.REST_SECONDS - CoinFlight.MERGE_SECONDS)
 	tw.tween_method(func(m: float):
 		var s := CoinFlight.sink(m)
 		var center: Vector2 = base.good_anchor(player, good)
 		f.position = (center + off).lerp(center - Vector2(17, 17), s)
-		f.scale = Vector2.ONE * lerpf(FLOAT_LAND, base.good_px(player, good) / FLOAT_D, s), 0.0, 1.0, CoinFlight.MERGE_SECONDS)
-	tw.tween_callback(func():
-		f.held = false
-		f.visible = false
-		base.refresh_held()
-		f.queue_free())
+		# Nie genau gerade: Sonst rückt Godot die Marke beim Zeichnen auf ganze Einheiten (pixel_xform.gd).
+		f.rotation = PixelXform.FREE
+		f.scale = Vector2.ONE * lerpf(land, land * base.good_pulse(player, good), s), 0.0, 1.0, CoinFlight.MERGE_SECONDS)
+	tw.tween_callback(func(): f.docked = true)
 
 
 ## Güter, die als Marke noch zur Tafel von Spieler i unterwegs sind oder dort warten (die Tafel zählt sie noch nicht).

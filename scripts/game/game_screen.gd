@@ -404,6 +404,8 @@ func _begin() -> void:
 	InputRouter.wheel.connect(_on_wheel)
 	InputRouter.pointer_drag.connect(_on_drag)
 	InputRouter.camera_home.connect(_on_camera_home)
+	InputRouter.touch_mode_changed.connect(_on_touch_mode)
+	InputRouter.touch_gesture.connect(_on_touch_gesture)
 	InputRouter.focus_changed.connect(_on_focus_changed)
 	InputRouter.woke.connect(_on_woke)
 	if fly_in and not bool(settings.get("reduce_motion", false)):
@@ -471,6 +473,9 @@ func _exit_tree() -> void:
 		InputRouter.wheel.disconnect(_on_wheel)
 		InputRouter.pointer_drag.disconnect(_on_drag)
 		InputRouter.camera_home.disconnect(_on_camera_home)
+		if InputRouter.touch_mode_changed.is_connected(_on_touch_mode):
+			InputRouter.touch_mode_changed.disconnect(_on_touch_mode)
+			InputRouter.touch_gesture.disconnect(_on_touch_gesture)
 		InputRouter.focus_changed.disconnect(_on_focus_changed)
 		InputRouter.woke.disconnect(_on_woke)
 	Engine.time_scale = 1.0
@@ -1069,9 +1074,19 @@ func _refresh() -> void:
 	_apply_privacy()
 
 
+## Finger bzw. Taste/Maus gewechselt: „nur beim Halten“ gilt für Finger nicht, die Hand neu zeigen.
+func _on_touch_mode(_on: bool) -> void:
+	if game != null and hud != null:
+		_refresh()
+
+
 ## Option "Karten nur beim Halten zeigen": verdeckt, solange der aufgedeckte Spieler Y nicht hält.
 func _cards_hidden() -> bool:
 	if not options.get("hold_to_show", false):
+		return false
+	# Finger: Es gibt kein Y zum Halten (Mattis 24.12.2026: am Handy aus), die Karten bleiben sichtbar.
+	if revealed_for >= 0 and revealed_for < seats.size() and int(seats[revealed_for].device) == InputRouter.KEYBOARD \
+			and InputRouter.touch_mode:
 		return false
 	return not (revealed_for >= 0 and revealed_for < seats.size() and _y_devices.has(int(seats[revealed_for].device)))
 
@@ -1299,7 +1314,8 @@ func _show_intro() -> void:
 		list.append({"name": "Computer" if pl.is_computer() else pl.short_name(), "people": pl.people_id,
 			"people_name": pl.people_name(), "color": pl.color(), "device": int(seats[i].device), "bot": is_bot(i),
 			"shared": shared, "device_text": ("teilen sich %s" % ("die Tastatur" if dt == "Tastatur" else dt)) if shared else dt,
-			"accept_key": ControllerType.button_text(InputRouter.device_kind(int(seats[i].device)), &"accept")})
+			"accept_key": ControllerType.button_text(InputRouter.device_kind(int(seats[i].device)), &"accept"),
+			"touch": ControllerType.eff(InputRouter.device_kind(int(seats[i].device))) == "touch"})
 	if intro == null:
 		intro = IntroBoard.new()
 		_canvas.add_child(intro)
@@ -2639,6 +2655,7 @@ func _show_victory_board() -> void:
 
 
 func _on_victory_choice(id: String) -> void:
+	_flush_before_leave()
 	match id:
 		"rematch":
 			rematch_requested.emit()
@@ -2837,6 +2854,11 @@ func open_pause(device: int) -> void:
 			break
 	_offer_resign(device)
 	pause_menu.resign_confirmed.connect(resign)
+	pause_menu.can_restart = can_restart()
+	if can_save():
+		pause_menu.exit_question = "Spiel beenden? Die Partie wird gespeichert (Platz %d)." % save_slot
+	pause_menu.restart_confirmed.connect(restart)
+	pause_menu.exit_confirmed.connect(exit_game)
 	pause_menu.show_main()
 	_pause_layer.add_child(pause_menu)
 	pause_menu.resumed.connect(close_pause)
@@ -2858,7 +2880,46 @@ func open_pause(device: int) -> void:
 			pause_menu.show_saved("✗ %s Erneut verlassen geht ohne Speichern." % err)
 			return
 		close_pause()
+		_flush_before_leave()
 		quit_to_menu.emit())
+
+
+## „Neu starten“ im Pausemenü: nur am eigenen Tisch und wenn main.gd eine Revanche starten kann.
+func can_restart() -> bool:
+	return not is_online() and game != null and game.phase != P.GAME_OVER and not rematch_requested.get_connections().is_empty()
+
+
+## „Neu starten“ bestätigt: Der Spielstand dieser Partie wird verworfen, main.gd startet sie mit denselben
+## Plätzen und Einstellungen neu (wie die Revanche von der Siegtafel).
+func restart() -> void:
+	close_pause()
+	if save_slot > 0 and SaveSlots.enabled():
+		SaveSlots.delete(save_slot)
+	save_slot = 0
+	_flush_before_leave()
+	rematch_requested.emit()
+
+
+## Vor dem Abbau der Partie (Revanche, Neustart, Lobby, Hauptmenü): Zurückgehaltene Erfolge gelten jetzt und
+## sind geschrieben (safe_file.gd), bevor Knoten freigegeben werden. Stürzt die Engine beim Abbau ab, geht so
+## nichts verloren; _exit_tree findet dann nichts mehr vor.
+func _flush_before_leave() -> void:
+	if achievements != null:
+		achievements.flush()
+
+
+## „Spiel beenden“ bestätigt: erst speichern (schlägt das fehl, erst warnen; nochmals bestätigt beendet ohne
+## Speichern), online die Partie verlassen wie über das Hauptmenü, dann das Programm schließen.
+func exit_game() -> void:
+	var err := save_now() if can_save() else ""
+	if err != "" and not _quit_unsaved:
+		_quit_unsaved = true
+		pause_menu.show_saved("✗ %s Erneut beenden geht ohne Speichern." % err)
+		return
+	close_pause()
+	if is_online():
+		quit_to_menu.emit()
+	Audio.quit_game()
 
 
 ## „Aufgeben“ im Pausemenü (K-06): die Menschen an diesem Gerät. Ein aufgegebener Platz wird vom Computer
@@ -3290,13 +3351,13 @@ func _on_pointer(pos: Vector2) -> void:
 		"board":
 			if not _device_owns(mode_player, kb):
 				return
-			var id: int = view.target_at(pos)
+			var id: int = view.target_at(pos, InputRouter.touch_radius())
 			if id < 0:
 				return
-			if id != _board_sel:
+			# Finger: erstes Tippen markiert (Vorschau), zweites Tippen auf denselben Platz baut (claim_board).
+			if InputRouter.claim_board("%s:%d:%d" % [view.target_kind(), id, int(game.phase)]) and id != _board_sel:
 				_board_sel = id
 				view.set_selected(id, false)
-			InputRouter.claim_pointer()
 		"widget":
 			if _device_owns(mode_player, kb) and _widget and _widget.has_method("hover"):
 				_claim_widget(_widget, pos)
@@ -3341,6 +3402,12 @@ func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
 		view.rotate_by(-rel.x * BoardView.YAW_PER_PX)
 	else:
 		view.pan_screen(pos - rel, pos)
+
+
+## Zwei Finger: zoomen, drehen, verschieben (wie Mausrad und Ziehen; nicht in der Pause).
+func _on_touch_gesture(from_center: Vector2, to_center: Vector2, scale: float, angle: float) -> void:
+	if _mouse_camera():
+		view.touch_gesture(from_center, to_center, scale, angle)
 
 
 ## Gesamtansicht (LB halten, Pos1, Doppelklick Mitte): überall, wo LB/RB zoomen; im Handel wechseln sie den Partner.

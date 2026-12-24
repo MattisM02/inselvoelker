@@ -34,6 +34,7 @@ jobs:
             reihen: |
               logik|--headless -s res://tests/run_tests.gd
               archipel|--headless -s res://tests/archipel_tests.gd
+              invarianten|--headless -s res://tests/invarianten.gd -- --partien=200
               net|--headless -s res://tests/net_test.gd
               archipel_net|--headless -s res://tests/archipel_net_test.gd
               net_fuzz|--headless -s res://tests/net_fuzz_test.gd
@@ -49,6 +50,7 @@ jobs:
               archipel_eingabe|--headless res://tests/archipel_input_test.tscn
               archipel_bildschirm|--headless res://tests/archipel_screen_test.tscn
               maus|--headless res://tests/mouse_test.tscn
+              touch|--headless res://tests/touch_test.tscn
           - gruppe: ui_fuzz
             reihen: |
               fuzz_seed1|--headless res://tests/ui_fuzz.tscn -- --steps=3000 --seed=1 --players=4

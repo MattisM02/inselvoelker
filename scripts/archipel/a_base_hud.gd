@@ -110,7 +110,8 @@ func _fill_hint_row(sig: String, base: String, kind := "generic") -> void:
 
 func show_explain_hint(on: bool) -> void:
 	if is_instance_valid(_explain_hint):
-		_explain_hint.modulate.a = 1.0 if on else 0.0
+		# Touch: kein Tastenbild für die Erklärung; die Karte öffnet sich beim Antippen des Gebäudes.
+		_explain_hint.modulate.a = 1.0 if on and not ControllerType.touch else 0.0
 
 
 func banner_title() -> String:
@@ -399,7 +400,7 @@ func good_anchor(i: int, good: int) -> Vector2:
 	if good < AGame.RAW or i < 0 or i >= _ware_strips.size():
 		return res_anchor(i, clampi(good, 0, AGame.RAW - 1))
 	var strip: Control = _ware_strips[i]
-	return strip.get_global_transform_with_canvas() * strip.coin_center(good - AGame.RAW)
+	return PixelXform.drawn(strip) * strip.coin_center(good - AGame.RAW)
 
 
 ## Durchmesser des Symbols des Guts good in den Spalten von Spieler i: so groß geht eine Ertragsmarke darin auf.
@@ -407,6 +408,14 @@ func good_px(i: int, good: int) -> float:
 	if good < AGame.RAW or i < 0 or i >= _ware_strips.size():
 		return ResStrip.COIN
 	return _ware_strips[i].coin_px()
+
+
+## Größenfaktor, mit dem das Symbol des Guts good bei Spieler i gerade gezeichnet wird (Puls nach einer angekommenen
+## Marke, sonst 1): Die nächste Marke gleitet in genau dieser Größe hinein.
+func good_pulse(i: int, good: int) -> float:
+	if good < AGame.RAW or i < 0 or i >= _ware_strips.size():
+		return res_pulse(i, clampi(good, 0, AGame.RAW - 1))
+	return _ware_strips[i].pulse_scale(good - AGame.RAW)
 
 
 ## Bezugspunkt der Ertragsschilder von Spieler i: rechts neben der Spalte seiner Waren.
