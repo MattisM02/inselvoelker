@@ -7,42 +7,59 @@ weiter „Aufbau (Vorschau)“, nur mit `--dev`. Klassisch und Archipel bleiben 
 
 ## Leitidee
 
-Eine Lichtung im Wald. Kein Meer, keine Inselkarte, kein Feldraster. Ein Dorfplatz, ein paar Insulaner, ringsum
-Bäume, Fels, Lehm und Wildkorn. Aus den fünf Rohstoffen von Inselvölker (Holz, Lehm, Wolle, Getreide, Erz) wächst
-ein Dorf, das man frei auf das Gelände setzt.
+Ein Dorf im Binnenland. Kein Meer, keine Inselkarte, kein Feldraster. Ein Dorfplatz auf einer Wiese, ein paar
+Insulaner, ringsum Wald und vier weitere Landschaften, die je einen Rohstoff geben. Aus den fünf Rohstoffen von
+Inselvölker (Holz, Lehm, Wolle, Getreide, Erz) wächst ein Dorf, das man frei auf das Gelände setzt.
 
 Eigenständig, kein Nachbau: keine Namen, Figuren, Gebäude, Karten oder Bedienmuster anderer Spiele. Die Verbindung
 zum Original ist Inselvölker selbst: dieselben Rohstoffe und Münzen, dieselben vier Völker mit Farbe und Form,
-derselbe Low-Poly-Stil im warmen Licht, dieselbe Kartentisch-Oberfläche.
+dieselben Landschaften wie auf dem Brett (Wald, Hügel, Weide, Acker, Gebirge – hier als Wald, Lehmhügel, Heide,
+Kornaue, Felsland), derselbe Low-Poly-Stil im warmen Licht, dieselbe Kartentisch-Oberfläche.
 
-Eigener Kern der Bedienung: **zeigen statt einzeln führen.** Man wählt keine einzelnen Figuren aus und zieht keine
+Eigener Kern der Bedienung: **zeigen statt einzeln führen.** Man wählt keine einzelnen Arbeiter aus und zieht keine
 Auswahlrahmen. Man zeigt auf einen Baum und drückt „Schicken“ – das Dorf schickt den nächsten freien Insulaner.
 Das geht mit Maus, Controller, Tastatur und Finger gleich gut und passt zur Regel „ein Joy-Con muss reichen“.
 
 ## Kamera
 
-- Blick schräg über das Land, nah am Boden: Neigung 14° bis 62° (nie die Draufsicht des Bretts), Abstand 9 bis 62,
-  Start 36° und 30. Frei schwenken, drehen, zoomen. Der Blickpunkt bleibt in der Lichtung.
-- Der Horizont ist Wald: Die Lichtung ist von bewaldeten Höhen umschlossen, die im warmen Dunst verschwinden. Dort
-  endet die Welt, ohne Wand und ohne Wasser.
+Mattis, 24.12.2026 nach den ersten Mockups: „Kamera höher“ – erhöhter, leicht schräger Blick über ein größeres
+Stück Land, nicht nah am Boden.
 
-## Gelände
+- Neigung 38° bis 70° (nie flach am Boden, nie die senkrechte Draufsicht des Bretts), Abstand 22 bis 105,
+  Start 52° und 62: Man sieht das Dorf samt den angrenzenden Landschaften. Frei schwenken, drehen, zoomen.
+- Der Blickpunkt bleibt im bespielbaren Land. Dahinter steigen bewaldete Höhen an und verschwinden im warmen
+  Dunst. Dort endet die Welt, ohne Wand und ohne Wasser.
 
-- Rund, Durchmesser 96 Einheiten (ein Insulaner ist etwa 1,6 hoch), dahinter 42 Einheiten Kulisse aus Höhen und
-  Tannen. Sanfte Wellen, flach um jeden Dorfplatz. Jeder Punkt liegt über null (Test `_test_world`).
-- Erzeugt aus einem Startwert: gleiche Zahl, gleiche Welt. Werte in `data/dorf.json`.
-- Jeder Dorfplatz hat Bäume, Fels, Lehmgrube und Wildkorn in Reichweite.
-- Später: größere Karten für mehrere Dörfer, Bach und Furt als Hindernis sind möglich, aber keine Küste.
+## Gelände und Landschaften
+
+- Rund, Durchmesser 150 Einheiten (ein Insulaner ist etwa 2 hoch), dahinter 40 Einheiten Kulisse aus Höhen und
+  Tannen. Jeder Punkt liegt über null (Test `_test_world`). Erzeugt aus einem Startwert: gleiche Zahl, gleiche
+  Welt. Werte in `data/dorf.json`.
+- Sechs Landschaften, an Boden, Bewuchs und Höhe zu erkennen (Mattis: „mehr Biome“):
+
+| Landschaft | Boden und Bewuchs | Rohstoff | Quelle |
+| --- | --- | --- | --- |
+| Wiese | helles Grün, wenige Blumen, flach | – | Bauland um den Dorfplatz |
+| Wald | dunkles Grün, Tannen und Laubbäume | Holz | Baum (10, dann Stumpf) |
+| Felsland | grauer Stein, Geröll, erhöht und schroff | Erz | dunkler Fels mit Erzadern (30) |
+| Lehmhügel | Ziegelrot, dürre Büsche, sanfte Kuppen | Lehm | Lehmgrube (30) |
+| Kornaue | Weizengold, kurze Halme | Getreide | Wildkorn (14) |
+| Heide | Grün mit malvenfarbenem Heidekraut | Wolle | wildes Schaf (10, danach geschoren) |
+
+- Jeder Dorfplatz hat alle vier Rohstoff-Landschaften in Laufweite rings um seine Wiese; weitere liegen tiefer im
+  Wald. Wer dorthin will, baut ein Lager davor.
+- Kein Wasser: Das Dorf liegt im Binnenland. Eine Landschaft mit Wasser käme nur nach Rückfrage.
+- Geplant: Felsland mit Steinbruch und Stollen, Moor (Torf als Brennstoff), Obstwiese – alles Landarten.
 
 ## Rohstoffe und Ketten
 
-| Rohstoff | Quelle in der Landschaft | Dauerhafte Quelle (gebaut) | Wofür |
+| Rohstoff | Wild (schnell, endlich) | Gebaut (langsam, ohne Ende) | Wofür |
 | --- | --- | --- | --- |
-| Holz | Baum (10 Holz, dann Stumpf) | später Forsthaus (pflanzt nach) | jedes Gebäude |
-| Lehm | Lehmgrube (50) | – | Hütte, später Ziegelbau |
-| Getreide | Wildkorn (14) | Acker (ohne Ende, langsamer) | Insulaner |
-| Wolle | – | Pferch mit Schafen (ohne Ende) | Insulaner |
-| Erz | Fels (60) | später Stollen | Werkzeug, Wahrzeichen (Stufe 3) |
+| Holz | Baum im Wald | später Forsthaus (pflanzt nach) | jedes Gebäude, Waffen |
+| Lehm | Grube im Lehmhügel | später Ziegelei | Hütte, Steinbauten |
+| Getreide | Wildkorn in der Kornaue | Acker | Insulaner |
+| Wolle | Schaf auf der Heide | Pferch | Insulaner |
+| Erz | Fels im Felsland | später Stollen | Werkzeug, Waffen, Wahrzeichen |
 
 Die Kette ist sichtbar: Der Insulaner geht zur Quelle, arbeitet, trägt bis zu 4 Stück über dem Kopf zum nächsten
 Lager und geht zurück. Ist die Quelle leer, nimmt er von selbst die nächste gleiche in der Nähe; gibt es keine,
@@ -66,6 +83,30 @@ selbst, weitere kann man schicken (bis 3). Wer Acker oder Pferch baut, bewirtsch
 
 Geplant (Stufen 2 bis 4): Forsthaus, Ziegelei, Werkstatt (Werkzeug macht Arbeit schneller), Wege (schneller
 laufen), Wachturm, Markt (Handel), Wahrzeichen je Volk als Ziel.
+
+## Leben in der Welt (Animationen)
+
+Mattis: „vielfältige Animationen“ – Insulaner und Welt sollen leben, Low Poly, aber abwechslungsreich.
+
+- Insulaner: je Arbeit eine eigene Bewegung mit Werkzeug (Axt am Baum, Hacke am Fels, Spaten in der Grube,
+  Sichel im Korn, Schere am Schaf, Hammer am Bau), Gehen mit Wippen, Tragen mit Last über dem Kopf, Warten mit
+  Umsehen, Strecken und Winken.
+- Welt: Bäume wiegen sich, wackeln unter der Axt und fallen; Staub am Bau und beim Fällen; Rauch aus den
+  Schornsteinen; Halme und Fahne im Wind; Schafe grasen und heben den Kopf; Vögel kreisen über dem Wald.
+- Alles aus dem Code (Vertex-Shader, MultiMesh), nichts vorgerendert; „Bewegung reduzieren“ in den Optionen
+  beruhigt es.
+
+## Militär (geplant, nach der zivilen Schleife)
+
+Mattis: Kaserne, Waffen als eigene Kette, Soldaten, die man bewegt und einsetzt.
+
+- **Schmiede:** Erz und Holz werden zu Waffen (eigener Vorrat im Lager, eigene Münze in der Oberfläche).
+- **Kaserne:** Ein freier Insulaner und eine Waffe werden zu einem Wächter des Volks; Schlafplatz bleibt nötig.
+- **Wächter:** eigene Figur (Schild in Volksform, Speer), eigene Bewegungen (Marsch, Wache, Üben am Pfahl).
+  Bedienung im selben Geist: auf einen Ort zeigen und die Wache dorthin schicken; ein Sammelbanner je Trupp statt
+  Einzelauswahl.
+- **Wozu:** zuerst Verteidigung des Dorfs (Wachposten, Wachturm). Gegner und Kampfsystem sind offen – siehe
+  Entscheidungen. Reihenfolge wie von Mattis vorgegeben: erst die zivile Schleife spielbar, dann Militär.
 
 ## Steuerung
 
@@ -108,12 +149,13 @@ und werden dann in einem eigenen PR gelöscht. Bis dahin ist der alte Aufbau nur
 
 ## Stufen
 
-1. **Vorschau (diese Nacht):** Welt, Kamera, Ernten und Tragen, fünf Bauten, Wachsen, Oberfläche, Tests. Ein Dorf,
-   ein Mensch.
+1. **Vorschau (diese Nacht):** Welt mit Landschaften, hohe Kamera, Ernten und Tragen, fünf Bauten, Wachsen,
+   Oberfläche, Animationen, Tests. Ein Dorf, ein Mensch.
 2. Ziel und Verlauf: Wahrzeichen als Sieg, Werkzeug, Wege, Forsthaus, Ziegelei; Speichern; Münzflug; wortlose
    Einführung in Bildern.
-3. Mehrere Dörfer: Computer in drei Stufen, online über die bestehende Leitung, Handel.
-4. Politur: Ton des Waldes, Tiere, Tageslicht, Film; der alte Brett-Aufbau wird gelöscht.
+3. Militär: Schmiede, Waffen, Kaserne, Wächter, Wachturm.
+4. Mehrere Dörfer: Computer in drei Stufen, online über die bestehende Leitung, Handel.
+5. Politur: Ton des Waldes, Tageslicht, Film; der alte Brett-Aufbau wird gelöscht.
 
 ## Entscheidungen für Mattis
 
@@ -122,8 +164,10 @@ und werden dann in einem eigenen PR gelöscht. Bis dahin ist der alte Aufbau nur
    online). Empfehlung: geteilter Bildschirm zu zweit, sonst online.
 2. **Ziel der Partie.** Wahrzeichen als Erster fertig bauen (wie im Archipel) oder Punkte wie klassisch oder
    freies Bauen ohne Ende. Empfehlung: Wahrzeichen, dazu ein freier Modus ohne Ziel.
-3. **Miteinander oder gegeneinander.** Ohne Kampf (Wettlauf, Handel) wie bisher festgelegt oder später mit
-   Wachturm und Überfällen. Empfehlung: ohne Kampf bleiben.
+3. **Militär: gegen wen und wie.** Mattis will Kaserne, Waffen und Soldaten. Offen: Gegner (wilde Räuber aus dem
+   Wald, die Dörfer der Mitspieler oder beides) und Kampf (Wachen wehren selbsttätig ab oder man führt Trupps in
+   den Angriff). Empfehlung: zuerst Räuber aus dem Wald und selbsttätige Abwehr, Angriff auf Mitspieler später
+   als eigene Entscheidung.
 4. **Name** des Modus (Arbeitsname „Aufbau“).
 
 ## Dateien

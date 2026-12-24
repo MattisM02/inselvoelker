@@ -108,7 +108,8 @@ func _run() -> void:
 	eq(g.players.size(), 1, "ein Dorf")
 	eq(str(g.players[0].people), "waldlaeufer", "das gewählte Volk")
 	check(scr.world.camera != null and scr.world.camera.projection == Camera3D.PROJECTION_PERSPECTIVE, "Bodenkamera, perspektivisch")
-	check(scr.world.cam_pitch < 50.0, "Blick schräg über das Land, keine Draufsicht (%.0f°)" % scr.world.cam_pitch)
+	check(scr.world.cam_pitch >= 45.0 and scr.world.cam_pitch <= 60.0, "erhöhter, leicht schräger Blick über das Land (%.0f°)" % scr.world.cam_pitch)
+	check(scr.world.cam_dist >= 50.0, "die Grundhöhe zeigt ein großes Stück Land (Abstand %.0f)" % scr.world.cam_dist)
 	check(scr.get_node_or_null("BoardView") == null and not ("view" in scr), "kein Sechseckbrett")
 	eq(scr.hud.layout_findings(), [] as Array[String], "feste Flächen: im Bild, ohne Überlappung")
 	var rects := bar_rects()
@@ -228,11 +229,16 @@ func _run() -> void:
 	check(scr.world.cam_dist < dist, "Rad zoomt heran")
 	for k in 80:
 		scr._on_wheel(1, Vector2.ZERO)
-	check(scr.world.cam_dist >= 9.0, "nicht näher als der Boden erlaubt")
+	eq(scr.world.cam_dist, scr.world.DIST_MIN, "heran bis zur Nahsicht, nicht weiter")
+	for k in 80:
+		scr._on_wheel(-1, Vector2.ZERO)
+	eq(scr.world.cam_dist, scr.world.DIST_MAX, "hinaus bis zur Übersicht, nicht weiter")
 	scr._on_drag(MOUSE_BUTTON_RIGHT, Vector2(0, -4000), Vector2.ZERO)
-	check(scr.world.cam_pitch >= 14.0, "Neigung begrenzt")
+	eq(scr.world.cam_pitch, scr.world.PITCH_MIN, "Neigung nach unten begrenzt: der Blick bleibt erhöht")
+	check(scr.world.PITCH_MIN >= 35.0, "nie flach am Boden (Mattis 24.12.: Kamera höher)")
 	scr._on_drag(MOUSE_BUTTON_RIGHT, Vector2(0, 4000), Vector2.ZERO)
-	check(scr.world.cam_pitch <= 62.0, "nie die Draufsicht des Bretts")
+	eq(scr.world.cam_pitch, scr.world.PITCH_MAX, "Neigung nach oben begrenzt")
+	check(scr.world.PITCH_MAX <= 72.0, "nie die senkrechte Draufsicht des Bretts")
 	await frames(3)
 	check(scr.world.camera.position.y > g.height(scr.world.camera.position.x, scr.world.camera.position.z), "Kamera über dem Boden")
 
@@ -262,10 +268,62 @@ func _run() -> void:
 	eq(scr.hud.bar_sel, -1, "B schließt sie")
 	await frames(2)
 	check(scr.hud.reticle, "Fadenkreuz in der Bildmitte")
+	_animations()
 	scr.queue_free()
 	scr = null
 	await frames(2)
 	await _menu()
+
+
+## Jede Arbeit hat ihre eigene Bewegung und ihr Werkzeug; die Welt lebt (Wind, Vögel), und „Bewegung reduzieren“
+## beruhigt sie.
+func _animations() -> void:
+	var DMesh = load("res://scripts/dorf/d_mesh.gd")
+	var w = scr.world
+	var g: DGame = scr.game
+	var want := {"tree": DMesh.MODE_CHOP, "rock": DMesh.MODE_MINE, "clay": DMesh.MODE_DIG, "grain": DMesh.MODE_REAP, "schaf": DMesh.MODE_SHEAR}
+	var seen := {}
+	for kind in want:
+		var nd := nearest(kind)
+		var isl := {"st": "work", "task": "gather", "tk": "n", "t": int(nd.id), "n": 0}
+		eq(w.mode_of(isl, false), want[kind], "eigene Bewegung an %s" % kind)
+		seen[want[kind]] = true
+		check(w.TOOL_OF.has(int(want[kind])), "Werkzeug an %s" % kind)
+	eq(seen.size(), 5, "fünf verschiedene Arbeiten")
+	eq(w.mode_of({"st": "work", "task": "build", "tk": "b", "t": 0, "n": 0}, false), DMesh.MODE_HAMMER, "am Bau wird gehämmert")
+	eq(w.mode_of({"st": "go", "task": "gather", "tk": "n", "t": 0, "n": 3}, true), DMesh.MODE_CARRY, "mit Last: tragen")
+	eq(w.mode_of({"st": "go", "task": "gather", "tk": "n", "t": 0, "n": 0}, true), DMesh.MODE_WALK, "ohne Last: gehen")
+	eq(w.mode_of({"st": "", "task": "idle", "tk": "", "t": -1, "n": 0}, false), DMesh.MODE_IDLE, "frei: warten")
+	eq(w.TOOLS.size(), 6, "sechs Werkzeuge")
+	for k in w.TOOLS.size():
+		check(DMesh.tool(w.TOOLS[k]).get_faces().size() > 0, "Werkzeug %s hat eine Gestalt" % w.TOOLS[k])
+
+	# Im Spiel: Holzfäller am Baum hält die Axt, der Baum zittert.
+	var tree := nearest("tree")
+	check(g.cmd(scr.me, "send", ["n", int(tree.id)]), "Insulaner zum Baum geschickt")
+	var chopping := false
+	for k in 600:
+		w.remember()
+		g.step()
+		for isl in g.islanders:
+			if str(isl.st) == "work" and str(isl.tk) == "n" and int(isl.t) == int(tree.id):
+				chopping = true
+		if chopping:
+			break
+	check(chopping, "er arbeitet am Baum")
+	w.reduced = false
+	w.update(1.0, 0.05, true)
+	check(w.modes.values().has(DMesh.MODE_CHOP), "die Ansicht zeigt die Axt-Bewegung")
+	eq(w._tools[0].visible_instance_count, 1, "eine Axt ist zu sehen")
+	check(w._shaken.has(int(tree.id)), "der Baum zittert unter der Axt")
+	eq(w._birds.visible_instance_count, w.BIRDS, "Vögel kreisen")
+	eq(float(w._sway_tree.get_shader_parameter("amp")), 1.0, "Bäume wiegen sich")
+	w.reduced = true
+	w.update(1.0, 0.05, true)
+	check(w._shaken.is_empty(), "Bewegung reduzieren: der Baum steht still")
+	eq(w._birds.visible_instance_count, 0, "Bewegung reduzieren: keine Vögel")
+	eq(float(w._sway_tree.get_shader_parameter("amp")), 0.0, "Bewegung reduzieren: kein Wind")
+	w.reduced = false
 
 
 ## Hauptmenü: „Aufbau (Vorschau)“ gibt es nur mit --dev; der Eintrag startet das Dorf, die Pause führt zurück.

@@ -33,6 +33,8 @@ var nodes: Array = []
 ## Gebäude: {"id", "type", "p", "x", "z", "rot", "done", "work", "queue", "train"}
 var buildings: Array = []
 var islanders: Array = []
+## Landschaften außer Wiese und Wald: {"kind": "fels"/"lehm"/"korn"/"heide", "x", "z", "r"}. Jede hat ihren Rohstoff.
+var patches: Array = []
 var _next_b := 0
 var _next_i := 0
 
@@ -66,9 +68,10 @@ func setup(config: Dictionary, people_ids: Array, world_seed: int) -> void:
 		if n > 1:
 			at = Vector2.from_angle(TAU * i / n + 0.6) * float(m.start_ring)
 		players.append({"people": str(people_ids[i]), "res": Res.from_dict(cfg.start.res), "start": at})
-	_build_ground()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = world_seed
+	_place_patches(rng)
+	_build_ground()
 	_scatter(rng)
 	for p in n:
 		var s: Vector2 = players[p].start
@@ -112,6 +115,15 @@ func _gen_height(x: float, z: float) -> float:
 	var clearing := float(cfg.map.clearing)
 	for pl in players:
 		flat = minf(flat, smoothstep(clearing * 0.45, clearing * 1.4, Vector2(x, z).distance_to(pl.start)))
+	# Felsland liegt höher und ist schroff, Lehmhügel wölben sich sanft.
+	for pt in patches:
+		var k := 1.0 - smoothstep(float(pt.r) * 0.55, float(pt.r) * 1.15, Vector2(x, z).distance_to(Vector2(pt.x, pt.z)))
+		if k <= 0.0:
+			continue
+		if str(pt.kind) == "fels":
+			base += k * (1.2 + _noise(x * 0.35 + 5.0, z * 0.35 + 8.0) * 2.4)
+		elif str(pt.kind) == "lehm":
+			base += k * (0.3 + _noise(x * 0.2 + 2.0, z * 0.2) * 0.9)
 	var d := sqrt(x * x + z * z)
 	var rise := smoothstep(play_r * 0.86, half, d)
 	var ridge := (_noise(x * 0.07 + 9.0, z * 0.07 + 3.0) - 0.3) * 7.0
@@ -157,51 +169,114 @@ func _add_node(kind: String, at: Vector2, rng: RandomNumberGenerator) -> void:
 	nodes.append({"id": nodes.size(), "kind": kind, "x": at.x, "z": at.y, "left": int(cfg.nodes[kind].amount), "var": rng.randi() % 1000})
 
 
-## Verteilt die Quellen: jeder Dorfplatz bekommt Fels, Lehm und Wildkorn in Reichweite, der Rest liegt frei;
-## Bäume stehen locker am Rand der Lichtung und dicht dahinter.
-func _scatter(rng: RandomNumberGenerator) -> void:
+## Legt die Landschaften: Jeder Dorfplatz bekommt Felsland, Lehmhügel, Kornaue und Heide in Laufweite rings um
+## seine Wiese, weitere liegen tiefer im Wald (wer dorthin will, baut ein Lager).
+func _place_patches(rng: RandomNumberGenerator) -> void:
 	var m: Dictionary = cfg.map
 	var clearing := float(m.clearing)
-	for spec in [["rock", int(m.rocks), 1.05, 1.6], ["clay", int(m.clay), 0.8, 1.35], ["grain", int(m.grain), 0.45, 0.95]]:
-		var kind: String = spec[0]
-		var per: int = maxi(1, int(spec[1]) / maxi(1, players.size() * 3))
-		for pl in players:
-			var made := 0
-			var tries := 0
-			while made < per and tries < 200:
-				tries += 1
-				var at: Vector2 = pl.start + Vector2.from_angle(rng.randf() * TAU) * clearing * rng.randf_range(spec[2], spec[3])
-				if at.length() < play_r - 4.0 and _free_spot(at, 2.6) and _near_start(at) > clearing * float(spec[2]) * 0.9:
-					_add_node(kind, at, rng)
-					made += 1
-		var rest: int = int(spec[1]) - per * players.size()
-		var guard := 0
-		while rest > 0 and guard < 400:
-			guard += 1
-			var at2 := Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * (play_r - 5.0)
-			if _near_start(at2) > clearing * 0.9 and _free_spot(at2, 3.0):
-				_add_node(kind, at2, rng)
-				rest -= 1
-	var want := int(m.trees)
+	var kinds: Array = (cfg.biomes as Dictionary).keys()
+	for pl in players:
+		var turn := rng.randf() * TAU
+		var order := kinds.duplicate()
+		for k in range(order.size() - 1, 0, -1):
+			var j := rng.randi() % (k + 1)
+			var tmp = order[k]
+			order[k] = order[j]
+			order[j] = tmp
+		for k in order.size():
+			var r := rng.randf_range(float(m.patch_r[0]), float(m.patch_r[1]))
+			for attempt in 240:
+				# Erst am eigenen Viertel, dann immer freier und etwas weiter weg, zuletzt kleiner.
+				var loose := attempt / 240.0
+				var a := turn + TAU * (k + rng.randf_range(-0.22, 0.22) * (1.0 + loose * 8.0)) / order.size()
+				if attempt > 160:
+					r = maxf(6.0, r * 0.99)
+				var at: Vector2 = pl.start + Vector2.from_angle(a) * (clearing + r * rng.randf_range(0.85, 1.25 + loose * 1.2))
+				if _patch_fits(at, r, pl.start):
+					patches.append({"kind": str(order[k]), "x": at.x, "z": at.y, "r": r})
+					break
+	var extra := int(m.extra_patches)
+	var guard := 0
+	while extra > 0 and guard < 600:
+		guard += 1
+		var r2 := rng.randf_range(float(m.patch_r[0]), float(m.patch_r[1])) * 1.15
+		var at2 := Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * (play_r - r2 - 3.0)
+		if _near_start(at2) > clearing + r2 + 6.0 and _patch_fits(at2, r2, Vector2(1e6, 1e6)):
+			patches.append({"kind": str(kinds[extra % kinds.size()]), "x": at2.x, "z": at2.y, "r": r2})
+			extra -= 1
+
+
+func _patch_fits(at: Vector2, r: float, own: Vector2) -> bool:
+	if at.length() > play_r - r - 2.0:
+		return false
+	for pl in players:
+		if pl.start != own and at.distance_to(pl.start) < float(cfg.map.clearing) + r:
+			return false
+	for pt in patches:
+		if at.distance_to(Vector2(pt.x, pt.z)) < r + float(pt.r) + 2.0:
+			return false
+	return true
+
+
+## Landschaft an einer Stelle: "wiese" (um die Dorfplätze), "fels", "lehm", "korn", "heide", sonst "wald".
+## Die Ränder sind unregelmäßig (Rauschen), nicht kreisrund.
+func biome_at(x: float, z: float) -> String:
+	var at := Vector2(x, z)
+	var wobble := 0.82 + 0.36 * _noise(x * 0.11 + 31.0, z * 0.11 + 17.0)
+	for pt in patches:
+		if at.distance_to(Vector2(pt.x, pt.z)) < float(pt.r) * wobble:
+			return str(pt.kind)
+	if _near_start(at) < float(cfg.map.clearing) * wobble:
+		return "wiese"
+	return "wald"
+
+
+## Verteilt die Quellen nach Landschaft: Fels im Felsland, Gruben im Lehmhügel, Wildkorn in der Kornaue, Schafe auf
+## der Heide, Bäume im Wald (dicht) und vereinzelt am Rand der anderen Landschaften.
+func _scatter(rng: RandomNumberGenerator) -> void:
+	for pt in patches:
+		var spec: Dictionary = cfg.biomes[pt.kind]
+		var kind := str(spec.node)
+		var made := 0
+		var tries := 0
+		while made < int(spec.count) and tries < 300:
+			tries += 1
+			var at := Vector2(pt.x, pt.z) + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * float(pt.r) * 0.72
+			if at.length() < play_r - 3.0 and _free_spot(at, float(spec.get("keep", 2.0))):
+				_add_node(kind, at, rng)
+				made += 1
+	var want := int(cfg.map.trees)
 	var tries2 := 0
 	var trees: Array = []
-	while trees.size() < want and tries2 < want * 30:
+	var cells := {}
+	while trees.size() < want and tries2 < want * 40:
 		tries2 += 1
 		var at3 := Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * (play_r + 2.0)
-		var dn := _near_start(at3)
-		# Dichte: nichts im Dorfkern, lichte Haine am Rand der Lichtung, dichter Wald dahinter.
-		var grove := _noise(at3.x * 0.09 + 70.0, at3.y * 0.09 + 20.0)
-		var chance := smoothstep(clearing * 0.7, clearing * 2.1, dn) * 0.85 + (0.35 if grove > 0.62 and dn > clearing * 0.62 else 0.0)
-		if rng.randf() > chance:
+		var chance := 0.0
+		match biome_at(at3.x, at3.y):
+			"wald":
+				# Am Rand der Wiese licht, dahinter dicht.
+				chance = 0.35 + 0.6 * smoothstep(float(cfg.map.clearing), float(cfg.map.clearing) * 1.8, _near_start(at3))
+			"fels", "heide":
+				chance = 0.05
+			"lehm":
+				chance = 0.03
+		if rng.randf() > chance or not _free_spot(at3, 1.6):
 			continue
-		var ok := _free_spot(at3, 1.6)
-		if ok:
-			for t in trees:
-				if at3.distance_to(t) < 1.7:
-					ok = false
-					break
+		# Mindestabstand über ein grobes Raster (schnell auch bei vielen Bäumen).
+		var cx := int(floor(at3.x / 2.0))
+		var cz := int(floor(at3.y / 2.0))
+		var ok := true
+		for dx in [-1, 0, 1]:
+			for dz in [-1, 0, 1]:
+				for t in cells.get(Vector2i(cx + dx, cz + dz), []):
+					if at3.distance_to(t) < 1.9:
+						ok = false
 		if ok:
 			trees.append(at3)
+			if not cells.has(Vector2i(cx, cz)):
+				cells[Vector2i(cx, cz)] = []
+			cells[Vector2i(cx, cz)].append(at3)
 	for t in trees:
 		_add_node("tree", t, rng)
 
@@ -676,7 +751,7 @@ func to_dict() -> Dictionary:
 	var ps: Array = []
 	for pl in players:
 		ps.append({"people": pl.people, "res": (pl.res as Array).duplicate(), "sx": pl.start.x, "sz": pl.start.y})
-	return {"v": 1, "seed": seed_value, "tick": tick, "phase": phase, "players": ps, "nodes": nodes.duplicate(true),
+	return {"v": 1, "seed": seed_value, "tick": tick, "phase": phase, "players": ps, "patches": patches.duplicate(true), "nodes": nodes.duplicate(true),
 		"buildings": buildings.duplicate(true), "islanders": islanders.duplicate(true), "next_b": _next_b, "next_i": _next_i}
 
 
@@ -684,7 +759,7 @@ func to_dict() -> Dictionary:
 func from_dict(config: Dictionary, d: Dictionary) -> bool:
 	if int(d.get("v", 0)) != 1 or not (d.get("players") is Array) or (d.players as Array).is_empty():
 		return false
-	for key in ["nodes", "buildings", "islanders"]:
+	for key in ["patches", "nodes", "buildings", "islanders"]:
 		if not (d.get(key) is Array):
 			return false
 	cfg = config
@@ -698,6 +773,11 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 		for r in Res.COUNT:
 			res.append(int(pl.res[r]))
 		players.append({"people": str(pl.people), "res": res, "start": Vector2(float(pl.sx), float(pl.sz))})
+	patches = []
+	for pt in d.patches:
+		if not cfg.biomes.has(str(pt.kind)):
+			return false
+		patches.append({"kind": str(pt.kind), "x": float(pt.x), "z": float(pt.z), "r": float(pt.r)})
 	nodes = []
 	for nd in d.nodes:
 		if not cfg.nodes.has(str(nd.kind)):
