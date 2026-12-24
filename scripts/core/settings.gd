@@ -8,6 +8,7 @@ const InputRouterScript = preload("res://scripts/autoload/input_router.gd")
 const SafeFile = preload("res://scripts/core/safe_file.gd")
 const Tempo = preload("res://scripts/core/tempo.gd")
 const UIThemeScript = preload("res://scripts/ui/ui_theme.gd")
+const WebEnv = preload("res://scripts/platform/web_env.gd")
 
 const PATH := "user://settings.cfg"
 const SECTION := "optionen"
@@ -364,12 +365,38 @@ static func toggle_fullscreen() -> String:
 	var s: Dictionary = _shown.duplicate() if not _shown.is_empty() else load_settings(live_path if live_path != "" else PATH)
 	s.window_mode = toggled_window_mode(s.window_mode)
 	apply_display(s)
+	if WebEnv.is_web():
+		return shown_mode()  # im Browser gilt immer „Fenster“ beim Start; nichts merken
 	if live_path != "":
 		# Nur der Modus ändert sich in der Datei; andere, noch offene Änderungen speichern die Optionen selbst.
 		var stored := load_settings(live_path)
 		stored.window_mode = s.window_mode
 		save_settings(stored, live_path)
 	return s.window_mode
+
+
+## Browser: Fenstermodi sind nur „Fenster“ und „Vollbild“ (der Tab bestimmt die Größe).
+static func web_window_modes() -> Array:
+	return ["window", "fullscreen"]
+
+
+## Browser: Fenster/Vollbild der Seite. Beim Start bleibt es beim Fenster, weil Browser das Vollbild nur auf
+## einen Klick oder Tastendruck hin erlauben; Größe, Lage und Bildschirm bestimmt der Browser.
+static func _apply_web(c: Dictionary) -> void:
+	var first := _shown.is_empty()
+	var want_full: bool = c.window_mode != "window" and not first
+	_shown = c.duplicate(true)
+	_shown.window_mode = "fullscreen" if want_full else "window"
+	var is_full := DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED
+	if want_full != is_full and not first:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if want_full else DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+## Browser: Die Seite zeigt etwas anderes als gewählt (Esc hat das Vollbild beendet oder der Browser hat es
+## verweigert). Liefert den Modus, der jetzt gilt.
+static func web_mode_seen(full: bool) -> String:
+	_shown["window_mode"] = "fullscreen" if full else "window"
+	return str(_shown.window_mode)
 
 
 ## Fenstermodus, der gerade zu sehen ist ("" ohne echtes Fenster, z. B. headless).
@@ -467,6 +494,9 @@ static func apply_display(s: Dictionary) -> void:
 		RenderingServer.directional_shadow_atlas_set_size(q[4], true)
 		RenderingServer.directional_soft_shadow_filter_set_quality(q[5])
 	if DisplayServer.get_name() == "headless":
+		return
+	if WebEnv.is_web():
+		_apply_web(c)
 		return
 	# Kleiner gezogen würde die Schrift unlesbar (das Bild skaliert mit, siehe canvas_items).
 	DisplayServer.window_set_min_size(MIN_WINDOW)

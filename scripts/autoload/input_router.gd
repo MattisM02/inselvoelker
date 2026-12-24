@@ -391,6 +391,8 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 			cb.call(KEY_NONE if code in FIXED_KEYS else code)
 			return
+		if code == KEY_F11 and OS.has_feature("web"):
+			return  # F11 gehört im Browser dem Browser (eigenes Vollbild des Fensters)
 		if code == KEY_F11 or (event.alt_pressed and code in [KEY_ENTER, KEY_KP_ENTER]):
 			# Vollbild umschalten (F11 oder Alt+Enter): keine Aktion, kein Lobby-Beitritt, Wiederholung ignorieren.
 			if event.pressed and not event.echo:

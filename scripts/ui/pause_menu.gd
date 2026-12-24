@@ -29,6 +29,7 @@ const Res = preload("res://scripts/core/res.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
+const WebEnv = preload("res://scripts/platform/web_env.gd")
 
 ## Breite des Regeltexts und größte Höhe der ganzen Tafel bei 1280 × 720.
 const RULES_W := 1000.0
@@ -209,8 +210,7 @@ func show_main(select := "") -> void:
 		[{"id": "resign", "text": "Spieler verlässt" if leave_choice else "Aufgeben"}] if not resign_seats.is_empty() else []) + (
 		[{"id": "restart", "text": "Neu starten"}] if can_restart else []) + [
 		{"id": "quit", "text": "Zurück zum Hauptmenü"},
-		{"id": "exit", "text": "Spiel beenden"},
-	])
+	] + ([] if WebEnv.is_web() else [{"id": "exit", "text": "Spiel beenden"}]))  # im Browser schließt man den Tab
 	m.fit_title()
 	_fit_margins()
 	if select != "":

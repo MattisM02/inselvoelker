@@ -102,7 +102,7 @@ func _initialize() -> void:
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
 		"test_controller_type", "test_music_moods", "test_crest_cut_out", "test_fx", "test_coin_flight", "test_coin_stack_cover", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
-		"test_mouse_scene", "test_archipel_input_scene", "test_sofa_scene", "test_controller_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_volk_card", "test_i18n", "test_i18n_table", "test_achievements", "test_achievements_play", "test_victory_headline", "test_victory_stage_warm", "test_victory_wide_camera",
+		"test_mouse_scene", "test_archipel_input_scene", "test_sofa_scene", "test_controller_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_web_env", "test_volk_card", "test_i18n", "test_i18n_table", "test_achievements", "test_achievements_play", "test_victory_headline", "test_victory_stage_warm", "test_victory_wide_camera",
 		"test_audio_mix",
 		"test_key_bindings", "test_hint_keys", "test_camera_stick", "test_accessibility_options",
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
@@ -7752,6 +7752,76 @@ func test_menu_release() -> void:
 	for gone in ["continue", "quick", "duo", "credits", "play"]:
 		check(not (gone in rel), "Hauptmenü ohne „%s“" % gone)
 	eq(rel.filter(func(i): return i != "load"), ["new", "online", "tutorial", "options", "quit"], "Hauptmenü: Neues Spiel, Online spielen, (Spiel laden,) Anleitung, Optionen | Spiel beenden")
+
+
+## Browser (Web-Export): kein „Spiel beenden“, Optionen ohne Auflösung/VSync, Fenster/Vollbild, Hochformat.
+## Unter Windows bleibt alles wie es ist.
+func test_web_env() -> void:
+	var MM = load("res://scripts/ui/main_menu.gd")
+	var Web = load("res://scripts/platform/web_env.gd")
+	var ids := func() -> Array: return MM.items().map(func(it): return it.id)
+	check(not Web.is_web(), "Tests laufen nicht als Browser")
+	check("quit" in ids.call(), "Windows: „Spiel beenden“ im Menü")
+	eq(Web.storage_note(), "", "Windows: kein Speicherhinweis")
+	var o = OptionsList.new()
+	o.save_path = ""
+	o.setup(Settings.defaults())
+	o.page = "graphics"
+	o._set_rows()
+	eq(o.rows, OptionsList.GRAPHICS_ROWS, "Windows: alle Grafikzeilen")
+	Web.force = 1
+	check(Web.is_web(), "force = 1: Browser")
+	check(not ("quit" in ids.call()), "Browser: kein „Spiel beenden“")
+	check("options" in ids.call() and "online" in ids.call(), "Browser: Optionen und Online spielen bleiben")
+	var m = MM.new()
+	m.settings_path = ""
+	get_root().add_child(m)
+	if m._buttons.is_empty():
+		m._ready()
+	eq(m._rows.map(func(r): return r.size()).max(), 1, "Browser: keine Paarzeile, Optionen allein")
+	eq(m._buttons[-1].id, "options", "Browser: Optionen ist der letzte Knopf")
+	eq(m._buttons[-1].custom_minimum_size.x, MM.COLUMN_W, "Browser: Optionen so breit wie die anderen Knöpfe")
+	check(not m._can_quit(), "Browser: Zurück im Hauptmenü fragt nicht nach dem Beenden")
+	m._show_online()
+	eq(m.page, "online", "Browser: Online spielen öffnet die Tafel")
+	eq(m._widget.current().id, "back", "Browser: Online zeigt nur „Zurück“ mit der Meldung")
+	check("Browser" in str(m._widget.current().hint), "Browser: klare Meldung statt stillem Rückfall")
+	m._widget.handle(&"accept")
+	eq(m.page, "main", "Browser: Zurück aus der Online-Tafel")
+	Web.private_window = true
+	check(Web.storage_note() != "", "Browser, privates Fenster: Hinweis")
+	m.refresh_storage_note()
+	eq(m._storage_note.text, Web.storage_note(), "Hinweis steht im Hauptmenü")
+	Web.private_window = false
+	m.free()
+	var pm = load("res://scripts/ui/pause_menu.gd").new()
+	get_root().add_child(pm)
+	pm.show_main()
+	check(not pm._widget._items.any(func(it): return str(it.id) == "exit"), "Browser: Pause ohne „Spiel beenden“")
+	Web.force = -1
+	pm.show_main()
+	check(pm._widget._items.any(func(it): return str(it.id) == "exit"), "Windows: Pause mit „Spiel beenden“")
+	Web.force = 1
+	pm.free()
+	o._set_rows()
+	check(not ("resolution" in o.rows) and not ("vsync" in o.rows), "Browser: ohne Auflösung und VSync")
+	check("window_mode" in o.rows and "quality" in o.rows, "Browser: Fenstermodus und Grafikstufe bleiben")
+	o.values.window_mode = "window"
+	o._index = o.rows.find("window_mode")
+	eq(Settings.web_mode_seen(true), "fullscreen", "Browser meldet Vollbild")
+	eq(Settings.web_mode_seen(false), "window", "Browser meldet Fenster (Esc)")
+	o.free()
+	Web.force = -1
+	check(Web.portrait(Vector2(390, 844)), "Hochformat erkannt")
+	check(not Web.portrait(Vector2(844, 390)) and not Web.portrait(Vector2(720, 720)), "Querformat und Quadrat: keine Tafel")
+	var n = load("res://scripts/ui/rotate_notice.gd").new()
+	get_root().add_child(n)
+	check(not n.visible, "Tafel „Gerät drehen“ ist anfangs aus")
+	n.set_shown(true)
+	check(n.visible and n.get_node("Tafel").mouse_filter == Control.MOUSE_FILTER_STOP, "Tafel an und schluckt Zeiger")
+	n.set_shown(false)
+	check(not n.visible, "Tafel wieder aus")
+	n.free()
 
 
 func test_credits() -> void:
