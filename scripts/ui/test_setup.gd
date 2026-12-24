@@ -31,8 +31,10 @@ const LABELS := {
 }
 ## Aufbau (kind = "dorf"): eigene, kürzere Tafel – Nachbarn (0–3 Computer-Dörfer), ihre Stufe, Volk, Tempo.
 ## „Spieler“: 1 oder 2 Menschen an diesem Rechner (zu zweit mit geteiltem Bildschirm, d_screen.gd).
-const DORF_ROWS: Array = ["resume", "humans", "opponents", "level", "people", "speed", "start"]
-const DORF_LABELS := {"resume": "Dorf fortsetzen", "humans": "Spieler", "opponents": "Nachbarn", "level": "Stufe der Nachbarn", "start": "Neues Dorf gründen"}
+const DORF_ROWS: Array = ["resume", "humans", "opponents", "level", "wild", "people", "speed", "start"]
+const DORF_LABELS := {"resume": "Dorf fortsetzen", "humans": "Spieler", "opponents": "Nachbarn", "level": "Stufe der Nachbarn", "wild": "Räuber", "start": "Neues Dorf gründen"}
+## Räuberlager im Aufbau (d_game.gd wild).
+const WILDS: Array = [["aus", "Keine"], ["leicht", "Leicht"], ["mittel", "Mittel"], ["schwer", "Schwer"]]
 const LEVELS: Array = [["easy", "Leicht"], ["medium", "Mittel"], ["hard", "Schwer"]]
 const MODES: Array = [["bots", "Gegen Computer"], ["duo", "Zu zweit an einem Controller"], ["hotseat", "Ein Controller für alle"]]
 ## Feste, kompakte Zeilenhöhe: auch mit allen Zeilen (Modus „zu zweit“) passt die Tafel auf den Bildschirm.
@@ -77,6 +79,7 @@ func _init() -> void:
 func setup(current: Dictionary) -> void:
 	if kind == "dorf":
 		values["level"] = "medium"
+		values["wild"] = "mittel"
 		values["opponents"] = 1
 		values["humans"] = 1
 		_head.text = "Aufbau (Vorschau)"
@@ -200,6 +203,8 @@ func _change(step: int) -> void:
 			values.opponents = lo + 1 if int(values.opponents) == lo else lo
 		"level":
 			values.level = _next(LEVELS, str(values.level), step)
+		"wild":
+			values.wild = _next(WILDS, str(values.get("wild", "mittel")), step)
 		"humans":
 			values.humans = 3 - clampi(int(values.humans), 1, 2)
 		"name", "name2":
@@ -243,6 +248,8 @@ func value_text(key: String) -> String:
 			return ("⯇ %d Computer ⯈" if values.mode == "duo" else "⯇ %d ⯈") % int(values.opponents)
 		"level":
 			return "⯇ %s ⯈" % tr(_name_of(LEVELS, str(values.level)))
+		"wild":
+			return "⯇ %s ⯈" % tr(_name_of(WILDS, str(values.get("wild", "mittel"))))
 		"humans":
 			return "⯇ %d ⯈" % int(values.get("humans", 1))
 		"name", "name2":
@@ -352,4 +359,6 @@ static func build(device: int, v: Dictionary, rng: RandomNumberGenerator = null)
 		"board": str(v.get("board", "standard")),
 		"speed": str(v.get("speed", "normal")),
 	}
+	if mode == "dorf":
+		options["wild"] = str(v.get("wild", "mittel"))
 	return [seats, options]

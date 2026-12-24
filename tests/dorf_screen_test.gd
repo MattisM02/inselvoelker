@@ -929,7 +929,7 @@ func _menu_neighbours(main) -> void:
 	t.kind = "dorf"
 	add_child(t)
 	t.setup({})
-	eq(t.rows(), ["humans", "opponents", "level", "people", "speed", "start"], "Zeilen der Aufbau-Tafel")
+	eq(t.rows(), ["humans", "opponents", "level", "wild", "people", "speed", "start"], "Zeilen der Aufbau-Tafel")
 	eq(int(t.values.opponents), 1, "Vorgabe: ein Nachbar")
 	eq(str(t.values.level), "medium", "Vorgabe: Mittel")
 	var seen := {}

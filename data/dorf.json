@@ -12,6 +12,10 @@
     ],
     "extra_patches": 14,
     "meadows": 7,
+    "ponds": 4,
+    "pond_r": [4.0, 6.5],
+    "hills": 4,
+    "hill_r": [12.0, 18.0],
     "meadow_r": [
       14.0,
       20.0
@@ -213,6 +217,28 @@
   "trade": {
     "lot": 5,
     "offer_seconds": 45
+  },
+  "bandits": {
+    "camps": 3,
+    "r": 4.5,
+    "keep": 46.0,
+    "spacing": 36.0,
+    "men": 3,
+    "grow_men": 4,
+    "grow_after": 3000,
+    "first_raid": 1800,
+    "raid_every": 1200,
+    "take": 4,
+    "grow_take": 5,
+    "reach": 120.0,
+    "siege_r": 10.0,
+    "hp_per_man": 150,
+    "loot": {"wood": 8, "brick": 4, "wool": 4, "grain": 4, "ore": 4},
+    "levels": {
+      "leicht": {"camps": -1, "men": -1, "take": -1, "every": 1.5},
+      "mittel": {"camps": 0, "men": 0, "take": 0, "every": 1.0},
+      "schwer": {"camps": 1, "men": 1, "take": 1, "every": 0.7}
+    }
   },
   "guard": {
     "arms": 1,

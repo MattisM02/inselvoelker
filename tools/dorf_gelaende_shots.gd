@@ -1,0 +1,71 @@
+extends Node
+## Standbilder von Hügel und Teich im Dorf (Kontrolle des Geländes). Mit Fenster:
+##   godot --audio-driver Dummy --screen 1 --path . res://tools/dorf_gelaende_shots.tscn -- --out=<ordner>
+
+const DScreen = preload("res://scripts/dorf/d_screen.gd")
+
+var _out := "user://"
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--out="):
+			_out = a.trim_prefix("--out=")
+	DirAccess.make_dir_recursive_absolute(_out)
+	_run.call_deferred()
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func _shot(name: String) -> void:
+	await _frames(6)
+	get_viewport().get_texture().get_image().save_png(_out.path_join(name))
+	print("Bild: ", _out.path_join(name))
+
+
+func _run() -> void:
+	get_window().size = Vector2i(1920, 1080)
+	var scr = DScreen.new()
+	scr.settings = {"bot_speed": "normal", "reduce_motion": false}
+	add_child(scr)
+	scr.start([{"device": -1, "people": "waldlaeufer", "bot": false, "name": "Eins"},
+		{"device": -10, "people": "bergvolk", "bot": true, "level": "medium"}], {"test": true, "fresh": true}, 7)
+	await _frames(20)
+	var s: Vector2 = scr.game.players[0].start
+	for kind in ["teich", "huegel"]:
+		var best = null
+		for pt in scr.game.patches:
+			if str(pt.kind) == kind and (best == null or s.distance_to(Vector2(pt.x, pt.z)) < s.distance_to(Vector2(best.x, best.z))):
+				best = pt
+		if best == null:
+			continue
+		var k = scr.world.view_kam(0)
+		k.at = Vector2(best.x, best.z)
+		k.dist = 34.0 if kind == "teich" else 60.0
+		scr.world.cam_at = k.at
+		scr.world.cam_dist = k.dist
+		scr.world._place_camera(true)
+		await _frames(30)
+		await _shot("gelaende_%s.png" % kind)
+	# Räuberlager: eines am Feuer, dann ein Trupp unterwegs.
+	if not scr.game.camps.is_empty():
+		var c: Dictionary = scr.game.camps[0]
+		var k2 = scr.world.view_kam(0)
+		k2.at = Vector2(c.x, c.z)
+		k2.dist = 22.0
+		scr.world.cam_at = k2.at
+		scr.world.cam_dist = k2.dist
+		scr.world._place_camera(true)
+		await _frames(30)
+		await _shot("lager.png")
+		c.pt = 0
+		c.px = float(c.x) + 5.0
+		c.pz = float(c.z) + 2.0
+		scr.world.remember()
+		c.px = float(c.x) + 5.3
+		await _frames(20)
+		await _shot("lager_trupp.png")
+	get_tree().quit()
