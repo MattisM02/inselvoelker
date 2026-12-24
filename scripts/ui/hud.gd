@@ -234,6 +234,9 @@ func _ready() -> void:
 	var router := get_node_or_null("/root/InputRouter") if is_inside_tree() else null
 	if router != null and not router.touch_mode_changed.is_connected(_on_touch_mode):
 		router.touch_mode_changed.connect(_on_touch_mode)
+	# Spielt schon ein Finger (Partie am Handy gestartet), kommt kein Wechsel mehr: Leiste gleich angehoben legen.
+	if TouchScale.finger():
+		_on_touch_mode.call_deferred(true)
 
 	_players_row = Control.new()
 	_players_row.name = "Players"
@@ -1310,6 +1313,12 @@ func _fill_hint_row(sig: String, base: String, kind := "generic") -> void:
 		var l := KeyHints.key_text(kind, "Volk", UITheme.FS_BODY, true)
 		l.set_meta("cmd", &"volk")
 		_hint_row.add_child(l)
+	# Mit Finger: Die Knöpfe füllen die (dann 44 Punkte hohe) Zeile ganz, sonst träfe die Fingerkuppe am oberen Rand
+	# schon die Leiste darüber. Am PC unverändert.
+	if TouchScale.finger():
+		for c in _hint_row.get_children():
+			if c is Label and c.has_meta("cmd"):
+				(c as Control).size_flags_vertical = Control.SIZE_FILL
 
 
 ## Neue Protokollzeile. player: wessen Wappen davor steht (-1 = keins); turn: Zugnummer für den Verlauf.
@@ -1488,7 +1497,15 @@ func _log_row(e: Dictionary, font: int, clip: bool, lines := 1) -> Control:
 
 ## Bildschirmfläche des Protokolls (Maus: Klick öffnet den Verlauf).
 func log_rect() -> Rect2:
-	return _log_panel.get_global_rect() if _log_panel != null else Rect2()
+	if _log_panel == null:
+		return Rect2()
+	var r := _log_panel.get_global_rect()
+	# Mit Finger trifft das Protokoll (öffnet den Verlauf) mindestens 44 Punkte hoch, auch mit nur einer Zeile:
+	# nach unten verlängert, dort liegt nichts anderes Antippbares. Am PC die Tafel selbst.
+	var px := TouchScale.pitch_px(get_tree().root) if is_inside_tree() else 0.0
+	if r.size.y < px:
+		r.size.y = px
+	return r
 
 
 # --- Verlauf -----------------------------------------------------------------------
@@ -1726,12 +1743,17 @@ func _fit_rooms() -> void:
 func finger_lift() -> float:
 	if not is_inside_tree() or not lift_for_finger:
 		return 0.0
-	return maxf(0.0, TouchScale.pitch_px(get_tree().root) - HINT_ROW_H)
+	return lift_px()
+
+
+## Wie finger_lift, ohne HUD (Archipel-Leiste a_action_bar.gd, Infozeile a_hud.gd).
+static func lift_px() -> float:
+	return maxf(0.0, TouchScale.pitch_px((Engine.get_main_loop() as SceneTree).root) - HINT_ROW_H)
 
 
 ## Höhe der Hinweiszeile am unteren Rand (über 4 px Rand), am PC.
 const HINT_ROW_H := 30.0
-## Archipel: eigene Leiste über die ganze Breite, dort hebt sich nichts (a_base_hud).
+## Ohne false hebt sich die Leiste mit Finger an (klassisch und Archipel).
 var lift_for_finger := true
 
 

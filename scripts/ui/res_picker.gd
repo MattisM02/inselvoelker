@@ -228,6 +228,8 @@ func _render() -> void:
 ## Liefert den Befehl, den ein Linksklick dort auslöst (&"" = keiner).
 func hover(pos: Vector2) -> StringName:
 	var i := Pointer.index_at(_row, pos)
+	if i < 0:
+		i = _gap_card(pos)
 	if i < 0 or i >= Res.COUNT:
 		# Klick auf einen Tastenhinweis wirkt wie dieser: „zurück“ bricht ab, „ändern“ tut nichts
 		# (vorher bestätigte jeder Klick neben den Rohstoffen, auch der auf „zurück“).
@@ -247,6 +249,15 @@ func hover(pos: Vector2) -> StringName:
 	if not _enabled[i]:
 		return &""
 	return &"accept"
+
+
+## Finger: In der Lücke zwischen zwei Karten (und knapp darüber/darunter) gilt die nähere Karte, nicht „bestätigen“
+## (sonst bestätigte ein Fingertipp daneben den Abwurf). Mit Maus -1 wie bisher.
+func _gap_card(pos: Vector2) -> int:
+	var router := get_node_or_null("/root/InputRouter")
+	if router == null or not bool(router.touch_pointer):
+		return -1
+	return Pointer.nearest_in_row(_row, pos)
 
 
 ## Befehl des Tastenhinweises unter pos (&"back", &"updown", &"accept" …), &"" = keiner. Nach dem Befehl der
