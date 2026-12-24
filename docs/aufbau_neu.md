@@ -275,6 +275,7 @@ Werte und Aussehen entstehen hier; nichts davon stammt aus einem anderen Spiel.
 | Tageszeit, Wetter, Himmel, Fackeln (Bibliothek) | `scripts/aufbau/inhalt/wetter/` |
 | Vorräte, Pfade (Bibliothek) | `scripts/aufbau/inhalt/dekor/` |
 | Wild und Hoftiere (Bibliothek) | `scripts/aufbau/inhalt/tiere/` |
+| Musik im Dorf, Wunschliste für Töne | `docs/aufbau_toene.md` |
 | Bildschirm (Eingaben, Uhr) | `scripts/dorf/d_screen.gd` |
 | Oberfläche | `scripts/dorf/d_hud.gd` |
 | Spielstand | `scripts/dorf/d_save.gd` |
