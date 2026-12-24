@@ -134,6 +134,7 @@ func start(seed_value := DEFAULT_SEED, lesson_no := 1) -> void:
 	InputRouter.wheel.connect(_on_wheel)
 	InputRouter.pointer_drag.connect(_on_drag)
 	InputRouter.camera_home.connect(_on_camera_home)
+	InputRouter.touch_gesture.connect(_on_touch_gesture)
 	_goto("l2_intro" if lesson == 2 else "intro")
 
 
@@ -154,6 +155,7 @@ func _exit_tree() -> void:
 		InputRouter.wheel.disconnect(_on_wheel)
 		InputRouter.pointer_drag.disconnect(_on_drag)
 		InputRouter.camera_home.disconnect(_on_camera_home)
+		InputRouter.touch_gesture.disconnect(_on_touch_gesture)
 
 
 # --- Aufbau ----------------------------------------------------------------------
@@ -1013,12 +1015,10 @@ func _on_pointer(pos: Vector2) -> void:
 		InputRouter.claim_pointer()
 		return
 	if _board_kind != "":
-		var id: int = view.target_at(pos)
-		if id >= 0:
-			if id != _board_sel:
-				_board_sel = id
-				view.set_selected(id, false)
-			InputRouter.claim_pointer()
+		var id: int = view.target_at(pos, InputRouter.touch_radius())
+		if id >= 0 and InputRouter.claim_board("%s:%d" % [_board_kind, id]) and id != _board_sel:
+			_board_sel = id
+			view.set_selected(id, false)
 		return
 	if is_instance_valid(_widget) and _widget.has_method("hover"):
 		_claim_widget(_widget, pos)
@@ -1051,6 +1051,11 @@ func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
 		view.rotate_by(-rel.x * BoardView.YAW_PER_PX)
 	else:
 		view.pan_screen(pos - rel, pos)
+
+
+func _on_touch_gesture(from_center: Vector2, to_center: Vector2, scale: float, angle: float) -> void:
+	if view != null and not is_paused():
+		view.touch_gesture(from_center, to_center, scale, angle)
 
 
 func _on_camera_home(_device: int) -> void:
