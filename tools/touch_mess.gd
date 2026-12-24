@@ -505,11 +505,12 @@ func _measure(name: String, sizes: Array = []) -> void:
 			var share: float = r.n * _step * _step / (vis.x * vis.y)
 			var rect := Rect2(r.min - Vector2.ONE * _step * 0.5, r.max - r.min + Vector2.ONE * _step)
 			var nm := "Brettziel" if r.cmd == &"accept" and str(sig).contains("_board_sel") and is_instance_valid(_gs) and _gs.mode == "board" else _name_for(rect, ctrls)
-			rows.append([minf(w, h), nm, str(r.cmd), w, h, share])
+			rows.append([minf(w, h), nm, str(r.cmd), w, h, share, rect.get_center() * f])
 			min_side = minf(min_side, minf(w, h))
 		rows.sort_custom(func(a, b): return a[0] < b[0])
 		for row in rows:
-			var flag: String = "  <44" if row[0] < MIN_PX else ""
+			# Zu klein: wo (Mitte in Punkten), damit sich das Ziel im Bild finden lässt.
+			var flag: String = ("  <44 Mitte %.0f,%.0f" % [row[6].x, row[6].y]) if row[0] < MIN_PX else ""
 			if row[0] < MIN_PX:
 				small += 1
 				_csv.append("%s;%dx%d;%s;%s;%.0f;%.0f" % [name, sz.x, sz.y, row[1], row[2], row[3], row[4]])
