@@ -1353,6 +1353,13 @@ Ziehen,Drag
 Zwei Finger,Two fingers
 Zum Mitspielen\ntippen,Tap\nto join
 %s (%s): zum Bestätigen tippen,%s (%s): tap to confirm
+Privates Fenster: Spielstände gehen beim Schließen verloren.,Private window: saved games are lost when you close it.
+Dieser Browser speichert nichts: Spielstände gehen beim Schließen verloren.,This browser stores nothing: saved games are lost when you close it.
+Bitte Gerät drehen,Please rotate your device
+Bitte Fenster breiter ziehen,Please make the window wider
+Online geht im Browser noch nicht. In der Windows-Version kannst du schon online spielen.,Online play is not available in the browser yet. The Windows version already has it.
+Fenster oder Vollbild.,Window or fullscreen.
+"Fenstermodus, Grafikqualität, Kantenglättung und Bildratenlimit.","Window mode, graphics quality, anti-aliasing and frame rate limit."
 Neu starten,Restart
 "Partie neu starten? Der jetzige Stand geht verloren.","Restart the game? The current progress will be lost."
 "Ja, neu starten","Yes, restart"
