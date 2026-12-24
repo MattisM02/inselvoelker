@@ -162,8 +162,11 @@ class GoodFloat extends Control:
 				queue_redraw()
 
 	func _draw() -> void:
-		# Dieselbe Glättung wie die Spalte (res_coin.gd), damit Marke und Symbol am Ziel gleich aussehen.
-		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		# Dieselbe Glättung wie die Spalte, damit Marke und Symbol am Ziel gleich aussehen: Rohstoffmünzen wie
+		# res_coin.gd, Waren wie die Warenspalte (res_strip.gd zeichnet eigene Bilder mit dem Filter der Tafel).
+		var filter := CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if good < AGame.RAW else CanvasItem.TEXTURE_FILTER_PARENT_NODE
+		if texture_filter != filter:
+			texture_filter = filter
 		# Das Symbol (Münze) steht für sich, ein feiner Ring in Volksfarbe sagt, wessen Ertrag es ist.
 		if ring_a > 0.0:
 			draw_arc(Vector2(17, 17), 18.5, 0, TAU, 32, Color(color, color.a * ring_a), 1.7, true)

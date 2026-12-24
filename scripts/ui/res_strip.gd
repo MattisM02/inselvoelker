@@ -77,8 +77,6 @@ func set_face(r: int, a: float, full := false) -> void:
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# Derselbe Filter wie die fliegende Münze (fx.gd) und die Ertragsmarke (a_hud.gd), auch für eigene Bilder.
-	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	custom_minimum_size = SIZE
 	size = SIZE
 	set_process(false)
