@@ -285,9 +285,9 @@ func _show_menu(keep_online := false) -> void:
 	menu.test_requested.connect(func(device: int, values: Dictionary):
 		settings = menu.settings
 		start_test_game.call_deferred(device, values))
-	menu.load_requested.connect(func(slot: int):
+	menu.load_requested.connect(func(slot: int, device: int):
 		settings = menu.settings
-		show_assign.call_deferred(slot))
+		show_assign.call_deferred(slot, device))
 	menu.online_host_requested.connect(func(device: int, values: Dictionary):
 		settings = menu.settings
 		_host_online.call_deferred(device, values))
@@ -554,6 +554,8 @@ func _show_lobby() -> void:
 		lobby.defaults["win_points"] = int(_plan.win)
 	var archipel := str(_plan.get("mode", "")) == "archipel"
 	var net: bool = _online != null and _online.is_open()
+	# Wie zuletzt: Volk je Mensch, Zahl und Stufe der Computer aus der letzten Runde dieses Modus.
+	lobby.defaults["last_seats"] = settings.get("last_seats", {}).get("archipel" if archipel else "classic", [])
 	if not net:
 		_close_online()
 	elif _online.role == "host":
@@ -586,6 +588,7 @@ func _show_lobby() -> void:
 			options["mode"] = "archipel"
 			options["board"] = settings.board
 		settings.board = str(options.get("board", settings.board))
+		_keep_seats(seats, str(options.get("mode", "")) == "archipel")
 		_keep_speed(str(options.get("speed", "")))
 		_start_game(seats, options))
 	lobby.back_requested.connect(func():
@@ -645,6 +648,22 @@ func _start_game(seats: Array, options: Dictionary) -> void:
 	menu.show_overwrite(func(chosen: int):
 		SaveSlots.delete(chosen)
 		_launch.call_deferred(seats, options, chosen))
+
+
+## Runde aus der Lobby merken (Volk je Platz, Computer mit Stufe): Vorbelegung der nächsten Lobby dieses Modus.
+## Gäste am anderen Rechner zählen nicht mit; online merkt sich so jeder nur die eigene Wahl.
+func _keep_seats(seats: Array, archipel: bool) -> void:
+	var kept: Array = []
+	for st in seats:
+		if st.has("net"):
+			continue
+		var e := {"people": str(st.get("people", "")), "bot": bool(st.get("bot", false))}
+		if e.bot:
+			e["level"] = str(st.get("level", ""))
+		kept.append(e)
+	var all: Dictionary = settings.get("last_seats", {}).duplicate()
+	all["archipel" if archipel else "classic"] = kept
+	settings["last_seats"] = all
 
 
 ## In der Lobby gewählte Spielgeschwindigkeit: dieselbe Einstellung wie in den Optionen, dauerhaft gespeichert.
@@ -763,7 +782,12 @@ func _rematch() -> void:
 
 
 ## Spielstand laden: erst „Wer spielt welches Volk?“, dann die Partie fortsetzen.
-func show_assign(slot: int) -> void:
+## device = Gerät, das den Spielstand gewählt hat: Sitzt nur ein Mensch am Tisch, ist es seins und die Tafel
+## entfällt (wie beim Archipel); NO_DEVICE = unbekannt, die Tafel fragt immer.
+const NO_DEVICE := -999
+
+
+func show_assign(slot: int, device := NO_DEVICE) -> void:
 	var info: Dictionary = SaveSlots.read(slot)
 	if info.status != "ok":
 		_show_menu()
@@ -789,6 +813,8 @@ func show_assign(slot: int) -> void:
 	assign.setup(saved)
 	assign.cancelled.connect(_show_menu.call_deferred)
 	assign.done.connect(func(seats: Array): _start_loaded.call_deferred(seats, info.data, slot))
+	if device != NO_DEVICE:
+		assign.take_single(device)
 	if assign.all_assigned() or assign.humans().is_empty():
 		_start_loaded.call_deferred(assign.result(), info.data, slot)
 
