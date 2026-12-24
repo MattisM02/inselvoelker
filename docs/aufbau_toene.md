@@ -22,6 +22,15 @@ Wächter blendet in 4 s zum Wettstreit über. Welcher Anlass gilt, entscheidet `
   ihren Platzhalter von selbst.
 - **Noch nichts erzeugt, keine Credits verbraucht.** Diese Liste ist die Vorlage für Mattis' Freigabe. Erzeugt wird
   erst nach Storyboard und OK je Paket.
+- **Geräusche aus dem Code (ohne Credits, seit dieser Runde):** Für alles, was keine Stimme ist, baut `scripts/dorf/ton/ton_geraeusche.gd`
+  einen Klang aus einem Rezept – Axt, Spitzhacke, Spaten, Sichel, Schere, Hammer, Amboss, Schritte, fallender Baum, Gebäude-Glocke,
+  Horn, Donner, Schaf, Tor, Markt. **Je Volk anders** (Tonlage, Metall, Rauheit, Nachklang, Dumpfheit; Bergvolk Stein und Eisen,
+  Handelsliga Fachwerk, Waldläufer Holz, Seefahrerbund Planken). Eine Datei in `assets/sounds/aufbau/geraeusche/` ersetzt den Klang.
+- **Stimmen:** Nur echte Aufnahmen, von Mattis und Freunden – Liste und Namen in `docs/aufbau_stimmen_aufnahme.md`, Ordner
+  `assets/sounds/aufbau/stimmen/<volk>/`. Bis sie da sind, bleibt der leise Platzhalter.
+- **Atmosphäre (`dorf_atmo.gd`):** Weit herausgezoomt werden Bodengeräusche leiser (bis −18 dB) und dumpfer (Tiefpass bis 1,4 kHz); dafür
+  kommt leiser Wind (nah kaum hörbar, oben −23 dB), ganz selten ein Falkenruf. Tags Vögel (am dichtesten im Wald), abends Grillen
+  (Wiese, Kornaue, Heide), bei Regen Regenrauschen, bei Sturm mehr Wind. Alles aus dem Code, nichts aufdringlich.
 - Bis dahin leiht sich das Dorf weiter die Töne der Oberfläche (Wählen, Zurück, Setzen, Abgelehnt, Glocke bei „fertig“).
 
 ## Ton-Wunschliste (Freigabe-Vorlage)

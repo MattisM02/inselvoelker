@@ -8,6 +8,8 @@ keine Credits). Wunschliste und Freigabe: `docs/aufbau_toene.md`.
 | --- | --- |
 | `dorf_ton.gd` | der Bus: Ereignisse, Drossel, Lautstärke nach Besitzer und Entfernung, Übersetzung der Spielereignisse |
 | `ton_platzhalter.gd` | erzeugt die Platzhalter-Töne (PLATZHALTER, verschwinden je Ton, sobald eine Datei da ist) |
+| `ton_geraeusche.gd` | Klänge aus dem Code je Ereignis und Volk (Rezepte), ohne Dateien |
+| `dorf_atmo.gd` | ruhige Ebene: Wind, Vögel, Grillen, Regen, Falke, abhängig von Zoom, Tageszeit, Wetter, Landschaft |
 | `ton_probe.gd` | spielt alle Ereignisse nacheinander vor (zum Anhören, mit Fenster) |
 | `tests/dorf_ton_test.gd` | prüft, dass alles feuert (CI-Reihe `aufbau`) |
 
@@ -112,3 +114,23 @@ godot --path . --screen 1 -s res://scripts/dorf/ton/ton_probe.gd
 ```
 
 Spielt jedes Ereignis mit jeder Unterart einmal, nennt es in der Konsole und beendet sich.
+
+
+## Reihenfolge, was klingt (seit Runde 3)
+
+1. echte Stimme des Volkes (`assets/sounds/aufbau/stimmen/<volk>/<ereignis>[_<art>]_<n>.ogg|wav`, Namen: `docs/aufbau_stimmen_aufnahme.md`)
+2. echte Geräusch-Datei (`assets/sounds/aufbau/geraeusche/…`, dann `assets/sfx/dorf/…`, Namensregel wie bei `ton_fuer`)
+3. Klang aus dem Code (`ton_geraeusche.gd`, je Volk gefärbt)
+4. Platzhalter-Piepton (nur noch für die reinen Stimmen-Ereignisse ohne Aufnahme)
+
+Mit Stimme spielt zusätzlich das Geräusch (Klirren, Tür, Glocke), die Stimme ersetzt nur den Platzhalter.
+
+## Einbau der Atmosphäre (macht der Kern-Owner, `d_screen.gd`, eine Zeile je Bild)
+
+```gdscript
+ton.umgebung(world.cam_dist, world.hour, wetter_art, wetter_staerke, "wiese")   # Biom: wiese wald fels lehm korn heide
+```
+
+`wetter_art`/`wetter_staerke` stehen in `world.wetter.stand()` (`art`, `staerke`). `umgebung()` legt den Boden-Bus (`DorfBoden`,
+Tiefpass) und die ruhige Ebene (Bus „Umgebung“) selbst an. Ohne Aufruf bleibt alles beim Alten (Zoom 0, keine Atmosphäre).
+Pause: `ton.atmo.hoerbar = false`.

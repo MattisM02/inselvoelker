@@ -18,7 +18,7 @@ func _initialize() -> void:
 		for art in arten:
 			for volk in voelker:
 				var paar: Array = ton.ton_fuer(n, art, volk)
-				print("%s %s %s  (%s)" % [n, art, volk, "Platzhalter" if paar[1] else "echter Ton"])
+				print("%s %s %s  (%s)" % [n, art, volk, str(paar[2])])
 				ton.melde(n, {"art": art, "volk": volk})
 				await create_timer(maxf(PAUSE, (paar[0] as AudioStream).get_length() + 0.3)).timeout
 	quit()
