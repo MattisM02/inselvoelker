@@ -122,10 +122,28 @@ func _menu() -> Node:
 	return _main.get("_menu_layer").get_child(0)
 
 
+## Hauptmenü wie im ausgelieferten Spiel: ohne die Einträge, die es nur mit --dev gibt (Testpartie, Aufbau-Vorschau).
+## Die Tour selbst läuft mit ihnen, weil sie die Testpartie braucht. Ohne zusätzliche Bilder dazwischen: Der
+## Hintergrund (Möwen, Boote) bewegt sich, und jedes spätere Golden-Bild hängt an der Zahl der Bilder davor.
+func _release_shot(shot_name: String) -> void:
+	_release(true)
+	_menu()._rebuild_main()
+	await _shot(shot_name)
+	_release(false)
+	_menu()._rebuild_main()
+
+
+func _release(on: bool) -> void:
+	load("res://scripts/ui/main_menu.gd").force_release = on
+
+
 func _menus() -> void:
-	await _shot("hauptmenue")
+	await _release_shot("hauptmenue")
+	# Auch „Neues Spiel“ und „Online spielen“ wie ausgeliefert (ohne den dritten Modus, den es nur mit --dev gibt).
+	_release(true)
 	await _page("new", "neues_spiel")
 	await _page("online", "online")
+	_release(false)
 	await _page("test", "testpartie")
 	await _page("options", "optionen", false)
 	var ol = _menu()._widget
@@ -341,7 +359,7 @@ func _after_save(saves: String) -> void:
 				fw.close()
 	_main._show_menu()
 	await _frames(40)
-	await _shot("hauptmenue_mit_stand")
+	await _release_shot("hauptmenue_mit_stand")
 	_menu()._on_main_choice("load")
 	await _frames(30)
 	await _shot("laden")
