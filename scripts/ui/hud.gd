@@ -11,6 +11,7 @@ signal overlay_shown(overlay: Control, panel: Control, color: Color)
 const Res = preload("res://scripts/core/res.gd")
 const VolkSymbol = preload("res://scripts/ui/volk_symbol.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const PixelXform = preload("res://scripts/ui/pixel_xform.gd")
 const Medallion = preload("res://scripts/ui/medallion.gd")
 const OfferCard = preload("res://scripts/ui/offer_card.gd")
 const GameCard = preload("res://scripts/ui/game_card.gd")
@@ -686,17 +687,74 @@ func _update_res_strips(game) -> void:
 func res_anchor(i: int, r: int) -> Vector2:
 	if i >= 0 and i < _res_strips.size():
 		var strip: Control = _res_strips[i]
-		return strip.get_global_transform_with_canvas() * strip.coin_center(r)
+		return PixelXform.drawn(strip) * strip.coin_center(r)
 	return player_anchor(i)
 
 
+## Freier Platz (eigene Einheiten der Hand) schräg links oben neben einer Münze der Hand: links daneben endet das
+## Feld der Nachbarmünze (rechts von ihrem Bild ist oben frei, unten sitzt ihre Zahl), darüber ist die Tafel leer.
+const HAND_REST_ROOM := 7.0
+const HAND_REST_LIFT := 12.0
+
+
 ## Für Effekte: freier Platz (Bildpunkte) links neben der Münze, auf der eine Münze r für Spieler i landet – so weit
-## darf der Stapel wartender Münzen dorthin rücken, ohne etwas anderes zu verdecken. In der Hand der Abstand zur
-## Nachbarmünze, in der offenen Leiste ihr Rand und der Abstand zur Tafel.
+## darf eine wartende Münze dorthin rücken, ohne etwas anderes zu verdecken. In der Hand der Platz schräg links oben
+## (dazu res_lift), in der offenen Leiste ihr Rand und der Abstand zur Tafel.
 func res_room(i: int, r: int) -> float:
 	if hand_coin_anchor(i, r).is_finite():
-		return float(HAND_RES_SEP) * _hand_panel.get_global_transform_with_canvas().get_scale().x
+		# Nur so weit nach links, wie sie auch nach oben ausweichen kann: Ohne Platz darüber bliebe sie sonst auf der
+		# Zahl der Nachbarmünze liegen.
+		var k := _hand_scale()
+		return lerpf(HAND_RES_SEP, HAND_REST_ROOM, res_lift(i, r) / (HAND_REST_LIFT * k)) * k
 	return ResStrip.PAD.x + STRIP_GAP
+
+
+func _hand_scale() -> float:
+	return _hand_panel.get_global_transform_with_canvas().get_scale().x
+
+
+## Für Effekte: so weit (Bildpunkte) darf eine wartende Münze dabei nach oben rücken. In der offenen Leiste gar
+## nicht: Die Zeile darüber gehört einem anderen Rohstoff.
+func res_lift(i: int, r: int) -> float:
+	if hand_coin_anchor(i, r).is_finite():
+		# Nie über den oberen Rand der Hand hinaus.
+		var c: Control = _hand_res.get_child(r)
+		var above: float = c.get_global_rect().position.y - _hand_panel.get_global_rect().position.y
+		return clampf(above, 0.0, HAND_REST_LIFT * _hand_scale())
+	return 0.0
+
+
+## Für Effekte: Deckkraft (0..1) des Münzbilds von Rohstoff r in der Anzeige von Spieler i. Liegt eine Münze, die
+## gleich aufbricht, deckungsgleich auf dem Symbol, zeichnet die Anzeige es darunter nicht (0): So ändert sich in
+## dem Bild, in dem die Münze erscheint, kein Bildpunkt. Hebt sie ab, blendet das Symbol darunter weich wieder ein.
+## full: in voller Farbe, auch wenn die Zahl schon 0 zeigt (es warten noch Münzen darauf).
+func res_cover(i: int, r: int, a: float, full := false) -> void:
+	var c := hand_coin(i, r)
+	if c != null:
+		if "face_a" in c:
+			c.face_a = a
+			c.face_full = full
+	elif i >= 0 and i < _res_strips.size():
+		_res_strips[i].set_face(r, a, full)
+
+
+## Für Effekte: das Feld der Münze von Rohstoff r in der Hand, wenn sie gerade Spieler i zeigt (sonst null). Seine
+## Plakette mit der Zahl zeichnen die Effekte über einer Münze, die dort ankommt oder aufbricht.
+func hand_coin(i: int, r: int) -> Control:
+	if not hand_coin_anchor(i, r).is_finite():
+		return null
+	return _hand_res.get_child(r)
+
+
+## Für Effekte: Größenfaktor, mit dem das Symbol für Rohstoff r bei Spieler i gerade gezeichnet wird (Puls nach einer
+## angekommenen Münze, sonst 1). Die nächste Münze gleitet in genau dieser Größe hinein.
+func res_pulse(i: int, r: int) -> float:
+	var c := hand_coin(i, r)
+	if c != null:
+		return c.pulse_scale() if c.has_method("pulse_scale") else 1.0
+	if i >= 0 and i < _res_strips.size():
+		return _res_strips[i].pulse_scale(r)
+	return 1.0
 
 
 ## Für Effekte: Bildpunkt der Münze von Rohstoff r in der eigenen Hand unten, wenn sie gerade Spieler i zeigt;
@@ -708,7 +766,7 @@ func hand_coin_anchor(i: int, r: int) -> Vector2:
 	if c.size == Vector2.ZERO:
 		return Vector2.INF
 	# Mitte der Münze selbst (links oben im Feld), nicht des ganzen Felds mit der Zahl-Plakette.
-	return c.get_global_transform_with_canvas() * (Vector2(c.px, c.px) * 0.5 if "px" in c else c.size * 0.5)
+	return PixelXform.drawn(c) * (Vector2(c.px, c.px) * 0.5 if "px" in c else c.size * 0.5)
 
 ## Für Effekte: Durchmesser (Bildpunkte) der Münze von Rohstoff r in der Hand, wenn sie gerade Spieler i zeigt, sonst
 ## 0. Die Hand kann verkleinert sein (enge Anzeige, UI 125 %): Eine fliegende Münze geht in genau dieser Größe auf.
