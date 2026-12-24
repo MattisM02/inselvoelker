@@ -112,7 +112,12 @@ varying vec3 tint;
 varying float glut;
 void vertex() {
 	vec3 c = COLOR.rgb;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// GLES3 (Web, iPad) beleuchtet im sRGB-Raum: Farbe unverändert lassen, sonst wird sie doppelt dunkel.
+	tint = c;
+#else
 	tint = mix(pow((c + vec3(0.055)) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045)));
+#endif
 	glut = COLOR.a < 0.75 ? 1.0 : 0.0;
 }
 void fragment() {
