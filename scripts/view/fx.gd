@@ -10,6 +10,7 @@ const Tempo = preload("res://scripts/core/tempo.gd")
 const Res = preload("res://scripts/core/res.gd")
 const YieldFx = preload("res://scripts/view/yield_fx.gd")
 const CoinFlight = preload("res://scripts/view/coin_flight.gd")
+const PixelXform = preload("res://scripts/ui/pixel_xform.gd")
 const ResStrip = preload("res://scripts/ui/res_strip.gd")
 const GainShelf = preload("res://scripts/ui/gain_shelf.gd")
 const RollStage = preload("res://scripts/view/roll_stage.gd")
@@ -83,10 +84,9 @@ const FLYER_POOL := 48
 const DUST_POOL := 3
 const STAR_COUNT := 8
 const CARD_SIZE := Vector2(30, 40)
-## Durchmesser einer fliegenden Münze und ihre Größe am Ziel: etwas größer als die Münze der Anzeige, auf der sie
-## landet (REST_OVER), ohne Münze der Anzeige REST_SCALE.
+## Durchmesser einer fliegenden Münze und ihre Größe am Ziel: genau so groß wie das Symbol der Anzeige, neben dem
+## sie wartet; ohne Symbol der Anzeige (nur die Tafel) REST_SCALE.
 const COIN_D := CARD_SIZE.x + 6.0
-const REST_OVER := 1.3
 const REST_SCALE := 0.66
 ## Leiser Ton je ankommender Münze: Mindestabstand (ms) und Zeit, nach der die Tonfolge wieder unten beginnt.
 const TICK_GAP_MS := 45
@@ -159,6 +159,11 @@ var _tick_ms := 0
 var _tick_run := 0
 ## Zuletzt an die Anzeige gemeldete Mengen „unterwegs“ (held()); ändert sich etwas, zieht die Anzeige nach.
 var _held_last: Array = []
+## Zeichnet die Zahl-Plaketten der Hand über fliegenden Münzen (_lift_plaques); _lifted: deren Felder (res_coin.gd).
+var _plaques: Control
+var _lifted: Array = []
+## Symbole der Anzeige, von denen gerade Münzen aufbrechen (_cover_symbols): Vector2i(Spieler, Rohstoff) -> Stand.
+var _covered := {}
 ## Klau-Minispiel (game_screen): func(d) -> Sekunden, bis die gezogene Karte bei der Hand ankommt; -1 = kein Minispiel.
 var steal_handoff := Callable()
 ## Liefert true, solange ein Abdeckbild (Zugwechsel, Pause, Dialog) offen ist: Effekte ruhen dann
@@ -170,6 +175,8 @@ func attach(game_ref, view_ref, hud_ref) -> void:
 	game = game_ref
 	view = view_ref
 	hud = hud_ref
+	# Nach der Anzeige rechnen: Die fliegende Münze richtet sich nach dem Puls des Symbols in genau diesem Bild.
+	process_priority = 10
 	layer = CanvasLayer.new()
 	layer.layer = 5
 	add_child(layer)
@@ -179,6 +186,11 @@ func attach(game_ref, view_ref, hud_ref) -> void:
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.theme = UiTheme.make_theme()
 	layer.add_child(_root)
+	_plaques = Control.new()
+	_plaques.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_plaques.z_index = 5
+	_plaques.draw.connect(_draw_plaques)
+	_root.add_child(_plaques)
 	gains = GainShelf.new()
 	gains.theme = _root.theme
 	layer.add_child(gains)
@@ -315,20 +327,20 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			var names: Array = d.players.map(func(i): return _name(i))
 			_set_banner_text("Abwerfen: " + ", ".join(names))
 		"trade_done":
-			_fly_res(_res_list(d.give), _res_source(int(d.from)), int(d.to))
-			_fly_res(_res_list(d.want), _res_source(int(d.to)), int(d.from), 0.08)
+			_fly_res(_res_list(d.give), _res_source(int(d.from)), int(d.to), 0.0, -1, int(d.from))
+			_fly_res(_res_list(d.want), _res_source(int(d.to)), int(d.from), 0.08, -1, int(d.to))
 		"bank_trade":
 			var give: Array = []
 			for i in mini(int(d.rate), 4):
 				give.append(int(d.give))
-			_fly_cards(give, _res_source(int(d.player)), _bank_pos, -1)
+			_fly_cards(give, _res_source(int(d.player)), _bank_pos, -1, 0.0, [], int(d.player))
 			_fly_res([int(d.get)], _bank_pos, int(d.player), 0.12)
 		"discovered":
 			_fly_res(_res_list(d.get("gained", [])), _bank_pos, int(d.player), 0.1)
 		"discarded":
 			# Abwurf bei der 7: die Karten wandern zur Bank (die Zahl sinkt sofort, wie beim Bezahlen).
 			var lost := _res_list(d.get("amounts", []))
-			_fly_cards(lost.slice(0, 6), _res_source(int(d.player)), _bank_pos, -1)
+			_fly_cards(lost.slice(0, 6), _res_source(int(d.player)), _bank_pos, -1, 0.0, [], int(d.player))
 		"built":
 			var audio := _audio()
 			if audio != null and audio.defer_build.is_valid() and bool(audio.defer_build.call()):
@@ -352,7 +364,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 				_steal_arrival(thief, int(got[0]) if not got.is_empty() and open else -1, arrive)
 				return
 			if open:
-				_fly_res(got.slice(0, n), _res_source(victim), thief)
+				_fly_res(got.slice(0, n), _res_source(victim), thief, 0.0, -1, victim)
 			else:
 				var cards: Array = []
 				for i in n:
@@ -375,7 +387,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 				var list: Array = []
 				for i in mini(n, 3):
 					list.append(r)
-				_fly_res(list, _res_source(p.index), int(d.player), delay, n)
+				_fly_res(list, _res_source(p.index), int(d.player), delay, n, p.index)
 				delay += 0.1
 		"longest_road":
 			if int(d.player) >= 0:
@@ -391,7 +403,7 @@ func _on_event(kind: String, d: Dictionary) -> void:
 			showcase(int(d.player), "ability", str(ab.get("name", "Volksfähigkeit")), "", str(ab.get("id", "")))
 			var paid := _res_list(d.get("paid", []))
 			if not paid.is_empty():
-				_fly_cards(paid.slice(0, 4), _res_source(int(d.player)), _bank_pos, -1)
+				_fly_cards(paid.slice(0, 4), _res_source(int(d.player)), _bank_pos, -1, 0.0, [], int(d.player))
 			_fly_res(_res_list(d.get("gained", [])), _bank_pos, int(d.player), 0.12)
 		"dev_bought":
 			# Verdeckte Karte fliegt von der Bank zum Käufer (was es ist, bleibt geheim).
@@ -521,6 +533,31 @@ func _res_target_room(p: int, r: int) -> Callable:
 		return INF
 
 
+## So weit (Bildpunkte) darf eine wartende Münze r für Spieler p neben ihrem Symbol nach oben rücken (Hand; in der
+## Leiste 0).
+func _res_target_lift(p: int, r: int) -> Callable:
+	return func() -> float:
+		if hud == null or r < 0 or not hud.has_method("res_lift"):
+			return 0.0
+		return hud.res_lift(p, r)
+
+
+## Größenfaktor, mit dem die Anzeige das Symbol für Rohstoff r von Spieler p gerade zeichnet (Puls, sonst 1).
+func _res_target_pulse(p: int, r: int) -> Callable:
+	return func() -> float:
+		if hud == null or r < 0 or not hud.has_method("res_pulse"):
+			return 1.0
+		return hud.res_pulse(p, r)
+
+
+## Feld der Münze r in der Hand, wenn sie Spieler p zeigt (sonst null): Seine Plakette zeichnen die Effekte.
+func _res_target_coin(p: int, r: int) -> Callable:
+	return func() -> Control:
+		if hud == null or r < 0 or not hud.has_method("hand_coin"):
+			return null
+		return hud.hand_coin(p, r)
+
+
 ## Start einer Karte, die Spieler p abgibt: seine Hand unten (wenn sie ihn zeigt), sonst seine Tafel.
 func _res_source(p: int) -> Callable:
 	var banner := _banner_of(p)
@@ -563,6 +600,8 @@ func cancel_flights() -> void:
 		f.active = false
 		f.node.visible = false
 		f.node.z_index = 0
+	_lift_plaques()
+	_cover_symbols()
 	if yield_seq != null:
 		yield_seq.finish()
 		gains.dismiss()
@@ -659,9 +698,18 @@ func _launch(r: int, from: Vector2, to_fn: Callable, delay: float, card: bool, c
 	f.stack = -1.0
 	f.from_fn = Callable()
 	f.px_fn = Callable()
-	# Offene Rohstoffe für einen Spieler ruhen am Ziel und stapeln sich dort; rest_d_fn: Größe der Münze am Ziel,
-	# room_fn: freier Platz daneben für den Stapel.
+	f.docked = false
+	f.out_fn = Callable()
+	f.out_p = -1
+	f.fresh = false
+	f.src_coin_fn = Callable()
+	# Offene Rohstoffe für einen Spieler warten neben ihrem Symbol und stapeln sich dort; rest_d_fn: Größe des Symbols
+	# am Ziel, room_fn und lift_fn: freier Platz daneben, pulse_fn: Größenfaktor des Symbols (Puls), coin_fn: sein
+	# Feld in der Hand (Plakette).
 	f.rests = r >= 0 and hold_p >= 0
+	f.lift_fn = _res_target_lift(hold_p, hold_r if hold_r >= 0 else r) if f.rests else Callable()
+	f.pulse_fn = _res_target_pulse(hold_p, hold_r if hold_r >= 0 else r) if f.rests else Callable()
+	f.coin_fn = _res_target_coin(hold_p, hold_r if hold_r >= 0 else r) if f.rests else Callable()
 	f.rest_d_fn = _res_target_d(hold_p, hold_r if hold_r >= 0 else r) if f.rests else Callable()
 	f.px_fn = _res_target_px(hold_p, hold_r if hold_r >= 0 else r) if f.rests else Callable()
 	f.room_fn = _res_target_room(hold_p, hold_r if hold_r >= 0 else r) if f.rests else Callable()
@@ -707,9 +755,10 @@ func _launch(r: int, from: Vector2, to_fn: Callable, delay: float, card: bool, c
 	return true
 
 
-## Karten von from_fn nach to_fn (Handel, Bank, verdeckter Diebstahl). real: die echten Rohstoffe der Karten (für
+## Karten von from_fn nach to_fn (Handel, Bank, verdeckter Diebstahl). giver >= 0: Spieler, der sie abgibt – steht
+## ihr Symbol in seiner Anzeige, brechen sie von dort auf (_from_symbol). real: die echten Rohstoffe der Karten (für
 ## verdeckte Karten), damit die Anzeige des Empfängers sie bis zum Ankommen zurückhält.
-func _fly_cards(list: Array, from_fn: Callable, to_fn: Callable, receiver: int, extra_delay := 0.0, real: Array = []) -> void:
+func _fly_cards(list: Array, from_fn: Callable, to_fn: Callable, receiver: int, extra_delay := 0.0, real: Array = [], giver := -1) -> void:
 	if list.is_empty():
 		return
 	_count("trade")
@@ -721,11 +770,12 @@ func _fly_cards(list: Array, from_fn: Callable, to_fn: Callable, receiver: int, 
 	var step := minf(0.06, FLY_STAGGER / maxf(1.0, list.size() - 1))
 	for i in list.size():
 		var hr := int(real[i]) if i < real.size() else int(list[i])
-		_launch(int(list[i]), from + Vector2(6 * i, 0), to_fn, extra_delay + step * i, true, key, receiver if hr >= 0 else -1, hr)
+		if _launch(int(list[i]), from + Vector2(6 * i, 0), to_fn, extra_delay + step * i, true, key, receiver if hr >= 0 else -1, hr):
+			_from_symbol(_last_flyer, giver, int(list[i]))
 
 ## Offene Rohstoffmünzen zu Spieler receiver: jede fliegt zu ihrer Münze (Hand oder offene Leiste), die dort beim
 ## Ankommen hochzählt und kurz aufleuchtet. total > Anzahl: die letzte Münze trägt den Rest (Handelsmonopol).
-func _fly_res(list: Array, from_fn: Callable, receiver: int, extra_delay := 0.0, total := -1) -> void:
+func _fly_res(list: Array, from_fn: Callable, receiver: int, extra_delay := 0.0, total := -1, giver := -1) -> void:
 	if list.is_empty() or receiver < 0:
 		return
 	_count("trade")
@@ -737,7 +787,8 @@ func _fly_res(list: Array, from_fn: Callable, receiver: int, extra_delay := 0.0,
 	for i in list.size():
 		var r := int(list[i])
 		var n := 1 + (rest if i == list.size() - 1 else 0)
-		_launch(r, from + Vector2(6 * i, 0), _res_target(receiver, r), extra_delay + step * i, false, "", receiver, r, n)
+		if _launch(r, from + Vector2(6 * i, 0), _res_target(receiver, r), extra_delay + step * i, false, "", receiver, r, n):
+			_from_symbol(_last_flyer, giver, r)
 
 ## Startpunkt einer Ertragsmünze: zwischen Feldmitte und Gebäude, jedes Bild neu aus der Brettlage (die Kamera darf
 ## sich bewegen). Mehrere Münzen für dasselbe Gebäude (Stadt: 2) starten nebeneinander statt aufeinander:
@@ -878,19 +929,29 @@ func _update_flyers(delta: float) -> void:
 			# Schnelles Spieltempo kürzt Warten und Ruhen, den Flug selbst nur bis FLY_MIN_REAL: Darunter bleiben zu
 			# wenige Bilder für eine weiche Bahn (bei „Sehr schnell“ sonst 9 Bilder für den ganzen Bildschirm).
 			step = minf(step, delta * maxf(1.0, f.dur / FLY_MIN_REAL))
+		# Eine Münze, die von einem Symbol aufbricht, liegt im ersten Bild noch genau darauf.
+		if bool(f.get("fresh", false)):
+			f.fresh = false
+			step = 0.0
 		f.t += step
 		var t: float = f.t - f.delay
-		if t < 0.0:
-			continue
 		# Start und Ziel jedes Bild neu: Schwenkt die Kamera oder wandert die Tafel, zieht der Bogen ohne Sprung mit.
 		if f.from_fn.is_valid():
 			var fr: Vector2 = f.from_fn.call()
 			if fr.is_finite():
 				f.from = fr
+		# Bricht die Münze von einem Symbol der Anzeige auf (bezahlen, tauschen, abgeben)? Dann sein Durchmesser.
+		var out_d: float = f.out_fn.call() if f.out_fn.is_valid() else 0.0
+		if t < 0.0:
+			# Bis sie losfliegt, liegt sie deckungsgleich auf ihrem Symbol: nichts erscheint, nichts springt.
+			if out_d > 0.0:
+				_place_on_symbol(f, out_d)
+			continue
 		var to: Vector2 = f.to_fn.call()
 		if not to.is_finite():
 			to = f.from
 		f.to_now = to
+		var k := clampf(t / f.dur, 0.0, 1.0)
 		var rest_scale := REST_SCALE
 		var off := Vector2.ZERO
 		# Durchmesser des Symbols der Anzeige am Ziel (0 = dort ist keins, nur die Tafel).
@@ -900,25 +961,29 @@ func _update_flyers(delta: float) -> void:
 			var td: float = f.rest_d_fn.call() if f.rest_d_fn.is_valid() else 0.0
 			symbol_d = td
 			if td > 0.0:
-				rest_scale = clampf(td * REST_OVER / COIN_D, 0.45, 1.0)
-				# Wechselt das Ziel im Flug (Hand statt Leiste), fliegt ab da das Bild des neuen Symbols.
-				var px_fn: Callable = f.get("px_fn", Callable())
-				var img := coin_image(int(f.r), px_fn.call() if px_fn.is_valid() else td)
-				if f.icon.texture != img:
-					f.icon.texture = img
-			# Warten schon Münzen am selben Ziel, legt sich diese obenauf (ein Stück zur Seite, nur so weit Platz ist);
-			# geht eine darunter auf, rückt sie weich nach.
-			if f.merge < 0.0:
+				# Die Münze landet in genau der Größe des Symbols, neben dem sie wartet.
+				rest_scale = td / COIN_D
+				# Sie zeigt das Bild des Symbols am Ziel; wechselt das Ziel im Flug (Hand statt Leiste), ab da das neue.
+				# Von einem Symbol aufgebrochen behält sie dessen Bild bis zur Mitte des Flugs (dort ist sie am schnellsten).
+				if out_d <= 0.0 or k >= 0.5:
+					var px_fn: Callable = f.get("px_fn", Callable())
+					var img := coin_image(int(f.r), px_fn.call() if px_fn.is_valid() else td)
+					if f.icon.texture != img:
+						f.icon.texture = img
+			# Warten schon Münzen am selben Ziel, legt sich diese obenauf (ein Stück näher am Symbol, nur so weit Platz
+			# ist). Ihr Platz steht mit der Landung fest: Wer wartet, rückt nicht mehr.
+			if k < 1.0:
 				var rank := float(_stack_rank(f))
 				f.stack = rank if f.stack < 0.0 else lerpf(f.stack, rank, 1.0 - exp(-step * 14.0))
+			elif f.stack < 0.0:
+				f.stack = 0.0
 			var room: float = f.room_fn.call() if f.room_fn.is_valid() else INF
-			if td > 0.0:
-				# Die ruhende Münze ist etwas größer als die der Anzeige (beim Nachfedern noch ein wenig mehr): Um so viel
-				# ist links schon weniger frei.
-				room -= (COIN_D * rest_scale * (1.0 + CoinFlight.REST_PULSE) - td) * 0.5
-			off = CoinFlight.stack_offset(f.stack, COIN_D * rest_scale, room)
+			var lift: float = f.lift_fn.call() if f.lift_fn.is_valid() else 0.0
+			var land_d := td if td > 0.0 else COIN_D * rest_scale
+			# Beim Nachfedern nach der Landung ist die wartende Münze kurz etwas größer: Um so viel ist weniger frei.
+			room -= land_d * CoinFlight.REST_PULSE * 0.5
+			off = CoinFlight.stack_offset(f.stack, land_d, room, lift)
 			f.node.z_index = int(round(f.stack))
-		var k := clampf(t / f.dur, 0.0, 1.0)
 		var at: Vector2
 		var size := rest_scale
 		var alpha := 1.0
@@ -930,27 +995,38 @@ func _update_flyers(delta: float) -> void:
 			alpha = CoinFlight.alpha(k)
 			rot = CoinFlight.lean(k, f.from, to)
 			high = CoinFlight.height(k)
+			if out_d > 0.0:
+				# Aus dem Symbol heraus: Sie beginnt deckend in seiner Größe und Lage (kein Aufploppen, kein Einblenden) und
+				# wächst im Abheben weich auf Fluggröße; ihr Schatten erscheint erst mit der Höhe.
+				var o := CoinFlight.sink(k / 0.4)
+				size = lerpf(out_d / COIN_D, lerpf(1.0 + 0.14 * high, rest_scale, smoothstep(0.45, 1.0, k)), o)
+				alpha = 1.0
+				shade = o
 		elif bool(f.rests) and f.rest < REST_WAIT:
-			# Angekommen: Ein offener Rohstoff ruht kurz an seiner Münze, erst danach zählt die Zahl hoch (A-19).
+			# Angekommen: Ein offener Rohstoff wartet kurz neben seinem Symbol, erst danach zählt die Zahl hoch (A-19).
 			f.rest += step
 			var rr := CoinFlight.rest(f.rest / REST_WAIT)
 			# Das Nachfedern hebt kleine Münzen (Leiste) entsprechend weniger: Sie bleiben in ihrer Zeile.
 			at = to + off + Vector2(0.0, -rr.x * rest_scale)
 			size = rest_scale * rr.y
 		elif symbol_d > 0.0:
-			# Einsinken: Die Münze wird zum Symbol der Anzeige – deckend und mit demselben Bild sinkt sie auf seine
-			# Mitte und seine Größe. Deckungsgleich angekommen übernimmt im selben Bild das Symbol (es pulsiert, die
-			# Zahl springt) und die Münze ist weg: kein Überblenden, kein Doppelbild.
-			f.merge = 0.0 if f.merge < 0.0 else f.merge + step
-			if f.merge >= CoinFlight.MERGE_SECONDS:
+			# Hineingleiten: Die Münze wird zum Symbol der Anzeige – deckend und mit demselben Bild gleitet sie weich auf
+			# seine Mitte und seine Größe (pulsiert es noch von der Münze davor, auf genau diese Größe). Ein Bild lang
+			# liegt sie deckungsgleich darauf (docked), im nächsten übernimmt das Symbol (es pulsiert, die Zahl springt)
+			# und die Münze ist weg: kein Überblenden, kein Doppelbild, kein Bildpunkt des Münzbilds ändert sich.
+			if bool(f.docked):
 				_arrived(f, to)
 				f.active = false
 				f.node.visible = false
 				f.node.z_index = 0
 				continue
+			f.merge = 0.0 if f.merge < 0.0 else f.merge + step
+			if f.merge >= CoinFlight.MERGE_SECONDS:
+				f.docked = true
 			var s := CoinFlight.sink(f.merge / CoinFlight.MERGE_SECONDS)
+			var grow: float = f.pulse_fn.call() if f.pulse_fn.is_valid() else 1.0
 			at = (to + off).lerp(to, s)
-			size = lerpf(rest_scale, symbol_d / COIN_D, s)
+			size = lerpf(rest_scale, symbol_d * grow / COIN_D, s)
 			shade = 1.0 - s
 		else:
 			# Kein Symbol am Ziel (nur die Tafel): Im selben Bild zählt die Zahl hoch, die Münze verblasst in der Tafel.
@@ -972,12 +1048,144 @@ func _update_flyers(delta: float) -> void:
 		f.node.position = at - CARD_SIZE * 0.5
 		f.node.scale = Vector2.ONE * size
 		f.node.modulate.a = alpha
-		f.node.rotation = rot
+		# Nie genau 0: Sonst rückt Godot die Münze beim Zeichnen auf ganze Einheiten (pixel_xform.gd) – sie läge neben
+		# dem Symbol, in das sie gleitet.
+		f.node.rotation = rot if absf(rot) > PixelXform.FREE else PixelXform.FREE
 		var sh := CoinFlight.shadow(high)
-		# Beim Einsinken zieht sich der Schatten unter die Münze zurück: Das Symbol der Anzeige wirft keinen.
+		# Beim Hineingleiten zieht sich der Schatten unter die Münze zurück: Das Symbol der Anzeige wirft keinen.
 		f.shadow.position = (CARD_SIZE - f.shadow.size) * 0.5 + Vector2(0.0, sh.x * shade / maxf(size, 0.2)).rotated(-rot)
 		f.shadow.scale = Vector2.ONE * sh.y
 		f.shadow.modulate.a = sh.z * shade
+	_lift_plaques()
+	_cover_symbols()
+
+
+## Symbole, von denen Münzen aufbrechen (hud.res_cover). Auf dem Symbol liegt immer genau ein deckendes Bild, damit
+## sich in keinem Bild ein Bildpunkt ändert, bevor sich etwas bewegt:
+## - Warten Münzen darauf (gestaffelter Start), ist nur die nächste zu sehen; die Anzeige zeichnet ihr Symbol nicht.
+## - Hebt eine ab, blendet das Symbol darunter weich wieder ein (COVER_K des Flugs) – in voller Farbe, solange noch
+##   weitere warten, sonst so, wie die Anzeige es jetzt zeigt (auch leer und grau). Die wartenden bleiben unsichtbar,
+##   bis die nächste dran ist: Dann tauscht sie im selben Bild mit dem (gleich aussehenden) Symbol.
+func _cover_symbols() -> void:
+	if hud == null or not hud.has_method("res_cover"):
+		return
+	var now := {}
+	for f in _flyers:
+		if not f.active or not (f.out_fn as Callable).is_valid() or int(f.get("out_p", -1)) < 0:
+			continue
+		var k := clampf((f.t - f.delay) / f.dur, 0.0, 1.0)
+		var waits: bool = f.t < f.delay
+		if not waits and k >= COVER_K:
+			continue
+		var key := Vector2i(int(f.out_p), int(f.r))
+		if not now.has(key):
+			now[key] = {"a": 1.0, "lift": false, "wait": []}
+		if waits:
+			now[key].wait.append(f)
+		else:
+			now[key].lift = true
+			# Nach dem Weg der Münze, nicht nach der Zeit: Sobald sie einen schmalen Rand des Symbols freigibt, ist es
+			# darunter wieder ganz da (sonst sähe man dort kurz die leere Tafel).
+			var moved: float = (f.node.position + CARD_SIZE * 0.5).distance_to(f.from)
+			now[key].a = minf(now[key].a, smoothstep(0.0, COVER_MOVE * maxf(1.0, float(f.out_fn.call())), moved))
+	for key in _covered:
+		if not now.has(key):
+			hud.res_cover(key.x, key.y, 1.0, false)
+	for key in now:
+		var g: Dictionary = now[key]
+		var next = null
+		for f in g.wait:
+			f.node.visible = false
+			if next == null or f.delay - f.t < next.delay - next.t:
+				next = f
+		if bool(g.lift):
+			hud.res_cover(key.x, key.y, g.a, not g.wait.is_empty())
+		else:
+			next.node.visible = true
+			hud.res_cover(key.x, key.y, 0.0, false)
+	_covered = now
+
+
+## Anteil des Flugs, nach dem eine abhebende Münze ihr Symbol sicher nicht mehr verdeckt.
+const COVER_K := 0.12
+## Weg der abhebenden Münze (Anteil des Symboldurchmessers), über den das Symbol darunter wieder einblendet.
+const COVER_MOVE := 0.03
+
+
+## Legt eine Münze, die gleich von einem Symbol der Anzeige aufbricht, deckungsgleich darauf (d = sein Durchmesser).
+func _place_on_symbol(f: Dictionary, d: float) -> void:
+	f.node.visible = true
+	f.node.position = (f.from as Vector2) - CARD_SIZE * 0.5
+	f.node.scale = Vector2.ONE * d / COIN_D
+	f.node.modulate.a = 1.0
+	f.node.rotation = PixelXform.FREE
+	f.shadow.modulate.a = 0.0
+
+
+## Die Münze f bricht vom Symbol für Rohstoff r in der Anzeige von Spieler p auf (bezahlen, tauschen, abgeben),
+## falls dort eins steht: Sie beginnt als dieses Symbol – dasselbe Bild, dieselbe Größe und Lage –, statt irgendwo
+## aufzuploppen. Ohne Symbol (verdeckte Rohstoffe) bleibt es beim Start an Hand oder Tafel.
+func _from_symbol(f: Dictionary, p: int, r: int) -> void:
+	if p < 0 or r < 0:
+		return
+	var d_fn := _res_target_d(p, r)
+	var d: float = d_fn.call()
+	if d <= 0.0:
+		return
+	f.out_fn = d_fn
+	f.out_p = p
+	f.fresh = true
+	f.from_fn = _res_target(p, r)
+	f.from = f.from_fn.call()
+	f.src_coin_fn = _res_target_coin(p, r)
+	f.icon.texture = coin_image(r, _res_target_px(p, r).call())
+	_place_on_symbol(f, d)
+	_cover_symbols()
+
+
+## Plaketten der Hand: Kommt eine Münze auf einer Münze der Hand an oder bricht von ihr auf, zeichnen die Effekte
+## deren Zahl-Plakette selbst, über der fliegenden Münze (das Feld lässt sie so lange weg). So liegt die Münze
+## während des ganzen Flugs unter der Zahl wie das Symbol, zu dem sie wird – bei der Übergabe springt nichts nach vorn.
+func _lift_plaques() -> void:
+	if _plaques == null:
+		return
+	var now: Array = []
+	for f in _flyers:
+		if not f.active:
+			continue
+		for fn in [f.get("coin_fn", Callable()), f.get("src_coin_fn", Callable())]:
+			if not (fn as Callable).is_valid():
+				continue
+			var c = fn.call()
+			if c != null and is_instance_valid(c) and c.is_visible_in_tree() and not now.has(c) and _plain(c):
+				now.append(c)
+	for c in _lifted:
+		if is_instance_valid(c) and not now.has(c):
+			c.plaque_lifted = false
+	for c in now:
+		c.plaque_lifted = true
+	if not now.is_empty() or not _lifted.is_empty():
+		_plaques.queue_redraw()
+	_lifted = now
+
+
+## Steht c unverändert im Bild (nichts darüber blendet es aus oder färbt es)? Nur dann sieht die Plakette, von den
+## Effekten gezeichnet, genauso aus.
+func _plain(c: CanvasItem) -> bool:
+	var n: Node = c
+	while n is CanvasItem:
+		if not (n as CanvasItem).modulate.is_equal_approx(Color.WHITE) or not (n as CanvasItem).self_modulate.is_equal_approx(Color.WHITE):
+			return false
+		n = n.get_parent()
+	return true
+
+
+func _draw_plaques() -> void:
+	var inv := PixelXform.drawn(_plaques).affine_inverse()
+	for c in _lifted:
+		if is_instance_valid(c) and c.is_visible_in_tree():
+			_plaques.draw_set_transform_matrix(inv * PixelXform.drawn(c))
+			c.draw_plaque(_plaques)
 
 
 ## Platz von f im Stapel an seinem Ziel: so viele Münzen kommen vor ihr dort an und warten noch.

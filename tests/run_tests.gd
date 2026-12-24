@@ -5597,7 +5597,18 @@ func test_coin_flight() -> void:
 	check(CF.stack_offset(40, 20.0) == CF.stack_offset(CF.STACK_SHOWN - 1, 20.0), "Münzflug: weitere Münzen verschmelzen mit der obersten")
 	check(CF.stack_offset(40, 20.0, 3.0).length() <= 3.0 + 0.001, "Münzflug: Stapel rückt nie weiter als der freie Platz")
 	check(absf(CF.stack_offset(40, 20.0).y) < 0.001, "Münzflug: Stapel wächst nicht nach oben in die Zeile darüber")
-	check(CF.stack_offset(1.5, 20.0).x < CF.stack_offset(1.0, 20.0).x and CF.stack_offset(1.0, 20.0).x < 0.0, "Münzflug: Nachrücken ohne Sprung")
+	check(CF.stack_offset(0.0, 20.0).x < CF.stack_offset(1.0, 20.0).x and CF.stack_offset(1.0, 20.0).x < 0.0, "Münzflug: die erste wartet am weitesten neben dem Symbol, weitere näher")
+	check(CF.stack_offset(0.0, 20.0).length() >= 0.5 * 20.0, "Münzflug: wartet sichtbar neben dem Symbol, nicht deckungsgleich darauf")
+	check(CF.stack_offset(CF.STACK_SHOWN - 1, 20.0, 3.0).length() > 0.5, "Münzflug: auch bei wenig Platz wartet keine deckungsgleich auf dem Symbol")
+	check(CF.stack_offset(0.0, 20.0, 5.0, 4.0).is_equal_approx(Vector2(-5.0, -4.0)), "Münzflug: mit Platz nach oben wartet sie schräg links oben")
+	# Hineingleiten: Tempo und Beschleunigung an beiden Enden 0 – kein Ruck beim Lösen, kein Einrasten im letzten Bild.
+	var sink_ok := true
+	for i in 10:
+		sink_ok = sink_ok and CF.sink((i + 1) / 10.0) > CF.sink(i / 10.0)
+	check(sink_ok and CF.sink(0.1) < 0.01 and CF.sink(0.9) > 0.99, "Hineingleiten: weich an beiden Enden")
+	check(absf(CF.pulse(0.05)) < CF.PULSE * 0.05, "Puls: beginnt ohne Ruck")
+	check(CF.pulse_rest(0.0) == 1.0 and CF.pulse_rest(1.0) == 0.0 and CF.pulse_rest(0.05) > 0.98, "Puls: ein laufender Puls geht ohne Sprung in den nächsten über")
+	check(CF.landed(0.0) == 1.0 and CF.landed(1.0) == 0.0, "Übergabe: Bild der angekommenen Münze liegt erst deckend auf dem Symbol und blendet aus")
 	# Schnelles Spieltempo kürzt den Flug nicht unter FLY_MIN_REAL (sonst ruckelt er).
 	var Fx = load("res://scripts/view/fx.gd")
 	check(Fx.FLY_MIN_REAL * 60.0 >= 15.0, "Münzflug: auch bei „Sehr schnell“ mindestens 15 Bilder")
@@ -5674,7 +5685,7 @@ func test_coin_becomes_symbol() -> void:
 	hud.show_hand(g, 0)
 	for n in hud._hand_res.get_child_count():
 		var field: Control = hud._hand_res.get_child(n)
-		field.position = Vector2(n * (field.size.x + Hud.HAND_RES_SEP), 0.0)
+		field.position = Vector2(n * (field.size.x + Hud.HAND_RES_SEP), 24.0)  # 24: Rand der Tafel über den Münzen
 	# „Hand klein“: Bei enger Anzeige (UI 125 %) ist die Hand verkleinert – die Münze geht in der kleineren Größe
 	# auf, zeigt aber weiter die Fassung, die die Hand zeichnet (volle Fassung, in 38 Einheiten gezeichnet).
 	for job in [[1, 2, "Leiste", ResStrip.COIN, 1.0], [0, 3, "Hand", Hud.RES_COIN, 1.0], [0, 1, "Hand klein", Hud.RES_COIN, 0.8]]:
@@ -5684,8 +5695,14 @@ func test_coin_becomes_symbol() -> void:
 		var d: float = px * float(job[4])
 		var name: String = job[2]
 		# UI-Größe 125 %: logische Breite 1024, die Hand wird auf 0,8 verkleinert (hud._fit_bottom).
-		# UI-Größe 125 %: logische Breite 1024, die Hand wird auf 0,8 verkleinert.
 		hud._fit_bottom(1280.0 * float(job[4]))
+		# Im Testlauf ordnen Container nicht wie im Spiel: die Münzen der Hand hier so wie dort (24 Einheiten unter dem
+		# oberen Rand der Tafel, nebeneinander).
+		for n in hud._hand_res.get_child_count():
+			var field: Control = hud._hand_res.get_child(n)
+			field.position = Vector2(n * (field.size.x + Hud.HAND_RES_SEP), 0.0)
+			var above: float = (field.get_global_rect().position.y - hud._hand_panel.get_global_rect().position.y) / float(job[4])
+			field.position.y = 24.0 - above
 		check(is_equal_approx(hud._hand_panel.scale.x, float(job[4])), "%s: Hand im Maßstab %.1f" % [name, float(job[4])])
 		var to: Callable = fx._res_target(p, r)
 		g.players[p].res[r] += 1
@@ -5697,12 +5714,19 @@ func test_coin_becomes_symbol() -> void:
 		var opaque_sink := true
 		var last := {}
 		var done := false
+		var landed := {}
+		var sink_step := 0.0
 		for step in 200:
 			fx._update_flyers(1.0 / 60.0)
 			fx._sync_held()
 			if not f.active:
 				done = true
 				break
+			var at_now: Vector2 = f.node.position + Fx.CARD_SIZE * 0.5
+			if landed.is_empty() and f.t - f.delay >= f.dur:
+				landed = {"c": at_now, "d": Fx.COIN_D * f.node.scale.x, "count": int(hud.shown_res(p)[r])}
+			if f.merge >= 0.0 and not last.is_empty():
+				sink_step = maxf(sink_step, at_now.distance_to(last.c))
 			same_image = same_image and f.icon.texture == Res.icon(r).pick(Vector2(px, px)) and f.icon.visible and not f.bg.visible
 			if f.merge >= 0.0:
 				opaque_sink = opaque_sink and is_equal_approx(f.node.modulate.a, 1.0)
@@ -5714,8 +5738,15 @@ func test_coin_becomes_symbol() -> void:
 		if last.is_empty():
 			continue
 		var anchor: Vector2 = to.call()
-		check((last.c as Vector2).distance_to(anchor) < 0.6, "%s: im letzten Bild auf der Mitte des Symbols (%.2f px)" % [name, (last.c as Vector2).distance_to(anchor)])
-		check(absf(float(last.d) - d) < d * 0.04, "%s: im letzten Bild so groß wie das Symbol (%.2f statt %.1f px)" % [name, float(last.d), d])
+		# Landung: in genau der Größe des Symbols, dicht daneben (nicht darauf); die Zahl wartet.
+		check(not landed.is_empty() and absf(float(landed.d) - d) < d * 0.11, "%s: landet in der Größe des Symbols (%.2f statt %.1f px)" % [name, float(landed.get("d", 0.0)), d])
+		var beside: float = (landed.get("c", anchor) as Vector2).distance_to(anchor)
+		check(beside > d * 0.3 and beside < d * 0.6, "%s: wartet dicht neben dem Symbol (%.1f px bei %.1f px Durchmesser)" % [name, beside, d])
+		eq(int(landed.get("count", -1)), 3, "%s: Zahl wartet, solange die Münze neben dem Symbol liegt" % name)
+		check(sink_step < d * 0.12, "%s: gleitet ohne Sprung hinein (größter Schritt %.2f px)" % [name, sink_step])
+		# Letztes Bild der Münze: deckungsgleich, auf den hundertstel Bildpunkt.
+		check((last.c as Vector2).distance_to(anchor) < 0.01, "%s: im letzten Bild auf der Mitte des Symbols (%.3f px)" % [name, (last.c as Vector2).distance_to(anchor)])
+		check(absf(float(last.d) - d) < 0.01, "%s: im letzten Bild so groß wie das Symbol (%.3f statt %.1f px)" % [name, float(last.d), d])
 		check(absf(float(last.rot)) < 0.001, "%s: im letzten Bild gerade wie das Symbol" % name)
 		check(float(last.shadow) < 0.03, "%s: Schatten ist unter die Münze zurückgezogen" % name)
 		eq(int(last.count), 3, "%s: Zahl springt nicht vor der Übergabe" % name)
@@ -5727,6 +5758,7 @@ func test_coin_becomes_symbol() -> void:
 			eq(int(strip.counts[r]), 4, "Leiste: zeigt die neue Zahl")
 			check(float(strip._pulse[r]) > 0.0 and float(strip._pop[r]) > 0.0, "Leiste: Symbol pulsiert, Zahl hüpft im selben Bild")
 			check(is_equal_approx(strip.pulse_scale(r), 1.0), "Leiste: Puls beginnt bei genau der Größe der Münze")
+			strip._set_frame = -1  # Im Bild der Änderung selbst läuft im Spiel noch keine Zeit.
 			strip._process(CF.PULSE_SECONDS * 0.36)
 			check(strip.pulse_scale(r) > 1.05 and strip.pulse_scale(r) * strip.coin_px() <= ResStrip.SLOT + 0.01, "Leiste: Puls sichtbar und in der Zeile (%.3f)" % strip.pulse_scale(r))
 			strip._process(CF.PULSE_SECONDS)
@@ -5735,6 +5767,7 @@ func test_coin_becomes_symbol() -> void:
 			var coin = hud._hand_res.get_child(r)
 			eq(int(coin.count), 4, "Hand: zeigt die neue Zahl")
 			check(is_equal_approx(coin.pulse_scale(), 1.0), "Hand: Puls beginnt bei genau der Größe der Münze")
+			coin._set_frame = -1  # Im Bild der Änderung selbst läuft im Spiel noch keine Zeit.
 			coin._process(CF.PULSE_SECONDS * 0.36)
 			check(coin.pulse_scale() > 1.05, "Hand: Symbol pulsiert (%.3f)" % coin.pulse_scale())
 			coin._process(CF.PULSE_SECONDS)
@@ -5752,6 +5785,7 @@ func test_coin_becomes_symbol() -> void:
 	ware.set_counts([0, 0, 0, 0, 0])
 	ware.set_counts([0, 1, 0, 0, 0])
 	check(is_equal_approx(ware.pulse_scale(1), 1.0) and float(ware._pulse[1]) > 0.0, "Archipel: Warensymbol pulsiert ab seiner Größe")
+	ware._set_frame = -1  # Im Bild der Änderung selbst läuft im Spiel noch keine Zeit.
 	ware._process(CF.PULSE_SECONDS * 0.36)
 	check(ware.pulse_scale(1) > 1.03 and ware.pulse_scale(1) * ware.coin_px() <= ResStrip.SLOT + 0.01, "Archipel: Puls bleibt in der Zeile")
 	ware.free()
@@ -5795,7 +5829,7 @@ func test_coin_stack_cover() -> void:
 	# Im Testlauf ordnen Container erst im nächsten Bild: die Münzen der Hand hier so nebeneinander wie im Spiel.
 	for n in hud._hand_res.get_child_count():
 		var field: Control = hud._hand_res.get_child(n)
-		field.position = Vector2(n * (field.size.x + Hud.HAND_RES_SEP), 0.0)
+		field.position = Vector2(n * (field.size.x + Hud.HAND_RES_SEP), 24.0)  # 24: Rand der Tafel über den Münzen
 	var fx = Fx.new()
 	root.add_child(fx)
 	fx.attach(g, bv, hud)
@@ -5825,13 +5859,18 @@ func test_coin_stack_cover() -> void:
 				var hits := {}
 				if hand:
 					var a: Vector2 = hud.hand_coin_anchor(p, r)
+					# Was in den Nachbarfeldern wirklich gezeichnet ist: die Münze und die Plakette mit der Zahl (so groß
+					# wie beim Hüpfer der Zahl). Die leere Ecke rechts oben im Nachbarfeld darf die wartende Münze nutzen.
 					for n in [r - 1, r + 1]:
 						if n >= 0 and n < Res.COUNT:
 							var field: Control = hud._hand_res.get_child(n)
-							hits["Nachbarfeld %d" % n] = _circle_into_rect(c, rad, field.get_global_rect())
+							var fr: Rect2 = field.get_global_rect()
+							var ph: float = (maxi(16, int(Hud.RES_COIN * 0.42)) * 1.3 + 4.0) * fr.size.y / field.size.y
+							hits["Nachbarmünze %d" % n] = _circle_into_circle(c, rad, hud.hand_coin_anchor(p, n), hud.hand_coin_d(p, n) * 0.5)
+							hits["Nachbarzahl %d" % n] = _circle_into_rect(c, rad, Rect2(fr.end - Vector2(ph, ph), Vector2(ph, ph)))
 					hits["über der Hand"] = maxf(0.0, hud._hand_panel.get_global_rect().position.y - (c.y - rad))
 					hits["unter der Hand"] = maxf(0.0, c.y + rad - hud._hand_panel.get_global_rect().end.y)
-					hits["Stapel weg von der eigenen Münze"] = maxf(0.0, a.x - c.x - (Hud.HAND_RES_SEP + 2.0))
+					hits["Stapel weg von der eigenen Münze"] = maxf(0.0, a.distance_to(c) - hud.hand_coin_d(p, r) * 0.5)
 				else:
 					var a: Vector2 = hud.res_anchor(p, r)
 					for n in [r - 1, r + 1]:
@@ -5853,12 +5892,11 @@ func test_coin_stack_cover() -> void:
 	# höchstens um den freien Platz links (Spaltenrand und Abstand zur Nachbarspalte) – nie in eine andere Zeile.
 	var AHud = load("res://scripts/archipel/a_hud.gd")
 	var ABaseHud = load("res://scripts/archipel/a_base_hud.gd")
-	var land_d: float = AHud.FLOAT_D * AHud.FLOAT_LAND
-	check(land_d <= ResStrip.COIN * Fx.REST_OVER + 0.01, "Archipel-Marke: landet in Münzgröße der Spalte")
+	var land_d: float = ResStrip.COIN * ResStrip.ICON_OVER * (1.0 + CF.REST_PULSE)
 	var strip = ResStrip.new()
 	for col in [["Rohstoff", ResStrip.PAD.x + Hud.STRIP_GAP], ["Ware", ResStrip.PAD.x + ABaseHud.WARE_GAP]]:
 		var gap: float = float(col[1]) - ResStrip.PAD.x
-		var room: float = float(col[1]) - (land_d - ResStrip.COIN) * 0.5
+		var room: float = float(col[1]) - ResStrip.COIN * ResStrip.ICON_OVER * CF.REST_PULSE * 0.5
 		var worst := 0.0
 		for row in Res.COUNT:
 			var a: Vector2 = strip.coin_center(row)
