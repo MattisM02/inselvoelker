@@ -10,6 +10,7 @@ const AGame = preload("res://scripts/archipel/a_game.gd")
 const AHud = preload("res://scripts/archipel/a_hud.gd")
 const PictureTile = preload("res://scripts/archipel/a_picture_tile.gd")
 const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
+const Hud = preload("res://scripts/ui/hud.gd")
 
 const PEOPLES: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
 const BAR := Rect2(8, 574, 1264, 112)
@@ -48,6 +49,23 @@ var _kind := ""
 var _could := {}
 var _flash := {}
 const FLASH_TIME := UITheme.T_FLASH
+
+
+## Finger kommt oder geht: einmal neu zeichnen (Anhebung in _place).
+func _enter_tree() -> void:
+	var r := get_node_or_null("/root/InputRouter")
+	if r != null and r.has_signal("touch_mode_changed") and not r.touch_mode_changed.is_connected(_on_touch_mode):
+		r.touch_mode_changed.connect(_on_touch_mode)
+
+
+func _exit_tree() -> void:
+	var r := get_node_or_null("/root/InputRouter")
+	if r != null and r.has_signal("touch_mode_changed") and r.touch_mode_changed.is_connected(_on_touch_mode):
+		r.touch_mode_changed.disconnect(_on_touch_mode)
+
+
+func _on_touch_mode(_on: bool) -> void:
+	queue_redraw()
 
 
 func _init() -> void:
@@ -224,7 +242,8 @@ func covers(pos: Vector2) -> bool:
 func _place() -> void:
 	_k = minf(1.0, size.x / UITheme.HUD_MIN_W)
 	# Der Rand unter der Leiste (Tastenzeile) bleibt unverkleinert, nur die Leiste selbst wird kleiner.
-	_o = Vector2((size.x - 1280.0 * _k) * 0.5, size.y - (720.0 - BAR.end.y) - BAR.end.y * _k)
+	# Mit Finger auf kleinem Bild steht die Leiste so viel höher, wie die Hinweiszeile darunter wächst (Hud.lift_px).
+	_o = Vector2((size.x - 1280.0 * _k) * 0.5, size.y - (720.0 - BAR.end.y) - BAR.end.y * _k - Hud.lift_px())
 
 
 ## Bildpunkt (global) im Entwurfsmaß der Leiste.

@@ -49,8 +49,6 @@ func _ready() -> void:
 	super._ready()
 	# Hand und Aktionsleiste des klassischen Spiels gibt es hier nicht (eigene Leiste in a_hud.gd).
 	_hand_panel.visible = false
-	# Die Archipel-Leiste reicht über die ganze Breite bis an die Spielerspalte: kein Anheben für den Finger.
-	lift_for_finger = false
 	goal = AGoal.new()
 	add_child(goal)
 	move_child(goal, _log_panel.get_index())
@@ -183,7 +181,7 @@ func _tile_body(tile: Control, _g, p) -> void:
 ## Meldungen stehen über dem Schild der Archipel-Leiste (a_action_bar.gd, PLATE), nicht darauf.
 func _place_toast() -> void:
 	var vp := _vp_size()
-	_toast.place_center(Vector2(vp.x * 0.5, vp.y + BAR_TOP_ARCHIPEL - 70.0), vp)
+	_toast.place_center(Vector2(vp.x * 0.5, vp.y + BAR_TOP_ARCHIPEL - finger_lift() - 70.0), vp)
 
 
 ## Zugwechsel zu einem Computer: kurzes Farbband quer übers Bild, wie im klassischen Spiel.
@@ -436,7 +434,7 @@ func _update_head(_g) -> void:
 	if _head == null or a == null or _game == null:
 		return
 	var n: int = _game.players.size()
-	var fits: bool = COLUMN_POS_HEAD.y + n * TILE.y + (n - 1) * TILE_GAP <= _vp_size().y + BAR_TOP_ARCHIPEL - HEAD_FIT_GAP
+	var fits: bool = COLUMN_POS_HEAD.y + n * TILE.y + (n - 1) * TILE_GAP <= _vp_size().y + BAR_TOP_ARCHIPEL - finger_lift() - HEAD_FIT_GAP
 	if _head.visible != fits:
 		_head.visible = fits
 		_head_sig = []

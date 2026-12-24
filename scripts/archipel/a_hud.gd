@@ -210,6 +210,9 @@ func setup(g: AGame, player_colors: Array, player_names: Array, vm) -> void:
 	_bar = bar
 	resized.connect(_fit_info)
 	_fit_info()
+	var r := get_node_or_null("/root/InputRouter")
+	if r != null and r.has_signal("touch_mode_changed"):
+		r.touch_mode_changed.connect(_on_touch_mode)
 	_info = UITheme.label("", "small", UITheme.PARCHMENT)
 	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_info.clip_text = true
@@ -241,6 +244,11 @@ func setup(g: AGame, player_colors: Array, player_names: Array, vm) -> void:
 	refresh()
 
 
+## Finger kommt oder geht: Infozeile einmal mit der Leiste neu legen.
+func _on_touch_mode(_on: bool) -> void:
+	_fit_info.call_deferred()
+
+
 ## Infozeile im 1280er-Entwurf, relativ zur unteren Bildmitte.
 const INFO_RECT := Rect2(-372, -70, 996, 62)
 
@@ -258,6 +266,10 @@ func _fit_info() -> void:
 	_bar.custom_minimum_size.x = right - left
 	_bar.offset_left = left
 	_bar.offset_right = right
+	# Mit Finger steht die Infozeile mit der Leiste höher (a_action_bar.gd).
+	var lift: float = load("res://scripts/ui/hud.gd").lift_px()
+	_bar.offset_top = INFO_RECT.position.y - lift
+	_bar.offset_bottom = INFO_RECT.end.y - lift
 
 
 ## Feste Lage: Ankerpunkt (ax, ay) im Bild, rect relativ dazu.
