@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_decor_close", "_test_build_fog",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_sheep_spread", "_test_build_fog", "_test_decor_close",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1394,7 +1394,9 @@ func _test_units() -> void:
 	var slots := g.slots_at("n", tree)
 	check(g.cmd(0, "order", [ids, "n", tree]), "alle an den Baum")
 	eq(g.workers_at("n", tree), slots, "nur so viele, wie Plätze frei sind")
-	eq(g.why_not(0, "order", [ids, "n", tree]), "full", "voll: abgelehnt")
+	# Voll: Die übrigen gehen an freie Bäume ringsum; gibt es keinen, wird abgelehnt.
+	eq(g.why_not(0, "order", [ids, "n", tree]), "" if g._free_node_near(0, tree) >= 0 else "full", "voll: Nachbarbaum oder abgelehnt")
+	check(ids.all(func(id): return str(g.islander(int(id)).tk) == "n"), "alle Gewählten an einer Quelle")
 	var other: Array = g.islanders.filter(func(i): return int(i.p) == 1)
 	eq(g.why_not(0, "order", [[int(other[0].id)], "n", tree]), "args", "fremde Insulaner nie")
 	eq(g.why_not(0, "order", [[], "n", tree]), "args", "leere Auswahl")
@@ -1911,6 +1913,41 @@ func _test_training_bar() -> void:
 
 ## Kein Zappeln an Häusern (Mattis 25.12.2026): Liegt der Ruheplatz in einem Haus, steht die Figur still davor; im
 ## dichten Dorf läuft niemand auf der Stelle hin und her.
+## Mattis 25.12.2026: Jedes Schaf taugt als Ziel; mehrere Gewählte an ein Schaf verteilen sich auf die Schafe ringsum.
+func _test_sheep_spread() -> void:
+	var g := _new()
+	eq(int(g.cfg.nodes.schaf.amount), 20, "ein Schaf gibt 20 Wolle")
+	# Eine Herde: das Schaf mit den meisten Nachbarn.
+	var herd: Array = []
+	for nd in g.nodes:
+		if str(nd.kind) != "schaf":
+			continue
+		var near: Array = g.nodes.filter(func(o): return str(o.kind) == "schaf" and Vector2(o.x, o.z).distance_to(Vector2(nd.x, nd.z)) < DGame.SPILL_R)
+		if near.size() > herd.size():
+			herd = near
+	check(herd.size() >= 3, "eine Herde mit mindestens 3 Schafen (%d)" % herd.size())
+	var first: Dictionary = herd[0]
+	for nd in herd:
+		var fc := g.fog_cell(float(nd.x), float(nd.z))
+		var sn: PackedByteArray = g.seen[0]
+		sn[fc.y * g.fog_n + fc.x] = 1
+		g.seen[0] = sn
+	var ids: Array = []
+	for isl in g.islanders:
+		if int(isl.p) == 0 and str(isl.task) == "idle" and not bool(isl.get("hero", false)) and ids.size() < 3:
+			ids.append(int(isl.id))
+	eq(ids.size(), 3, "drei Freie")
+	eq(g.why_not(0, "order", [ids, "n", int(first.id)]), "", "Auftrag geht")
+	g.cmd(0, "order", [ids, "n", int(first.id)])
+	var at := {}
+	for id in ids:
+		var isl := g.islander(int(id))
+		eq(str(isl.tk), "n", "an einer Quelle")
+		at[int(isl.t)] = true
+	eq(at.size(), 3, "jeder an ein eigenes Schaf")
+	for t in at:
+		eq(str(g.nodes[int(t)].kind), "schaf", "und es ist ein Schaf")
+		check(g.workers_at("n", int(t)) <= g.slots_at("n", int(t)), "kein Schaf überbelegt")
 ## Mattis 25.12.2026 („Deko-Raster zu grob“): Zwei Bänke dürfen dicht beieinander stehen, nur nicht ineinander.
 func _test_decor_close() -> void:
 	var g := _new()

@@ -183,11 +183,11 @@ func on_wheel(step: int, pos: Vector2) -> void:
 	kam.zoom_at(1.0 - WHEEL_ZOOM * step, pos, _size())
 
 
-## Linksziehen greift den Boden unter dem Zeiger, Rechts- oder Mittelziehen dreht und neigt.
+## Mittelziehen (Maus) und Wischen (Finger, kommt als Linksziehen) greifen den Boden, Rechtsziehen dreht und neigt.
 func on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
 	if kam == null or not uses(InputRouter.KEYBOARD):
 		return
-	if button == MOUSE_BUTTON_LEFT:
+	if button == MOUSE_BUTTON_LEFT or button == MOUSE_BUTTON_MIDDLE:
 		kam.grab(pos - rel, pos, _size())
 	else:
 		kam.yaw -= rel.x * DRAG_YAW
