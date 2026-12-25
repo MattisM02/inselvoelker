@@ -804,10 +804,13 @@ func _on_touch_gesture(from_center: Vector2, to_center: Vector2, scale: float, a
 		steuerung.on_gesture(_local(from_center), _local(to_center), scale, angle)
 
 
-## Zurück zum Dorf (Pos1, Doppelklick Mitte, LB halten, Doppeltippen). Mit einem Bauteil am Zeiger drehen
-## LB/RB das Bauteil: Dann fährt das Halten nicht heim.
+## Zurück zum Dorf (Pos1, Doppelklick Mitte, LB halten). Mit einem Bauteil am Zeiger drehen LB/RB das Bauteil: Dann
+## fährt das Halten nicht heim. Doppeltippen mit dem Finger fährt nicht mehr heim (Mattis 26.12.2026: beim Antippen
+## von Dingen sprang die Kamera ungewollt weg); der Router meldet es weiter, der Aufbau überhört es.
 func _on_camera_home(device: int) -> void:
 	if world == null or is_paused() or not _mine(device):
+		return
+	if InputRouter.touch_mode and not Input.is_key_pressed(KEY_HOME):
 		return
 	if hud.ghost != "" and steuerung._is_held(device, &"lb"):
 		return
