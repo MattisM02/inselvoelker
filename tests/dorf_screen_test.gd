@@ -1614,6 +1614,33 @@ func _building_info() -> void:
 	scr._close_menu()
 
 
+## Minikarte (Mattis 25.12.2026): oben rechts, fest, verdeckt nichts; Antippen oder Klicken fährt die Kamera hin.
+func _minimap() -> void:
+	await open(7)
+	var hud = scr.hud
+	var kam = scr.steuerung.kam
+	var r: Rect2 = hud.map_rect()
+	check(Rect2(Vector2.ZERO, hud.size).encloses(r.grow(5.0)), "Minikarte im Bild")
+	check(r.size.x >= 44.0 and r.size.y >= 44.0, "groß genug für den Finger")
+	check(hud.layout_findings().is_empty(), "Flächen sauber %s" % str(hud.layout_findings()))
+	check(hud.covers(r.get_center()), "ein Klick auf die Karte gilt nicht der Welt")
+	var want: Vector2 = scr.game.players[0].start + Vector2(20, 12)
+	var px: Vector2 = hud.world_to_map(want)
+	check(hud.map_to_world(px).distance_to(want) < 0.01, "Karte und Welt rechnen gleich")
+	click(px)
+	await frames(2)
+	check(kam.at.distance_to(want) < 0.5, "Klick fährt die Kamera hin (%s)" % str(kam.at))
+	await frames(2)
+	eq(hud.map_rect(), r, "die Karte steht fest")
+	InputRouter.set_touch_mode(true)
+	await get_tree().create_timer(0.45).timeout
+	var want2: Vector2 = scr.game.players[0].start + Vector2(-15, 6)
+	await _tap(hud.world_to_map(want2))
+	check(kam.at.distance_to(want2) < 0.5, "Antippen fährt die Kamera hin")
+	InputRouter.set_touch_mode(false)
+	await get_tree().create_timer(0.45).timeout
+
+
 func _tap(pos: Vector2) -> void:
 	_finger(pos, true)
 	_finger(pos, false)
