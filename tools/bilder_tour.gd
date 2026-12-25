@@ -164,12 +164,11 @@ func _menus() -> void:
 	await _page("test", "testpartie")
 	await _page("options", "optionen", false)
 	var ol = _menu()._widget
-	while ol.current_row() != "display":
+	# „Anzeige“ ist seit 25.12.2026 ein Bereich der Optionen, keine Unterseite mehr.
+	while ol.current_row() != "language":
 		ol.handle(&"down")
-	ol.handle(&"accept")
 	await _frames(10)
 	await _shot("optionen_anzeige")
-	ol.handle(&"back")
 	await _frames(6)
 	ol = _menu()._widget
 	while ol.current_row() != "keys":
