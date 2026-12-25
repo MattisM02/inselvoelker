@@ -60,6 +60,29 @@ func _run() -> void:
 	scr._choose_bm(scr.hud.bm_sel)
 	await _shot("bau_geist")
 	scr._stop_ghost()
+	# Befestigung: Reihe im Bau-Panel, dann eine Mauer mit Tor und zwei Türmen am Dorf, eine Mauer gewählt.
+	g.players[0].res = [40, 40, 10, 10, 10]
+	scr._choose(scr.hud.slots.find("bauen"))
+	scr.hud.bm_move(1, 0)
+	scr.hud.bm_move(1, 0)
+	await _shot("befestigung_panel")
+	scr._close_menu()
+	var base: Vector2 = g.players[0].start + Vector2(-10, 12)
+	for k in 5:
+		var t := "steinmauertor" if k == 2 else "steinmauer"
+		g._add_building(t, 0, base.x + k * 4.0, base.y, 0, true)
+	g._add_building("eckturm", 0, base.x - 2.0, base.y, 0, true)
+	g._add_building("steinturm", 0, base.x + 18.0, base.y, 0, true)
+	g._add_building("palisade", 0, base.x - 2.0, base.y - 2.0, 2, true)
+	g._add_building("brunnen", 0, base.x + 8.0, base.y - 6.0, 0, true)
+	scr.world.sync()
+	scr.world.cam_at = base + Vector2(8, -2)
+	scr.world._place_camera(true)
+	await _shot("mauer")
+	scr._select(int(g.buildings[-5].id))
+	scr._aim()
+	await _shot("mauer_profil")
+	scr._deselect()
 	# Profil: eine fertige, einmal ausgebaute Hütte, gewählt.
 	g.players[0].res = [20, 10, 4, 4, 2]
 	var at: Vector2 = g.players[0].start + Vector2(9, 3)
