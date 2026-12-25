@@ -437,6 +437,7 @@ func online() -> bool:
 func _process(delta: float) -> void:
 	if game == null or world == null or hud == null:
 		return
+	hud.mouse = _mouse
 	if host != null:
 		# Zweite Bildhälfte: Uhr, Welt und Ton führt der erste Bildschirm.
 		if not is_paused():

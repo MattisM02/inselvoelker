@@ -119,6 +119,8 @@ var hover_px := Vector2.ZERO
 var reticle := false
 ## Finger bedient das Spiel (InputRouter.touch_mode): statt der Tastenhinweise feste Knöpfe rechts über der Leiste.
 var finger := false
+## Zuletzt mit der Maus gezeigt (Hinweise nennen dann die Maustasten).
+var mouse := false
 ## Fingerknöpfe von rechts: Zurück, Grundriss drehen, Insulaner abrufen. Jeder hat seinen festen Platz und
 ## erscheint nur, wenn er gerade etwas tut.
 const FINGER_CMDS: Array[StringName] = [&"back", &"rb", &"x", &"accept", &"lasso"]
@@ -1589,6 +1591,21 @@ func _keys(pairs: Array) -> void:
 func _hints() -> void:
 	var ok := _key(&"accept")
 	var back := _key(&"back")
+	# Mit der Maus: die Maustasten statt der Tasten (Klick wählt, Ziehen zieht den Rahmen, Rechtsklick schickt).
+	if mouse and device_kind == "keyboard":
+		var lk := tr("Linksklick")
+		var rk := tr("Rechtsklick")
+		if ghost == "abriss":
+			_keys([[lk, tr("Abreißen")], [rk, tr("Zurück")]])
+		elif ghost != "":
+			_keys([[lk, tr("Setzen")], [rk, tr("Zurück")]])
+		elif bar_sel >= 0 or pal_open or tr_open or bm_open or sel >= 0:
+			_keys([[lk, tr("Wählen")], [back, tr("Zurück")]])
+		elif not units.is_empty():
+			_keys([[rk, tr("Schicken")], [back, tr("Zurück")]])
+		else:
+			_keys([[lk, tr("Wählen")], [tr("Ziehen"), tr("Rahmen")], [_key(&"y"), tr("Bauen")]])
+		return
 	if ghost == "abriss":
 		_keys([[ok, tr("Abreißen")], [back, tr("Zurück")]])
 	elif ghost != "":
