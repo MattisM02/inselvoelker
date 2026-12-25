@@ -10,10 +10,12 @@ Konturen. Eigenständig; hängt an keiner Spiel-Datei und ändert keine.
 | `fig_arbeit.gd` | Abbau und Arbeit (Axt, Hacke, Spaten, Sichel, Schere, Hammer, Tragen) aus Werkzeugbahn und Standfüßen |
 | `fig_gang.gd` | Gang, Laufen, Marsch, Säen, Ruhe, Feierabend, Jubel und Kampf mit demselben Löser (Füße, die stehen bleiben) |
 | `fig_tiere.gd` | dasselbe für Schaf und Vogel |
-| `fig_netz.gd` | Meshes: `insulaner`, `waechter`, `last`, `schaf`, `vogel` |
+| `fig_netz.gd` | Meshes: `insulaner`, `waechter`, `truppe`, `last`, `schaf`, `vogel` |
+| `fig_truppen.gd` | Truppen (Fassung 3): Bogenschütze, Speerträger, Späher; passende Tätigkeiten, Pfeil |
 | `fig_schar.gd` | Schau-Variante: verwaltet und zeichnet beliebig viele Figuren |
 | `fig_heide.gd` | Herde und Vögel, die von selbst leben |
 | `demo_figuren.gd`, `scenes/aufbau/demo_figuren.tscn` | Vorschau |
+| `demo_truppen.gd`, `scenes/aufbau/demo_truppen.tscn` | Vorschau der Truppen: Fenster, Standbilder, Film |
 | `abbau_schau.gd` | Schau der Arbeits-Bewegungen mit Rohstoff: Standbilder und Film |
 | `figuren_bogen.gd` | Kontaktbögen (Völker, Nah, Vielfalt, jede Tätigkeit in sechs Phasen) und Film der Hauptbewegungen |
 | `figuren_test.gd` | Test |
@@ -103,6 +105,9 @@ der folgenden `teil()`-Aufrufe. Helden und Räuber nutzen weiter die alten Baust
 | 22 | winken | (Tempo seit Fassung 2: 2,1, vorher 6,0) | 2,1 | |
 | 23 | reden | Ruhe: im Gespräch, Hände erzählen | 2,0 | |
 | 24 | feierabend | Hände in die Hüften, durchstrecken | 1,4 | |
+| 25 | bogen | Bogenschütze: Pfeil ziehen, auflegen, heben und ausziehen, halten, lösen | 2,4 | |
+| 26 | spaehen | Späher: rechtes Knie am Boden, Hand über den Augen, Blick wandert | 1,1 | |
+| 27 | horn | Späher: Horn an den Mund, Kopf in den Nacken, blasen | 1,8 | |
 
 Die Nummern 0 bis 11 sind abgestimmt und fest (der Test prüft sie); neue kommen hinten an. Als Konstanten:
 `P.WARTEN`, `P.GEHEN`, … Tempo und Weg stehen in `P.TEMPO` und `P.SCHRITT`.
@@ -167,6 +172,50 @@ damit `P.EREIGNISSE` und damit die Ton-Zuordnung im Kern unverändert bleiben. `
 | 20 | angriff | 0,5 | `stoss` |
 | 21 | block | 0,4375 | `parade` |
 | 11 | ueben | 0,25 und 0,40625 | `stoss` |
+| 25 | bogen | 0,6875 (`P.BOGEN_SCHUSS`) | `schuss` |
+| 27 | horn | 0,25 (`P.HORN_TON`) | `horn` |
+
+### Truppen (Fassung 3)
+
+Drei Erscheinungen auf demselben Gerüst, mit demselben Material und denselben `INSTANCE_CUSTOM`-Werten. Aufruf wie
+der Wächter, der Schlüssel ist fest mit dem Kern abgestimmt:
+
+```gdscript
+mm.mesh = FigNetz.truppe("bogenschuetze", farbe, form)   # oder "speertraeger", "spaeher"; sonst null
+mi.material_override = FigRig.material(P.rig())
+var id := schar.truppe("spaeher", farbe, form)            # in der Schar
+```
+
+| Schlüssel | Aussehen | Dreiecke | stehen | gehen / laufen | Angriff | eigenes |
+| --- | --- | --- | --- | --- | --- | --- |
+| `bogenschuetze` | schlank: Leinenkittel, Wams in Volksfarbe, Jagdhut mit Feder, Armschutz, Köcher, Langbogen links | etwa 1650 | `warten` | `gehen` / `laufen` | `bogen` | `bogen` |
+| `speertraeger` | breit: gestepptes Wams, Schulterpolster, Wickelgamaschen, Hirnhaube, kleiner Rundschild mit Volkszeichen, langer Speer mit Wimpel | etwa 1700 | `wache` | `marsch` / `waffe_tragen` | `angriff` | `block`, `ueben` |
+| `spaeher` | leicht: kurzer Kittel, Umhang, Kapuze auf, Signalhorn an der Hüfte, Dolch, Tasche | etwa 1330 | `umsehen` | `gehen` / `laufen` | `horn` (Signal statt Kampf) | `spaehen`, `horn` |
+
+`FigTruppen.TAETIGKEIT[schluessel]` (`fig_truppen.gd`) gibt diese Zuordnung als Nummern: `stehen`, `ruhe` (Folge
+zum Abwechseln), `gehen`, `laufen`, `angriff`, `jubel`, `sonder`. Der Speerträger passt auf alle Bewegungen des
+Wächters (Speer rechts, Schild links, Speerfuß an derselben Stelle).
+
+**Bogenschuss** (`P.BOGEN`, 2,6 s): Die Figur blickt zum Ziel (+Z) und stellt sich selbst seitlich. Der Pfeil
+steckt im Mesh und erscheint von selbst: ab Phase 0,125 in der Zughand, ab 0,46875 mit gespannter Sehne, bei
+`P.BOGEN_SCHUSS` (0,6875, Augenblick `schuss`) ist er fort. Genau dann den fliegenden Pfeil starten:
+
+```gdscript
+for name in P.augenblicke(P.BOGEN, takt, neu):       # "schuss"
+	var start := figur_xf * FigTruppen.abflug()         # Ursprung an der Nocke, +Z in Flugrichtung
+	pfeile.neu(FigTruppen.pfeil(), start)               # kleines Mesh, Farbe je Ecke, Spitze nach +Z
+```
+
+**Horn** (`P.HORN`): Ton ab `P.HORN_TON` (0,25, Augenblick `horn`) bis etwa 0,72. Solange die Tätigkeit läuft,
+liegt das Horn in der Hand, sonst hängt es an der Hüfte.
+
+Dafür kennt der Shader zwei neue Dinge, beide ohne Wirkung auf alte Meshes: die Werkzeug-Nummern `P.WZ_PFEIL` (9),
+`P.WZ_ZUG` (10), `P.WZ_HORN` (11), und Teile mit `UV2.x = P.WZ_NICHT + n` (32 + n), die immer sichtbar sind,
+außer die Tätigkeit zeigt Werkzeug n (ruhende Sehne, Horn an der Hüfte). Das gezeigte Werkzeug darf innerhalb
+eines Durchlaufs wechseln (Pfeil).
+
+Vorschau: `godot --audio-driver Dummy --screen 1 --path . res://scenes/aufbau/demo_truppen.tscn`, Standbilder mit
+`-- --bilder=<ordner>`, Film mit `--write-movie <datei.avi> --fixed-fps 30 … -- --film` (oder `--film=<schlüssel>`).
 
 ### Last
 
