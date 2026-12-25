@@ -31,6 +31,7 @@ const BM_KINDS: Array = ["zivil", "arbeit", "militaer", "befestigung", "wahrzeic
 const BM_COLS := 8
 const BM_SLOT := Vector2(64, 74)
 const BM_HEAD := 34.0
+const BM_INFO := 40.0
 var menu: Array = []
 var bm_open := false
 ## Mit Tasten gewählter Platz (Reihe * BM_COLS + Spalte; -1 = keiner) und der unter dem Mauszeiger.
@@ -49,7 +50,7 @@ var _tip_t := 0.0
 ## Profil des gewählten eigenen Gebäudes (links über der Leiste): Wappen, Name, Stufe, Zustand; darunter feste
 ## Knöpfe Ausbauen, Einsatz (Kaserne: Wächter ausbilden; mit Arbeitsplätzen: Insulaner schicken), Abreißen, und
 ## oben rechts Schließen. Ein Knopf, der hier nichts tut, bleibt grau an seinem Platz.
-const PROF_SIZE := Vector2(300, 168)
+const PROF_SIZE := Vector2(340, 204)
 const PROF_BTN := Vector2(84, 62)
 const PROF_CLOSE := 3
 ## Nummer des gewählten Gebäudes (-1 = keins), mit Tasten gewählter Knopf und der unter der Maus.
@@ -411,12 +412,34 @@ func pal_hit(pos: Vector2) -> int:
 func bm_panel() -> Rect2:
 	var rows := BM_KINDS.size()
 	var inner := Vector2(BM_HEAD + BM_COLS * BM_SLOT.x + (BM_COLS - 1) * PAL_GAP, rows * BM_SLOT.y + (rows - 1) * PAL_GAP)
-	var full := inner + Vector2(PAL_PAD, PAL_PAD) * 2.0
+	var full := inner + Vector2(PAL_PAD, PAL_PAD) * 2.0 + Vector2(0, BM_INFO)
 	return Rect2(Vector2((size.x - full.x) * 0.5, size.y - SLOT.y - 14.0 - 10.0 - full.y), full)
 
 
+## Feste Infozeile oben im Bau-Panel: Name und Zweck des Gebäudes, auf dem Zeiger, Wahl oder Finger liegen. Sie wächst
+## nach oben an, die Plätze bleiben, wo sie waren.
+func bm_info_rect() -> Rect2:
+	var p := bm_panel()
+	return Rect2(p.position + Vector2(PAL_PAD, PAL_PAD * 0.6), Vector2(p.size.x - PAL_PAD * 2.0, BM_INFO - 4.0))
+
+
+## Gebäude, das die Infozeile gerade erklärt ("" = keins).
+func bm_info_type() -> String:
+	if bm_press >= 0:
+		return bm_kind(bm_press)
+	if bm_hover >= 0:
+		return bm_kind(bm_hover)
+	return bm_kind(bm_sel)
+
+
+## Zweck eines Gebäudes in einem Satz (data/dorf.json, „info“), übersetzt.
+func info_of(type: String) -> String:
+	var s := str((game.cfg.buildings.get(type, {}) as Dictionary).get("info", ""))
+	return tr(s) if s != "" else ""
+
+
 func bm_rect(i: int) -> Rect2:
-	var at := bm_panel().position + Vector2(PAL_PAD + BM_HEAD, PAL_PAD)
+	var at := bm_panel().position + Vector2(PAL_PAD + BM_HEAD, PAL_PAD + BM_INFO)
 	return Rect2(at + Vector2((i % BM_COLS) * (BM_SLOT.x + PAL_GAP), (i / BM_COLS) * (BM_SLOT.y + PAL_GAP)), BM_SLOT)
 
 
@@ -776,6 +799,15 @@ func _txt(font: Font, pos: Vector2, s: String, fsize: int, col: Color, align := 
 	draw_string(font, pos, s, align, width, fsize, col)
 
 
+## Text in höchstens zwei Zeilen, senkrecht mittig im Feld (mit leichtem Schatten wie _txt).
+func _lines(r: Rect2, s: String, fsize: int, col: Color) -> void:
+	var font := UITheme.font_body()
+	var h := font.get_multiline_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, fsize, 2).y
+	var pos := Vector2(r.position.x, r.get_center().y - h * 0.5 + font.get_ascent(fsize))
+	draw_multiline_string(font, pos + Vector2(0, 1), s, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, fsize, 2, Color(0.04, 0.03, 0.01, 0.7))
+	draw_multiline_string(font, pos, s, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, fsize, 2, col)
+
+
 func _box(preset: String, rect: Rect2, state := "") -> void:
 	UITheme.kt(preset, state).draw(get_canvas_item(), rect)
 
@@ -1052,8 +1084,27 @@ func _bar() -> void:
 		_palette()
 	if bm_open:
 		_menu()
+	if ghost_house():
+		_ghost_info()
 	if tr_open:
 		_trade()
+
+
+## Plakette oben in der Mitte, solange ein Gebäude am Zeiger hängt: Name und Zweck (auch am Finger, wo das Panel
+## beim Antippen gleich schließt). Sie steht fest und nimmt keine Eingaben.
+func ghost_info_rect() -> Rect2:
+	var w := minf(560.0, size.x - 28.0)
+	return Rect2((size.x - w) * 0.5, 70.0, w, 46.0)
+
+
+func _ghost_info() -> void:
+	var r := ghost_info_rect()
+	_box("plakette", r)
+	var fb := UITheme.font_bold()
+	var nm := tr(Gebaeude.name_von(ghost)) if Gebaeude.ARTEN.has(ghost) else ghost
+	var nw := fb.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	_txt(fb, Vector2(r.position.x + 14, r.get_center().y + 5), nm, 15, UITheme.GOLD_LIGHT)
+	_lines(Rect2(r.position.x + 26 + nw, r.position.y + 3, r.size.x - 40 - nw, r.size.y - 6), info_of(ghost), 12, UITheme.PARCHMENT)
 
 
 ## Ein Tausch auf einem Platz der Handelstafel: Wappen des Anbieters, darunter Gabe und Wunsch (je trade_lot Stück).
@@ -1164,6 +1215,16 @@ func _palette() -> void:
 ## Das Bau-Panel: links je Reihe das Zeichen ihrer Art, rechts die Gebäude mit Bild und Preis.
 func _menu() -> void:
 	_box("tafel", bm_panel())
+	# Infozeile: Name und Zweck des Gebäudes unter Zeiger, Wahl oder Finger (leer: nichts gewählt).
+	var it := bm_info_type()
+	var ir := bm_info_rect()
+	_box("neutral", ir)
+	if it != "":
+		var fb0 := UITheme.font_bold()
+		var nm := tr(Gebaeude.name_von(it)) if Gebaeude.ARTEN.has(it) else it
+		var nw := fb0.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		_txt(fb0, Vector2(ir.position.x + 12, ir.get_center().y + 5), nm, 15, UITheme.GOLD_LIGHT)
+		_lines(Rect2(ir.position.x + 24 + nw, ir.position.y + 2, ir.size.x - 36 - nw, ir.size.y - 4), info_of(it), 12, UITheme.PARCHMENT)
 	for row in menu.size():
 		var head := bm_head(row)
 		var kind := str(BM_KINDS[row])
@@ -1342,8 +1403,10 @@ func _profile() -> void:
 			draw_circle(c, 4.5, UITheme.GOLD_LIGHT, true, -1.0, true)
 		else:
 			draw_circle(c, 4.5, UITheme.GOLD_SHADE, false, 1.4, true)
+	# Zweck in einem Satz (data/dorf.json), bei jedem Gebäude an derselben Stelle.
+	_lines(Rect2(p.position.x + 16, p.position.y + 56, p.size.x - 32, 34), info_of(str(b.type)), 13, UITheme.PARCHMENT)
 	# Zustand: Baufortschritt, Ertrag mit Arbeitern, Schlafplätze, Wächter, Waffen.
-	var y := p.position.y + 74.0
+	var y := p.position.y + 106.0
 	var x := p.position.x + 16.0
 	if not bool(b.done):
 		var full := maxf(1.0, float(game.btype(b).work))
@@ -1385,6 +1448,13 @@ func _profile() -> void:
 			draw_rect(hbar, Color(0.05, 0.04, 0.02, 0.55))
 			draw_rect(Rect2(hbar.position, Vector2(hbar.size.x * clampf(float(b.get("hp", hp_max)) / float(hp_max), 0.0, 1.0), hbar.size.y)), UITheme.GOLD_LIGHT)
 			x += 176.0
+		if bool(game.btype(b).get("store", false)) and str(b.type) != "dorfplatz":
+			# Lager und Speicher: die Waren, die sie annehmen.
+			for k in (game.btype(b).get("store_only", Res.KEYS) as Array):
+				var rk := Res.KEYS.find(str(k))
+				if rk >= 0:
+					draw_texture_rect(Res.icon(rk), Rect2(x, y - 10, 20, 20), false)
+					x += 26.0
 	# Ausbildung (Dorfplatz: Neue, Kaserne: Rekruten): je ein Balken unter der Zeile, der weiteste zuerst.
 	var trains: Array = game.training(b) if bool(b.done) else []
 	for k in mini(trains.size(), 4):
