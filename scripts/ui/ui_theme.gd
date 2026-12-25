@@ -282,7 +282,33 @@ static func make_theme() -> Theme:
 	t.set_color("font_hover_color", "Button", PARCHMENT)
 	t.set_color("font_pressed_color", "Button", PARCHMENT)
 	t.set_color("font_disabled_color", "Button", ASH_TEXT)
+
+	# Tooltip (Name und Sperrgrund an Knöpfen, Münzen, Karten): kleine Plakette statt des grauen Standardkastens.
+	t.set_stylebox("panel", "TooltipPanel", tooltip_box())
+	t.set_font("font", "TooltipLabel", font_body())
+	t.set_font_size("font_size", "TooltipLabel", fs(FS_SMALL))
+	t.set_color("font_color", "TooltipLabel", PARCHMENT)
+	t.set_color("font_shadow_color", "TooltipLabel", Color(0.06, 0.04, 0.02, 0.4))
+	t.set_constant("shadow_offset_x", "TooltipLabel", 0)
+	t.set_constant("shadow_offset_y", "TooltipLabel", 1)
 	return t
+
+
+## Tooltip: Plakette ohne Schatten und Prägung (das Fenster des Tooltips schneidet alles außerhalb ab).
+static func tooltip_box() -> StyleBox:
+	if not _boxes.has("tooltip"):
+		var s: KtBox = kt("plakette").duplicate()
+		s.shadow_size = 0.0
+		s.emboss = 0.0
+		s.inner_gap = 0.0
+		s.border_color = OLD_GOLD
+		s.border_width = line_width(BORDER_FOCUS)
+		s.content_margin_left = GAP_L
+		s.content_margin_right = GAP_L
+		s.content_margin_top = GAP_S
+		s.content_margin_bottom = GAP_S
+		_boxes["tooltip"] = s
+	return _boxes["tooltip"]
 
 
 ## Titelzeile in Cinzel: Goldlicht, Versalien, dunkler Schatten statt Umriss (steht auch frei über dem Brett).
@@ -496,9 +522,12 @@ const FS_NUMBER := 22
 
 static var _boxes := {}
 
+## Deckkraft des Scheins um einen Knopf unter der Maus (gewählt: KtBox.glow_alpha, kräftiger).
+const HOVER_GLOW := 0.16
+
 
 ## Vorlagen der Rahmen (Maße bei 720 Zeilen): a/b Fläche Mitte/Rand, r Ecke, s Stufe, line/lw Außenlinie,
-## inner/il/ilw Innenlinie, sh Schatten, korn, deck Deckkraft.
+## inner/il/ilw Innenlinie, sh Schatten, korn, deck Deckkraft, praeg Prägung (KtBox.emboss; Knöpfe 1, Plakette leiser).
 const KT := {
 	"tafel": {"a": "#30261a", "b": "#221a11", "r": 13.3, "line": "#b8975a", "lw": 1.33, "inner": 5.33, "il": "#8f7340", "ilw": 0.8, "sh": true, "korn": 0.55},
 	"still": {"a": "#2c2318", "b": "#211a11", "r": 10.7, "line": "#7d6539", "lw": 1.07, "sh": true, "korn": 0.5, "deck": 0.93},
@@ -510,12 +539,12 @@ const KT := {
 	"karte": {"a": "#352a1c", "b": "#231b12", "r": 14.7, "s": 6.0, "line": "#b8975a", "lw": 1.33, "inner": 5.33, "il": "#8f7340", "ilw": 0.8, "sh": true, "korn": 0.55},
 	"kartewahl": {"a": "#44351f", "b": "#2a2014", "r": 14.7, "s": 6.0, "line": "#ecd08f", "lw": 1.73, "inner": 5.33, "il": "#c9a45c", "ilw": 0.87, "sh": true, "korn": 0.5, "schein": true},
 	"karteperg": {"a": "#f3e9cd", "b": "#d8c594", "r": 9.3, "s": 4.0, "line": "#4a3826", "lw": 1.2, "inner": 4.0, "il": "#8a7350", "ilw": 0.67, "sh": true, "korn": 0.42},
-	"plakette": {"a": "#33281a", "b": "#1f180f", "r": 6.0, "line": "#ecd08f", "lw": 1.73, "inner": 4.0, "il": "#8f7340", "ilw": 0.8, "sh": true, "korn": 0.5},
-	"neutral": {"a": "#40331f", "b": "#2f2618", "r": 6.0, "line": "#a08350", "lw": 1.2, "inner": 3.33, "il": "#6a5632", "ilw": 0.67, "sh": true, "korn": 0.45},
-	"haupt": {"a": "#e0bf78", "b": "#bd974e", "r": 6.0, "line": "#5f4819", "lw": 1.2, "inner": 3.33, "il": "#8a6a2c", "ilw": 0.67, "sh": true, "korn": 0.5},
-	"ja": {"a": "#4a5e32", "b": "#3a4a27", "r": 6.0, "line": "#a3b578", "lw": 1.2, "inner": 3.33, "il": "#73875a", "ilw": 0.67, "sh": true, "korn": 0.45},
-	"nein": {"a": "#923827", "b": "#72281c", "r": 6.0, "line": "#dc9a84", "lw": 1.2, "inner": 3.33, "il": "#b0604c", "ilw": 0.67, "sh": true, "korn": 0.45},
-	"reiteran": {"a": "#e0bf78", "b": "#c29c53", "r": 4.7, "line": "#5f4819", "lw": 1.07, "korn": 0.45},
+	"plakette": {"a": "#33281a", "b": "#1f180f", "r": 6.0, "line": "#ecd08f", "lw": 1.73, "inner": 4.0, "il": "#8f7340", "ilw": 0.8, "sh": true, "korn": 0.5, "praeg": 0.55},
+	"neutral": {"a": "#40331f", "b": "#2f2618", "r": 6.0, "line": "#a08350", "lw": 1.2, "inner": 3.33, "il": "#6a5632", "ilw": 0.67, "sh": true, "korn": 0.45, "praeg": 1.0},
+	"haupt": {"a": "#e0bf78", "b": "#bd974e", "r": 6.0, "line": "#5f4819", "lw": 1.2, "inner": 3.33, "il": "#8a6a2c", "ilw": 0.67, "sh": true, "korn": 0.5, "praeg": 1.0},
+	"ja": {"a": "#4a5e32", "b": "#3a4a27", "r": 6.0, "line": "#a3b578", "lw": 1.2, "inner": 3.33, "il": "#73875a", "ilw": 0.67, "sh": true, "korn": 0.45, "praeg": 1.0},
+	"nein": {"a": "#923827", "b": "#72281c", "r": 6.0, "line": "#dc9a84", "lw": 1.2, "inner": 3.33, "il": "#b0604c", "ilw": 0.67, "sh": true, "korn": 0.45, "praeg": 1.0},
+	"reiteran": {"a": "#e0bf78", "b": "#c29c53", "r": 4.7, "line": "#5f4819", "lw": 1.07, "korn": 0.45, "praeg": 0.8},
 	"feldmoos": {"a": "#38452c", "b": "#2b3522", "r": 6.7, "line": "#73875a", "lw": 1.0, "korn": 0.4},
 }
 
@@ -533,6 +562,7 @@ static func kt(preset: String, state := "") -> KtBox:
 	var line := Color(str(p.line))
 	var il := Color(str(p.get("il", "#000000")))
 	var shadow: bool = p.get("sh", false)
+	var emboss: float = p.get("praeg", 0.0)
 	match state:
 		"hover":
 			# Moos bleibt etwas dunkler, damit heller Text darauf bei 4,5 : 1 und mehr steht.
@@ -540,6 +570,10 @@ static func kt(preset: String, state := "") -> KtBox:
 			a = a.lightened(up)
 			b = b.lightened(up)
 			line = line.lightened(0.25)
+			# Sanfter Schein nur an Geprägtem (Knöpfe): Die Maus hebt den Knopf, ohne ihn zu bewegen.
+			if emboss > 0.0:
+				s.glow = true
+				s.glow_alpha = HOVER_GLOW
 		"focus":
 			a = a.lightened(0.06)
 			s.focus = true
@@ -556,6 +590,7 @@ static func kt(preset: String, state := "") -> KtBox:
 			line = Color("#665c4a")
 			il = Color("#4a4336")
 			shadow = false
+			emboss = 0.0
 		"selected":
 			line = GOLD_LIGHT
 			a = a.lightened(0.05)
@@ -569,7 +604,8 @@ static func kt(preset: String, state := "") -> KtBox:
 	s.inner_width = p.get("ilw", 0.8)
 	s.corner = p.r
 	s.step = p.get("s", 0.0)
-	s.glow = p.get("schein", false)
+	s.glow = s.glow or p.get("schein", false)
+	s.emboss = emboss
 	s.grain = p.get("korn", 0.5)
 	if not shadow:
 		s.shadow_size = 0.0
