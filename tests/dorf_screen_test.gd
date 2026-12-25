@@ -438,6 +438,9 @@ func _animations() -> void:
 	var BiMesh = load("res://scripts/aufbau/inhalt/biome/bi_mesh.gd")
 	var BiProps = load("res://scripts/aufbau/inhalt/biome/bi_props.gd")
 	eq(BiMesh.wind(), 1.0, "Bäume wiegen sich")
+	var fern_mesh: Mesh = BiProps.fern("tree", 0)
+	check(w.find_children("*", "MultiMeshInstance3D", true, false).any(func(n): return (n as MultiMeshInstance3D).multimesh.mesh == fern_mesh),
+		"Kulissenwald in der schlichten Fernform (Leistung)")
 	w.reduced = true
 	w.update(1.0, 0.05, true)
 	check(w._shaken.is_empty(), "Bewegung reduzieren: der Baum steht still")

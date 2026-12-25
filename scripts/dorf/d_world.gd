@@ -549,7 +549,8 @@ func _build_far_forest() -> void:
 		var at := Vector2.from_angle(rng.randf() * TAU) * r
 		if absf(at.x) < game.half - 1.0 and absf(at.y) < game.half - 1.0:
 			spots.append(at)
-	var mm := _mm(BiProps.mesh("tree", BiProps.VOLL, 0), spots.size(), false, false, BiMesh.material())
+	# Schlichte Fernform (gleicher Umriss, etwa ein Drittel der Flächen): 2200 Tannen mit 167.200 statt 457.600 Dreiecken.
+	var mm := _mm(BiProps.fern("tree", 0), spots.size(), false, false, BiMesh.material())
 	mm.visible_instance_count = spots.size()
 	for k in spots.size():
 		var at: Vector2 = spots[k]
