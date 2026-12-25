@@ -573,7 +573,7 @@ func _build_deco() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = game.seed_value + 311
 	var kinds := {"fels": "stein", "lehm": "busch", "korn": "gras", "heide": "heidekraut", "wiese": "blume", "wald": "farn"}
-	var chance := {"fels": 0.75, "lehm": 0.02, "korn": 0.9, "heide": 0.11, "wiese": 0.12, "wald": 0.07}
+	var chance := {"fels": 0.3, "lehm": 0.02, "korn": 0.9, "heide": 0.11, "wiese": 0.12, "wald": 0.07}
 	var lists := {}
 	for k in int(9000.0 * pow(game.play_r / 75.0, 2.0)):
 		var at := Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * game.play_r
@@ -681,7 +681,8 @@ func _sync_props() -> void:
 ## Pilze, Totholz und junge Bäume im Wald, Findlinge im Felsland und auf der Heide, mal ein Pilz auf der Wiese.
 const RARE := {
 	"wald": [["pilz", 0.05], ["totholz", 0.025], ["jungbaum", 0.04]],
-	"fels": [["findling", 0.06]],
+	# Im Felsland sind die großen Brocken immer abbaubare Steine (Quellen); Zier-Findlinge nur auf der Heide.
+	"fels": [],
 	"heide": [["findling", 0.008]],
 	"wiese": [["pilz", 0.012]],
 	"lehm": [["totholz", 0.002]],
@@ -899,8 +900,38 @@ func _veil_collect() -> void:
 			xfs.append(xf)
 			cells.append(fc.y * game.fog_n + fc.x)
 			wait.append(k)
-		_veil.append({"mm": mm, "xf": xfs, "cell": cells, "wait": wait})
+		var cov := PackedByteArray()
+		cov.resize(xfs.size())
+		_veil.append({"mm": mm, "xf": xfs, "cell": cells, "wait": wait, "cov": cov})
 	_veil_xf = {}
+
+
+## Bewuchs und Steine unter Wegen und Häusern verschwinden und kommen zurück, wenn Weg oder Haus weichen.
+func _cover_update() -> void:
+	for e in _veil:
+		var mm: MultiMesh = e.mm
+		var cov: PackedByteArray = e.cov
+		var wait: PackedInt32Array = e.wait
+		var xfs: Array = e.xf
+		for k in xfs.size():
+			if int(e.cell[k]) < 0:
+				continue
+			var o: Vector3 = (xfs[k] as Transform3D).origin
+			var cv := 1 if _covered(Vector2(o.x, o.z)) else 0
+			if cv != cov[k]:
+				cov[k] = cv
+				if not wait.has(k):
+					mm.set_instance_transform(k, HIDDEN if cv != 0 else xfs[k])
+		e.cov = cov
+
+
+func _covered(at: Vector2) -> bool:
+	if game.paths.has(game.path_cell(at.x, at.y)):
+		return true
+	for b in game.buildings:
+		if at.distance_to(Vector2(b.x, b.z)) < float(game.btype(b).radius) + 0.3:
+			return true
+	return false
 
 
 ## Ist die Nebelzelle für die Menschen an diesem Bildschirm erkundet?
@@ -926,9 +957,10 @@ func _veil_update() -> void:
 		var mm: MultiMesh = e.mm
 		var cells: PackedInt32Array = e.cell
 		var still := PackedInt32Array()
+		var cov: PackedByteArray = e.cov
 		for k in (e.wait as PackedInt32Array):
 			if _cell_open(cells[k]):
-				mm.set_instance_transform(k, e.xf[k])
+				mm.set_instance_transform(k, HIDDEN if cov[k] != 0 else e.xf[k])
 			else:
 				mm.set_instance_transform(k, HIDDEN)
 				still.append(k)
@@ -1754,6 +1786,7 @@ func _sync_paths() -> void:
 	if key == _path_key:
 		return
 	_path_key = key
+	_cover_update()
 	if _paths != null:
 		_paths.queue_free()
 	_paths = Node3D.new()

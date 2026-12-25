@@ -334,6 +334,7 @@ func _run() -> void:
 	await _profile()
 	await _units()
 	await _ghost_over_fog()
+	await _stones_under_paths()
 	await _right_drop()
 	await _walls()
 	await _living_world()
@@ -1436,6 +1437,33 @@ func _ghost_over_fog() -> void:
 				trees_wrong += 1
 	check(trees_hidden > 0, "es gibt Bäume im Nebel (%d)" % trees_hidden)
 	eq(trees_wrong, 0, "Bäume genau im nie gesehenen Land verborgen")
+
+
+## Steine und Bewuchs unter einem Weg verschwinden und kommen zurück, wenn der Weg weicht (Mattis 25.12.2026).
+func _stones_under_paths() -> void:
+	await open(7)
+	var w = scr.world
+	var g: DGame = scr.game
+	g.players[0].res = [999, 999, 999, 999, 999]
+	var hit := {}
+	for e in w._veil:
+		for k in (e.xf as Array).size():
+			if int(e.cell[k]) < 0 or (e.wait as PackedInt32Array).has(k):
+				continue
+			var o: Vector3 = (e.xf[k] as Transform3D).origin
+			var c := g.path_cell(o.x, o.z)
+			if hit.is_empty() and g.why_not_path(0, "pflaster", c.x, c.y) == "":
+				hit = {"e": e, "k": k, "c": c}
+	check(not hit.is_empty(), "ein Stück Bewuchs auf erkundetem, bepflasterbarem Boden")
+	if hit.is_empty():
+		return
+	g.cmd(0, "path", ["pflaster", hit.c.x, hit.c.y])
+	w.sync()
+	eq(int(hit.e.cov[hit.k]), 1, "unter dem Weg verborgen")
+	g.cmd(0, "raze", ["w", hit.c.x, hit.c.y])
+	w.sync()
+	eq(int(hit.e.cov[hit.k]), 0, "Weg weg: wieder da")
+	eq(w.RARE.fels.size(), 0, "im Felsland keine Zier-Findlinge (große Brocken sind abbaubar)")
 
 
 func _tap(pos: Vector2) -> void:
