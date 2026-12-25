@@ -17,6 +17,11 @@ extends Node
 ##   den Landschaften, kein Schachbrett mehr); die Facetten des Geländes bleiben im Licht sichtbar.
 ## - Mit Forward+ zusätzlich SSAO; im Mobile- und Web-Renderer übernimmt das die Bodentextur.
 ## - Eine leichte, warme Vignette unter der Oberfläche.
+## - Farbstimmung: Schatten eine Spur kühler, Lichter eine Spur wärmer (Farbkurve je Kanal); die Mitteltöne und
+##   die Sättigung bleiben, wie sie sind.
+## - Nah an der Kamera trägt der Boden feine Tupfen (Grasflecken); in der Ferne blenden sie aus.
+## - Schattenkanten sind weicher. Mit Forward+ auf Stufe „high“ dazu eine leichte Tiefenunschärfe in der Ferne,
+##   die mit dem Zoom mitgeht (nah heran: Diorama, weit weg: alles scharf).
 ##
 ## Die Wetter-Bibliothek (scripts/aufbau/inhalt/wetter) bleibt die Lichtstimmung: Das Look-Modul fasst nur Werte an,
 ## die sie nicht jedes Bild neu setzt. Eigenständig: hängt an keiner Spieldatei.
@@ -26,9 +31,9 @@ const VIGNETTE := preload("res://scripts/dorf/look_vignette.gdshader")
 
 ## Werte je Stufe: Auflösung der Kontakttextur, Schattenreichweite je Kameraabstand, Vignette, weiche Schatten-Übergänge.
 const STUFEN := {
-	"low": {"kontakt": 256, "schatten_faktor": 1.6, "vignette": 0.1, "uebergang": false, "splits": 2},
-	"medium": {"kontakt": 384, "schatten_faktor": 1.8, "vignette": 0.12, "uebergang": true, "splits": 4},
-	"high": {"kontakt": 512, "schatten_faktor": 1.9, "vignette": 0.12, "uebergang": true, "splits": 4},
+	"low": {"kontakt": 256, "schatten_faktor": 1.6, "vignette": 0.1, "uebergang": false, "splits": 2, "weich": 1.3, "fein": 0.05, "tiefe": 0.0},
+	"medium": {"kontakt": 384, "schatten_faktor": 1.8, "vignette": 0.12, "uebergang": true, "splits": 4, "weich": 1.6, "fein": 0.09, "tiefe": 0.0},
+	"high": {"kontakt": 512, "schatten_faktor": 1.9, "vignette": 0.12, "uebergang": true, "splits": 4, "weich": 1.8, "fein": 0.09, "tiefe": 0.035},
 }
 ## Wie oft (Sekunden) nachgesehen wird, ob neue Gebäude oder Bäume Kontaktschatten brauchen.
 const PRUEF_TAKT := 1.0
@@ -47,6 +52,8 @@ var boden_material: ShaderMaterial
 var kontakt_bild: Image
 var kontakt_tex: ImageTexture
 var vignette: ColorRect
+var farbkurve: GradientTexture1D
+var tiefe: CameraAttributesPractical
 
 var _ursprung := Vector2.ZERO
 var _spanne := Vector2.ONE
@@ -100,6 +107,7 @@ func _anwenden() -> void:
 	if umgebung != null:
 		umgebung.adjustment_contrast = 1.1
 		umgebung.adjustment_saturation = 0.82
+		umgebung.adjustment_color_correction = _farbkurve()
 		var forward_plus := RenderingServer.get_current_rendering_method() == "forward_plus"
 		umgebung.ssao_enabled = forward_plus and stufe != "low"
 		if umgebung.ssao_enabled:
@@ -119,8 +127,12 @@ func _anwenden() -> void:
 		l.directional_shadow_split_3 = 0.5
 		l.shadow_normal_bias = 1.4
 		l.shadow_bias = 0.06
+		l.shadow_blur = float(s["weich"])
 	_boden_anlegen(int(s["kontakt"]))
 	_vignette_anlegen(float(s["vignette"]))
+	if boden_material != null:
+		boden_material.set_shader_parameter("fein", float(s["fein"]))
+	_tiefe_anlegen(float(s["tiefe"]))
 	_signatur = -1
 	_pruefe()
 	_schatten_folgen()
@@ -169,6 +181,13 @@ func _schatten_folgen() -> void:
 	for l in [sonne, mond]:
 		if l != null and absf(l.directional_shadow_max_distance - reichweite) > 2.0:
 			l.directional_shadow_max_distance = reichweite
+	if tiefe != null and tiefe.dof_blur_far_enabled:
+		# Die Unschärfe beginnt hinter dem, was die Kamera ansieht, und rückt beim Herauszoomen so weit weg, dass
+		# aus der Höhe alles scharf bleibt.
+		var ab := weg * 1.7 + 14.0
+		if absf(tiefe.dof_blur_far_distance - ab) > 1.0:
+			tiefe.dof_blur_far_distance = ab
+			tiefe.dof_blur_far_transition = weg * 1.6 + 20.0
 
 
 # --- Boden ----------------------------------------------------------------------------------
@@ -345,6 +364,42 @@ func _blob(daten: PackedByteArray, n: int, px: Vector2, t: Transform3D, box: AAB
 			var v := int(255.0 * (1.0 - tiefe * f))
 			if v < daten[zeile + x]:
 				daten[zeile + x] = v
+
+
+# --- Farbstimmung und Tiefe -------------------------------------------------------------------
+
+## Farbkurve je Kanal (Eingang dunkel bis hell): in den Schatten etwas mehr Blau und weniger Rot, in den Lichtern
+## etwas mehr Rot und weniger Blau. Schwarz und die Mitteltöne bleiben fast, wo sie sind.
+func _farbkurve() -> GradientTexture1D:
+	if farbkurve == null:
+		var g := Gradient.new()
+		g.interpolation_color_space = Gradient.GRADIENT_COLOR_SPACE_SRGB
+		g.offsets = PackedFloat32Array([0.0, 0.25, 0.5, 0.8, 1.0])
+		g.colors = PackedColorArray([Color(0.0, 0.0, 0.01), Color(0.226, 0.237, 0.262), Color(0.497, 0.5, 0.5),
+			Color(0.815, 0.803, 0.782), Color(1.0, 0.995, 0.97)])
+		farbkurve = GradientTexture1D.new()
+		farbkurve.width = 256
+		farbkurve.gradient = g
+	return farbkurve
+
+
+## Leichte Tiefenunschärfe in der Ferne (nur Forward+ und nur, wenn die Stufe sie vorsieht). Hängt an der Umgebung
+## der Welt; eigene Kamera-Einstellungen des Spiels (falls es je welche setzt) bleiben unberührt.
+func _tiefe_anlegen(staerke: float) -> void:
+	var we: WorldEnvironment = null
+	for n in welt.find_children("*", "WorldEnvironment", true, false):
+		we = n
+		break
+	if we == null:
+		return
+	var an := staerke > 0.0 and RenderingServer.get_current_rendering_method() == "forward_plus"
+	if tiefe == null:
+		if not an or we.camera_attributes != null:
+			return
+		tiefe = CameraAttributesPractical.new()
+		we.camera_attributes = tiefe
+	tiefe.dof_blur_far_enabled = an
+	tiefe.dof_blur_amount = staerke
 
 
 # --- Vignette -------------------------------------------------------------------------------

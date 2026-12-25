@@ -258,7 +258,11 @@ static func pose(nr: int, t: float, p: FigRig.Pose, a: Dictionary) -> void:
 			var ruck := smoothstep(0.08, 0.16, t) - 2.0 * smoothstep(0.38, 0.52, t) + smoothstep(0.78, 0.86, t)
 			p.d[RUMPF].x = -steil
 			p.d[KOPF] = v(steil * 0.85 + 0.2 * FigRig.puls(t, 0.6, 0.64, 0.74), 0.8 * ruck)
-			p.d[SCHWANZ].x = -0.35 * FigRig.puls(t, 0.2, 0.24, 0.34)
+			p.d[SCHWANZ] = v(-0.35 * FigRig.puls(t, 0.2, 0.24, 0.34), 0.35 * FigRig.s(t * 8.0) * FigRig.puls(t, 0.9, 0.93, 0.99))
+			# Schüttelt kurz das Gefieder: die Flügel lüften sich einen Augenblick.
+			var luft := FigRig.puls(t, 0.56, 0.6, 0.68)
+			p.d[FL_L].z += 0.22 * luft
+			p.d[FL_R].z -= 0.22 * luft
 		PICKEN:
 			_anlegen(p)
 			var pick := FigRig.puls(t, 0.08, 0.16, 0.26) + FigRig.puls(t, 0.3, 0.38, 0.48) + FigRig.puls(t, 0.52, 0.6, 0.72)
@@ -371,7 +375,10 @@ static func netz(name: String) -> ArrayMesh:
 	var dick: float = maxf(0.008, rd * 0.1)
 	for side in [1.0, -1.0]:
 		var s: float = side
-		N.teil(st, N.box(kr * 0.18, kr * 0.32, kr * 0.32), N.at(s * kr * 0.88, km.y + kr * 0.15, km.z + kr * 0.4), AUGE, KOPF)
+		N.teil(st, N.ball(1.0, 5, 2), N.at(s * kr * 0.86, km.y + kr * 0.15, km.z + kr * 0.4, Vector3.ZERO, Vector3(kr * 0.12, kr * 0.2, kr * 0.2)), AUGE, KOPF)
+		N.teil(st, N.box(kr * 0.05, kr * 0.1, kr * 0.1), N.at(s * kr * 0.96, km.y + kr * 0.22, km.z + kr * 0.47), Color("#f3ecdc"), KOPF)
+		# Schenkel: Das Bein kommt aus dem Gefieder.
+		N.teil(st, N.ball(1.0, 5, 2), N.at(s * rd * 0.42, float(a.bein) + rd * 0.08, -rd * 0.05, Vector3.ZERO, Vector3(rd * 0.3, rd * 0.42, rd * 0.36)), bauch.darkened(0.05), RUMPF)
 		var innen := FL_L if s > 0.0 else FL_R
 		var aussen := SP_L if s > 0.0 else SP_R
 		N.teil(st, N.box(halb + rd * 0.3, dick, tiefe), N.at(s * (sch.x + halb * 0.5 - rd * 0.15), sch.y, sch.z - tiefe * 0.3), (a.innen as Color) if a.innen != null else fluegel.lightened(0.05), innen, st3)
@@ -391,7 +398,11 @@ static func netz(name: String) -> ArrayMesh:
 	var auf: float = a.schwanz_w
 	var fuss := Vector3(0, hb + rd * 0.1, -rl * 0.42)
 	var richtung := Basis.from_euler(Vector3(auf, 0, 0)) * Vector3(0, 0, -1)
-	N.teil(st, N.box(sw.y, dick, sw.x), N.at(0, 0, 0, Vector3(auf, 0, 0)).translated(fuss + richtung * sw.x * 0.45), sf, SCHWANZ, st3)
+	N.teil(st, N.box(sw.y * 0.62, dick, sw.x), N.at(0, 0, 0, Vector3(auf, 0, 0)).translated(fuss + richtung * sw.x * 0.45), sf, SCHWANZ, st3)
+	# Fächer: zwei äußere Federn, leicht gespreizt und etwas kürzer.
+	for side in [1.0, -1.0]:
+		var quer := Basis.from_euler(Vector3(auf, 0, 0)) * Vector3(float(side), 0, 0)
+		N.teil(st, N.box(sw.y * 0.34, dick * 0.8, sw.x * 0.86), N.at(0, 0, 0, Vector3(auf, 0.22 * float(side), 0)).translated(fuss + richtung * sw.x * 0.4 + quer * sw.y * 0.38 + Vector3(0, -dick * 0.6, 0)), sf.darkened(0.08), SCHWANZ)
 	if auf > 0.5:
 		N.teil(st, N.box(sw.y * 0.5, dick, sw.x * 0.8), N.at(0, 0, 0, Vector3(auf + 0.5, 0, 0)).translated(fuss + richtung * sw.x * 0.5 + Vector3(0, -sw.x * 0.12, -sw.x * 0.2)), sf.lightened(0.08), SCHWANZ)
 	st.generate_normals()

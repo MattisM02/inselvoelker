@@ -28,7 +28,7 @@ const ARTEN := {
 	"dorfplatz": {"name": "Dorfplatz", "r": 3.4, "gruppe": "dorf"},  # i18n: aus
 	"huette": {"name": "Wohnhaus (klein)", "r": 2.0, "gruppe": "dorf"},  # i18n: aus
 	"lager": {"name": "Lagerhaus", "r": 2.1, "gruppe": "dorf"},  # i18n: aus
-	"acker": {"name": "Kornspeicher mit Mühle", "r": 2.8, "gruppe": "arbeit"},  # i18n: aus
+	"acker": {"name": "Kornmühle", "r": 2.8, "gruppe": "arbeit"},  # i18n: aus
 	"pferch": {"name": "Schafstall", "r": 2.8, "gruppe": "arbeit"},  # i18n: aus
 	"schmiede": {"name": "Schmiede", "r": 2.2, "gruppe": "militaer"},  # i18n: aus
 	"kaserne": {"name": "Kaserne", "r": 2.6, "gruppe": "militaer"},  # i18n: aus

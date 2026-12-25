@@ -53,7 +53,7 @@ gleiche Länge wie die Palisade der Gebäude. Der Mauerpfeiler (0,8) sitzt an Ec
 | `lager` | `heuhaufen` · `holzstapel` · `faesser` · `kisten` · `sackstapel` · `lager_<ware>_<1–3>` (15 Füllungen) |
 | `markt` | `marktstand` · `marktstand_tuch` · `verkaufstisch_korn`, `_wolle`, `_ton`, `_erz` · `banner` · `fahne` · `wimpel` · `wimpelkette` · `brunnen` (trocken, abgedeckt) · `bank` · `pflanzkuebel` · `wegweiser` (drei Arme) · `wegweiser_<biom>` (ein Arm nach +X, Symbol statt Text) |
 | `licht` | `fackel` · `laterne` · `lagerfeuer` |
-| `stimmung` | `blumenbeet` · `laubhaufen` · `vogelscheuche` · `deko_<biom>` (sechs Landschaften) |
+| `stimmung` | `blumenbeet` · `laubhaufen` · `vogelscheuche` · `hackklotz` · `schubkarre` (Blick nach +X) · `bienenstand` · `steinmann` · `futterraufe` · `kuerbisbeet` · `deko_<biom>` (sechs Landschaften) |
 
 `Dekor.typen(gruppe)` listet sie auf, `Dekor.ARTEN[typ]` trägt Name, Radius, Gruppe und Länge.
 
