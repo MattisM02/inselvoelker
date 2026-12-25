@@ -661,8 +661,12 @@ func _on_pointer(pos: Vector2) -> void:
 				InputRouter.claim_pointer(&"d_unit")
 				return
 			if not hud.units.is_empty():
-				_go_at = at
-				InputRouter.claim_pointer(&"d_go")
+				# Mit Auswahl: Tippen auf ein Ziel befiehlt, Tippen auf leeren Boden wählt ab (nie ein Lauf-Befehl).
+				if _order_target(at, TOUCH_REACH):
+					_go_at = at
+					InputRouter.claim_pointer(&"d_go")
+				else:
+					InputRouter.claim_pointer(&"d_unsel")
 				return
 			var hit: Dictionary = world.target_at(at, TOUCH_REACH)
 			if not hit.is_empty():
@@ -692,8 +696,12 @@ func _on_pointer(pos: Vector2) -> void:
 		InputRouter.claim_pointer(&"d_unit")
 		return
 	if at != null and not hud.units.is_empty():
-		_go_at = at
-		InputRouter.claim_pointer(&"d_go", &"back")
+		# Mit Auswahl: Klick auf ein Ziel befiehlt, Klick auf leeren Boden wählt ab (nie ein Lauf-Befehl).
+		if _order_target(at, 1.6):
+			_go_at = at
+			InputRouter.claim_pointer(&"d_go", &"back")
+		else:
+			InputRouter.claim_pointer(&"d_unsel")
 		return
 	if at != null and not world.target_at(at, 1.6).is_empty():
 		InputRouter.claim_pointer(&"accept", &"x")
@@ -808,7 +816,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		&"d_prof":
 			_choose_prof(hud.prof_hover)
 		&"d_unsel":
+			# Klick oder Tippen ins Leere: Gebäude und Einheiten abwählen.
 			_deselect()
+			_clear_units()
 			Audio.play("ui_back")
 		&"d_unit":
 			# Klick auf eine Figur: allein wählen; mit Umschalt dazunehmen oder herausnehmen.
@@ -1078,6 +1088,17 @@ func _unit_under(at: Vector2, reach: float) -> int:
 	if world.target_at(at, 1.6).is_empty():
 		return world.unit_at(at, me, reach)
 	return world.unit_at(at, me, minf(reach, 0.55))
+
+
+## Liegt am Bodenpunkt ein Ziel für die gewählten Einheiten (Quelle, Gebäude, Baustelle, Räuberlager)? Sonst ist es
+## leerer Boden: Klick oder Tippen dort wählt ab.
+func _order_target(at: Vector2, reach: float) -> bool:
+	if not world.target_at(at, reach).is_empty():
+		return true
+	for c in game.camps:
+		if at.distance_to(Vector2(c.x, c.z)) <= float(game.cfg.bandits.siege_r) * 0.7:
+			return true
+	return false
 
 
 func _toggle_unit(id: int) -> void:
