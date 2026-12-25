@@ -1080,7 +1080,7 @@ func _update_people(alpha: float, delta: float) -> void:
 			hm.set_instance_custom_data(0, custom)
 			hero_seen[p] = 1
 			continue
-		if mode >= DMesh.MODE_GUARD:
+		if mode in [DMesh.MODE_GUARD, DMesh.MODE_MARCH, DMesh.MODE_DRILL]:
 			var gm: MultiMesh = _gear[p]
 			gm.set_instance_transform(gear[p], xf)
 			gm.set_instance_custom_data(gear[p], custom)

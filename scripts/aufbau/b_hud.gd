@@ -7,6 +7,7 @@ extends Control
 const BGame = preload("res://scripts/aufbau/b_game.gd")
 const Res = preload("res://scripts/core/res.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const KtArt = preload("res://scripts/ui/kt_art.gd")
 const CoinFlight = preload("res://scripts/view/coin_flight.gd")
 const Tempo = preload("res://scripts/core/tempo.gd")
@@ -608,16 +609,16 @@ func _buttons(with_trade: bool) -> void:
 ## Tastenhinweise unten rechts für die Hand, die zuletzt etwas gedrückt hat.
 func _hints() -> void:
 	if game.phase == "setup":
-		_keys([["A" if device_kind != "keyboard" else "Enter", tr("Setzen")]])
+		_keys([["A" if device_kind != "keyboard" else ControllerType.key_label(&"accept"), tr("Setzen")]])
 		return
 	var pad := device_kind != "keyboard"
 	var pairs: Array = []
 	if ring_open or trade_open:
-		pairs = [["A" if pad else "Enter", tr("Wählen")], ["B" if pad else "Esc", tr("Zurück")]]
+		pairs = [["A" if pad else ControllerType.key_label(&"accept"), tr("Wählen")], ["B" if pad else ControllerType.key_label(&"back"), tr("Zurück")]]
 	elif cursor_kind == "hex":
-		pairs = [["A" if pad else "Enter", tr("Schicken")], ["X", tr("Abrufen")]]
+		pairs = [["A" if pad else ControllerType.key_label(&"accept"), tr("Schicken")], ["X", tr("Abrufen")]]
 	else:
-		pairs = [["A" if pad else "Enter", tr("Bauen")]]
+		pairs = [["A" if pad else ControllerType.key_label(&"accept"), tr("Bauen")]]
 	if not ring_open and not trade_open:
 		pairs.append(["Y", tr("Fähigkeit")])
 		pairs.append(["LT" if pad else "H", tr("Handeln")])
