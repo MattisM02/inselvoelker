@@ -262,9 +262,10 @@ func _render() -> void:
 		return
 	var shown := text if text != "" else suggestion
 	if compact:
-		UITheme.set_fit_text(_text_l, shown + "▏")
+		UITheme.set_fit_text(_text_l, shown)
 	else:
-		_text_l.text = shown + "▏"
+		_text_l.text = shown
+	UITheme.set_caret(_text_l, true)
 	_text_l.add_theme_color_override("font_color", UITheme.PARCHMENT if text != "" else UITheme.PARCHMENT_DIM)
 	var quick_n := quick_rows().size()
 	for r in _rows.size():

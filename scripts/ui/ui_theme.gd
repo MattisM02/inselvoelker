@@ -819,6 +819,55 @@ static func set_fit_text(l: Label, text: String) -> void:
 	fit_text_now(l)
 
 
+## Schreibmarke hinter dem Text eines Labels (Eingabefelder): ein gezeichneter Strich in Schriftfarbe statt
+## eines angehängten Zeichens. Die Spielschrift hat kein Zeichen dafür, sonst erschiene ein Ersatzkästchen.
+static func set_caret(l: Label, on: bool) -> void:
+	l.set_meta("caret", on)
+	var cb := _draw_caret.bind(l)
+	if not l.draw.is_connected(cb):
+		l.draw.connect(cb)
+	l.queue_redraw()
+
+
+static func _draw_caret(l: Label) -> void:
+	if not l.get_meta("caret", false):
+		return
+	var font := l.get_theme_font("font")
+	if font == null:
+		return
+	var fs := l.get_theme_font_size("font_size")
+	var shown := l.atr(l.text)
+	if l.uppercase:
+		shown = TextServerManager.get_primary_interface().string_to_upper(shown, TranslationServer.get_locale())
+	var area := Rect2(Vector2.ZERO, l.size)
+	var sb := l.get_theme_stylebox("normal")
+	if sb != null:
+		area = area.grow_individual(-sb.get_margin(SIDE_LEFT), -sb.get_margin(SIDE_TOP), -sb.get_margin(SIDE_RIGHT), -sb.get_margin(SIDE_BOTTOM))
+	var w := minf(font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, area.size.x)
+	var cw := maxf(2.0, roundf(fs * 0.07))
+	var gap := roundf(fs * 0.08)
+	var x := area.position.x + gap
+	match l.horizontal_alignment:
+		HORIZONTAL_ALIGNMENT_CENTER:
+			x += floorf((area.size.x - w) * 0.5) + w
+		HORIZONTAL_ALIGNMENT_RIGHT:
+			x += area.size.x
+		_:
+			x += w
+	x = minf(x, area.end.x - cw)
+	var h := font.get_height(fs)
+	var top := area.position.y
+	match l.vertical_alignment:
+		VERTICAL_ALIGNMENT_CENTER:
+			top += floorf((area.size.y - h) * 0.5)
+		VERTICAL_ALIGNMENT_BOTTOM:
+			top += area.size.y - h
+	var asc := font.get_ascent(fs)
+	var y0 := top + asc * 0.12
+	var y1 := top + asc + font.get_descent(fs) * 0.45
+	l.draw_rect(Rect2(roundf(x), roundf(y0), cw, roundf(y1 - y0)), l.get_theme_color("font_color"))
+
+
 ## Die eine Hauptaktion (z. B. „Zug beenden“): Blattgold, Schrift INK_ON_GOLD.
 static func primary_box(state := "normal", radius := R_M) -> StyleBox:
 	return button_box(state, radius, "haupt")
