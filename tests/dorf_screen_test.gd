@@ -453,6 +453,9 @@ func _animations() -> void:
 	check(fits, "jedes Teil passt zu seiner Landschaft und steht abseits der Dörfer")
 	check(["hackklotz", "schubkarre", "bienenstand", "steinmann", "futterraufe", "kuerbisbeet"].any(func(t): return prop_types.has(t)),
 		"die neuen Teile kommen vor (%s)" % str(prop_types.keys()))
+	var fern_mesh: Mesh = BiProps.fern("tree", 0)
+	check(w.find_children("*", "MultiMeshInstance3D", true, false).any(func(n): return (n as MultiMeshInstance3D).multimesh.mesh == fern_mesh),
+		"Kulissenwald in der schlichten Fernform (Leistung)")
 	w.reduced = true
 	w.update(1.0, 0.05, true)
 	check(w._shaken.is_empty(), "Bewegung reduzieren: der Baum steht still")
