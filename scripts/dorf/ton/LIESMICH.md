@@ -9,8 +9,9 @@ keine Credits). Wunschliste und Freigabe: `docs/aufbau_toene.md`.
 | `dorf_ton.gd` | der Bus: Ereignisse, Drossel, Lautstärke nach Besitzer und Entfernung, Übersetzung der Spielereignisse |
 | `ton_platzhalter.gd` | erzeugt die Platzhalter-Töne (PLATZHALTER, verschwinden je Ton, sobald eine Datei da ist) |
 | `ton_geraeusche.gd` | Klänge aus dem Code je Ereignis und Volk (Rezepte), ohne Dateien |
-| `dorf_atmo.gd` | ruhige Ebene: Wind, Vögel, Grillen, Regen, Falke, abhängig von Zoom, Tageszeit, Wetter, Landschaft |
-| `ton_probe.gd` | spielt alle Ereignisse nacheinander vor (zum Anhören, mit Fenster) |
+| `dorf_atmo.gd` | ruhige Ebene: Wind, Laub, Regen, Grillen, Vögel, Eule, Falke, ferne Dorfarbeit, abhängig von Zoom, Tageszeit, Wetter, Landschaft |
+| `ton_probe.gd` | spielt alle Ereignisse nacheinander vor, danach sechs Atmosphären (zum Anhören, mit Fenster) |
+| `ton_messung.gd` | misst jeden Klang (Spitze, Lautheit, Helligkeit, Bauzeit) und schreibt ihn auf Wunsch als WAV |
 | `tests/dorf_ton_test.gd` | prüft, dass alles feuert (CI-Reihe `aufbau`) |
 
 ## Einbau (macht der Kern-Owner, `d_screen.gd`)
@@ -90,6 +91,12 @@ Diese Ereignisse kennt nur die Ansicht. Jeweils eine Zeile an der genannten Stel
 - **Besitzer:** Mit `p` ≠ `ich` klingt ein Ereignis 9 dB leiser; Stimmen und Befehle (`nur_ich`) hört nur der Besitzer.
 - **Entfernung:** Mit `x`/`z` und gesetztem `ohr` wird der Ton leiser, ab `HOERWEITE` (60) entfällt er.
 - **Lautstärke:** Bus „Effekte“ (Regler in den Optionen). Platzhalter liegen zusätzlich 8 dB tiefer.
+- **Dichte:** ab dem dritten Ton innerhalb von 350 ms wird jeder weitere 1,5 dB leiser (höchstens 7 dB).
+- **Zehn Stimmen:** frei zuerst; sind alle belegt, verdrängt ein Ton nur Unwichtigeres (Schritt < Abbau < Bau < Befehl < Wehr).
+- **Abwechslung:** Klänge aus dem Code haben bis zu vier Geschwister (leicht andere Tonlage, Nachklang, Stärke);
+  der Bus wählt zufällig, nie zweimal dasselbe hintereinander, dazu ±0,6 dB und ±2,5 % Tonlage. Fanfaren bleiben eine.
+- **Vorbau im Hintergrund:** alle Klänge entstehen nach dem Start in einem Arbeitsthread, das eigene Volk zuerst.
+  Im Web ohne Threads einer je Bild und nur, wenn das Bild flüssig ist (dann nur Geschwister des eigenen Volkes).
 - **Ohne Fenster** (Tests, `--headless`) wird nichts abgespielt, nur gezählt (`gemeldet`, `gespielt`).
 
 ## Echte Töne einsetzen (nach Mattis' OK)
@@ -125,6 +132,21 @@ Spielt jedes Ereignis mit jeder Unterart einmal, nennt es in der Konsole und bee
 
 Mit Stimme spielt zusätzlich das Geräusch (Klirren, Tür, Glocke), die Stimme ersetzt nur den Platzhalter.
 
+## Klangbild der Klänge aus dem Code (Runde 4)
+
+Jedes Rezept in `ton_geraeusche.gd` ist mehrschichtig: Anschlag (kurzes gefiltertes Rauschen), Körper (abklingende
+Teiltöne mit weichem Einschwingen, bei Metall mit leichter Schwebung), Nachspiel (Späne, Staub, Kies, Schepper).
+Neue Bausteine: `glocke` (Bronzeglocke mit Brummton und Terz), `zupf` (gezupfte Saite wie eine Laute, für Fertig,
+Ausbildung, Sieg), `horn` wird lauter heller und schwingt nach dem Einsatz sanft. Danach für alle gleich:
+
+1. Rumpeln unter 40 Hz und Schärfe über `hell` (Rezept, sonst 8,5 kHz) weg,
+2. Spitzen weich gerundet (tanh), keine harten Knackse,
+3. kleiner Raumhall (`hall` im Rezept, je Volk mehr oder weniger: Bergvolk Steinhalle, Waldläufer offener Wald),
+4. Lautheit statt Spitze angeglichen: alle Klänge zielen auf −18 dB, `pegel` verschiebt (Schritt −11, Auswahl −7,
+   Bau 0). Früher waren Hörner 10 dB lauter als Axthiebe, jetzt liegen sie beieinander.
+
+Messen und anhören: `godot --headless --audio-driver Dummy --path . -s res://scripts/dorf/ton/ton_messung.gd -- <ordner>`.
+
 ## Einbau der Atmosphäre (macht der Kern-Owner, `d_screen.gd`, eine Zeile je Bild)
 
 ```gdscript
@@ -134,3 +156,10 @@ ton.umgebung(world.cam_dist, world.hour, wetter_art, wetter_staerke, "wiese")   
 `wetter_art`/`wetter_staerke` stehen in `world.wetter.stand()` (`art`, `staerke`). `umgebung()` legt den Boden-Bus (`DorfBoden`,
 Tiefpass) und die ruhige Ebene (Bus „Umgebung“) selbst an. Ohne Aufruf bleibt alles beim Alten (Zoom 0, keine Atmosphäre).
 Pause: `ton.atmo.hoerbar = false`.
+
+Was die ruhige Ebene spielt: Schleifen von 6–12 s (Wind mit ungleichen Böen, Laub in Wald/Wiese/Korn/Heide, Regen
+mit Tropfen, zwei Grillen), Morgenchor 5–8 Uhr, Amsel morgens und abends, Spatzen, Meisen, im Wald die Taube, nachts
+die Eule, ganz oben selten der Falke. Bauen und Abbau im eigenen Dorf rufen von selbst `atmo.belebe()` auf: dann klopft
+es tags leise aus der Ferne, auf Wiese und Heide bimmelt eine Schafglocke; nach etwa anderthalb Minuten Ruhe verklingt
+das. Tageszeiten blenden weich (Morgengrauen 4:30–6:30, Dämmerung 18:00–19:30), die Vogelschar passt sich in etwa
+sechs Sekunden an.

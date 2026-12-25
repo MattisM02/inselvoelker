@@ -22,7 +22,7 @@ func _initialize() -> void:
 	await process_frame
 	for t in ["_test_alle_feuern", "_test_unbekannt", "_test_drossel", "_test_hoerbar", "_test_platzhalter",
 			"_test_partie", "_test_figuren", "_test_doku", "_test_geraeusche", "_test_voelker", "_test_stimmen",
-			"_test_zoom", "_test_atmo"]:
+			"_test_zoom", "_test_atmo", "_test_feinschliff", "_test_atmo_leben"]:
 		var before := _fails
 		call(t)
 		print("%s %s" % ["ok  " if _fails == before else "FEHL", t])
@@ -363,4 +363,92 @@ func _test_atmo() -> void:
 		var w := Atmo.Atmo_Klang.ruf(k)
 		check(w.loop_mode == AudioStreamWAV.LOOP_DISABLED and w.get_length() > 0.3, "%s ist ein Einzelruf" % k)
 		check(absi(w.data.decode_s16(w.data.size() - 2)) < 600, "%s endet ohne Knacken" % k)
+	a.free()
+
+
+## Klänge aus dem Code: Geschwister klingen anders, aber stets gleich; Lautheit ausgeglichen, keine harten Spitzen.
+func _test_feinschliff() -> void:
+	for r in Geraeusche.REZEPTE:
+		var teile: PackedStringArray = (r as String).split("/")
+		var was := teile[0]
+		var art := teile[1] if teile.size() > 1 else ""
+		check(Geraeusche.varianten(was, art) >= 1, "%s hat mindestens einen Klang" % r)
+		var w := Geraeusche.erzeuge(was, art, "")
+		var m := _laut(w)
+		# Ziel-Lautheit −18 dB, Rezepte verschieben bis −11 dB; nichts lauter als −15 dB, nichts unhörbar leise.
+		check(m.rms_db < -15.0 and m.rms_db > -34.0, "%s Lautheit %.1f dB im Rahmen" % [r, m.rms_db])
+		check(m.spitze <= Geraeusche.SPITZE + 0.001, "%s übersteuert nicht (%.2f)" % [r, m.spitze])
+		check(absi(w.data.decode_s16(0)) < 400, "%s beginnt ohne Knacken" % r)
+	for was in [["abbau_treffer", "holz"], ["bau_treffer", ""], ["schritt", ""], ["kampf", "treffer"]]:
+		check(Geraeusche.varianten(was[0], was[1]) >= 3, "%s/%s hat Geschwister" % was)
+		var a := Geraeusche.erzeuge(was[0], was[1], "bergvolk", 1)
+		var b := Geraeusche.erzeuge(was[0], was[1], "bergvolk", 2)
+		check(a.data != b.data and a.data != Geraeusche.erzeuge(was[0], was[1], "bergvolk").data, "%s/%s: Geschwister klingen verschieden" % was)
+		check(a.data == Geraeusche.erzeuge(was[0], was[1], "bergvolk", 1).data, "%s/%s: Geschwister stets gleich" % was)
+	check(Geraeusche.varianten("sieg", "") == 1, "Fanfare bleibt eine")
+	check(Geraeusche.erzeuge("gibt_es_nicht") == null and Geraeusche.varianten("gibt_es_nicht") == 0, "ohne Rezept nichts")
+	# Hörner standen früher 10 dB über den Klopfern; jetzt liegen sie im selben Bereich.
+	var horn := float(_laut(Geraeusche.erzeuge("warnung")).rms_db)
+	var axt := float(_laut(Geraeusche.erzeuge("abbau_treffer", "holz")).rms_db)
+	check(absf(horn - axt) < 5.0, "Horn und Axt gleich laut gemeint (%.1f / %.1f dB)" % [horn, axt])
+	# Viele Töne auf einmal werden leiser, aber nie stumm.
+	var ton := _bus()
+	var leiser := 0.0
+	for i in 20:
+		leiser = ton.dichte_db()
+	check(leiser > 3.0 and leiser <= DorfTon.DICHTE_MAX, "Dichte dämpft (%.1f dB)" % leiser)
+	ton.uhr_ms += DorfTon.DICHTE_MS + 10
+	check(ton.dichte_db() == 0.0, "nach einer Pause wieder volle Lautstärke")
+	ton.free()
+
+
+func _laut(w: AudioStreamWAV) -> Dictionary:
+	var hoch := 0.0
+	var summe := 0.0
+	var zaehl := 0
+	for i in w.data.size() / 2:
+		var v := w.data.decode_s16(i * 2) / 32767.0
+		hoch = maxf(hoch, absf(v))
+		if absf(v) > 0.003:
+			summe += v * v
+			zaehl += 1
+	return {"spitze": hoch, "rms_db": linear_to_db(maxf(sqrt(summe / maxf(zaehl, 1)), 1e-6))}
+
+
+## Die ruhige Ebene lebt: Laub nur nah, Eule nachts, ferne Arbeit nur, wenn das Dorf etwas tut; weiche Übergänge.
+func _test_atmo_leben() -> void:
+	var a := Atmo.new()
+	root.add_child(a)
+	a.zufall.seed = 9
+	a.setze(25.0, 12.0, "klar", 1.0, "wald")
+	check(float(a.ziele().laub) > -50.0, "nah im Wald raschelt Laub (%.0f dB)" % a.ziele().laub)
+	a.setze(170.0, 12.0, "klar", 1.0, "wald")
+	check(float(a.ziele().laub) <= -60.0, "oben kein Laub")
+	a.setze(25.0, 12.0, "klar", 1.0, "fels")
+	check(float(a.ziele().laub) <= -60.0, "im Fels kein Laub")
+	a.setze(25.0, 23.0, "klar", 1.0, "wald")
+	check(float(a.ziele().eule) > 0.0 and float(a.ziele().vogel) == 0.0, "nachts im Wald ruft die Eule")
+	a.setze(25.0, 12.0, "klar", 1.0, "wald")
+	check(float(a.ziele().eule) == 0.0, "tags keine Eule")
+	check(float(a.ziele().dorf) == 0.0, "ruhiges Dorf: keine fernen Hammerschläge")
+	for i in 10:
+		a.belebe()
+	check(float(a.ziele().dorf) > 0.0, "arbeitendes Dorf klingt aus der Ferne")
+	for i in 240:
+		a.schritt(0.5)
+	check(a.leben < 0.05, "Dorfleben klingt ab (%.2f)" % a.leben)
+	check(int(a.gerufen.dorf) >= 1, "ferne Arbeit war zu hören (%d)" % int(a.gerufen.dorf))
+	# Weiche Übergänge: Morgengrauen und Dämmerung ohne Sprung.
+	check(Atmo.tag_anteil(5.5) > 0.1 and Atmo.tag_anteil(5.5) < 0.9, "Morgengrauen halb hell")
+	check(Atmo.abend_anteil(18.75) > 0.1 and Atmo.abend_anteil(18.75) < 0.9, "Grillen setzen langsam ein")
+	a.setze(25.0, 6.2, "klar", 1.0, "wald")
+	var morgen := float(a.ziele().vogel)
+	a.setze(25.0, 11.0, "klar", 1.0, "wald")
+	check(morgen > float(a.ziele().vogel), "Morgenchor: früh singen mehr Vögel")
+	for k in ["wind", "laub", "regen", "grillen"]:
+		var w := Atmo.Atmo_Klang.schleife(k)
+		check(w.get_length() >= 6.0, "%s-Schleife lang genug gegen Wiederholung (%.0f s)" % [k, w.get_length()])
+	for k in Atmo.RUFE:
+		var w := Atmo.Atmo_Klang.ruf(k)
+		check(w.get_length() > 0.3 and absi(w.data.decode_s16(w.data.size() - 2)) < 600, "Ruf %s sauber" % k)
 	a.free()
