@@ -24,10 +24,10 @@ const WAPPEN := Rect2(728, 12, 54, 46)
 const NACHBAR := Vector2(92, 46)
 ## Plätze der Bauleiste: Bauen (öffnet das Bau-Panel), Insulaner, Wächter, Sammelbanner, Handel und Schmuck.
 var slots: Array = []
-## Bau-Panel über der Leiste: je Reihe eine Art (zivil; Militär mit Schmiede, Kaserne, Türmen; Befestigung mit
+## Bau-Panel über der Leiste: je Reihe eine Art (zivil; Arbeit mit Acker, Pferch, Jägerhütte, Ziegelei; Militär mit Schmiede, Kaserne, Türmen; Befestigung mit
 ## Mauern und Toren; Wahrzeichen; links ihr Zeichen), je Platz Bild und Preis der Gebäude aus dorf.json
 ## (build_menu). Festes Raster, öffnet und schließt, verschiebt nichts.
-const BM_KINDS: Array = ["zivil", "militaer", "befestigung", "wahrzeichen"]
+const BM_KINDS: Array = ["zivil", "arbeit", "militaer", "befestigung", "wahrzeichen"]
 const BM_COLS := 8
 const BM_SLOT := Vector2(64, 74)
 const BM_HEAD := 34.0
@@ -867,6 +867,12 @@ func _glyph(kind: String, c: Vector2, col: Color) -> void:
 			for k in 5:
 				_line([c + Vector2(0, 11), c + Vector2(-8 + k * 4, -11)], col, 1.8)
 			_line([c + Vector2(-6, 2), c + Vector2(6, 2)], col, 2.4)
+		"arbeit":
+			# Spitzhacke über einer Garbe: Felder, Jagd, Ziegel – was Rohstoffe bringt.
+			_line([c + Vector2(-12, 12), c + Vector2(10, -10)], col, 2.4)
+			_line([c + Vector2(-2, -15), c + Vector2(10, -10), c + Vector2(16, 2)], col, 2.4)
+			for k in 3:
+				_line([c + Vector2(6, 13), c + Vector2(1 + k * 5, 3)], col, 1.6)
 		"militaer":
 			_shield(c, 10.0, col)
 		"befestigung":
