@@ -46,7 +46,7 @@ Schnüre, Baustoff), 1 halbfertig (Gerüst, halbe Wände, Sparren), 2 fertig.
 | `holzfaeller` | Holzfällerhütte | 2,5 |
 | `bergwerk` | Bergwerkshaus mit Stollenmund | 2,9 |
 | `lehmhuette` | Lehmhütte mit Brennofen | 2,5 |
-| `acker` | Kornspeicher mit Mühle | 2,8 |
+| `acker` | Kornmühle (Mühle mit Speicher) | 2,8 |
 | `pferch` | Schafstall mit Pferch | 2,8 |
 | `schmiede` | Schmiede (Waffen) | 2,2 |
 | `kaserne` | Kaserne (Einheiten) | 2,6 |
