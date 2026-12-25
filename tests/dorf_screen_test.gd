@@ -2332,14 +2332,14 @@ func _walls() -> void:
 	press(&"accept", 0)
 	InputRouter.released.emit(0, &"accept")
 	var walls := func(): return g.buildings.filter(func(b): return str(b.type) == "steinmauer")
-	eq(walls.call().size(), 1, "der erste Abschnitt")
+	# Mit dem Controller: A setzt den Anfang der Reihe, A am Ende setzt sie.
+	eq(walls.call().size(), 0, "A setzt erst den Anfang")
 	eq(hud.ghost, "steinmauer", "die Mauer bleibt am Zeiger")
-	press(&"accept", 0)
-	look_at(at + Vector2(4.4, 0.3))
 	look_at(at + Vector2(8.3, -0.2))
+	press(&"accept", 0)
 	InputRouter.released.emit(0, &"accept")
 	var row: Array = walls.call()
-	eq(row.size(), 3, "im Ziehen legen sich drei Abschnitte")
+	eq(row.size(), 3, "A am Ende legt drei Abschnitte")
 	if row.size() == 3:
 		check(Vector2(row[1].x, row[1].z).distance_to(at + Vector2(4, 0)) < 0.01, "bündig eingerastet")
 	press(&"back", 0)
