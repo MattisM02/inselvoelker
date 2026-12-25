@@ -82,8 +82,13 @@ static func draw(ci: CanvasItem, rect: Rect2, it: Dictionary, sel: bool, icons: 
 		var tex: Texture2D = it.get("picture")
 		if tex != null:
 			draw_picture(ci, tex, area, light, on)
-			# Feine Tuschelinie um das Bild, wie ein eingeklebter Stich.
+			# Das Bild liegt vertieft in der geprägten Kachel: weicher Schatten von oben, feine Tuschelinie darum
+			# (wie ein eingeklebter Stich), darunter eine Goldlinie als Kante zum Kostenstreifen.
+			UITheme.draw_inset_shade(ci, area, PICTURE_SHADE, PICTURE_SHADE_ALPHA)
 			ci.draw_rect(area, Color(UITheme.HOLLOW, 0.8), false, 1.0)
+			if costs:
+				var y := area.end.y + 1.5
+				ci.draw_line(Vector2(area.position.x, y), Vector2(area.end.x, y), Color(UITheme.GOLD_SHADE if on else UITheme.ASH_TEXT, PICTURE_EDGE_ALPHA), 1.0)
 		if costs:
 			draw_cost(ci, it, Rect2(rect.position.x, rect.end.y - band, rect.size.x, band), icons)
 		if it.has("stages"):
@@ -95,6 +100,10 @@ static func draw(ci: CanvasItem, rect: Rect2, it: Dictionary, sel: bool, icons: 
 
 ## Abstand des Bilds vom Kachelrand: innerhalb der Innenlinie des Rahmens.
 const INSET := 5.0
+## Vertiefung des Bilds: Höhe und Deckkraft des Schattens von oben, Deckkraft der Goldlinie unter dem Bild.
+const PICTURE_SHADE := 9.0
+const PICTURE_SHADE_ALPHA := 0.5
+const PICTURE_EDGE_ALPHA := 0.6
 
 
 ## Zug beenden: die eine Hauptaktion in Blattgold mit Sanduhr und Text in Tinte.

@@ -318,7 +318,7 @@ Siehe „Shapes“. Zähler: Münze, daneben die Zahl in Goldlicht (fett); 0 ist
 Tastenbild passend zum Controller, daneben kurzer Text. Tastatur: Tastenkappe aus Pergament mit Tuscheschrift und dunklerer Unterkante. Gamepad: Raute aus vier Tasten nach Lage, die gemeinte in Goldlicht (stimmt für jedes Gamepad, auch quer gehaltene Joy-Cons; keine Herstellerlogos); Steuerkreuz mit hellen Armen. Standard: Bild 26 (`KEY_GLYPH`), Schrift Text (19). Auf Vollbild-Tafeln: Bild 30 (`KEY_GLYPH_LARGE`). In engen Tafeln im Spiel: Bild 22 (`KEY_GLYPH_SMALL`), Schrift Klein (16). Nie Tasten als Wort im Satz („A drücken“). Es steht immer nur eine Tastenzeile im Bild.
 
 ### Aktionsleiste: gewollter Unterschied
-Klassisch Knöpfe mit Linien-Symbol (`action_bar.gd`), im Archipel Bildkacheln (`a_action_bar.gd`): gleiche Rahmen, anderer Inhalt. Nicht angleichen, auch nicht in Maßen (Mattis, 20.12.2026).
+Klassisch Knöpfe mit Linien-Symbol (`action_bar.gd`), im Archipel Bildkacheln (`a_action_bar.gd`): gleiche Rahmen, anderer Inhalt. Das Bild einer Kachel liegt vertieft in der geprägten Kachel: weicher Schatten von seiner Oberkante nach innen (`UITheme.draw_inset_shade`), feine Tuschelinie darum, darunter eine Goldlinie als Kante zum Kostenstreifen. Erhabenes bedient man, Vertieftes sieht man an. Nicht angleichen, auch nicht in Maßen (Mattis, 20.12.2026).
 
 ## Motion
 

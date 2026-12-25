@@ -1056,6 +1056,12 @@ static func _draw_band(p: Panel, top: bool) -> void:
 	p.draw_texture_rect(_band_shade_texture(), Rect2(0, edge, w, -inward * BAND_SHADE_H), false, Color(1, 1, 1, BAND_SHADE_ALPHA))
 
 
+## Vertiefung: weicher Schatten von der Oberkante nach innen (depth Pixel, Deckkraft alpha) über rect. Für Bilder
+## und Anzeigen, die in einer geprägten Fläche liegen: Erhabenes bedient man, Vertieftes sieht man an.
+static func draw_inset_shade(ci: CanvasItem, rect: Rect2, depth: float, alpha: float) -> void:
+	ci.draw_texture_rect(_band_shade_texture(), Rect2(rect.position, Vector2(rect.size.x, minf(depth, rect.size.y))), false, Color(1, 1, 1, alpha))
+
+
 ## Senkrechter Verlauf in Tinte: oben deckend, nach unten weich auslaufend.
 static func _band_shade_texture() -> Texture2D:
 	if not _textures.has("band_shade"):
