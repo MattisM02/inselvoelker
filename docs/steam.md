@@ -119,7 +119,7 @@ Steamworks-Einstellungen (App-Verwaltung → Steamworks-Einstellungen → Commun
   Controller auf SteamOS, `SteamDeck=1`): A/B/X/Y, L1/R1, L2/R2, Menü-Taste. Kleinste Schrift 16 px bei
   1280 × 800 (`UITheme.MIN_FONT`). Bilder aller Bildschirme: `tools/ui_shots.gd` mit `--size=1280x800`,
   Kontaktbogen mit `python tools/kontaktbogen.py <ordner>`.
-- **Barrierefreiheit (Optionen → Anzeige, Sprache, Barrierefreiheit):** Schriftgröße 100/115/130 %, Volkssymbole
+- **Barrierefreiheit (Optionen → Anzeige):** Schriftgröße 100/115/130 %, Volkssymbole
   auf Figuren (Standard an; Kreis, Dreieck, Raute, Quadrat über Siedlungen, Städten, Straßen), Bewegung reduzieren. Kein
   Bildschirmwackeln und keine Blitze im Spiel. Tastatur frei belegbar (Optionen → Tastenbelegung, mit Zurücksetzen).
 
