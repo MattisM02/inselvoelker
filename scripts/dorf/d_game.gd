@@ -106,7 +106,17 @@ static func load_config() -> Dictionary:
 		push_error("dorf.json fehlt")
 		return {}
 	var doc = JSON.parse_string(f.get_as_text())
-	return doc if doc is Dictionary else {}
+	if not doc is Dictionary:
+		return {}
+	# Bauzeit: „build_time“ dehnt die Arbeit (Takte je Erbauer) aller Gebäude gleichmäßig (Mattis 25.12.2026: „Die
+	# Baugeschwindigkeit ist zu hoch“). Die Werte je Gebäude bleiben das Verhältnis untereinander.
+	var slow := float(doc.get("build_time", 1.0))
+	if slow != 1.0 and doc.get("buildings") is Dictionary:
+		for type in doc.buildings:
+			var spec: Dictionary = doc.buildings[type]
+			if int(spec.get("work", 0)) > 0:
+				spec.work = maxi(1, roundi(float(spec.work) * slow))
+	return doc
 
 
 # --- Aufbau der Welt --------------------------------------------------------------
@@ -1098,6 +1108,9 @@ func why_not(p: int, name: String, args: Array) -> String:
 			for k in [1, 2, 3]:
 				if not (args[k] is float or args[k] is int):
 					return "args"
+			# Unerkundetes Land (nie gesehen) bleibt unbebaubar; erkundet, aber gerade außer Sicht geht.
+			if not explored(p, float(args[1]), float(args[2])):
+				return "fog"
 			return why_not_place(p, str(args[0]), float(args[1]), float(args[2]), true, posmod(int(args[3]), 8))
 		"train":
 			if not Res.covers(players[p].res, islander_cost()):

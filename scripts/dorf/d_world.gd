@@ -189,6 +189,8 @@ var _ghost: Node3D
 var _ghost_mesh: MeshInstance3D
 var _ghost_ring: MeshInstance3D
 var _ghost_mat: StandardMaterial3D
+## Zeichenreihenfolge des Bau-Geists unter den durchscheinenden Dingen: nach dem Nebel (0), damit er nie verdeckt wird.
+const GHOST_PRIORITY := 10
 var _plain: StandardMaterial3D
 var _falling: Array = []
 
@@ -205,8 +207,10 @@ func build(g: DGame) -> void:
 	_build_environment()
 	_build_ground()
 	_build_nodes()
+	_veil_new = []
 	_build_far_forest()
 	_build_deco()
+	_veil_collect()
 	_build_ponds()
 	_build_animals()
 	_build_birds()
@@ -371,6 +375,8 @@ func _mm(mesh: Mesh, count: int, colors := false, custom := false, mat: Material
 	node.custom_aabb = AABB(Vector3(-game.half, -4, -game.half), Vector3(game.half * 2.0, 40, game.half * 2.0))
 	add_child(node)
 	mm.set_meta("node", node)
+	if _veil_new != null:
+		_veil_new.append(mm)
 	if mat == BiMesh.material():
 		wetter.belege(node, true)
 	return mm
@@ -447,8 +453,9 @@ func _show_stage(nd: Dictionary, stage: int) -> void:
 	_stage[id] = stage
 	# Ein Schaf mit Wolle lebt in der Tier-Bibliothek; nur geschoren zeigt es die Biom-Bibliothek.
 	var alive := str(nd.kind) == "schaf" and stage != BiProps.LEER
+	var veiled := _node_veiled.has(id)
 	for k in BiProps.STUFEN:
-		_node_set(id, k, _node_xf(nd) if k == stage and not alive else HIDDEN)
+		_node_set(id, k, _node_xf(nd) if k == stage and not alive and not veiled else HIDDEN)
 	if str(nd.kind) == "schaf":
 		_sheep_look(nd)
 
@@ -556,7 +563,7 @@ func _build_far_forest() -> void:
 		var at: Vector2 = spots[k]
 		var far :=smoothstep(game.play_r, game.half, at.length())
 		var s := 1.0 + far * 0.9 + rng.randf() * 0.45
-		mm.set_instance_transform(k, Transform3D(Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)).scaled(Vector3(s, s * 1.1, s)),
+		_put(mm, k, Transform3D(Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)).scaled(Vector3(s, s * 1.1, s)),
 			Vector3(at.x, ground(at.x, at.y) - 0.1, at.y)))
 
 
@@ -566,7 +573,7 @@ func _build_deco() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = game.seed_value + 311
 	var kinds := {"fels": "stein", "lehm": "busch", "korn": "gras", "heide": "heidekraut", "wiese": "blume", "wald": "farn"}
-	var chance := {"fels": 0.75, "lehm": 0.02, "korn": 0.9, "heide": 0.11, "wiese": 0.12, "wald": 0.07}
+	var chance := {"fels": 0.3, "lehm": 0.02, "korn": 0.9, "heide": 0.11, "wiese": 0.12, "wald": 0.07}
 	var lists := {}
 	for k in int(9000.0 * pow(game.play_r / 75.0, 2.0)):
 		var at := Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * game.play_r
@@ -595,7 +602,7 @@ func _build_deco() -> void:
 		for k in spots.size():
 			var at: Vector2 = spots[k]
 			var sc := 0.8 + rng.randf() * 0.5
-			mm.set_instance_transform(k, Transform3D(Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)).scaled(Vector3(sc, sc, sc)),
+			_put(mm, k, Transform3D(Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)).scaled(Vector3(sc, sc, sc)),
 				Vector3(at.x, ground(at.x, at.y) - 0.03, at.y)))
 	_build_rare_deco()
 	_build_biome_props()
@@ -666,14 +673,16 @@ func _sync_props() -> void:
 			if (p.at as Vector2).distance_to(Vector2(b.x, b.z)) < float(game.btype(b).radius) + float(p.r) + 0.3:
 				free = false
 				break
-		(p.node as MeshInstance3D).visible = free
+		p.free = free
+		(p.node as MeshInstance3D).visible = free and not bool(p.get("veiled", false))
 
 
 ## Seltene Fundstücke je Landschaft (nur Ansicht), mit eigenem Zufall, damit der übrige Bewuchs bleibt, wie er ist:
 ## Pilze, Totholz und junge Bäume im Wald, Findlinge im Felsland und auf der Heide, mal ein Pilz auf der Wiese.
 const RARE := {
 	"wald": [["pilz", 0.05], ["totholz", 0.025], ["jungbaum", 0.04]],
-	"fels": [["findling", 0.06]],
+	# Im Felsland sind die großen Brocken immer abbaubare Steine (Quellen); Zier-Findlinge nur auf der Heide.
+	"fels": [],
 	"heide": [["findling", 0.008]],
 	"wiese": [["pilz", 0.012]],
 	"lehm": [["totholz", 0.002]],
@@ -717,7 +726,7 @@ func _build_rare_deco() -> void:
 		for k in spots.size():
 			var at: Vector2 = spots[k]
 			var sc := 0.85 + rng.randf() * 0.35
-			mm.set_instance_transform(k, Transform3D(Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)).scaled(Vector3(sc, sc, sc)),
+			_put(mm, k, Transform3D(Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)).scaled(Vector3(sc, sc, sc)),
 				Vector3(at.x, ground(at.x, at.y) - 0.05, at.y)))
 
 
@@ -821,6 +830,7 @@ func _update_fog() -> void:
 	if _fog_img == null:
 		return
 	_fog_mat.set_shader_parameter("zeit", 0.0 if reduced else _clock)
+	_veil_update()
 	var revs: Array = []
 	for p in fog_for:
 		revs.append(int(game.seen_rev[p]) if p >= 0 and p < game.seen_rev.size() else -1)
@@ -843,6 +853,136 @@ func _update_fog() -> void:
 			_mark_sight(data, n, spot[0], float(spot[1]))
 	_fog_img.set_data(n, n, false, Image.FORMAT_RG8, data)
 	_fog_tex.update(_fog_img)
+
+
+# --- Kulisse unter dem Nebel -----------------------------------------------------
+# Bäume und hoher Bewuchs ragen sonst mit den Spitzen aus dem Nebelnetz (7,5 über dem Boden). Was in nie gesehenem
+# Land steht, bleibt deshalb ausgeblendet, bis es erkundet ist (nur Ansicht, für die Menschen an diesem Bildschirm).
+
+## Je Multimesh der Kulisse: {mm, xf (Lagen), cell (Nebelzelle je Stück), wait (noch verborgene Stücke)}.
+var _veil: Array = []
+## Quellen (Bäume, Felsen …), die gerade im unerkundeten Land verborgen sind.
+var _node_veiled := {}
+var _veil_seen: Array = []
+
+
+## Multimeshes, die gerade als Kulisse entstehen (null: keine Sammlung).
+var _veil_new = null
+
+
+## Lagen der Kulisse beim Bau (die Grafik gibt sie ohne Bildschirm nicht zurück).
+var _veil_xf := {}
+
+
+func _put(mm: MultiMesh, k: int, xf: Transform3D) -> void:
+	mm.set_instance_transform(k, xf)
+	if not _veil_xf.has(mm):
+		_veil_xf[mm] = {}
+	_veil_xf[mm][k] = xf
+
+
+## Nimmt die gesammelten Multimeshes der Kulisse auf.
+func _veil_collect() -> void:
+	var made: Array = _veil_new
+	_veil_new = null
+	for mm: MultiMesh in made:
+		var xfs: Array = []
+		var cells := PackedInt32Array()
+		var wait := PackedInt32Array()
+		var put: Dictionary = _veil_xf.get(mm, {})
+		for k in mm.visible_instance_count:
+			if not put.has(k):
+				xfs.append(Transform3D.IDENTITY)
+				cells.append(-1)
+				continue
+			var xf: Transform3D = put[k]
+			var fc := game.fog_cell(xf.origin.x, xf.origin.z)
+			xfs.append(xf)
+			cells.append(fc.y * game.fog_n + fc.x)
+			wait.append(k)
+		var cov := PackedByteArray()
+		cov.resize(xfs.size())
+		_veil.append({"mm": mm, "xf": xfs, "cell": cells, "wait": wait, "cov": cov})
+	_veil_xf = {}
+
+
+## Bewuchs und Steine unter Wegen und Häusern verschwinden und kommen zurück, wenn Weg oder Haus weichen.
+func _cover_update() -> void:
+	for e in _veil:
+		var mm: MultiMesh = e.mm
+		var cov: PackedByteArray = e.cov
+		var wait: PackedInt32Array = e.wait
+		var xfs: Array = e.xf
+		for k in xfs.size():
+			if int(e.cell[k]) < 0:
+				continue
+			var o: Vector3 = (xfs[k] as Transform3D).origin
+			var cv := 1 if _covered(Vector2(o.x, o.z)) else 0
+			if cv != cov[k]:
+				cov[k] = cv
+				if not wait.has(k):
+					mm.set_instance_transform(k, HIDDEN if cv != 0 else xfs[k])
+		e.cov = cov
+
+
+func _covered(at: Vector2) -> bool:
+	if game.paths.has(game.path_cell(at.x, at.y)):
+		return true
+	for b in game.buildings:
+		if at.distance_to(Vector2(b.x, b.z)) < float(game.btype(b).radius) + 0.3:
+			return true
+	return false
+
+
+## Ist die Nebelzelle für die Menschen an diesem Bildschirm erkundet?
+func _cell_open(cell: int) -> bool:
+	if fog_for.is_empty() or game.fog_n <= 0:
+		return true
+	for p in fog_for:
+		if p < 0 or p >= game.seen.size() or (game.seen[p] as PackedByteArray)[cell] != 0:
+			return true
+	return false
+
+
+## Blendet Kulisse und Quellen im nie gesehenen Land aus und zeigt sie, sobald es erkundet ist. Erkundetes wird nie
+## wieder unerkundet, daher prüft jede Runde nur noch, was noch verborgen ist.
+func _veil_update() -> void:
+	var revs: Array = []
+	for p in fog_for:
+		revs.append(int(game.seen_rev[p]) if p >= 0 and p < game.seen_rev.size() else -1)
+	if revs == _veil_seen:
+		return
+	_veil_seen = revs
+	for e in _veil:
+		var mm: MultiMesh = e.mm
+		var cells: PackedInt32Array = e.cell
+		var still := PackedInt32Array()
+		var cov: PackedByteArray = e.cov
+		for k in (e.wait as PackedInt32Array):
+			if _cell_open(cells[k]):
+				mm.set_instance_transform(k, HIDDEN if cov[k] != 0 else e.xf[k])
+			else:
+				mm.set_instance_transform(k, HIDDEN)
+				still.append(k)
+		e.wait = still
+	for pr in props:
+		var pc := game.fog_cell((pr.at as Vector2).x, (pr.at as Vector2).y)
+		var p_open := _cell_open(pc.y * game.fog_n + pc.x)
+		if p_open == bool(pr.get("veiled", false)):
+			pr.veiled = not p_open
+			(pr.node as MeshInstance3D).visible = p_open and bool(pr.get("free", true))
+	for nd in game.nodes:
+		var id := int(nd.id)
+		if not _stage.has(id):
+			continue
+		var fc := game.fog_cell(float(nd.x), float(nd.z))
+		var open := _cell_open(fc.y * game.fog_n + fc.x)
+		if open == _node_veiled.has(id):
+			if open:
+				_node_veiled.erase(id)
+			else:
+				_node_veiled[id] = true
+			_show_stage(nd, int(_stage[id]))
 
 
 func _mark_sight(data: PackedByteArray, n: int, at: Vector2, r: float) -> void:
@@ -1646,6 +1786,7 @@ func _sync_paths() -> void:
 	if key == _path_key:
 		return
 	_path_key = key
+	_cover_update()
 	if _paths != null:
 		_paths.queue_free()
 	_paths = Node3D.new()
@@ -2182,12 +2323,17 @@ func _build_marker() -> void:
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
 	mat.roughness = 1.0
+	# Der Geist steht immer über dem Nebel (das Nebelnetz liegt 7,5 über dem Boden und schreibt Tiefe): nach ihm
+	# gezeichnet, ohne Tiefentest, mit Rückseiten weg, damit er sich nicht selbst durchscheint.
+	mat.render_priority = GHOST_PRIORITY
+	mat.no_depth_test = true
 	var mesh := MeshInstance3D.new()
 	mesh.material_override = mat
 	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	g.add_child(mesh)
 	var ring := MeshInstance3D.new()
 	ring.material_override = glow.duplicate()
+	(ring.material_override as StandardMaterial3D).render_priority = GHOST_PRIORITY
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	g.add_child(ring)
 	_cursors.append({"marker": marker, "ghost": g, "mesh": mesh, "ring": ring, "mat": mat})

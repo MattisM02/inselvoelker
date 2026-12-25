@@ -13,8 +13,17 @@ body {
 	touch-action: none;
 }
 
+/* Die Leinwand sitzt innerhalb der Safe-Area (Notch, runde Ecken, Home-Indicator auf iPhone/iPad), sonst lägen
+   die HUD-Knöpfe an den Kanten teils darunter. Den Rand füllt der dunkle Hintergrund der Seite. Auf dem Desktop
+   sind alle Abstände 0: Die Leinwand füllt das Fenster wie vorher. Die Pixelgröße setzt tools/web/iv_start.js
+   (Godot hört auf die Größe der Leinwand). Prozent bei position: fixed = Anteil des sichtbaren Fensters. */
 #canvas {
 	display: block;
+	position: fixed;
+	top: env(safe-area-inset-top, 0px);
+	left: env(safe-area-inset-left, 0px);
+	width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+	height: calc(100% - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
 }
 
 #canvas:focus {
@@ -104,7 +113,7 @@ body {
 /* Fester Platz unten, verschiebt nichts am Ladebild. */
 #lade-datenschutz {
 	position: absolute;
-	bottom: 1.2rem;
+	bottom: calc(1.2rem + env(safe-area-inset-bottom, 0px));
 	font-size: 13px;
 	color: #8f8268;
 	text-decoration: none;
