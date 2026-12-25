@@ -1933,7 +1933,12 @@ func _units() -> void:
 	var empty := _empty_spot(Vector2(one.x, one.z))
 	check(empty != Vector2.INF, "leerer Boden im Bild")
 	var task_before := str(g.islander(int(one.id)).task)
-	click(w.screen_of(empty, 0.0))
+	# Leerer Boden wählt erst beim Loslassen ohne Ziehen ab (Ziehen zieht den Rahmen auf): ein echter Klick.
+	var ep: Vector2 = w.screen_of(empty, 0.0)
+	_mouse_ev(ep)
+	_mouse_ev(ep, MOUSE_BUTTON_LEFT, true)
+	_mouse_ev(ep, MOUSE_BUTTON_LEFT, false)
+	await frames(1)
 	eq(hud.units, [], "Klick ins Leere wählt ab")
 	eq(str(g.islander(int(one.id)).task), task_before, "Klick ins Leere schickt niemanden los")
 	# Controller: X ohne Ziel wählt alle im Kreis ums Fadenkreuz.
@@ -1957,8 +1962,11 @@ func _units() -> void:
 	# Zwei, die stehen (am Ort warten), damit das Tippen sie sicher trifft. (Der Befehl an den Baum oben schickt alle
 	# Gewählten an Bäume ringsum; zwei holen wir zurück.)
 	var back_two: Array = g.islanders.filter(func(i): return int(i.p) == 0 and not bool(i.hero) and int(i.n) == 0)
-	for i in mini(2, back_two.size()):
-		g._idle(back_two[i])
+	if back_two.size() >= 2:
+		var stand := Vector2(back_two[0].x, back_two[0].z)
+		g.cmd(0, "move", [[int(back_two[0].id), int(back_two[1].id)], stand.x, stand.y])
+		for k in 200:
+			g.step()
 	var still: Array = g.islanders.filter(func(i): return int(i.p) == 0 and str(i.task) == "idle" and str(i.st) == "idle" and not bool(i.hero))
 	check(still.size() >= 2, "zwei stehen (%d)" % still.size())
 	var a: Dictionary = still[0]
