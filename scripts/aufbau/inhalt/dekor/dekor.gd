@@ -75,6 +75,12 @@ static var ARTEN := {
 	"blumenbeet": {"name": "Blumenbeet", "r": 1.2, "gruppe": "stimmung"},  # i18n: aus
 	"laubhaufen": {"name": "Laubhaufen", "r": 1.2, "gruppe": "stimmung"},  # i18n: aus
 	"vogelscheuche": {"name": "Vogelscheuche", "r": 0.8, "gruppe": "stimmung"},  # i18n: aus
+	"hackklotz": {"name": "Hackklotz", "r": 1.2, "gruppe": "stimmung"},  # i18n: aus
+	"schubkarre": {"name": "Schubkarre", "r": 1.2, "gruppe": "stimmung"},  # i18n: aus
+	"bienenstand": {"name": "Bienenstand", "r": 1.2, "gruppe": "stimmung"},  # i18n: aus
+	"steinmann": {"name": "Steinmann", "r": 0.8, "gruppe": "stimmung"},  # i18n: aus
+	"futterraufe": {"name": "Futterraufe", "r": 1.2, "gruppe": "stimmung"},  # i18n: aus
+	"kuerbisbeet": {"name": "Kürbisbeet", "r": 1.2, "gruppe": "stimmung"},  # i18n: aus
 }
 
 ## Lichtpunkt je leuchtendem Teil (im Bezug des Teils). Der Aufbau setzt dort abends ein OmniLight3D.
@@ -86,12 +92,12 @@ const LICHT := {
 
 ## Beiwerk, das zu einer Landschaft passt (zum Verstreuen).
 const BIOM_DEKO := {
-	"wiese": ["deko_wiese", "blumenbeet", "bank", "pflanzkuebel"],
-	"wald": ["deko_wald", "laubhaufen", "holzstapel"],
-	"fels": ["deko_fels", "lesesteine"],
-	"lehm": ["deko_lehm", "lesesteine"],
-	"korn": ["deko_korn", "vogelscheuche", "heuhaufen", "flechtzaun"],
-	"heide": ["deko_heide", "flechtzaun"],
+	"wiese": ["deko_wiese", "blumenbeet", "bank", "pflanzkuebel", "bienenstand", "schubkarre"],
+	"wald": ["deko_wald", "laubhaufen", "holzstapel", "hackklotz"],
+	"fels": ["deko_fels", "lesesteine", "steinmann"],
+	"lehm": ["deko_lehm", "lesesteine", "steinmann"],
+	"korn": ["deko_korn", "vogelscheuche", "heuhaufen", "flechtzaun", "kuerbisbeet", "schubkarre"],
+	"heide": ["deko_heide", "flechtzaun", "futterraufe", "bienenstand"],
 }
 
 ## Grundstellung der Wegformen als Anschlüsse [−X, +Z, +X, −Z]; eine Vierteldrehung schiebt um eine Stelle.
@@ -224,6 +230,18 @@ static func _bauen(typ: String, farbe: Color) -> Dictionary:
 			Stimmung.laubhaufen(b)
 		"vogelscheuche":
 			Stimmung.vogelscheuche(b)
+		"hackklotz":
+			Stimmung.hackklotz(b)
+		"schubkarre":
+			Stimmung.schubkarre(b)
+		"bienenstand":
+			Stimmung.bienenstand(b)
+		"steinmann":
+			Stimmung.steinmann(b)
+		"futterraufe":
+			Stimmung.futterraufe(b)
+		"kuerbisbeet":
+			Stimmung.kuerbisbeet(b)
 		"deko":
 			Stimmung.biom(b, teile[1] if teile.size() > 1 else "wiese")
 		_:
