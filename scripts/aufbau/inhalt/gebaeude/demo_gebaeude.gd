@@ -4,7 +4,7 @@ extends Node3D
 ## Tasten 1–9 wechseln die Ansicht.
 ## Aufruf: godot --path . --audio-driver Dummy --screen 1 res://scenes/aufbau/demo_gebaeude.tscn
 ## Vorschaubilder (Beschriftung als Streifen unter dem Bild): … --resolution 1600x900 -- --shots=<ordner>
-## Ein Bild je Gebäude (fertig, schräg von vorn): … -- --einzeln=<ordner> [--typen=kornspeicher,ziegelei]
+## Ein Bild je Gebäude (fertig, schräg von vorn): … -- --einzeln=<ordner> [--typen=kornspeicher,ziegelei] [--nah=0.5]
 
 const Gebaeude = preload("res://scripts/aufbau/inhalt/gebaeude/gebaeude.gd")
 const Kit = preload("res://scripts/aufbau/inhalt/gebaeude/g_kit.gd")
@@ -29,6 +29,8 @@ var kamera: Camera3D
 var _schnitt_mats: Array = []
 ## Typ -> x in der Reihe (für die Einzelbilder).
 var _orte := {}
+## Einzelbilder: Abstand der Kamera als Anteil (0.5 = doppelt so nah).
+var _nah := 1.0
 var _zeit := 0.0
 
 
@@ -51,6 +53,8 @@ func _ready() -> void:
 			for t in OS.get_cmdline_user_args():
 				if t.begins_with("--typen="):
 					typen = Array(t.get_slice("=", 1).split(","))
+				elif t.begins_with("--nah="):
+					_nah = float(t.get_slice("=", 1))
 			_einzelbilder.call_deferred(a.get_slice("=", 1), typen)
 
 
@@ -310,6 +314,6 @@ func _einzelbilder(ordner: String, typen: Array) -> void:
 		var hoch := Gebaeude.hoehe(typ, Gebaeude.VOELKER.handelsliga)
 		# Die ganze Kugel um den Bau muss ins Bild.
 		var kugel := Vector2(r + 0.6, hoch * 0.5).length()
-		_blick(Vector3(_orte[typ], 0, -REIHE), 0.0, 0.0, 0.55, hoch * 0.45, 24.0, kugel / sin(deg_to_rad(kamera.fov * 0.5)))
+		_blick(Vector3(_orte[typ], 0, -REIHE), 0.0, 0.0, 0.55, hoch * 0.45, 24.0, _nah * kugel / sin(deg_to_rad(kamera.fov * 0.5)))
 		await _speichern("%s/%s.png" % [ordner, typ], "%s  ·  %d Dreiecke" % [Gebaeude.name_von(typ), mesh.surface_get_array_len(0) / 3])  # i18n: aus
 	get_tree().quit()

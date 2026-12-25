@@ -60,8 +60,6 @@ static func kaserne(b: Kit) -> void:
 	b.haus(3.6, 2.3, 2.7, 1.5, {"sockel": 0.3, "fachwerk": true, "tuer": -0.3, "tor": 1.2, "fenster": [-1.3, 0.9], "fenster_y": 2.45})
 	if b.fertig():
 		b.kasten(Vector3(3.64, 1.3, 2.34), 0, 0.95, 0, b.s.stein.darkened(0.05))
-		b.kasten(Vector3(1.4, 1.85, 0.1), -0.3, 1.22, 1.18, b.s.holz)
-		b.kasten(Vector3(1.2, 1.7, 0.14), -0.3, 1.15, 1.18, b.s.holz.darkened(0.28))
 		# Banner in Volksfarbe neben dem Tor.
 		for sx in [-1.25, 0.65]:
 			b.kasten(Vector3(0.4, 0.9, 0.05), sx, 1.25, 1.2, b.s.akzent)
@@ -75,7 +73,7 @@ static func kaserne(b: Kit) -> void:
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			b.kasten(Vector3(0.4, 0.4, 0.4), 1.5 + sx * 0.58, 4.85, -0.9 + sz * 0.58, b.s.stein.darkened(0.06))
-	b.walze(0.0, 0.85, 1.0, 1.5, 5.2, -0.9, b.s.dach, 4, Vector3(0, PI * 0.25, 0))
+	b.kegeldach(0.85, 1.0, 1.5, 5.2, -0.9, b.s.dach, 4, Vector3(0, PI * 0.25, 0))
 	b.fahne(1.5, 5.5, -0.9, 1.5)
 	b.kasten(Vector3(0.3, 0.5, 0.1), 1.5, 3.4, -0.24, Kit.DUNKEL)
 	b.deko = true
@@ -104,16 +102,46 @@ static func wachturm(b: Kit) -> void:
 			b.kasten(Vector3(0.12, 0.8, 0.12), sx * 0.95, 3.85, sz * 0.95, b.s.holz, Vector3(sz * 0.6, 0, -sx * 0.6))
 	b.kasten(Vector3(0.7, 1.2, 0.1), 0, 0.6, 1.0, b.s.holz.darkened(0.28))
 	b.kasten(Vector3(0.3, 0.45, 0.1), 0, 2.9, 0.8, Kit.DUNKEL)
+	if b.fertig():
+		# Steinlagen und hellere Ecksteine am Sockel, Türrahmen mit Bändern, Bretterfugen am Schaft, Fensterrahmen.
+		for k in 3:
+			b.kasten(Vector3(2.03, 0.04, 2.03), 0, 0.36 + 0.35 * k, 0, b.s.stein.darkened(0.2))
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				for k in 2:
+					b.kasten(Vector3(0.34, 0.3, 0.34), sx * 0.86, 0.2 + 0.7 * k, sz * 0.86, b.s.stein.lightened(0.08))
+			b.kasten(Vector3(0.1, 1.3, 0.12), sx * 0.4, 0.65, 1.0, b.s.holz)
+			b.kasten(Vector3(0.06, 0.55, 0.12), sx * 0.18, 2.9, 0.8, b.s.holz)
+		b.kasten(Vector3(0.9, 0.12, 0.14), 0, 1.3, 1.0, b.s.holz.lightened(0.08))
+		for t in [0.35, 0.9]:
+			b.kasten(Vector3(0.66, 0.06, 0.12), 0, t, 1.0, Kit.EISEN.darkened(0.12))
+		b.kasten(Vector3(0.46, 0.06, 0.14), 0, 2.64, 0.8, b.s.holz.lightened(0.14))
+		for k in 5:
+			var o := -0.54 + 0.27 * k
+			b.kasten(Vector3(0.03, 2.56, 1.63), o, 2.8, 0, b.s.planke.darkened(0.18))
+			b.kasten(Vector3(1.63, 2.56, 0.03), 0, 2.8, o, b.s.planke.darkened(0.18))
+		b.kasten(Vector3(1.66, 0.1, 1.66), 0, 2.8, 0, b.s.holz)
 	b.kasten(Vector3(2.5, 0.16, 2.5), 0, 4.2, 0, b.s.holz)
 	# Brüstung aus Brettern rundum, Band in Volksfarbe.
 	for sd in [-1.0, 1.0]:
 		b.kasten(Vector3(2.5, 0.55, 0.12), 0, 4.55, sd * 1.19, b.s.planke.lightened(0.05))
 		b.kasten(Vector3(0.12, 0.55, 2.5), sd * 1.19, 4.55, 0, b.s.planke)
 	b.kasten(Vector3(2.56, 0.12, 2.56), 0, 4.34, 0, b.s.akzent)
+	if b.fertig():
+		# Handlauf und Brettfugen der Brüstung, Balkenköpfe unter der Plattform.
+		for sd in [-1.0, 1.0]:
+			b.kasten(Vector3(2.62, 0.07, 0.2), 0, 4.86, sd * 1.19, b.s.holz)
+			b.kasten(Vector3(0.2, 0.07, 2.62), sd * 1.19, 4.86, 0, b.s.holz)
+			for k in 7:
+				var o := -0.96 + 0.32 * k
+				b.kasten(Vector3(0.03, 0.5, 0.14), o, 4.56, sd * 1.19, b.s.planke.darkened(0.2))
+				b.kasten(Vector3(0.14, 0.5, 0.03), sd * 1.19, 4.56, o, b.s.planke.darkened(0.2))
+			for k in 4:
+				b.kasten(Vector3(0.12, 0.12, 0.3), -0.9 + 0.6 * k, 4.08, sd * 1.2, b.s.holz.lightened(0.1))
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			b.kasten(Vector3(0.14, 1.6, 0.14), sx * 1.05, 5.4, sz * 1.05, b.s.holz)
-	b.walze(0.0, 1.9, 1.4, 0, 6.6, 0, b.s.dach, 4, Vector3(0, PI * 0.25, 0))
+	b.kegeldach(1.9, 1.4, 0, 6.6, 0, b.s.dach, 4, Vector3(0, PI * 0.25, 0))
 	b.fahne(0, 7.0, 0, 1.2)
 	b.deko = true
 	# Leiter an der linken Seite bis zur Plattform.
@@ -158,6 +186,13 @@ static func palisadentor(b: Kit) -> void:
 		b.kasten(Vector3(0.82, 2.2, 0.12), sx * 0.44, 1.15, 0.05, b.s.planke)
 		b.kasten(Vector3(0.82, 0.14, 0.16), sx * 0.44, 1.7, 0.05, Kit.EISEN)
 		b.kasten(Vector3(0.82, 0.14, 0.16), sx * 0.44, 0.6, 0.05, Kit.EISEN)
+		if b.fertig():
+			b.kasten(Vector3(0.08, 1.2, 0.14), sx * 0.44, 1.15, 0.06, b.s.planke.darkened(0.2), Vector3(0, 0, sx * 0.62))
+			for k in 3:
+				b.kasten(Vector3(0.02, 2.2, 0.13), sx * (0.2 + 0.2 * k), 1.15, 0.05, b.s.planke.darkened(0.25))
+			b.kugel(0.06, sx * 0.14, 1.2, 0.15, Kit.EISEN.darkened(0.2), Vector3.ONE, 5, 2)
+			# Kopfband zwischen Pfosten und Sturz.
+			b.kasten(Vector3(0.16, 0.7, 0.3), sx * 0.75, 3.0, 0, b.s.holz.lightened(0.06), Vector3(0, 0, sx * 0.78))
 	b.kasten(Vector3(2.7, 0.3, 0.5), 0, 3.4, 0, b.s.holz)
 	b.kasten(Vector3(2.9, 0.12, 1.0), 0, 3.6, -0.1, b.s.planke.darkened(0.08))
 	b.kasten(Vector3(2.9, 0.5, 0.1), 0, 3.9, 0.36, b.s.planke)
