@@ -51,7 +51,7 @@ const KtArt = preload("res://scripts/ui/kt_art.gd")
 const WebEnv = preload("res://scripts/platform/web_env.gd")
 const TouchScale = preload("res://scripts/ui/touch_scale.gd")
 
-## Alle Einträge; „Fortsetzen“ (Mattis 24.12.2026: lädt die jüngste Partie direkt) und „Spiel laden“ nur mit Spielständen, „Testpartie“ nur mit --dev (items()).
+## Alle Einträge; „Fortsetzen“ (Mattis 24.12.2026: lädt die jüngste Partie direkt) und „Spiel laden“ nur mit Spielständen, „Testpartie“ nur mit --dev (items()). „Aufbau (Vorschau)“ steht immer da (Mattis 25.12.2026).
 ## Einträge mit "pair" stehen nebeneinander in der letzten Zeile.
 const ITEMS: Array = [
 	{"id": "continue", "text": "Fortsetzen"},
@@ -127,7 +127,7 @@ static func items() -> Array:
 	return ITEMS.filter(func(it):
 		if it.id == "continue":
 			return resume
-		if it.id == "test" or it.id == "aufbau":
+		if it.id == "test":
 			return dev
 		if it.id == "load":
 			return has_saves
@@ -422,7 +422,7 @@ func _on_main_choice(id: String) -> void:
 		"test":
 			_show_test()
 		"aufbau":
-			# Dritter Modus als Vorschau (nur mit --dev): Aufbau NEU, ein Dorf in Bodenperspektive (scripts/dorf).
+			# Dritter Modus als Vorschau: Aufbau NEU, ein Dorf in Bodenperspektive (scripts/dorf).
 			# Der alte Brett-Aufbau bleibt bis zur Ablösung nur noch über „Online hosten“ erreichbar.
 			_show_dorf()
 		"load":
