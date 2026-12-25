@@ -136,14 +136,14 @@ func _ready() -> void:
 		SaveSlots.delete(sl)
 	_main.saves_dir = _save_dir
 	add_child(_main)
-	# Hauptmenü (Neues Spiel, Anleitung, Optionen | Spiel beenden) -> Optionen durchblättern -> Tutorial komplett
+	# Hauptmenü (Neues Spiel, Anleitung, Aufbau (Vorschau), Optionen | Spiel beenden) -> Optionen durchblättern -> Tutorial komplett
 	# -> Neues Spiel -> Lobby (Gerät ist schon beigetreten): B verlässt den Platz, B zurück ins Menü -> Neues Spiel.
 	_lobby_script.append_array([
 		"wait:menu", "shot:menu",
 		&"up", &"accept", "check:options_open", "shot:options",
 		&"right", &"left", &"down", &"down", &"accept", &"accept", &"down", &"right", &"left", &"back",
 		"check:options_closed",
-		&"up", &"accept", "wait:tutorial", "tutorial",
+		&"up", &"up", &"accept", "wait:tutorial", "tutorial",
 		"wait:menu", &"accept", &"accept", "wait:lobby", &"back", &"back", "wait:menu", &"accept",
 	])
 	# Brettgröße wählt die Tafel „Neues Spiel“ (Mattis 22.12.2026): sie steht auf „Weiter“, zwei Zeilen höher
