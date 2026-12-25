@@ -67,4 +67,15 @@ func _run() -> void:
 	for kind in g.troop_kinds():
 		scr.hud.troop = kind
 		await _shot("kaserne_" + kind)
+	# Zwei Rekruten in der Ausbildung (einer halb, einer fast fertig): Balken im Profil.
+	for f in [0.45, 0.85]:
+		var r: Dictionary = g._add_islander(0, g._hall(0))
+		r.task = "drill"
+		r.kind = "wache"
+		r.tk = "b"
+		r.t = int(kas.id)
+		r.st = "work"
+		r.w = int(round(float(g.unit_of(r).drill) * f))
+	scr.hud.troop = "wache"
+	await _shot("kaserne_ausbildung")
 	get_tree().quit(0)

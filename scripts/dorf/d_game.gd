@@ -1665,6 +1665,26 @@ func _craft(isl: Dictionary) -> void:
 		event.emit("forged", {"p": p, "b": int(b.id)})
 
 
+## Wie weit die Ausbildungen an diesem Gebäude sind (je 0..1, die weiteste zuerst): am Dorfplatz die Neuen in der
+## Warteschlange, an der Kaserne die Rekruten (wer noch hingeht, steht bei 0). Nur Anzeige.
+func training(b: Dictionary) -> Array:
+	var out: Array = []
+	if b.is_empty():
+		return out
+	if int(b.get("queue", 0)) > 0:
+		var full := maxf(1.0, float(cfg.islander.train_ticks))
+		out.append(clampf(1.0 - float(b.train) / full, 0.0, 1.0))
+		for k in int(b.queue) - 1:
+			out.append(0.0)
+	for isl in islanders:
+		if str(isl.task) == "drill" and int(isl.t) == int(b.id):
+			var need := maxi(1, roundi(float(unit_of(isl).drill) * speed_of(int(isl.p), "drill")))
+			out.append(clampf(float(isl.w) / float(need), 0.0, 1.0) if str(isl.st) == "work" else 0.0)
+	out.sort()
+	out.reverse()
+	return out
+
+
 ## Ausbildung: zur Kaserne gehen, üben, dann ist der Insulaner Wächter.
 func _drill(isl: Dictionary) -> void:
 	var b := building(int(isl.t))

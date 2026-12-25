@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1871,3 +1871,36 @@ func _test_village_clear() -> void:
 	check(spots_at.call(far + Vector2(9, 7)), "auch etwas daneben")
 	eq(int(h2.p), 0, "eigenes Haus")
 	eq(int(b.p), 0, "eigenes Lager")
+
+
+## Ausbildung sichtbar: training() steigt am Dorfplatz und an der Kaserne von 0 bis fast 1.
+func _test_training_bar() -> void:
+	var g := _new()
+	var hall: Dictionary = g._hall(0)
+	eq(g.training(hall).size(), 0, "ohne Ausbildung keine Balken")
+	g.players[0].res = [0, 0, 20, 20, 0]
+	g._add_building("huette", 0, hall.x - 12.0, hall.z, 0, true)
+	check(g.cmd(0, "train", []), "erster Neuer")
+	check(g.cmd(0, "train", []), "zweiter Neuer")
+	eq(g.training(hall).size(), 2, "zwei Neue in der Schlange: zwei Balken")
+	for k in int(_cfg.islander.train_ticks) / 2:
+		g.step()
+	var t: Array = g.training(hall)
+	check(float(t[0]) > 0.4 and float(t[0]) < 0.6, "Dorfplatz: halb fertig (%.2f)" % float(t[0]))
+	eq(float(t[1]), 0.0, "der zweite wartet noch")
+	# Kaserne: ein Rekrut übt, sein Balken wächst.
+	var kas := g._add_building("kaserne", 0, hall.x + 12.0, hall.z, 0, true)
+	g.players[0].arms = 5
+	check(g.cmd(0, "enlist", []), "Rekrut angeworben")
+	var before: float = -1.0
+	var grew := false
+	for k in 400:
+		g.step()
+		var tk: Array = g.training(kas)
+		if tk.is_empty():
+			break
+		if float(tk[0]) > before and before > 0.0:
+			grew = true
+		before = float(tk[0])
+	check(grew, "Kaserne: der Balken wächst beim Üben")
+	eq(g.training(kas).size(), 0, "nach der Ausbildung kein Balken mehr")

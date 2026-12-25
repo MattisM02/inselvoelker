@@ -1385,6 +1385,12 @@ func _profile() -> void:
 			draw_rect(hbar, Color(0.05, 0.04, 0.02, 0.55))
 			draw_rect(Rect2(hbar.position, Vector2(hbar.size.x * clampf(float(b.get("hp", hp_max)) / float(hp_max), 0.0, 1.0), hbar.size.y)), UITheme.GOLD_LIGHT)
 			x += 176.0
+	# Ausbildung (Dorfplatz: Neue, Kaserne: Rekruten): je ein Balken unter der Zeile, der weiteste zuerst.
+	var trains: Array = game.training(b) if bool(b.done) else []
+	for k in mini(trains.size(), 4):
+		var tb := Rect2(p.position.x + 16.0 + k * 68.0, y + 10.0, 60.0, 5.0)
+		draw_rect(tb, Color(0.05, 0.04, 0.02, 0.55))
+		draw_rect(Rect2(tb.position, Vector2(tb.size.x * float(trains[k]), tb.size.y)), UITheme.GOLD_LIGHT)
 	var total := game.slots_at("b", int(b.id))
 	var busy := game.workers_at("b", int(b.id), me)
 	for k in total:
