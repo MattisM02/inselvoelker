@@ -315,7 +315,7 @@ func _split() -> void:
 	var w := floorf(full.x * 0.5) - 2.0
 	var n := hud.slots.size()
 	var bar := n * DHud.SLOT.x + (n - 1) * DHud.SLOT_GAP + 40.0
-	var top := DHud.WAPPEN.end.x + 8.0 + (game.players.size() - 1) * (DHud.NACHBAR.x + 8.0) + 14.0
+	var top := DHud.WAPPEN.end.x + 8.0 + DHud.MAP + 14.0
 	# Die Tafeln über der Leiste stehen mittig und lassen rechts die Fingerknöpfe frei.
 	var panels := maxf(hud.bm_panel().size.x, hud.pal_panel().size.x) + 2.0 * (20.0 + 3.0 * DHud.FINGER_BTN.x + 2.0 * 10.0)
 	var need := maxf(maxf(bar, top), panels)
@@ -1631,6 +1631,8 @@ func _on_game_event(kind: String, data: Dictionary) -> void:
 	match kind:
 		"gone":
 			world.fell(int(data.node))
+			world.sync()
+		"regrow":
 			world.sync()
 		"built", "canceled", "upgraded", "razed":
 			world.sync()

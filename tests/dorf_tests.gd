@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_wall_line",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_wall_line", "_test_chimney_smoke", "_test_regrow",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1973,8 +1973,8 @@ func _test_raid_intercept() -> void:
 ## Mattis 25.12.2026: Jedes Schaf taugt als Ziel; mehrere Gewählte an ein Schaf verteilen sich auf die Schafe ringsum.
 func _test_sheep_spread() -> void:
 	var g := _new()
-	# 20 je Schaf in dorf.json, mit node_scale 0,6 (Wirtschaft knapper) 12.
-	eq(int(g.cfg.nodes.schaf.amount), 12, "ein Schaf gibt 12 Wolle")
+	# 20 je Schaf in dorf.json, mit node_scale 0,8 (Wolle war knapp) 16.
+	eq(int(g.cfg.nodes.schaf.amount), 16, "ein Schaf gibt 16 Wolle")
 	# Eine Herde: das Schaf mit den meisten Nachbarn.
 	var herd: Array = []
 	for nd in g.nodes:
@@ -2166,3 +2166,78 @@ func _test_wall_line() -> void:
 	h._add_building("palisade", 0, float(gl[0].x), float(gl[0].z), 0, true)
 	h._add_building("palisadentor", 0, float(gl[1].x), float(gl[1].z), 0, true)
 	check(h.wall_joints().filter(func(q): return Vector2(q.x, q.z).distance_to(a + Vector2(4, 0)) < 0.1).is_empty(), "am Tor kein Pfeiler")
+
+
+## Rauch steigt aus dem Kaminkopf, nicht aus dem Dach (Mattis 25.12.2026): Der Rauchpunkt jedes Hauses mit Kamin
+## liegt dicht über den Tonrohren seines Modells (ein Eckpunkt keine 0,55 m entfernt; die Esse der Schmiede ist breit) und oben am Haus.
+func _test_chimney_smoke() -> void:
+	var _GB = load("res://scripts/aufbau/inhalt/gebaeude/gebaeude.gd")
+	for typ in ["huette", "wohnhaus_mittel", "wohnhaus_gross", "schmiede", "bergwerk", "werkstatt", "jaegerhuette", "heilerhaus", "ziegelei"]:
+		var at: Vector3 = _GB.rauch(typ)
+		if not check(at != Vector3.ZERO, "%s hat einen Rauchpunkt" % typ):
+			continue
+		var mesh: Mesh = _GB.mesh(typ, Color.WHITE)
+		var best := INF
+		for si in mesh.get_surface_count():
+			for v in mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]:
+				best = minf(best, (v as Vector3).distance_to(at))
+		check(best < 0.55, "%s: Rauch am Kaminkopf (%.2f m)" % [typ, best])
+		check(at.y > mesh.get_aabb().end.y * 0.6, "%s: Rauch oben am Haus" % typ)
+	eq(_GB.rauch("ziegelei"), Vector3(-1.15, 4.9, -0.5), "Ziegelei unverändert")
+	eq(_GB.rauch("lager"), Vector3.ZERO, "ohne Kamin kein Rauch")
+	# Der alte Punkt der Hütte lag im Dach.
+	var old := Vector3(0.8, 3.0, -0.5)
+	check(_GB.rauch("huette").distance_to(old) > 1.0, "Hütte: nicht mehr mitten im Dach")
+
+
+## Quellen kommen nach (Mattis 25.12.2026: nach 20 Minuten war rund ums Dorf alles leer): Eine leere Quelle wächst
+## nach „regrow“ Takten an derselben Stelle voll nach, nicht unter einem Haus; die Kosten bleiben, wie sie sind.
+func _test_regrow() -> void:
+	var g := _new()
+	var st: Vector2 = g.players[0].start
+	for kind in ["tree", "clay", "rock"]:
+		var nd: Dictionary = {}
+		var best := INF
+		for o in g.nodes:
+			var d := Vector2(o.x, o.z).distance_to(st)
+			if str(o.kind) == kind and d < best:
+				best = d
+				nd = o
+		if not check(not nd.is_empty(), "%s in der Welt" % kind):
+			continue
+		var wait := int(g.cfg.regrow[kind])
+		nd.left = 0
+		nd.dry = g.tick
+		var seen := []
+		var cb := func(k, d): if k == "regrow": seen.append(int(d.node))
+		g.event.connect(cb)
+		for k in wait - DGame.REGROW_EVERY:
+			g.step()
+		eq(int(nd.left), 0, "%s: vor der Zeit noch leer" % kind)
+		for k in DGame.REGROW_EVERY * 2:
+			g.step()
+		eq(int(nd.left), int(g.cfg.nodes[kind].amount), "%s wächst nach %d Takten an derselben Stelle nach" % [kind, wait])
+		check(int(nd.id) in seen, "%s: die Welt erfährt es" % kind)
+		g.event.disconnect(cb)
+	# Unter einem Haus wächst nichts nach.
+	var tree: Dictionary = g.nodes.filter(func(o): return str(o.kind) == "tree")[0]
+	tree.left = 0
+	tree.dry = g.tick
+	g._add_building("lager", 0, float(tree.x), float(tree.z), 0, true)
+	check(not g.regrow_free(tree), "unter dem Lager ist kein Platz")
+	for k in int(g.cfg.regrow.tree) + 100:
+		g.step()
+	eq(int(tree.left), 0, "unter dem Lager wächst kein Baum")
+	# Nach dem Laden zählt die Wartezeit weiter.
+	var h := _new()
+	h.nodes[0].left = 0
+	h.nodes[0].dry = 5
+	var back := DGame.new()
+	check(back.from_dict(_cfg, JSON.parse_string(JSON.stringify(h.to_dict()))), "Stand geladen")
+	eq(int(back.nodes[0].dry), 5, "Wartezeit übersteht den Spielstand")
+	# Lehm und Fels geben mehr her, Holz nicht; die Kosten bleiben teuer.
+	eq(int(g.cfg.nodes.clay.amount), 42, "Lehm: 42 je Grube")
+	eq(int(g.cfg.nodes.rock.amount), 39, "Fels: 39 je Brocken")
+	eq(int(g.cfg.nodes.tree.amount), 7, "Baum: 7 Holz")
+	eq(int(g.cfg.nodes.schaf.amount), 16, "Schaf: 16 Wolle")
+	eq(g.cfg.buildings.huette.cost, {"wood": 9, "brick": 5}, "Hütte kostet weiter 9 Holz, 5 Lehm")
