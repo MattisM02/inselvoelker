@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_towers",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -2124,3 +2124,70 @@ func _test_no_jitter() -> void:
 				if walked > 2.0 and (h[-1] as Vector2).distance_to(h[0]) < walked * 0.25:
 					bad += 1
 	eq(bad, 0, "im dichten Dorf zappelt niemand")
+
+
+## Türme (Mattis 25.12.2026): Sie schießen selbst auf Räubertrupps in Reichweite, je Stufe weiter, stärker und
+## schneller; der Ausbau ist teuer. Eine Mauer lässt sich zu einem Turm aufwerten.
+func _test_towers() -> void:
+	var g := _wild(1, "mittel")
+	var c: Dictionary = g.camps[0]
+	c.men = 4
+	c.next = g.tick + 100000
+	var at: Vector2 = g.players[0].start + Vector2(12, 0)
+	var tw := g._add_building("steinturm", 0, at.x, at.y, 0, true)
+	var st := g.tower_stats(tw)
+	c.pt = 0
+	c.pb = false
+	c.px = at.x + float(st.range) - 1.0
+	c.pz = at.y
+	c.pm = 2
+	c.php = 1000
+	var shots := []
+	var cb := func(k, d): if k == "tower_shot": shots.append(d)
+	g.event.connect(cb)
+	for k in int(st.reload):
+		g.tick += 1
+		g._towers_shoot()
+	eq(shots.size(), 1, "ein Schuss je Nachladezeit")
+	eq(int(c.php), 1000 - int(st.dmg), "der Schuss trifft mit dmg")
+	# Außer Reichweite: kein Schuss.
+	c.px = at.x + float(st.range) + 3.0
+	shots.clear()
+	for k in int(st.reload) * 2:
+		g.tick += 1
+		g._towers_shoot()
+	eq(shots.size(), 0, "außer Reichweite schießt er nicht")
+	# Stufen: weiter, stärker, schneller – und teuer.
+	var base := g.cost_of("steinturm")
+	eq(g.upgrade_cost(tw)[1], ceili(int(base[1]) * 2.5), "Stufe 2 kostet das Zweieinhalbfache")
+	g.players[0].res = [999, 999, 999, 999, 999]
+	check(g.cmd(0, "upgrade", [int(tw.id)]), "Turm ausgebaut")
+	var st2 := g.tower_stats(tw)
+	check(float(st2.range) > float(st.range) and int(st2.dmg) > int(st.dmg) and int(st2.reload) < int(st.reload), "Stufe 2: weiter, stärker, schneller")
+	eq(g.upgrade_cost(tw)[1], ceili(int(base[1]) * 4.0), "Stufe 3 kostet das Vierfache")
+	check(g.cmd(0, "upgrade", [int(tw.id)]), "Stufe 3")
+	eq(g.max_level("steinturm"), 3, "drei Stufen")
+	# Zerschießt er den Trupp, ist er zerschlagen.
+	c.px = at.x + 4.0
+	c.php = 1
+	var men0 := int(c.men)
+	for k in 40:
+		g.tick += 1
+		g._towers_shoot()
+	eq(int(c.pt), -1, "Trupp zerschlagen")
+	check(int(c.men) < men0, "das Lager verliert die Männer")
+	g.event.disconnect(cb)
+	# Mauer → Turm.
+	var h := _new()
+	h.players[0].res = [99, 99, 99, 99, 99]
+	var wp: Vector2 = h.players[0].start + Vector2(14, 6)
+	var wall := h._add_building("palisade", 0, wp.x, wp.y, 2, true)
+	var gate := h._add_building("palisadentor", 0, wp.x + 10.0, wp.y, 0, true)
+	eq(h.why_not(0, "tower", [int(gate.id), "wachturm"]), "nothing", "ein Tor wird kein Turm")
+	eq(h.why_not(0, "tower", [int(wall.id), "lager"]), "type", "nur Türme")
+	var wood0 := int(h.players[0].res[0])
+	check(h.cmd(0, "tower", [int(wall.id), "wachturm"]), "Mauer wird Turm")
+	check(h.building(int(wall.id)).is_empty(), "der Abschnitt ist weg")
+	var nt: Array = h.buildings.filter(func(b): return str(b.type) == "wachturm" and Vector2(b.x, b.z).distance_to(wp) < 0.01)
+	check(nt.size() == 1 and not bool(nt[0].done), "an seiner Stelle die Baustelle des Turms")
+	eq(int(h.players[0].res[0]), wood0 - int(h.cost_of("wachturm")[0]), "bezahlt: der Turm")

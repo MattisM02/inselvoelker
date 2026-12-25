@@ -1302,6 +1302,12 @@ func _choose_prof(k: int) -> void:
 			if _cmd("upgrade", [int(b.id)]):
 				world.sync()
 				Audio.play("ui_confirm")
+		"tower":
+			# Mauer → Turm: der Abschnitt weicht, an seiner Stelle entsteht die Baustelle des Turms.
+			if _cmd("tower", [int(b.id), hud.tower_of(b)]):
+				_deselect()
+				world.sync()
+				Audio.play("ui_confirm")
 		"enlist":
 			_cmd("enlist", hud.enlist_args())
 		"troop":
@@ -1573,6 +1579,10 @@ func _on_game_event(kind: String, data: Dictionary) -> void:
 		"raided":
 			if _mine_p(int(data.p)):
 				ton.melde("rueckzug", {"p": int(data.p)})
+		"tower_shot":
+			var tb := game.building(int(data.b))
+			if not tb.is_empty():
+				world.tower_arrow(tb, Vector2(float(data.x), float(data.z)))
 		"raid_repelled", "raid_broken":
 			# Abgewehrt am Dorf oder unterwegs gestellt und zerschlagen.
 			if _mine_p(int(data.p)):
