@@ -1,5 +1,6 @@
 extends RefCounted
-## Insekten der Tier-Bibliothek: Schmetterling, Weißling, Biene, Libelle. Bewusst größer als in echt,
+## Insekten der Tier-Bibliothek: Schmetterling, Weißling, Zitronenfalter, Bläuling, Biene, Hummel, Libelle.
+## Bewusst größer als in echt,
 ## damit man sie aus der Höhe der Aufbau-Kamera noch sieht.
 ## Ein Körperbau, ein Satz Tätigkeiten; jede Art ist eine Zeile Maße und Farben (ARTEN).
 ## Die Flügel sind flach ausgebreitet gebaut; Flügel z = Schlag (links +, rechts -).
@@ -39,6 +40,17 @@ const GRUND := {
 const ARTEN := {
 	"schmetterling": {},
 	"weissling": {"fluegel_f": Color("#f3ecdc"), "rand_f": Color("#8f8a80"), "flug": 1.0},
+	"zitronenfalter": {"fluegel_f": Color("#e8d86a"), "rand_f": Color("#c9b84e"), "flug": 1.0},
+	"blaeuling": {
+		"lang": 0.06, "dick": 0.009, "fluegel": Vector2(0.075, 0.065), "hinter": Vector2(0.058, 0.058),
+		"fluegel_f": Color("#8fa9d9"), "rand_f": Color("#5a6f9a"), "flug": 0.8, "wackel": 0.2,
+	},
+	"hummel": {
+		"lang": 0.095, "dick": 0.034, "fluegel": Vector2(0.065, 0.036), "hinter": null, "weite": 0.7, "schlag": 46.0,
+		"flug": 1.5, "flughoehe": Vector2(0.25, 0.7), "rast": Vector2(1.5, 3.5), "sitzt": 0.6, "wackel": 0.1,
+		"leib": Color("#3a2e27"), "streifen": Color("#e2b23c"), "fluegel_f": Color("#e8eef0"),
+		"rand_f": Color("#cfd8dc"), "scheu": 0.8,
+	},
 	"biene": {
 		"lang": 0.07, "dick": 0.022, "fluegel": Vector2(0.055, 0.032), "hinter": null, "weite": 0.75, "schlag": 60.0,
 		"flug": 2.2, "flughoehe": Vector2(0.3, 0.8), "rast": Vector2(1.0, 2.5), "sitzt": 0.5, "wackel": 0.06,

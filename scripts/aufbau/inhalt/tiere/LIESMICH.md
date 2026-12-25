@@ -2,16 +2,17 @@
 
 Wild, Vögel, Insekten und Hoftiere aus dem Code: Low Poly, flache Flächen, Farbe je Ecke, keine Texturen, keine Konturen.
 Eigenständig; ändert keine Spiel-Datei. Vom Rest des Spiels braucht sie nur das Gerüst und den Shader der
-Figuren-Bibliothek (`figuren/fig_rig.gd`, Bausteine aus `figuren/fig_netz.gd`). Schafe und kleine Vögel gibt es
-dort schon (`fig_tiere.gd`, `fig_heide.gd`); hier steht alles andere.
+Figuren-Bibliothek (`figuren/fig_rig.gd`, Bausteine aus `figuren/fig_netz.gd`). Den kleinen Singvogel gibt es
+dort (`fig_tiere.gd`); die Schafe stehen seit Runde 2 auch hier (`schaf`, `widder`, `lamm`, `heidschnucke`), mit
+Wolle, Knien, Ohren und dem ganzen Leben, und lösen das einfache Schaf der Figuren-Bibliothek ab.
 
 | Datei | Inhalt |
 | --- | --- |
 | `tier_art.gd` | Katalog: Art → Mesh, Gerüst, Material, Tätigkeiten, Tempo; Besetzung je Lebensraum |
-| `tier_vier.gd` | Vierbeiner: Reh, Rehbock, Hirsch, Wildschwein, Fuchs, Ziege, Kuh, Schwein, Esel, Pferd |
-| `tier_klein.gd` | Kleintiere: Hase, Feldhase, Kaninchen, Eichhörnchen, Murmeltier, Maus |
-| `tier_vogel.gd` | Vögel: Krähe, Steinadler, Rebhuhn, Huhn, Hahn |
-| `tier_insekt.gd` | Insekten: Schmetterling, Weißling, Biene, Libelle |
+| `tier_vier.gd` | Vierbeiner: Reh, Rehbock, Kitz, Hirsch, Wildschwein, Frischling, Fuchs, Dachs, Ziege, Steinbock, Schaf, Widder, Lamm, Heidschnucke, Kuh, Rind, Kalb, Schwein, Esel, Pferd, Fohlen, Hund, Katze |
+| `tier_klein.gd` | Kleintiere: Hase, Feldhase, Kaninchen, Eichhörnchen, Murmeltier, Maus, Igel, Wiesel, Frosch |
+| `tier_vogel.gd` | Vögel: Krähe, Taube, Steinadler, Bussard, Rebhuhn, Fasan, Storch, Ente, Erpel, Gans, Huhn, Hahn |
+| `tier_insekt.gd` | Insekten: Schmetterling, Weißling, Zitronenfalter, Bläuling, Biene, Hummel, Libelle |
 | `tier_leben.gd` | Das Leben: Tiere ruhen, äsen, wandern, sichern, fliehen, fliegen auf und kreisen von selbst |
 | `demo_tiere.gd`, `scenes/aufbau/demo_tiere.tscn` | Vorschau je Lebensraum |
 | `tiere_test.gd` | Test |
@@ -48,8 +49,40 @@ Art auf etwa 0,55 skaliert.
 | Hof | Schwein | `schwein` | 0,65 | zahm | wühlt |
 | Hof | Esel | `esel` | 1,0 | zahm | |
 | Hof | Pferd | `pferd` | 1,35 | zahm | Blesse, Mähne, Schweif |
+| Wald | Kitz | `kitz` | 0,45 | 10 | Jungtier des Rehs, helle Tupfen |
+| Wald | Frischling | `frischling` | 0,37 | 6 | hell gestreift, wühlt, lebt im Rudel |
+| Wald | Dachs | `dachs` | 0,34 | 6 | weißes Gesicht mit dunklen Streifen, wühlt |
+| Wald, Wiese | Igel | `igel` | 0,18 | 3 | Stachelkleid, trippelt |
+| Fels | Steinbock | `steinbock` | 0,9 | 8 | lange, nach hinten geschwungene Hörner, Bart |
+| Fels, Lehm | Wiesel | `wiesel` | 0,09 | 5 | lang und dünn, macht Männchen; Mäuse weichen ihm |
+| Wiese, Korn | Storch | `storch` | 0,9 | 9 | stakst auf langen roten Beinen, fliegt auf |
+| Wiese | Bussard | `bussard` | Spannweite 1,3 | nie | kreist in 5 bis 7,5 m Höhe wie der Adler |
+| Wiese | Hummel | `hummel` | 0,08 | 0,8 | dick, dunkel mit gelben Ringen |
+| Wiese | Zitronenfalter | `zitronenfalter` | Spannweite 0,2 | 1,2 | gelber Schmetterling |
+| Korn | Fasan | `fasan` | 0,33 | 6 | langer Schwanz, grüner Kopf, fliegt flach auf |
+| Heide | Schaf | `schaf` | 0,66 | zahm | Wolle, dunkles Gesicht; kaut im Liegen wieder |
+| Heide | Widder | `widder` | 0,73 | zahm | Schneckenhörner |
+| Heide | Lamm | `lamm` | 0,42 | zahm | ganz hell, hüpft höher |
+| Heide | Heidschnucke | `heidschnucke` | 0,63 | zahm | graue Wolle, schwarzes Gesicht, kleine Hörner |
+| Heide | Bläuling | `blaeuling` | Spannweite 0,15 | 1,2 | kleiner blauer Schmetterling |
+| Hof | Rind | `rind` | 1,28 | zahm | rotbraun, weite Hörner |
+| Hof | Kalb | `kalb` | 0,8 | zahm | gefleckt, ohne Hörner |
+| Hof | Fohlen | `fohlen` | 0,95 | zahm | lange Läufe, Blesse |
+| Hof | Hütehund | `hund` | 0,57 | zahm | dunkel mit weißer Brust, buschiger Schwanz |
+| Hof | Katze | `katze` | 0,27 | zahm | rot getigert; Mäuse und Tauben weichen ihr |
+| Hof | Gans | `gans` | 0,6 | 2,5 | weiß, langer Hals; fliegt nicht, rennt flatternd; schwimmt |
+| Hof | Taube | `taube` | 0,22 | 3 | Trupp am Boden, fliegt auf |
+| Teich | Ente | `ente` | 0,28 | 4 | braun; schwimmt, wo das Leben Wasser kennt |
+| Teich | Erpel | `erpel` | 0,3 | 4 | grüner Kopf, heller Halsring; schwimmt |
+| Teich | Frosch | `frosch` | 0,1 | 2,5 | hüpft in weiten Sätzen |
 
 Zahme Tiere fliehen nie; kommt jemand näher als 3 m, heben sie nur den Kopf.
+
+### Welche Art in welche Landschaft
+
+`Art.BIOM` nennt je Landschaft des Aufbaus (`wiese`, `wald`, `fels`, `lehm`, `korn`, `heide`) die Arten, die dort
+frei im Gelände stehen können, häufige zuerst. `Art.LEBENSRAUM` gibt dazu eine fertige Besetzung mit Anzahl und
+Rudel, zusätzlich für `hof` und `teich`.
 
 ## Variante b: eigenes MultiMesh (für den Aufbau)
 
@@ -124,7 +157,8 @@ Durchlauf ist so gewählt, dass Tempo mal Weg die Fluggeschwindigkeit ergibt (`A
 | 2 | gehen | trippelt, Kopf nickt mit | 9,0 | etwa 0,3 m/s |
 | 3 | fliegen | Flügelschlag, Beine angelegt | `schlag` der Art (Krähe 22) | Krähe 6, Rebhuhn 7, Adler 9 m/s |
 | 4 | gleiten | Flügel gestreckt, leichtes Wiegen | 2,0 | `gleit` der Art (Adler 7,5 m/s) |
-| 5 | flattern | rennt mit schlagenden Flügeln (Huhn, Hahn: ihre Flucht) | 20,0 | Huhn 1,7 m/s |
+| 5 | flattern | rennt mit schlagenden Flügeln (Huhn, Hahn, Gans: ihre Flucht) | 20,0 | Huhn 1,7 m/s |
+| 6 | schwimmen | liegt bis zum Bauch im Wasser, wiegt sich, paddelt | 2,4 | 0,35 m/s |
 
 In der Luft setzt das Leben die Höhe selbst (`ort.y`), dazu Nicken und Schräglage über die Drehung des Tiers;
 der Shader bewegt nur Flügel, Kopf, Schwanz und Beine.
@@ -151,8 +185,9 @@ const TierLeben = preload("res://scripts/aufbau/inhalt/tiere/tier_leben.gd")
 var leben := TierLeben.new()
 leben.boden = func(x, z): return welt.ground(x, z)       # optional
 leben.begehbar = func(x, z): return welt.frei(x, z)      # optional: keine Ziele in Häusern oder Bäumen
+leben.wasser = func(x, z): return welt.teich(x, z)       # optional: dort schwimmen Ente, Erpel und Gans
 add_child(leben)
-leben.besiedle("wald", mitte, 14.0)                       # übliche Besetzung: wald, fels, wiese, korn, heide, hof
+leben.besiedle("wald", mitte, 14.0)                       # übliche Besetzung: wald, fels, wiese, korn, heide, hof, teich
 leben.rudel("reh", mitte, 8.0, 4)                         # oder gezielt: lebt und flieht zusammen
 leben.schwarm("biene", blumenfleck, 2.5, 6)               # Insekten um einen Fleck
 var id := leben.tier("fuchs", ort, 6.0)                   # ein einzelnes Tier mit Revier-Radius
@@ -172,6 +207,9 @@ So reagieren die Tiere:
   an einem ruhigen Platz im Revier. Hühner fliegen nicht, sie rennen flatternd.
 - Der Steinadler lebt in der Luft: er kreist um sein Revier, schlägt nur ab und zu mit den Flügeln und lässt
   sich nicht aufscheuchen.
+- Ente, Erpel und Gans schwimmen, sobald sie über Wasser stehen (`leben.wasser`), und gehen an Land wieder zu
+  Fuß. Das Tier bleibt dabei auf der Höhe von `boden`; die Pose senkt es bis zum Bauch ab. `boden` gibt über
+  dem Teich also die Wasserhöhe zurück.
 - Insekten gaukeln von Rast zu Rast (sitzend am Boden oder schwebend) und weichen einem Störer nur ein Stück
   aus. Sie zählen nicht als aufgescheucht.
 - `leben.ruhig = true` (Option „weniger Bewegung“): kein Wandern von selbst, nur die erste Ruhepose.
@@ -193,7 +231,8 @@ godot --headless --audio-driver Dummy --path . -s res://scripts/aufbau/inhalt/ti
 
 Die Vorschau zeigt je Lebensraum die übliche Besetzung; ein Insulaner geht seine Runde und scheucht das Wild
 auf. Mit `--bilder` entstehen je Lebensraum zwei Bilder (in Ruhe, aufgescheucht), Nahaufnahmen der Kleinen
-(`nah_*.png`) und je Art ein Bogen mit jeder Tätigkeit in sechs Phasen. Die Beschriftung steht immer als Streifen unter dem Bild.
+(`nah_*.png`), je Art ein Einzelbild von schräg vorn (`tier_<art>.png`, allein mit `--portraits`) und je Art ein
+Bogen mit jeder Tätigkeit in sechs Phasen. Die Beschriftung steht immer als Streifen unter dem Bild.
 
 ## Neue Art, neue Tätigkeit
 

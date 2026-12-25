@@ -6,6 +6,8 @@ extends Node
 const Gebaeude = preload("res://scripts/aufbau/inhalt/gebaeude/gebaeude.gd")
 
 ## Typnamen und Radien, die der Aufbau erwartet (Schnittstelle des Lead-Workers).
+## Runde 3: Der Kern verdrahtet die Wirkung über genau diese Typnamen.
+const RUNDE3: Array[String] = ["kornspeicher", "jaegerhuette", "ziegelei", "heilerhaus"]
 const AUFBAU := {"dorfplatz": 3.4, "huette": 2.0, "lager": 2.1, "acker": 2.8, "pferch": 2.8, "schmiede": 2.2, "kaserne": 2.6, "wachturm": 1.6, "wahrzeichen": 4.0}
 
 var _fails := 0
@@ -24,7 +26,7 @@ func _ready() -> void:
 	add_child(demo)
 	for i in 4:
 		await get_tree().process_frame
-	check(demo.ansichten.size() == 8, "Demo hat 8 Ansichten (ist %d)" % demo.ansichten.size())
+	check(demo.ansichten.size() == 9, "Demo hat 9 Ansichten (ist %d)" % demo.ansichten.size())
 	for i in demo.ansichten.size():
 		demo.zeige(i)
 		await get_tree().process_frame
@@ -33,6 +35,13 @@ func _ready() -> void:
 	for typ in AUFBAU:
 		check(Gebaeude.ARTEN.has(typ), "Typname des Aufbaus fehlt: %s" % typ)
 		check(is_equal_approx(Gebaeude.radius(typ), AUFBAU[typ]), "Radius %s" % typ)
+
+	for typ in RUNDE3:
+		check(Gebaeude.ARTEN.has(typ), "Typname der Runde 3 fehlt: %s" % typ)
+		var art: Dictionary = Gebaeude.ARTEN.get(typ, {})
+		check(art.has("name") and art.has("r") and art.has("gruppe"), "%s: name, r und gruppe" % typ)
+		check((Gebaeude.mesh(typ, Gebaeude.VOELKER.bergvolk) as ArrayMesh).surface_get_array_len(0) > 600, "%s: eigenes Modell, nicht die Ersatzhütte" % typ)
+	check(Gebaeude.rauch("ziegelei").y > 4.0 and Gebaeude.rauch("huette") == Vector3.ZERO, "rauch(): Schlot der Ziegelei")
 
 	for volk in Gebaeude.VOELKER:
 		var col: Color = Gebaeude.VOELKER[volk]
@@ -61,6 +70,27 @@ func _ready() -> void:
 			check(is_equal_approx(Gebaeude.hoehe(typ, col), hoch[2]), "%s/%s: hoehe()" % [typ, volk])
 		check(Gebaeude.mesh("wahrzeichen", col) == Gebaeude.mesh("wahrzeichen", col), "mesh() ist je Typ und Farbe nur einmal gebaut")
 		check((Gebaeude.mesh("wahrzeichen", col) as ArrayMesh).surface_get_array_len(0) == (Gebaeude.mesh("wahrzeichen_" + volk, col) as ArrayMesh).surface_get_array_len(0), "wahrzeichen folgt der Volksfarbe: %s" % volk)
+
+	# Feinheit: Häuser tragen Schindelreihen, Beschläge und Läden, bleiben aber leicht genug für iPad/WebGL2.
+	var summe := 0
+	for typ in Gebaeude.ARTEN:
+		summe += (Gebaeude.mesh(typ, Gebaeude.VOELKER.handelsliga) as ArrayMesh).surface_get_array_len(0) / 3
+	check(summe / Gebaeude.ARTEN.size() < 2200, "im Schnitt unter 2.200 Dreiecken je Gebäude (ist %d)" % (summe / Gebaeude.ARTEN.size()))
+	for typ in ["huette", "wohnhaus_mittel", "lager", "wachturm", "dorfplatz"]:
+		var n: int = (Gebaeude.mesh(typ, Gebaeude.VOELKER.handelsliga) as ArrayMesh).surface_get_array_len(0) / 3
+		check(n >= 900, "%s: fein modelliert (mindestens 900 Dreiecke, ist %d)" % [typ, n])
+	# MultiMesh im Web/iPad (GLES3): Die Farbe steht zusätzlich roh in CUSTOM0 (wie bei den Figuren, #486).
+	var arrays := (Gebaeude.mesh("huette", Gebaeude.VOELKER.bergvolk) as ArrayMesh).surface_get_arrays(0)
+	var roh = arrays[Mesh.ARRAY_CUSTOM0]
+	var farben: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	check(roh is PackedByteArray and (roh as PackedByteArray).size() == farben.size() * 4, "CUSTOM0 trägt je Ecke eine Farbe")
+	if roh is PackedByteArray and (roh as PackedByteArray).size() == farben.size() * 4:
+		var gleich := true
+		for i in range(0, farben.size(), 97):
+			var c := farben[i]
+			if absi(int(roh[i * 4]) - int(round(c.r * 255.0))) > 1 or absi(int(roh[i * 4 + 2]) - int(round(c.b * 255.0))) > 1 or int(roh[i * 4 + 3]) != 255:
+				gleich = false
+		check(gleich, "CUSTOM0 ist dieselbe Farbe wie COLOR, a = 1")
 
 	var mat := Gebaeude.material_schnitt(1.5)
 	check(is_equal_approx(float(mat.get_shader_parameter("cut")), 1.5), "Schnitt-Material trägt die Uniform cut")
