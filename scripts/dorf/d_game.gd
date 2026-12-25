@@ -150,6 +150,10 @@ static func load_config() -> Dictionary:
 
 func setup(config: Dictionary, people_ids: Array, world_seed: int, wild_level := "aus", goal_name := "frei", goal_value := 0,
 		fight_mode := "raeuber", with_heroes := false) -> void:
+	# Ohne Regeln (dorf.json nicht geladen) kein Spiel: lieber laut melden als an einem fehlenden Schlüssel abstürzen.
+	if config.is_empty() or not (config.get("map") is Dictionary):
+		push_error("DGame.setup: keine Regeln (data/dorf.json)")
+		return
 	cfg = config
 	seed_value = world_seed
 	fight = fight_mode if fight_mode in FIGHTS else "raeuber"
@@ -2831,6 +2835,18 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 	for key in ["patches", "nodes", "buildings", "islanders"]:
 		if not (d.get(key) is Array):
 			return false
+		# Jeder Eintrag muss ein Wörterbuch sein (ein beschädigter Stand lädt nicht, statt mitten im Laden abzubrechen).
+		for e in d[key]:
+			if not (e is Dictionary):
+				return false
+	if config.is_empty() or not (config.get("buildings") is Dictionary):
+		return false
+	for pl in d.players:
+		if not (pl is Dictionary) or not (pl.get("res") is Array) or (pl.res as Array).size() < Res.COUNT:
+			return false
+		for key in ["people", "sx", "sz"]:
+			if not pl.has(key):
+				return false
 	cfg = config
 	seed_value = int(d.get("seed", 0))
 	tick = int(d.get("tick", 0))
