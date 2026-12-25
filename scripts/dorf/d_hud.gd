@@ -1321,18 +1321,19 @@ func _small_costs(rect: Rect2, cost: Array, alarm: float) -> void:
 		if int(cost[r]) > 0:
 			shown += 1
 			wide = wide or int(cost[r]) >= 10
-	var pitch := minf(26.0 if not wide else 30.0, (rect.size.x - 4.0) / maxf(1.0, shown))
+	# Schrift 14 (vorher 12): lesbar auch am Finger.
+	var pitch := minf(28.0 if not wide else 33.0, (rect.size.x - 4.0) / maxf(1.0, shown))
 	var x := rect.get_center().x - shown * pitch * 0.5
 	for r in cost.size():
 		var n := int(cost[r])
 		if n <= 0:
 			continue
 		var lack: bool = int(game.players[me].res[r]) < n
-		draw_texture_rect(Res.icon(r), Rect2(x, rect.end.y - 17, 12, 12), false, Color(1, 1, 1, 0.55) if lack else Color.WHITE)
+		draw_texture_rect(Res.icon(r), Rect2(x, rect.end.y - 18, 13, 13), false, Color(1, 1, 1, 0.55) if lack else Color.WHITE)
 		var col := UITheme.LACQUER_LINE if lack else UITheme.GOLD_LIGHT
 		if lack and alarm > 0.0:
 			col = col.lerp(Color("#ffd9cc"), alarm)
-		_txt(fb, Vector2(x + 12, rect.end.y - 6), str(n), 12, col)
+		_txt(fb, Vector2(x + 13, rect.end.y - 6), str(n), 14, col)
 		x += pitch
 
 
@@ -1522,6 +1523,12 @@ func _profile() -> void:
 					_line([c + Vector2(13, -9), c + Vector2(13, 1)], col, 2.4)
 			2:
 				_glyph("abriss", c, Color(0.95, 0.62, 0.55) if prof_armed else col)
+				# Scharf nicht nur an der Farbe: ein Ausrufezeichen-Siegel oben rechts.
+				if prof_armed:
+					var seal := rect.position + Vector2(rect.size.x - 12, 12)
+					draw_circle(seal, 10.0, UITheme.GOLD_LIGHT)
+					draw_circle(seal, 8.5, UITheme.LACQUER_LINE)
+					_txt(UITheme.font_bold(), seal + Vector2(-10, 6), "!", 17, Color("#3b2216"), HORIZONTAL_ALIGNMENT_CENTER, 20.0)
 			PROF_CLOSE:
 				_line([c + Vector2(-8, -8), c + Vector2(8, 8)], col, 2.6)
 				_line([c + Vector2(8, -8), c + Vector2(-8, 8)], col, 2.6)

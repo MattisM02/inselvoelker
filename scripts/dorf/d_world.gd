@@ -1335,22 +1335,42 @@ func isl_pos(isl: Dictionary, alpha: float) -> Vector3:
 	return Vector3(at.x, ground(at.x, at.y), at.y)
 
 
+## Zähler für _update_people, einmal angelegt und je Bild nur geleert (keine neuen Listen je Bild).
+var _near: Array = []
+var _pp_hero: Array = []
+var _pp_counts: Array = []
+var _pp_gear: Array = []
+var _pp_troops: Array = []
+var _pp_loads: Array = []
+var _pp_shake := {}
+var _pp_alive := {}
+
+
 func _update_people(alpha: float, delta: float) -> void:
-	var hero_seen: Array = []
-	hero_seen.resize(game.players.size())
-	hero_seen.fill(0)
-	var counts: Array = []
-	var gear: Array = []
-	var troop_n: Array = []
-	var loads: Array = []
-	for p in game.players.size():
-		counts.append(0)
-		gear.append(0)
-		troop_n.append({})
-	for r in Res.COUNT:
-		loads.append(0)
-	var shake := {}
-	var alive := {}
+	var n := game.players.size()
+	if _pp_counts.size() != n:
+		_pp_hero.resize(n)
+		_pp_counts.resize(n)
+		_pp_gear.resize(n)
+		_pp_troops.resize(n)
+		for p in n:
+			_pp_troops[p] = {}
+		_pp_loads.resize(Res.COUNT)
+	_pp_hero.fill(0)
+	_pp_counts.fill(0)
+	_pp_gear.fill(0)
+	_pp_loads.fill(0)
+	for p in n:
+		(_pp_troops[p] as Dictionary).clear()
+	_pp_shake.clear()
+	_pp_alive.clear()
+	var hero_seen: Array = _pp_hero
+	var counts: Array = _pp_counts
+	var gear: Array = _pp_gear
+	var troop_n: Array = _pp_troops
+	var loads: Array = _pp_loads
+	var shake: Dictionary = _pp_shake
+	var alive: Dictionary = _pp_alive
 	var fighting := _fighting()
 	modes.clear()
 	for isl in game.islanders:
@@ -2526,10 +2546,12 @@ func update(alpha: float, delta: float, running: bool) -> void:
 		_weather(delta)
 	leben.set_process(running)
 	leben.ruhig = reduced
-	var near: Array = []
-	for isl in game.islanders:
-		near.append(Vector3(isl.x, 0.0, isl.z))
-	leben.stoerer = near
+	# Ein Feld für alle Bilder (keine neue Liste je Bild).
+	_near.resize(game.islanders.size())
+	for i in game.islanders.size():
+		var isl: Dictionary = game.islanders[i]
+		_near[i] = Vector3(isl.x, 0.0, isl.z)
+	leben.stoerer = _near
 	_place_camera(false, delta)
 	for cur in _cursors:
 		var marker: MeshInstance3D = cur.marker
