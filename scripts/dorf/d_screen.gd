@@ -438,6 +438,7 @@ func online() -> bool:
 func _process(delta: float) -> void:
 	if game == null or world == null or hud == null:
 		return
+	hud.mouse = _mouse
 	if host != null:
 		# Zweite Bildhälfte: Uhr, Welt und Ton führt der erste Bildschirm.
 		if not is_paused():
@@ -1635,7 +1636,7 @@ func open_pause(device: int) -> void:
 	pause_menu.can_save = saves()
 	pause_menu.save_requested.connect(func():
 		var err := save_now()
-		pause_menu.show_saved("Gespeichert. Fortsetzen über das Hauptmenü." if err == "" else "✗ " + tr(err)))
+		pause_menu.show_saved(tr("Gespeichert. Fortsetzen über das Hauptmenü.") if err == "" else "✗ " + tr(err)))
 	pause_menu.can_restart = not online() and not rematch_requested.get_connections().is_empty()
 	pause_menu.show_main()
 	_pause_layer.add_child(pause_menu)
