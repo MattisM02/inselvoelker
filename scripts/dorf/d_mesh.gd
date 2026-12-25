@@ -193,22 +193,39 @@ void fragment() {
 """
 
 ## Vögel: Die Flügel (weit von der Mitte) schlagen.
+## Vögel: Farbe aus dem Mesh (warmes Graubraun), Flügelschlag im Vertex-Shader. UV.x = Anteil Flügel (0 Rumpf,
+## 1 Spitze). INSTANCE_CUSTOM: x Takt-Versatz, y Ausschlag, z Schläge je Sekunde, w Gleiten (0 schlägt immer, 1 gleitet
+## meist und schlägt nur ab und zu).
 const BIRD_SHADER := """
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert, specular_disabled;
+varying vec3 tint;
 void vertex() {
-	VERTEX.y += abs(VERTEX.x) * sin(TIME * 9.0 + INSTANCE_CUSTOM.x) * 0.7;
+	float beat = sin(TIME * INSTANCE_CUSTOM.z + INSTANCE_CUSTOM.x);
+	float glide = mix(1.0, smoothstep(0.55, 1.0, sin(TIME * 0.35 + INSTANCE_CUSTOM.x * 0.7)), INSTANCE_CUSTOM.w);
+	VERTEX.y += UV.x * abs(VERTEX.x) * beat * INSTANCE_CUSTOM.y * glide + UV.x * abs(VERTEX.x) * 0.08;
+	tint = COLOR.rgb;
 }
 void fragment() {
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-	// GLES3 (Web, iPad) rechnet im sRGB-Raum: derselbe warme Dunkelton wie am Rechner, nicht schwarz.
-	ALBEDO = vec3(0.27, 0.26, 0.25);
+	// GLES3 (Web, iPad) rechnet im sRGB-Raum: Farbe wie gemalt, nicht schwarz.
+	ALBEDO = tint;
 #else
-	ALBEDO = vec3(0.06, 0.055, 0.05);
+	ALBEDO = pow(tint, vec3(2.2));
 #endif
 	ROUGHNESS = 1.0;
 }
 """
+
+## Vogelarten über dem Dorf: Farben (Rücken, Flügel, Spitzen, Bauch) und Form. Gedeckt, warm, keine reinen Schwarztöne.
+const BIRD_KINDS := {
+	"milan": {"back": Color("#7a5f4b"), "wing": Color("#6a5444"), "tip": Color("#4a3e35"), "belly": Color("#a88a6c"),
+		"span": 1.0, "tail": "gabel"},
+	"kraehe": {"back": Color("#55504b"), "wing": Color("#4b4642"), "tip": Color("#3f3b37"), "belly": Color("#5f5954"),
+		"span": 0.8, "tail": "faecher"},
+	"schwalbe": {"back": Color("#4a4c58"), "wing": Color("#45464f"), "tip": Color("#3b3c44"), "belly": Color("#d6cab6"),
+		"span": 0.85, "tail": "schwalbe"},
+}
 
 static var _cache := {}
 
@@ -353,10 +370,55 @@ static func gear(col: Color) -> ArrayMesh:
 
 
 ## Vogel: Rumpf und zwei flache Flügel (schlagen im Shader).
-static func bird() -> ArrayMesh:
+## Flache Flügelfläche (beidseitig, der Shader schneidet nichts weg): Viereck von der Wurzel (x0, Tiefe c0, vorne z0)
+## zur Spitze (x1, Tiefe c1, vorne z1); u = Anteil Flügel für den Flügelschlag (Wurzel u0, Spitze u1).
+static func _panel(st: SurfaceTool, x0: float, z0: float, c0: float, x1: float, z1: float, c1: float, y: float, col: Color, u0: float, u1: float) -> void:
+	var a := Vector3(x0, y, z0)
+	var b := Vector3(x1, y, z1)
+	var c := Vector3(x1, y, z1 - c1)
+	var d := Vector3(x0, y, z0 - c0)
+	st.set_smooth_group(-1)
+	st.set_color(col)
+	for v in [[a, u0], [b, u1], [c, u1], [a, u0], [c, u1], [d, u0]]:
+		st.set_uv(Vector2(float(v[1]), 0.0))
+		st.add_vertex(v[0])
+
+
+## Low-Poly-Vogel, Kopf nach +Z, etwa 1,5 Einheiten Spannweite (die Welt skaliert je Art). Flügel aus flachen, nach
+## außen schmaler werdenden Flächen mit gespreizten Schwungfedern an der Spitze; Schwanz je Art.
+static func bird(kind := "kraehe") -> ArrayMesh:
+	var k: Dictionary = BIRD_KINDS.get(kind, BIRD_KINDS.kraehe)
 	var st := _begin()
-	add(st, box(Vector3(0.16, 0.1, 0.5)), at(0, 0, 0), Color("#2b2723"))
-	add(st, box(Vector3(1.5, 0.03, 0.3)), at(0, 0.03, 0.04), Color("#2b2723"))
+	# Rumpf: spitz zulaufende Spindel, heller Bauch, Kopf mit kurzem Schnabel.
+	add(st, cyl(0.04, 0.075, 0.44, 6), at(0, 0, -0.02, Vector3(PI * 0.5, 0, 0)), k.back)
+	add(st, cyl(0.06, 0.045, 0.28, 6), at(0, -0.022, 0.0, Vector3(PI * 0.5, 0, 0)), k.belly)
+	add(st, ball(0.068, 6, 3), at(0, 0.022, 0.24), k.back)
+	add(st, cyl(0.0, 0.024, 0.09, 4), at(0, 0.012, 0.32, Vector3(PI * 0.5, 0, 0)), Color("#a08a68") if kind != "kraehe" else Color("#57514b"))
+	for side in [-1.0, 1.0]:
+		var sx: float = side
+		match kind:
+			"milan":
+				# Lang und gleichmäßig breit, an der Spitze fünf gespreizte Finger.
+				_panel(st, sx * 0.04, 0.12, 0.26, sx * 0.48, 0.1, 0.24, 0.0, k.wing, 0.0, 0.55)
+				_panel(st, sx * 0.48, 0.1, 0.24, sx * 0.8, 0.06, 0.2, 0.0, k.wing, 0.55, 0.9)
+				for f in 5:
+					var z := 0.06 - f * 0.04
+					_panel(st, sx * 0.8, z, 0.045, sx * (0.93 - f * 0.02), z - 0.03 - f * 0.015, 0.035, 0.0, k.tip, 0.9, 1.0)
+			"schwalbe":
+				# Schmale Sichel, stark nach hinten gepfeilt.
+				_panel(st, sx * 0.04, 0.1, 0.16, sx * 0.4, 0.02, 0.11, 0.0, k.wing, 0.0, 0.6)
+				_panel(st, sx * 0.4, 0.02, 0.11, sx * 0.82, -0.24, 0.03, 0.0, k.tip, 0.6, 1.0)
+			_:
+				# Krähe: breit und gerundet, vier Finger.
+				_panel(st, sx * 0.04, 0.13, 0.28, sx * 0.42, 0.11, 0.27, 0.0, k.wing, 0.0, 0.55)
+				_panel(st, sx * 0.42, 0.11, 0.27, sx * 0.62, 0.08, 0.2, 0.0, k.wing, 0.55, 0.85)
+				for f in 4:
+					var z := 0.08 - f * 0.05
+					_panel(st, sx * 0.62, z, 0.055, sx * (0.74 - f * 0.025), z - 0.02 - f * 0.015, 0.045, 0.0, k.tip, 0.85, 1.0)
+	# Schwanz: je Seite eine Fläche von der Mittellinie nach außen (Mitte kürzer = Gabel).
+	var tail: Array = {"gabel": [0.2, 0.1, 0.3], "schwalbe": [0.08, 0.07, 0.4]}.get(str(k.tail), [0.24, 0.09, 0.22])
+	for sx in [-1.0, 1.0]:
+		_panel(st, 0.0, -0.18, float(tail[0]), sx * float(tail[1]), -0.19, float(tail[2]), 0.0, k.tip if str(k.tail) == "schwalbe" else k.wing, 0.0, 0.0)
 	return _end(st)
 
 
