@@ -62,7 +62,7 @@ func _ready() -> void:
 
 func _rahmen() -> void:
 	var halter := SubViewportContainer.new()
-	halter.name = "Bild"
+	halter.name = "Bild"  # i18n: aus
 	halter.stretch = true
 	halter.set_anchors_preset(Control.PRESET_FULL_RECT)
 	halter.offset_bottom = -STREIFEN
@@ -72,13 +72,13 @@ func _rahmen() -> void:
 	_welt.own_world_3d = true
 	halter.add_child(_welt)
 	var band := ColorRect.new()
-	band.name = "Streifen"
+	band.name = "Streifen"  # i18n: aus
 	band.color = Color("#1b150e")
 	band.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	band.offset_top = -STREIFEN
 	add_child(band)
 	_text = Label.new()
-	_text.name = "Beschriftung"
+	_text.name = "Beschriftung"  # i18n: aus
 	_text.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
