@@ -273,7 +273,7 @@ const MAP_COLORS := {"wald": Color("#6f8f4e"), "fels": Color("#b9b6ae"), "lehm":
 
 
 func map_rect() -> Rect2:
-	return Rect2(Vector2(size.x - 14.0 - MAP, 12.0 + NACHBAR.y + 8.0), Vector2(MAP, MAP))
+	return Rect2(Vector2(size.x - 14.0 - MAP, 12.0), Vector2(MAP, MAP))
 
 
 ## Halbe Seitenlänge der gezeigten Fläche (Meter): die Lichtung mit etwas Rand.
@@ -864,9 +864,9 @@ func neighbours() -> Array:
 	return out
 
 
-## Fester Platz des k-ten Nachbarn, von rechts oben nach links.
+## Fester Platz des k-ten Nachbarn: rechts unter der Minikarte, die die Ecke oben rechts hat, untereinander.
 func neighbour_rect(k: int) -> Rect2:
-	return Rect2(Vector2(size.x - 14.0 - (k + 1) * NACHBAR.x - k * 8.0, 12.0), NACHBAR)
+	return Rect2(Vector2(size.x - 14.0 - NACHBAR.x, 12.0 + MAP + 10.0 + k * (NACHBAR.y + 8.0)), NACHBAR)
 
 
 func slot_locked(i: int) -> bool:
