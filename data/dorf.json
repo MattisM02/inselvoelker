@@ -79,6 +79,7 @@
     },
     "arms": 0
   },
+  "build_time": 2.5,
   "buildings": {
     "dorfplatz": {
       "radius": 3.4,
