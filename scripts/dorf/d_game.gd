@@ -125,6 +125,14 @@ static func load_config() -> Dictionary:
 			if cost is Dictionary:
 				for k in cost:
 					cost[k] = ceili(float(cost[k]) * dear - 0.001)
+		# Truppen (Bogen, Speer, Späher) kosten im selben Maß mehr.
+		var units = doc.get("units", {})
+		if units is Dictionary:
+			for kind in units:
+				var ucost = (units[kind] as Dictionary).get("cost")
+				if ucost is Dictionary:
+					for k in ucost:
+						ucost[k] = ceili(float(ucost[k]) * dear - 0.001)
 		# Der Computer spart entsprechend mehr an, bevor er den Überschuss verbaut.
 		var bot = doc.get("bot", {})
 		if bot is Dictionary and bot.get("stock_max") is Dictionary:
