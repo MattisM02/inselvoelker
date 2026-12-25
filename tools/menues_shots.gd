@@ -56,6 +56,13 @@ func _run() -> void:
 			_menu()._on_main_choice(p[0])
 		await _frames(40 if p[0] in ["new", "setup"] else 20)
 		await _shot(p[1])
+		if p[0] == "options":
+			# Jeder Bereich der Optionen einmal.
+			var o = _menu()._widget
+			for g in range(1, o._groups.size()):
+				o.handle(&"rb")
+				await _frames(6)
+				await _shot("06_optionen_%s" % o._groups[g].id)
 		_menu()._show_main()
 		await _frames(10)
 	_menu()._show_online()
