@@ -10,7 +10,7 @@ const M = preload("res://scripts/aufbau/inhalt/biome/bi_mesh.gd")
 const F = preload("res://scripts/aufbau/inhalt/biome/bi_farben.gd")
 
 ## Höhe der Wellen je Biom (Meter). Wiese und Korn bleiben flach (Bauland, Felder).
-const WELLE := {"wiese": 0.14, "wald": 0.4, "fels": 1.0, "lehm": 1.15, "korn": 0.08, "heide": 0.5}
+const WELLE := {"wiese": 0.14, "wald": 0.4, "fels": 1.0, "lehm": 1.15, "korn": 0.08, "heide": 0.18}
 ## Der Rand eines Flickens liegt knapp über null, damit er auf einer Grundfläche nicht flimmert.
 const RAND_Y := 0.03
 
@@ -71,8 +71,8 @@ static func farbe(biom: String, x: float, z: float, startwert := 1) -> Color:
 			if fein > 0.95:
 				c = p[3]
 		"lehm":
-			# Risse: dunkle Linien an den Zellgrenzen.
-			if absf(_n(startwert, 2, 0.3).get_noise_2d(x, z)) < 0.07:
+			# Brachliegend: trockene Erde mit deutlichen dunklen Rissen an den Zellgrenzen.
+			if absf(_n(startwert, 2, 0.3).get_noise_2d(x, z)) < 0.1:
 				c = p[3]
 		"korn":
 			# Furchen in Reihen.
@@ -81,7 +81,8 @@ static func farbe(biom: String, x: float, z: float, startwert := 1) -> Color:
 			if a > 0.3:
 				c = p[1]
 		"heide":
-			if _n(startwert, 4, 0.17).get_noise_2d(x, z) > 0.34 and fein > 0.3:
+			# Schafwiese wie die Wiese: nur vereinzelte helle Grasbüschel.
+			if fein > 0.93:
 				c = p[3]
 	return M.heller(c, (fein - 0.5) * 0.06)
 
