@@ -439,6 +439,7 @@ func _process(delta: float) -> void:
 	if game == null or world == null or hud == null:
 		return
 	hud.mouse = _mouse
+	_watch_raids(delta)
 	if host != null:
 		# Zweite Bildhälfte: Uhr, Welt und Ton führt der erste Bildschirm.
 		if not is_paused():
@@ -642,6 +643,11 @@ func _on_pointer(pos: Vector2) -> void:
 		_map_at = pos
 		InputRouter.claim_pointer(&"d_map")
 		return
+	hud.alarm_hover = hud.alarm_on() and hud.ALARM.has_point(pos)
+	if hud.alarm_hover:
+		hud.bar_hover = -1
+		InputRouter.claim_pointer(&"d_alarm")
+		return
 	hud.idle_hover = hud.idle_rect().has_point(pos)
 	if hud.idle_hover:
 		hud.bar_hover = -1
@@ -838,7 +844,7 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	# Der Zeiger bleibt bei der Maus, solange sie klickt oder nur die Kamera geschwenkt wird; jede andere Taste und
 	# jeder Controller zeigt mit dem Fadenkreuz in der Bildmitte.
 	var by_mouse := device == InputRouter.KEYBOARD and (InputRouter.mouse_active or cmd in InputRouter.DIRECTIONS or cmd in [&"lb", &"rb", &"lt", &"rt"])
-	if not (cmd in [&"d_slot", &"d_none", &"d_pal", &"d_tr", &"d_bm", &"d_prof", &"d_unsel", &"d_unit", &"d_go", &"d_drop", &"d_map", &"d_idle"]) and not by_mouse:
+	if not (cmd in [&"d_slot", &"d_none", &"d_pal", &"d_tr", &"d_bm", &"d_prof", &"d_unsel", &"d_unit", &"d_go", &"d_drop", &"d_map", &"d_idle", &"d_alarm"]) and not by_mouse:
 		_mouse = false
 		hud.bm_hover = -1
 		hud.prof_hover = -1
@@ -876,6 +882,11 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				if to.length() > game.play_r:
 					to = to.normalized() * game.play_r
 				steuerung.kam.ride_to(to)
+				Audio.play("ui_move")
+		&"d_alarm":
+			# Alarm: die Kamera fährt dorthin, wo gekämpft wird.
+			if steuerung.kam != null and hud.alarm_on():
+				steuerung.kam.ride_to(hud.alarm.at)
 				Audio.play("ui_move")
 		&"d_idle", &"volk":
 			# Freie Insulaner: reihum einen wählen und die Kamera zu ihm fahren (Maus, Finger; Controller: Stick drücken).
@@ -1575,16 +1586,25 @@ func _on_game_event(kind: String, data: Dictionary) -> void:
 		"raided":
 			if _mine_p(int(data.p)):
 				ton.melde("rueckzug", {"p": int(data.p)})
+				_alarm_camp(int(data.camp))
 		"raid_repelled", "raid_broken":
 			# Abgewehrt am Dorf oder unterwegs gestellt und zerschlagen.
 			if _mine_p(int(data.p)):
 				ton.melde("sieg", {"p": int(data.p)})
+				_alarm_camp(int(data.camp))
+		"wall_hit", "wall_broken":
+			if int(data.p) == me:
+				var wb := game.building(int(data.b))
+				if not wb.is_empty():
+					hud.alarm_ping(Vector2(float(wb.x), float(wb.z)))
 		"won":
 			_show_won(int(data.p))
 		# Kampf: Wer einen Wächter verliert oder geplündert wird, hört es.
 		"guard_lost":
 			if _mine_p(int(data.p)):
 				ton.melde("rueckzug", {"p": int(data.p)})
+				if data.has("x"):
+					hud.alarm_ping(Vector2(float(data.x), float(data.z)))
 		"plundered":
 			if _mine_p(int(data.from)):
 				ton.melde("warnung", {"p": int(data.from)})
@@ -1596,6 +1616,44 @@ func _on_game_event(kind: String, data: Dictionary) -> void:
 				world.puff(Vector3(float(c.x), world.ground(float(c.x), float(c.z)) + 0.8, float(c.z)), Color("#d8d0c4"), 12)
 			if _mine_p(int(data.p)):
 				ton.melde("sieg", {"p": int(data.p)})
+
+
+## Mattis 25.12.2026: Ein Angriff wird angezeigt, auch wenn man woanders hinschaut. Der Alarm steht, solange ein
+## Trupp nah am eigenen Dorf ist oder eigene Leute mit Räubern kämpfen, und ALARM_SHOW Sekunden darüber hinaus.
+const ALARM_NEAR := 30.0
+
+
+func _watch_raids(delta: float) -> void:
+	if not hud.alarm.is_empty():
+		hud.alarm.t = float(hud.alarm.t) - delta
+		if float(hud.alarm.t) <= 0.0:
+			hud.alarm = {}
+			hud.alarm_hover = false
+	var home: Vector2 = game.players[me].start
+	for c in game.camps:
+		if bool(c.gone):
+			continue
+		var at := Vector2(float(c.px), float(c.pz))
+		var near := int(c.pt) == me and not bool(c.pb) and at.distance_to(home) <= ALARM_NEAR
+		var held := (int(c.pt) >= 0 or int(c.get("ro", 0)) > 0) and _fighting_mine(at)
+		if near or held:
+			hud.alarm_ping(at)
+
+
+## Stehen eigene Wächter oder der Anführer im Kampf mit einem Trupp an dieser Stelle?
+func _fighting_mine(at: Vector2) -> bool:
+	for isl in game.islanders:
+		if int(isl.p) != me or not (bool(isl.get("hero", false)) or str(isl.task) == "guard"):
+			continue
+		if Vector2(float(isl.x), float(isl.z)).distance_to(at) <= DGame.INTERCEPT_R + float(game.unit_of(isl).range):
+			return true
+	return false
+
+
+func _alarm_camp(camp: int) -> void:
+	var c := game.camp(camp)
+	if not c.is_empty():
+		hud.alarm_ping(Vector2(float(c.px), float(c.pz)))
 
 
 # --- Pause ------------------------------------------------------------------------
