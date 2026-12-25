@@ -635,10 +635,10 @@ func _on_pointer(pos: Vector2) -> void:
 	hud.bar_hover = hud.hit(pos)
 	if hud.bar_hover >= 0:
 		hud.bar_sel = -1
-		InputRouter.claim_pointer(&"d_slot")
+		InputRouter.claim_pointer(&"d_slot", &"d_drop" if hud.ghost != "" else &"")
 		return
 	if hud.covers(pos):
-		InputRouter.claim_pointer(&"d_none")
+		InputRouter.claim_pointer(&"d_none", &"d_drop" if hud.ghost != "" else &"")
 		return
 	var at = world.ground_at(pos, blick)
 	if InputRouter.touch_pointer:
@@ -689,7 +689,8 @@ func _on_pointer(pos: Vector2) -> void:
 			_finger_key = key
 		return
 	if hud.ghost != "":
-		InputRouter.claim_pointer(&"accept")
+		# Rechtsklick mit einem Bauteil am Zeiger: Bauen abbrechen, ohne das Bau-Panel wieder zu öffnen.
+		InputRouter.claim_pointer(&"accept", &"d_drop")
 		return
 	if at != null and _unit_under(at, 1.1) >= 0:
 		_ptr_unit = _unit_under(at, 1.1)
@@ -789,7 +790,7 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	# Der Zeiger bleibt bei der Maus, solange sie klickt oder nur die Kamera geschwenkt wird; jede andere Taste und
 	# jeder Controller zeigt mit dem Fadenkreuz in der Bildmitte.
 	var by_mouse := device == InputRouter.KEYBOARD and (InputRouter.mouse_active or cmd in InputRouter.DIRECTIONS or cmd in [&"lb", &"rb", &"lt", &"rt"])
-	if not (cmd in [&"d_slot", &"d_none", &"d_pal", &"d_tr", &"d_bm", &"d_prof", &"d_unsel", &"d_unit", &"d_go"]) and not by_mouse:
+	if not (cmd in [&"d_slot", &"d_none", &"d_pal", &"d_tr", &"d_bm", &"d_prof", &"d_unsel", &"d_unit", &"d_go", &"d_drop"]) and not by_mouse:
 		_mouse = false
 		hud.bm_hover = -1
 		hud.prof_hover = -1
@@ -820,6 +821,11 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			_deselect()
 			_clear_units()
 			Audio.play("ui_back")
+		&"d_drop":
+			# Rechtsklick im Bau-Modus: Bauteil weglegen, zurück zum normalen Spiel (kein Panel).
+			if hud.ghost != "":
+				_stop_ghost()
+				Audio.play("ui_back")
 		&"d_unit":
 			# Klick auf eine Figur: allein wählen; mit Umschalt dazunehmen oder herausnehmen.
 			if InputRouter.touch_mode or Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_CTRL):
