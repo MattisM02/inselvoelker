@@ -285,7 +285,7 @@ Ein Code fester Länge steht in einzelnen Feldern (44 × 50, Abstand 8, Gruppen 
 Feste Höhe, in Ruhe ein leises Feld (Leder 35 %, feine Linie), gewählt wie ein gewählter Knopf. Die Zeile, die eine Tafel abschließt („Weiter“), sieht auch ungewählt wie ein Knopf aus. Ein Wert zum Umschalten steht in einem Feld fester Breite (`value_cell.gd`): Pfeil links, Wert mittig, Pfeil rechts; nur das Pfeilpaar der gewählten Zeile ist hell.
 
 ### Tafel (`UITheme.menu_panel`, `frame_box`, `wood_panel`)
-Nachtpapier mit Doppellinie und eingezogenen Ecken, weicher Schatten. Über dem Spiel immer mit Abdunkelung (`SCRIM`) dahinter. Am Zug (Spieler-Tafel): Rahmen in Goldlicht mit Innenlinie, Name in Gold; wartende Tafeln haben nur eine leise Linie.
+Nachtpapier mit Doppellinie und eingezogenen Ecken, weicher Schatten. Über dem Spiel immer mit Abdunkelung (`SCRIM`) dahinter. Am Zug (Spieler-Tafel, `Hud._tile_box`): Rahmen in der aufgehellten Volksfarbe mit Innenlinie, Name in Gold, dazu ein weicher Schein in der Rahmenfarbe um die Tafel (26 %, `Hud.TURN_GLOW`; außerhalb der Fläche, ohne Layout); wartende Tafeln haben nur eine leise Linie.
 
 ### Lesefläche (`UITheme.parchment_panel`, Vorlagen `perg`, `pergfeld`, `karteperg`)
 Pergament mit Tuschelinien für alles, was gelesen wird: Protokoll, Diagramme der Siegtafel, Handelskarten. Text in Tusche, Nebentext in Sepia, ohne Schatten.
@@ -297,7 +297,7 @@ Dunkle Platte mit Rand in Goldlicht, Schild oder Symbol links, Versalien: Titel 
 Bett in Mulde, der gewählte Reiter als Blattgold-Platte (`reiteran`) mit Tintenschrift, nicht wählbare matt mit Kreuz; Schultertasten links und rechts. Schrift Cinzel klein.
 
 ### Kopf- und Fußband (`UITheme.band`, `hud.gd`)
-38 und 34 hoch (`HEAD_BAND_H`, `FOOT_BAND_H`; knapper als im Entwurf, damit die Spielertafeln bei UI 125 % über der Leiste bleiben), Tinte mit 90 % Deckkraft, goldene Haarlinie. Oben links Zug und wer am Zug ist (Schild, Name), mittig das Kopfornament (weicht einem langen Namen), rechts das Ziel und links davon die kleine Würfelanzeige; unten die Tastenhinweise. Das Ziel wächst nach links; das Ornament weicht auch ihm. Im Archipel steht dasselbe Band mit „Ziel: 3 Monumentstufen“, aber nur, wenn die Spielertafeln darunter noch über die Leiste passen (UI 125 % mit vier Spielern: kein Band, `a_base_hud._update_head`).
+38 und 34 hoch (`HEAD_BAND_H`, `FOOT_BAND_H`; knapper als im Entwurf, damit die Spielertafeln bei UI 125 % über der Leiste bleiben), Tinte mit 90 % Deckkraft, zur Bildmitte hin eine goldene Haarlinie, 3 davor eine leise zweite Linie (Doppellinie wie an den Tafeln, `BAND_INNER_*`) und ein weicher Schatten von 7 aufs Spielbild (`BAND_SHADE_*`). Oben links Zug und wer am Zug ist (Schild, Name), mittig das Kopfornament (weicht einem langen Namen), rechts das Ziel und links davon die kleine Würfelanzeige; unten die Tastenhinweise. Das Ziel wächst nach links; das Ornament weicht auch ihm. Im Archipel steht dasselbe Band mit „Ziel: 3 Monumentstufen“, aber nur, wenn die Spielertafeln darunter noch über die Leiste passen (UI 125 % mit vier Spielern: kein Band, `a_base_hud._update_head`).
 
 ### Meldung (`event_ribbon.gd`)
 Ereignisse, Hinweise und Titelwechsel erscheinen als Plakette: dunkle Platte mit Doppellinie und eingezogenen Ecken, Außenlinie in aufgehellter Volksfarbe oder Goldlicht, links eine dunkle Scheibe mit Goldring und Wappenschild oder Symbol, Titel in Cinzel. Kein Stoffband mehr.

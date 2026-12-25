@@ -165,8 +165,10 @@ var _head_orn: Control
 var _head_left: HBoxContainer
 ## Kartenrand (Vignette) hinter der ganzen Oberfläche.
 var _vignette: TextureRect
-## Verlauf hinter der Tastenzeile: Höhe und Deckkraft am unteren Rand.
 const TURN_FRAME_CONTRAST := 3.0
+## Deckkraft des Scheins um die Tafel am Zug (in der Rahmenfarbe; leiser als der Fokus-Schein eines Knopfs).
+const TURN_GLOW := 0.26
+## Verlauf hinter der Tastenzeile: Höhe und Deckkraft am unteren Rand.
 const HINT_SHADE_H := 64.0
 const HINT_SHADE_A := 0.66
 var _hint_sig := ""
@@ -854,7 +856,7 @@ func _tile_body_update(tile: Control, game, p, before: Array, sig: Array) -> boo
 ## Rahmen, Beschläge, Namensfarbe und Schein des Porträts für „am Zug“ oder nicht.
 func _tile_set_active(tile: Control, p, is_active: bool) -> void:
 	var col: Color = p.color()
-	tile.add_theme_stylebox_override("panel", UITheme.frame_box(_turn_frame(col) if is_active else UITheme.BRASS_DARK, UITheme.WOOD.lerp(col, 0.12) if is_active else UITheme.WOOD, 3 if is_active else 2, UITheme.R_M, Vector2(6, 4)))
+	tile.add_theme_stylebox_override("panel", _tile_box(col, is_active))
 	_set_studs(tile, is_active)
 	var med = tile.get_node_or_null("TileMedallion")
 	if med != null:
@@ -863,6 +865,24 @@ func _tile_set_active(tile: Control, p, is_active: bool) -> void:
 	if name_l != null:
 		name_l.add_theme_color_override("font_color", UITheme.FOCUS_TEXT if is_active else UITheme.PARCHMENT)
 	tile.queue_redraw()
+
+
+## Rahmen einer Spielertafel: wartend eine leise Linie; am Zug Doppellinie in der (aufgehellten) Volksfarbe, ein Hauch
+## Volksfarbe in der Fläche und ein weicher Schein in derselben Farbe um die Tafel (außerhalb, ohne Layout).
+static func _tile_box(col: Color, is_active: bool) -> StyleBox:
+	if not is_active:
+		return UITheme.frame_box(UITheme.BRASS_DARK, UITheme.WOOD, 2, UITheme.R_M, Vector2(6, 4))
+	var key := col.to_html()
+	if not _turn_boxes.has(key):
+		var sb: StyleBox = UITheme.frame_box(_turn_frame(col), UITheme.WOOD.lerp(col, 0.12), 3, UITheme.R_M, Vector2(6, 4)).duplicate()
+		sb.glow = true
+		sb.focus_color = _turn_frame(col)
+		sb.glow_alpha = TURN_GLOW
+		_turn_boxes[key] = sb
+	return _turn_boxes[key]
+
+
+static var _turn_boxes := {}
 
 
 ## Rahmenfarbe der Tafel am Zug: die Volksfarbe, bei dunklen Völkern (Bergvolk 1,3:1 auf Holz)
@@ -981,8 +1001,7 @@ func _player_tile(game, p) -> Control:
 	tile.size = TILE
 	tile.custom_minimum_size = TILE
 	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb: StyleBox = UITheme.frame_box(_turn_frame(col) if is_active else UITheme.BRASS_DARK, UITheme.WOOD.lerp(col, 0.12) if is_active else UITheme.WOOD, 3 if is_active else 2, UITheme.R_M, Vector2(6, 4))
-	tile.add_theme_stylebox_override("panel", sb)
+	tile.add_theme_stylebox_override("panel", _tile_box(col, is_active))
 	_set_studs(tile, is_active)
 
 	var med = Medallion.make(p.people_id, col, MEDALLION_PX)
