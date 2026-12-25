@@ -1,8 +1,13 @@
 extends PanelContainer
 ## Optionen: Lautstärke Musik/Effekte, Rohstoffe offen, Karten nur beim Halten zeigen, Tastenbelegung
-## und die Unterseite „Anzeige“ (Fenstermodus, Auflösung, VSync, Bildratenlimit, UI-Größe).
+## sowie Grafik und Anzeige (Fenstermodus, Auflösung, VSync, Bildratenlimit, Sprache, UI-Größe, Hilfen).
 ## Bedienung nur über handle(cmd): Hoch/Runter wählt, Links/Rechts ändert, A schaltet um,
 ## B oder „Zurück“ schließt. Beim Schließen wird gespeichert (closed liefert die Werte).
+## Aufbau (25.12.2026): links die Bereiche (Ton, Spiel, Steuerung, Grafik, Anzeige, Mehr) und „Zurück“, rechts
+## nur die Zeilen des Bereichs, in dem die Auswahl steht – nichts blättert mehr auf der Hauptseite. Die Zeilen
+## bleiben eine durchgehende Liste (rows): Hoch/Runter läuft von Bereich zu Bereich, LB/RB springt bereichsweise,
+## ein Klick auf einen Bereich wählt dessen erste Zeile. Einzige Unterseite ist die Tastenbelegung; dort zeigt
+## die Spalte weiter, wo man ist.
 
 signal closed(settings: Dictionary)
 ## Nur mit show_credits: „Mitwirkende“ gewählt (Optionen sind dann schon gespeichert).
@@ -20,11 +25,26 @@ const PressFlash = preload("res://scripts/ui/press_flash.gd")
 const I18n = preload("res://scripts/core/i18n.gd")
 
 ## Die Brettgröße steht in der Lobby (Mattis 18.12.), nicht hier.
-const ROWS: Array = ["music", "sfx", "ambient", "vibration", "open_res", "hold_to_show", "bot_speed", "yield_table", "keys", "graphics", "display", "back"]
-## Zeilen der Unterseite „Grafik“ (Mattis 18.12.): Fenster, Auflösung, Qualität und Bildrate an einem Ort.
-const GRAPHICS_ROWS: Array = ["window_mode", "resolution", "quality", "msaa", "vsync", "fps_limit", "back"]
-## Zeilen der Unterseite „Anzeige“; „Zurück“ führt dort zur Hauptseite.
-const DISPLAY_ROWS: Array = ["language", "ui_scale", "text_size", "piece_symbols", "reduce_motion", "back"]
+const ROWS: Array = ["music", "sfx", "ambient", "open_res", "hold_to_show", "bot_speed", "yield_table", "vibration", "keys",
+	"window_mode", "resolution", "quality", "msaa", "vsync", "fps_limit",
+	"language", "ui_scale", "text_size", "piece_symbols", "reduce_motion", "back"]
+## Bereiche der Hauptseite in der Reihenfolge von ROWS; ein Bereich ohne Zeilen (Pause: „Mehr“) entfällt.
+const CATS: Array = [
+	{"id": "ton", "text": "Ton", "rows": ["music", "sfx", "ambient"]},
+	{"id": "spiel", "text": "Spiel", "rows": ["open_res", "hold_to_show", "bot_speed", "yield_table"]},
+	{"id": "steuerung", "text": "Steuerung", "rows": ["vibration", "keys"]},
+	{"id": "grafik", "text": "Grafik", "rows": ["window_mode", "resolution", "quality", "msaa", "vsync", "fps_limit"]},
+	{"id": "anzeige", "text": "Anzeige", "rows": ["language", "ui_scale", "text_size", "piece_symbols", "reduce_motion"]},
+	{"id": "mehr", "text": "Mehr", "rows": ["achievements", "credits"]},
+]
+## Bereich, zu dem eine Unterseite gehört (bleibt dort in der Spalte markiert).
+const PAGE_CAT := {"keys": "steuerung"}
+## Breite der Bereichsspalte und Abstand zur Liste.
+const CAT_W := 176.0
+## Zeilen des Bereichs „Grafik“ (Mattis 18.12.): Fenster, Auflösung, Qualität und Bildrate an einem Ort.
+## Bis 25.12.2026 eine Unterseite; seitdem steht der Bereich wie „Anzeige“ direkt in den Optionen.
+const GRAPHICS_ROWS: Array = ["window_mode", "resolution", "quality", "msaa", "vsync", "fps_limit"]
+const DISPLAY_ROWS: Array = ["language", "ui_scale", "text_size", "piece_symbols", "reduce_motion"]
 ## Befehle der Unterseite „Tastenbelegung“ (Reihenfolge der Zeilen).
 const KEY_CMDS: Array[StringName] = [&"accept", &"back", &"x", &"y", &"start", &"up", &"down", &"left", &"right",
 	&"lb", &"rb", &"lt", &"rt"]
@@ -36,6 +56,8 @@ const MIN_VISIBLE_FINGER := 3
 const ROW_GAP := 4
 ## Platz über und unter der Tafel: Bildrand oben und unten plus Fußzeile mit Tastenhinweisen (Hauptmenü).
 const OUTER_SPACE := 128.0
+## Breite der Tafel ohne Bereichsspalte (wie früher die ganze Tafel): so breit bleiben Zeilen und Erklärung.
+const LIST_W := 620.0
 const LABELS := {
 	"music": "Musik",
 	"sfx": "Effekte",
@@ -46,8 +68,6 @@ const LABELS := {
 	"bot_speed": "Spielgeschwindigkeit",
 	"yield_table": "Ertragstafel",
 	"language": "Sprache / Language",
-	"graphics": "Grafik …",
-	"display": "Anzeige, Sprache, Barrierefreiheit …",
 	"keys": "Tastenbelegung …",
 	"text_size": "Schriftgröße",
 	"piece_symbols": "Volkssymbole auf Figuren",
@@ -89,8 +109,6 @@ const HINTS := {
 	"bot_speed": ["", "Links/Rechts: langsamer / schneller"],
 	"yield_table": ["Übersicht nach dem Würfeln. Immer: bleibt stehen, bis du bestätigst. Nur bei Sturm: schließt von selbst.", "A oder Links/Rechts: wechseln"],
 	"language": ["Systemsprache: Deutsch, wenn das System Deutsch spricht, sonst Englisch.", "Links/Rechts: wechseln"],
-	"graphics": ["Fenstermodus, Auflösung, Grafikqualität, Kantenglättung, VSync und Bildratenlimit.", "A: öffnen"],
-	"display": ["Sprache, UI-Größe, Schriftgröße und Hilfen bei Farbsehschwäche.", "A: öffnen"],
 	"keys": ["Tastatur frei belegen. Controller-Tasten bleiben fest.", "A: öffnen"],
 	"text_size": ["Größere Schrift in Menüs und im Spiel. Gilt ab dem nächsten Bildschirm.", "Links/Rechts: kleiner / größer"],
 	"piece_symbols": ["Zeigt das Symbol des Volks (Kreis, Dreieck, Raute, Quadrat) auf Siedlungen, Städten und Straßen.", "A oder Links/Rechts: an / aus"],
@@ -118,7 +136,6 @@ const TouchScale = preload("res://scripts/ui/touch_scale.gd")
 ## Browser: Größe und Bildtakt bestimmt der Tab, darum ohne diese Zeilen.
 const WEB_HIDDEN_ROWS: Array = ["resolution", "vsync"]
 const WEB_WINDOW_HINT := "Fenster oder Vollbild."
-const WEB_GRAPHICS_HINT := "Fenstermodus, Grafikqualität, Kantenglättung und Bildratenlimit."
 
 ## Controller-Typ für die Tastenbilder.
 var kind := "generic"
@@ -133,7 +150,7 @@ var _first := 0
 var _shown := MAX_VISIBLE
 ## Befehl, für den gerade eine neue Taste abgefragt wird (&"" = keiner).
 var _capturing: StringName = &""
-## Aktuelle Seite: "main", "graphics", "display" oder "keys".
+## Aktuelle Seite: "main" oder "keys" (Tastenbelegung).
 var page := "main"
 ## Zeilen dieser Liste; mit show_credits kommen „Erfolge & Statistik“ und „Mitwirkende“ vor „Zurück“ dazu (Hauptmenü).
 var rows: Array = ROWS.duplicate()
@@ -145,18 +162,49 @@ var _list: VBoxContainer
 var _title: Label
 var _hint: Label
 var _keys: HBoxContainer
+## Bereichsspalte links; _groups = [{id, text, start, size}] der Hauptseite (Lage in rows).
+var _cats: BoxContainer
+var _groups: Array = []
+var _outer: VBoxContainer
+var _body: HBoxContainer
+## Niedriges Bild (Handy quer, große Schrift): Die Spalte passt nicht in die Höhe. Dann stehen die Bereiche als
+## Leiste oben, an der Stelle des Titels; „Zurück“ ist ihr letztes Feld.
+var _strip := false
+## Platz von „Zurück“ unter den Kindern von _cats (-1 = nicht da).
+var _back_at := -1
+## Zeilenbereich, in dem das Fenster blättert: auf der Hauptseite der Bereich der Auswahl, sonst die ganze Seite.
+var _lo := 0
+var _hi := 0
+## Bereich unter dem Mauszeiger (Index in _groups, -1 = keiner): ein Klick dort springt hinein.
+var _hover_cat := -1
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(620, 0)
+	custom_minimum_size = Vector2(LIST_W + CAT_W + UITheme.GAP_XL, 0)
 	UITheme.menu_panel(self)
-	var box := VBoxContainer.new()
-	# 14 statt 8: Die Blätter-Pfeile (_draw_more, 9 px hoch) stehen frei im Abstand und berühren weder Titel noch Erklärung.
-	box.add_theme_constant_override("separation", UITheme.GAP_L)
-	add_child(box)
+	var outer := VBoxContainer.new()
+	_outer = outer
+	outer.add_theme_constant_override("separation", UITheme.GAP_L)
+	add_child(outer)
 	_title = UITheme.title_label("Optionen", UITheme.FS_HEADING)
 	_title.draw.connect(UITheme.draw_head_divider.bind(_title))
-	box.add_child(_title)
+	outer.add_child(_title)
+	var body := HBoxContainer.new()
+	_body = body
+	body.add_theme_constant_override("separation", UITheme.GAP_XL)
+	outer.add_child(body)
+	_cats = BoxContainer.new()
+	_cats.vertical = true
+	_cats.name = "Bereiche"  # i18n: aus
+	_cats.custom_minimum_size.x = CAT_W
+	_cats.add_theme_constant_override("separation", ROW_GAP)
+	_cats.draw.connect(_draw_cat_rule)
+	body.add_child(_cats)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# 14 statt 8: Die Blätter-Pfeile (_draw_more, 9 px hoch) stehen frei im Abstand und berühren weder Titel noch Erklärung.
+	box.add_theme_constant_override("separation", UITheme.GAP_L)
+	body.add_child(box)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", ROW_GAP)
 	_list.draw.connect(_draw_more)
@@ -224,6 +272,9 @@ func visible_rows(view_h: float) -> int:
 	for c in box.get_children():
 		if c != _list and c.visible:
 			rest += (c as Control).get_combined_minimum_size().y + box.get_theme_constant("separation")
+	# Der Kopf steht über Spalte und Liste.
+	var head := row_h() if _strip and page == "main" else _title.get_combined_minimum_size().y
+	rest += head + float(_outer.get_theme_constant("separation"))
 	# Mit Finger lieber eine Zeile weniger als eine verkleinerte Tafel (die Zeilen blieben sonst unter 44 Punkten).
 	var least := MIN_VISIBLE_FINGER if TouchScale.finger() else MIN_VISIBLE
 	return clampi(int((view_h - OUTER_SPACE - rest + ROW_GAP) / (row_h() + ROW_GAP)), least, MAX_VISIBLE)
@@ -249,12 +300,12 @@ func _more_at(pos: Vector2) -> StringName:
 	var zone := TouchScale.pitch_px(get_tree().root) * _list.get_global_transform().get_scale().y
 	# Ein Viertel Zeile Abstand zur Liste: Die Fingerkuppe trifft am Rand noch die Zeile, nicht das Blättern.
 	var gap := zone * 0.25
-	if pos.y >= r.end.y + gap and pos.y < r.end.y + gap + zone and _first + _shown < rows.size():
+	if pos.y >= r.end.y + gap and pos.y < r.end.y + gap + zone and _first + _shown < _hi:
 		if _index != _first + _shown - 1:
 			_index = _first + _shown - 1
 			_render()
 		return &"down"
-	if pos.y < r.position.y - gap and pos.y >= r.position.y - gap - zone and _first > 0:
+	if pos.y < r.position.y - gap and pos.y >= r.position.y - gap - zone and _first > _lo:
 		if _index != _first:
 			_index = _first
 			_render()
@@ -265,9 +316,9 @@ func _more_at(pos: Vector2) -> StringName:
 ## Kleine Pfeile über und unter der Liste, wenn dort weitere Zeilen folgen (verschieben nichts).
 func _draw_more() -> void:
 	var x := _list.size.x * 0.5
-	if _first > 0:
+	if _first > _lo:
 		_list.draw_colored_polygon(PackedVector2Array([Vector2(x - 8, -2), Vector2(x + 8, -2), Vector2(x, -9)]), UITheme.GOLD)
-	if _first + _shown < rows.size():
+	if _first + _shown < _hi:
 		var y := _list.size.y
 		_list.draw_colored_polygon(PackedVector2Array([Vector2(x - 8, y + 2), Vector2(x + 8, y + 2), Vector2(x, y + 9)]), UITheme.GOLD)
 
@@ -284,23 +335,56 @@ func setup(current: Dictionary) -> void:
 
 
 func _set_rows() -> void:
-	if page == "graphics":
-		rows = GRAPHICS_ROWS.duplicate()
-		if WebEnv.is_web():
-			rows = rows.filter(func(r): return not (r in WEB_HIDDEN_ROWS))
-	elif page == "display":
-		rows = DISPLAY_ROWS.duplicate()
-	elif page == "keys":
+	if page == "keys":
 		rows = KEY_CMDS.map(func(c): return "key_" + String(c))
 		rows.append_array(["key_reset", "back"])
 	else:
 		rows = ROWS.duplicate()
+		# Browser: Größe und Bildtakt bestimmt der Tab.
+		if WebEnv.is_web():
+			rows = rows.filter(func(r): return not (r in WEB_HIDDEN_ROWS))
 		# Finger: Karten nur beim Halten gibt es nicht (kein Y zum Halten), die Zeile entfällt.
 		if TouchScale.finger():
 			rows.erase("hold_to_show")
 		if show_credits:
 			rows.insert(rows.size() - 1, "achievements")
 			rows.insert(rows.size() - 1, "credits")
+	_set_groups()
+
+
+## Bereiche der Hauptseite samt Lage in rows (auch auf Unterseiten: die Spalte zeigt sie weiter).
+func _set_groups() -> void:
+	var main_rows: Array = rows
+	if page != "main":
+		main_rows = ROWS.duplicate()
+		if show_credits:
+			main_rows.insert(main_rows.size() - 1, "achievements")
+	_groups = []
+	for cat in CATS:
+		var start := -1
+		var n := 0
+		for r in cat.rows:
+			var at := main_rows.find(r)
+			if at >= 0:
+				start = at if start < 0 else mini(start, at)
+				n += 1
+		if n > 0:
+			_groups.append({"id": cat.id, "text": cat.text, "start": start, "size": n})
+
+
+## Bereich (Index in _groups), in dem Zeile i der Hauptseite liegt; „Zurück“ zählt zum letzten.
+func _group_at(i: int) -> int:
+	for g in _groups.size():
+		if i >= int(_groups[g].start) and i < int(_groups[g].start) + int(_groups[g].size):
+			return g
+	return _groups.size() - 1
+
+
+## Auf der Hauptseite: zur ersten Zeile des Bereichs g springen (LB/RB, Klick auf den Bereich).
+func _jump_cat(g: int) -> void:
+	if page != "main" or _groups.is_empty():
+		return
+	_index = int(_groups[posmod(g, _groups.size())].start)
 
 
 ## Wechselt die Seite; zurück auf der Hauptseite steht die Auswahl auf „Anzeige …“.
@@ -310,11 +394,11 @@ func _open_page(p: String) -> void:
 	_index = 0 if p != "main" else maxi(0, rows.find(_from_page))
 	_first = 0
 	if _title != null:
-		_title.text = {"graphics": "Grafik", "display": "Anzeige und Sprache", "keys": "Tastenbelegung"}.get(p, "Optionen")
+		_title.text = {"keys": "Tastenbelegung"}.get(p, "Optionen")
 
 
 ## Von welcher Unterseite zurück: dort steht dann die Auswahl.
-var _from_page := "display"
+var _from_page := "keys"
 
 
 func _back_to_main() -> void:
@@ -358,8 +442,17 @@ func handle(cmd: StringName) -> void:
 			_change(-1)
 		&"right":
 			_change(1)
+		&"lb":
+			_jump_cat(_group_at(_index) - (1 if current_row() != "back" else 0))
+		&"rb":
+			_jump_cat(_group_at(_index) + 1)
+		&"cat":
+			# Klick auf einen Bereich der Spalte (hover hat ihn gemerkt).
+			if _hover_cat < 0:
+				return
+			_jump_cat(_hover_cat)
 		&"accept":
-			if current_row() in ["graphics", "display", "keys"]:
+			if current_row() == "keys":
 				_open_page(current_row())
 				_render()
 				return
@@ -397,6 +490,8 @@ func handle(cmd: StringName) -> void:
 	_render()
 	if cmd in [&"accept", &"left", &"right"]:
 		PressFlash.row(_list, _index - _first)
+	elif cmd == &"cat":
+		PressFlash.row(_cats, _hover_cat)
 
 
 ## Maus: markiert die Zeile unter dem Zeiger. Klick auf die linke Hälfte des Werts (⯇) verringert,
@@ -408,6 +503,18 @@ func hover(pos: Vector2) -> StringName:
 	var more := _more_at(pos)
 	if more != &"":
 		return more
+	_hover_cat = -1
+	if page == "main":
+		var c := Pointer.index_at(_cats, pos)
+		if c >= 0 and c < _groups.size():
+			_hover_cat = c
+			return &"cat"
+		if c >= 0 and c == _back_at:
+			# „Zurück“ unten in der Spalte: wie die Zeile markieren, ein Klick schließt.
+			if current_row() != "back":
+				_index = rows.find("back")
+				_render()
+			return &"accept"
 	var i := Pointer.index_at(_list, pos)
 	if i >= 0:
 		i += _first
@@ -566,11 +673,37 @@ func _render() -> void:
 	for c in _list.get_children():
 		# Nicht sofort entfernen: Bis zum Ende des Bildes trifft die Maus noch die alten, angeordneten Zeilen (hover).
 		c.queue_free()
-	UITheme.reserve_lines(_hint, HINTS.values().map(func(x): return x[0]), custom_minimum_size.x - 60.0)
+	UITheme.reserve_lines(_hint, HINTS.values().map(func(x): return x[0]), LIST_W - 60.0)
 	# Fenster aus _shown Zeilen, das der Auswahl folgt.
+	_strip = false
 	_shown = visible_rows(get_viewport_rect().size.y) if is_inside_tree() else MAX_VISIBLE
-	_first = clampi(_first, maxi(0, _index - _shown + 1), mini(_index, maxi(0, rows.size() - _shown)))
-	for i in range(_first, mini(rows.size(), _first + _shown)):
+	if is_inside_tree():
+		# Passt die Spalte (Bereiche und „Zurück“) nicht neben Liste, Erklärung und Tasten, stehen die Bereiche oben.
+		var pitch := row_h() + ROW_GAP
+		var side := float(_shown) * pitch - ROW_GAP
+		var box := _list.get_parent() as VBoxContainer
+		for c in box.get_children():
+			if c != _list and c.visible:
+				side += (c as Control).get_combined_minimum_size().y + box.get_theme_constant("separation")
+		if float(_groups.size() + 1) * pitch - ROW_GAP > side:
+			_strip = true
+			_shown = visible_rows(get_viewport_rect().size.y)
+	_place_cats()
+	# Die Liste ist auf jeder Seite gleich hoch: Die Tafel wächst und schrumpft nicht beim Wechseln.
+	_list.custom_minimum_size.y = _shown * (row_h() + ROW_GAP) - ROW_GAP
+	_lo = 0
+	_hi = rows.size()
+	if page == "main" and not _groups.is_empty():
+		# Hauptseite: nur die Zeilen des Bereichs, in dem die Auswahl steht („Zurück“ steht bei den Bereichen).
+		# Hat ein Bereich mehr Zeilen, als ins Bild passen, blättert er in sich.
+		var g: Dictionary = _groups[_group_at(_index)]
+		_lo = int(g.start)
+		_hi = _lo + int(g.size)
+	var at := clampi(_index, _lo, _hi - 1)
+	_first = clampi(_first, maxi(_lo, at - _shown + 1), mini(at, maxi(_lo, _hi - _shown)))
+	var last := mini(_hi, _first + _shown)
+	_render_cats()
+	for i in range(_first, last):
 		var key: String = rows[i]
 		var row := PanelContainer.new()
 		row.add_theme_stylebox_override("panel", UITheme.row_box(i == _index))
@@ -584,7 +717,7 @@ func _render() -> void:
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_l.add_theme_color_override("font_color", UITheme.row_text_color(i == _index))
 		var val_l := ValueCell.make(value_text(key), UITheme.fs(UITheme.FS_SUBHEAD), UITheme.row_text_color(i == _index), i == _index,
-			ValueCell.WIDTH_WIDE if page in ["graphics", "display"] else ValueCell.WIDTH)
+			ValueCell.WIDTH_WIDE if key in GRAPHICS_ROWS or key in DISPLAY_ROWS else ValueCell.WIDTH)
 		line.add_child(name_l)
 		line.add_child(val_l)
 		_list.add_child(row)
@@ -594,8 +727,92 @@ func _render() -> void:
 	if hk.begins_with("key_") and hk != "key_reset":
 		hk = "key_wait" if _capturing != &"" else "key"
 	var h: Array = HINTS[hk]
-	var web_hint := {"window_mode": WEB_WINDOW_HINT, "graphics": WEB_GRAPHICS_HINT}
+	var web_hint := {"window_mode": WEB_WINDOW_HINT}
 	_hint.text = ControllerType.hint_text(kind, web_hint[hk] if web_hint.has(hk) and WebEnv.is_web() else h[0])
 
 	KeyHints.fill(_keys, kind, h[1])
 	_list.queue_redraw()
+
+
+## Bereichsspalte: je Bereich eine Zeile (der aktuelle in Goldlicht mit Rahmen), unten auf der Hauptseite „Zurück“.
+func _render_cats() -> void:
+	for c in _cats.get_children():
+		c.queue_free()
+	var cur := -1
+	if page == "main":
+		cur = _group_at(_index) if current_row() != "back" else -1
+	else:
+		for g in _groups.size():
+			if str(_groups[g].id) == str(PAGE_CAT.get(page, "")):
+				cur = g
+	for g in _groups.size():
+		_cats.add_child(_cat_row(str(_groups[g].text), g == cur, false))
+	_back_at = -1
+	if page == "main":
+		if not _strip:
+			var gap := Control.new()
+			gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_cats.add_child(gap)
+		_back_at = _groups.size() + (0 if _strip else 1)
+		_cats.add_child(_cat_row(LABELS["back"], current_row() == "back", true))
+	_cats.queue_redraw()
+
+
+## Spalte links neben der Liste oder – auf niedrigem Bild – Leiste an der Stelle des Titels (nur Hauptseite; auf
+## der Unterseite steht dort wieder der Titel).
+func _place_cats() -> void:
+	var want: Node = _outer if _strip else _body
+	if _cats.get_parent() != want:
+		_cats.get_parent().remove_child(_cats)
+		want.add_child(_cats)
+		want.move_child(_cats, 1 if _strip else 0)
+	_cats.vertical = not _strip
+	_cats.custom_minimum_size.x = 0.0 if _strip else CAT_W
+	_cats.visible = not _strip or page == "main"
+	_title.visible = not _strip or page != "main"
+
+
+## Zeile der Spalte. Bereich: schlicht, der aktuelle mit Goldlicht und Rahmen. „Zurück“: wie ein Knopf, gewählt
+## wie jede gewählte Zeile. Feste Höhe wie die Zeilen rechts.
+func _cat_row(text: String, current: bool, button: bool) -> Control:
+	var row := PanelContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb: StyleBox
+	if button:
+		sb = UITheme.row_button_box(current)
+	else:
+		sb = UITheme.row_box(false).duplicate()
+		if current:
+			sb.bg_color = Color(UITheme.LEATHER, 0.9)
+			sb.border_color = UITheme.OLD_GOLD
+		else:
+			sb.bg_color = Color(UITheme.LEATHER, 0.0)
+			sb.border_color = Color(UITheme.BRASS_DARK, 0.0)
+	if _strip:
+		# Leiste: sieben Felder nebeneinander, der Text braucht die Breite.
+		sb = sb.duplicate()
+		sb.content_margin_left = 4
+		sb.content_margin_right = 4
+	row.add_theme_stylebox_override("panel", sb)
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if button or _strip:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if _strip:
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.clip_text = true
+	l.add_theme_color_override("font_color", UITheme.row_text_color(current) if button or current else UITheme.PARCHMENT_DIM)
+	row.add_child(UITheme.fixed_slot(l, row_h() - 8.0))
+	UITheme.fit_text(l, UITheme.fs(UITheme.FS_SUBHEAD), UITheme.MIN_FONT)
+	return row
+
+
+## Feine Linie zwischen Spalte und Liste (im Abstand, verschiebt nichts).
+func _draw_cat_rule() -> void:
+	if _strip:
+		return
+	var x := _cats.size.x + UITheme.GAP_XL * 0.5
+	_cats.draw_line(Vector2(x, 2), Vector2(x, _cats.size.y - 2), Color(UITheme.GOLD_SHADE, 0.7), 1.0)

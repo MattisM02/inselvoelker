@@ -99,10 +99,7 @@ func _run() -> void:
 	await _frames(10)
 	ol = m0._widget
 	ol.handle(&"back")
-	while ol.current_row() != "display":
-		ol.handle(&"down")
-	ol.handle(&"accept")
-	for k in 7:
+	while ol.current_row() != "ui_scale":
 		ol.handle(&"down")
 	await _frames(10)
 	await _shot("optionen_anzeige")
