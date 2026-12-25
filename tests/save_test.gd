@@ -165,7 +165,7 @@ func test_save_continue_to_win() -> void:
 	await frames(2)
 	var menu = _menu()
 	menu.settings["bot_speed"] = "slow"  # inzwischen in den Optionen geändert
-	eq(menu._items.map(func(it): return it.id), ["continue", "new", "load", "tutorial", "aufbau", "options", "quit"], "mit Spielstand: Fortsetzen ganz oben, Spiel laden unter Neues Spiel")
+	eq(menu._items.map(func(it): return it.id), ["continue", "new", "load", "tutorial", "options", "quit"], "mit Spielstand: Fortsetzen ganz oben, Spiel laden unter Neues Spiel")
 	eq(menu.continue_target(), {"slot": SaveSlots.latest()}, "Fortsetzen meint den jüngsten Spielstand")
 	press(&"down")
 	press(&"down")

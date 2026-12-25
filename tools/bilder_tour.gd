@@ -146,7 +146,14 @@ func _menus() -> void:
 	await _release_shot("hauptmenue")
 	# Auch „Neues Spiel“ und „Online spielen“ wie ausgeliefert (ohne den dritten Modus, den es nur mit --dev gibt).
 	_release(true)
-	await _page("new", "neues_spiel")
+	# „Neues Spiel“ öffnet die Modus-Karten; A auf der vorgewählten Karte die Tafel dahinter.
+	await _page("new", "modus", false)
+	_press(&"accept")
+	await _frames(30)
+	await _shot("neues_spiel")
+	for k in 2:
+		_press(&"back")
+		await _frames(20)
 	await _page("online", "online")
 	_release(false)
 	await _page("test", "testpartie")

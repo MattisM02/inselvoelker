@@ -508,17 +508,16 @@ func test_watch() -> void:
 	eq(scr.people.shown(), mini(g.islanders.size(), 4 * 40), "Insulaner bis zum Schluss zu sehen")
 
 
-## Über das Hauptmenü: der Eintrag erscheint auch ohne --dev, startet die Partie, Pause → Hauptmenü führt zurück.
+## Über das Hauptmenü: die Karte „Aufbau (Vorschau)“ steht auch ohne --dev hinter „Neues Spiel“, startet die Partie, Pause → Hauptmenü führt zurück.
 func test_menu() -> void:
 	scr.queue_free()
 	await frames(2)
 	var MainMenu = load("res://scripts/ui/main_menu.gd")
 	MainMenu.force_dev = false
 	MainMenu.force_release = true
-	check(MainMenu.items().any(func(it): return it.id == "aufbau"), "auch ohne --dev steht „Aufbau (Vorschau)“ im Menü")
+	check(load("res://scripts/ui/mode_cards.gd").CARDS.any(func(c): return c.id == "aufbau"), "auch ohne --dev steht „Aufbau (Vorschau)“ als Karte hinter „Neues Spiel“")
 	MainMenu.force_release = false
 	MainMenu.force_dev = true
-	check(MainMenu.items().any(func(it): return it.id == "aufbau"), "mit --dev steht „Aufbau (Vorschau)“ im Menü")
 	var main = load("res://scenes/main.tscn").instantiate()
 	main.game_seed = 4242
 	main.settings_path = ""

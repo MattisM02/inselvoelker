@@ -36,7 +36,7 @@ func _run() -> void:
 	await _frames(40)
 	# Neues Spiel: Modus-Zeile auf Archipel stellen.
 	var menu = _main._menu_layer.get_child(0)
-	menu._on_main_choice("new")
+	menu._show_new()
 	await _frames(10)
 	for cmd in [&"down", &"right"]:
 		_press(cmd)

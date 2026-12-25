@@ -2,12 +2,13 @@ extends Control
 ## Titel und Hauptmenü (Mattis 18.12.2026): Schriftzug, darunter Neues Spiel · Spiel laden (nur mit
 ## Spielständen) · Anleitung und in einer Zeile nebeneinander Optionen | Spiel beenden. Hoch/Runter wechselt
 ## die Zeile, Links/Rechts in der unteren Zeile zwischen Optionen und Spiel beenden.
-## Neues Spiel öffnet zuerst die Tafel „Neues Spiel“ (Controller- und Spielerzahl, new_game_setup.gd), dann die
-## Lobby. Mitwirkende stehen in den Optionen. Testpartie nur mit Startargument --dev (test_setup.gd).
+## Neues Spiel öffnet zuerst die Modus-Auswahl (drei Karten, mode_cards.gd), dann die Tafel „Neues Spiel“
+## (Controller- und Spielerzahl, new_game_setup.gd) bzw. die Aufbau-Tafel, dann die Lobby. Mitwirkende stehen in den Optionen. Testpartie nur mit Startargument --dev (test_setup.gd).
 ## Fokus startet auf „Neues Spiel“. Jeder Controller darf bedienen (vor dem Beitritt gehört noch kein Gerät
 ## zu einem Platz). Hintergrund (Insel, Holzrahmen) liefert main.gd; dieser Bildschirm ist durchsichtig.
-## Hauptseite, „Neues Spiel“ und „Beenden?“ stehen links in einer festen Spalte, rechts daneben die Insel;
-## große Tafeln (SIDE_PAGES nicht) stehen mittig vor unscharfer Insel.
+## Hauptseite, „Online spielen“ und „Beenden?“ stehen links in einer festen Spalte, rechts daneben die Insel;
+## große Tafeln (SIDE_PAGES nicht) stehen mittig vor unscharfer Insel – ab der Modus-Auswahl hinter „Neues Spiel“
+## bleibt der Weg bis in die Lobby mittig (Karten, Tafel „Neues Spiel“, Lobby), die Insel wechselt nur einmal.
 
 ## Neues Spiel: Gerät, das „Weiter“ gedrückt hat, und {controllers, players} aus der Tafel „Neues Spiel“.
 signal new_game_requested(device: int, plan: Dictionary)
@@ -28,6 +29,7 @@ signal online_resume_requested(device: int, slot: int)
 
 const WoodButton = preload("res://scripts/ui/wood_button.gd")
 const MenuList = preload("res://scripts/ui/menu_list.gd")
+const ModeCards = preload("res://scripts/ui/mode_cards.gd")
 const OptionsList = preload("res://scripts/ui/options_list.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const Settings = preload("res://scripts/core/settings.gd")
@@ -51,7 +53,7 @@ const KtArt = preload("res://scripts/ui/kt_art.gd")
 const WebEnv = preload("res://scripts/platform/web_env.gd")
 const TouchScale = preload("res://scripts/ui/touch_scale.gd")
 
-## Alle Einträge; „Fortsetzen“ (Mattis 24.12.2026: lädt die jüngste Partie direkt) und „Spiel laden“ nur mit Spielständen, „Testpartie“ nur mit --dev (items()). „Aufbau (Vorschau)“ steht immer da (Mattis 25.12.2026).
+## Alle Einträge; „Fortsetzen“ (Mattis 24.12.2026: lädt die jüngste Partie direkt) und „Spiel laden“ nur mit Spielständen, „Testpartie“ nur mit --dev (items()). Der Aufbau steht als dritte Karte hinter „Neues Spiel“ (ModeCards), auch ohne --dev.
 ## Einträge mit "pair" stehen nebeneinander in der letzten Zeile.
 const ITEMS: Array = [
 	{"id": "continue", "text": "Fortsetzen"},
@@ -59,7 +61,6 @@ const ITEMS: Array = [
 	{"id": "online", "text": "Online spielen"},
 	{"id": "load", "text": "Spiel laden"},
 	{"id": "tutorial", "text": "Anleitung"},
-	{"id": "aufbau", "text": "Aufbau (Vorschau)"},
 	{"id": "test", "text": "Testpartie"},
 	{"id": "options", "text": "Optionen", "pair": true},
 	{"id": "quit", "text": "Spiel beenden", "pair": true},
@@ -71,7 +72,7 @@ const TITLE_SIZE := 64
 const TITLE_OLD_SIZE := 72
 const PAIR_GAP := 28.0
 ## Seiten in der linken Spalte und deren Lage (Pixel bei 720p).
-const SIDE_PAGES := ["main", "new", "quit", "online"]
+const SIDE_PAGES := ["main", "quit", "online"]
 const SIDE_LEFT := MenuList.SIDE_LEFT
 const SIDE_W := MenuList.SIDE_W
 
@@ -82,7 +83,9 @@ var settings_path := Settings.PATH
 static var test_values: Dictionary = {}
 ## Zuletzt gewählt für den Aufbau (Nachbarn, Stufe, Volk).
 static var dorf_values: Dictionary = {}
-## "main", "welcome" (erster Start), "new", "options", "credits", "achievements", "test", "load", "overwrite", "overwrite_confirm" (Platz überschreiben?), "delete" (Spielstand löschen?), "key_reset" (Grundbelegung wiederherstellen?) oder "quit" (Sicherheitsfrage).
+## Zuletzt gewählte Modus-Karte ("classic", "archipel", "aufbau"); leer = aus dem letzten Spielstart (last_game).
+static var last_card := ""
+## "main", "welcome" (erster Start), "mode" (Modus-Karten hinter „Neues Spiel“), "new", "options", "credits", "achievements", "test", "load", "overwrite", "overwrite_confirm" (Platz überschreiben?), "delete" (Spielstand löschen?), "key_reset" (Grundbelegung wiederherstellen?) oder "quit" (Sicherheitsfrage).
 var page := "main"
 ## Markierter Knopf (Index in _buttons) und Zeilen aus Knopf-Indizes (untere Zeile: zwei Knöpfe).
 var _index := 0
@@ -173,6 +176,7 @@ func _ready() -> void:
 		_show_welcome()
 	else:
 		_show_main()
+		_intro()
 	InputRouter.pressed.connect(handle_pressed)
 	InputRouter.pointer_moved.connect(handle_pointer)
 	Crest.warm_up(self)
@@ -304,7 +308,7 @@ func _set_widget(w: Control) -> void:
 	if _title_box != null:
 		# Handy mit Finger (UI-Größe angehoben): Einstellungs- und Spielstandtafeln ohne Titelblock, sonst würden ihre Tafeln
 		# unter dem großen Titel kleiner als ohne Anhebung.
-		var phone_pages := ["new", "host", "load", "test", "dorf"] if TouchScale.raised else []
+		var phone_pages := ["mode", "new", "host", "load", "test", "dorf"] if TouchScale.raised else []
 		_title_box.visible = page not in ["options", "credits", "achievements", "join"] + phone_pages
 	_place_column()
 	if is_instance_valid(_widget) and _widget != w:
@@ -380,6 +384,31 @@ func _animate_in(w: Control) -> void:
 	_page_tween = UITheme.fade_in(w)
 
 
+## Auftritt beim Start: Der Schriftzug blendet auf, die Knöpfe folgen kurz nacheinander von oben nach unten.
+## Nur Deckkraft – Lage und Größe stehen von Anfang an fest, Eingaben gehen sofort. Nicht bei „Bewegung reduzieren“.
+const INTRO_STEP := 0.045
+
+
+func _intro() -> void:
+	if not is_inside_tree() or bool(settings.get("reduce_motion", false)):
+		return
+	_title_box.modulate.a = 0.0
+	var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_title_box, "modulate:a", 1.0, UITheme.T_SLOW)
+	for i in _buttons.size():
+		var b: Control = _buttons[i]
+		b.modulate.a = 0.0
+		tw.tween_property(b, "modulate:a", 1.0, UITheme.T_STD).set_delay(UITheme.T_STD + INTRO_STEP * _row_of(i))
+
+
+## Zeile des Knopfs i (die beiden Knöpfe der Paarzeile kommen zusammen).
+func _row_of(i: int) -> int:
+	for r in _rows.size():
+		if _rows[r].has(i):
+			return r
+	return 0
+
+
 func _show_main(select := "") -> void:
 	page = "main"
 	var sel := 0
@@ -410,7 +439,7 @@ func _on_main_choice(id: String) -> void:
 			else:
 				_rebuild_main()
 		"new":
-			_show_new()
+			_show_modes()
 		"online":
 			_show_online()
 		"quit":
@@ -421,10 +450,6 @@ func _on_main_choice(id: String) -> void:
 			_show_options()
 		"test":
 			_show_test()
-		"aufbau":
-			# Dritter Modus als Vorschau: Aufbau NEU, ein Dorf in Bodenperspektive (scripts/dorf).
-			# Der alte Brett-Aufbau bleibt bis zur Ablösung nur noch über „Online hosten“ erreichbar.
-			_show_dorf()
 		"load":
 			_show_load()
 
@@ -533,14 +558,37 @@ func _focus(i: int) -> void:
 		_buttons[j].focused = j == _index
 
 
-## Neues Spiel: Controller- und Spielerzahl wählen, dann weiter in die Lobby.
+## Neues Spiel (Mattis 25.12.2026): zuerst die Modus-Auswahl als drei Karten – Klassisch, Archipel, Aufbau
+## (Vorschau). Die zuletzt gespielte ist vorgewählt; A führt zur Tafel „Neues Spiel“ bzw. zur Aufbau-Tafel.
+func _show_modes(select := "") -> void:
+	page = "mode"
+	var setup_script = LateLoad.script(LateLoad.NEW_GAME)
+	setup_script.recall(settings.get("last_game", {}))
+	var m = ModeCards.new()
+	if select == "":
+		select = last_card if last_card != "" else str(setup_script.last_mode)
+	m.select(select)
+	m.chosen.connect(func(id: String):
+		last_card = id
+		if id == "aufbau":
+			# Dritter Modus als Vorschau: ein Dorf in Bodenperspektive (scripts/dorf).
+			_show_dorf()
+		else:
+			setup_script.last_mode = id
+			_show_new())
+	m.closed.connect(func(): _show_main("new"))
+	_set_widget(m)
+	_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
+
+
+## Tafel „Neues Spiel“ (nach der Modus-Karte): Controller- und Spielerzahl wählen, dann weiter in die Lobby.
 func _show_new() -> void:
 	page = "new"
 	var t = LateLoad.script(LateLoad.NEW_GAME).new()
 	t.aufbau_choice = dev_mode()
 	t.recall(settings.get("last_game", {}))
 	t.setup(InputRouter.connected_joypads().size(), str(settings.get("board", "standard")))
-	t.closed.connect(func(): _show_main("new"))
+	t.closed.connect(func(): _show_modes(str(t.mode) if str(t.mode) in ["classic", "aufbau"] else "archipel"))
 	t.start_requested.connect(func(values: Dictionary):
 		_keep_last_game(t)
 		new_game_requested.emit(_last_device, values))
@@ -678,8 +726,7 @@ func join_note(note: String, warn := true) -> void:
 		_widget.set_note(note, warn)
 
 
-## Testpartie-Tafel (nur mit --dev).
-## Aufbau: Nachbarn (Computer-Dörfer), ihre Stufe, eigenes Volk; liegt ein Dorf im Spielstand, steht „Dorf
+## Aufbau (hinter der Modus-Karte): Nachbarn (Computer-Dörfer), ihre Stufe, eigenes Volk; liegt ein Dorf im Spielstand, steht „Dorf
 ## fortsetzen“ oben und ist vorgewählt.
 func _show_dorf() -> void:
 	page = "dorf"
@@ -689,7 +736,7 @@ func _show_dorf() -> void:
 	var start := dorf_values.duplicate()
 	start["speed"] = str(settings.get("bot_speed", "normal"))
 	t.setup(start)
-	t.closed.connect(func(): _show_main("aufbau"))
+	t.closed.connect(func(): _show_modes("aufbau"))
 	t.start_requested.connect(func(values: Dictionary):
 		dorf_values = values.duplicate()
 		dorf_values.erase("fresh")
@@ -701,6 +748,7 @@ func _show_dorf() -> void:
 	_set_hints([[&"accept", "Ändern / Starten"], [&"back", "Zurück"]])
 
 
+## Testpartie-Tafel (nur mit --dev).
 func _show_test() -> void:
 	page = "test"
 	var t = TestSetup.new()

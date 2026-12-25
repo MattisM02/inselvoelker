@@ -55,7 +55,7 @@ func _run() -> void:
 	_scale()
 	await _each("hauptmenue")
 	var menu = main.get("_menu_layer").get_child(0)
-	menu._on_main_choice("new")
+	menu._show_new()
 	await _frames(10)
 	var panel = menu._widget
 	panel._index = panel.rows.find("start")
