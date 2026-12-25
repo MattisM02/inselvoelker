@@ -49,6 +49,8 @@ var prof_sel := -1
 var prof_hover := -1
 ## Abreißen braucht zwei Drücke: Der erste macht den Knopf scharf (rot).
 var prof_armed := false
+## Truppenart, die die Kaserne gerade ausbildet (Knopf 0 im Profil der Kaserne wechselt sie).
+var troop := "wache"
 var _deny_prof := -1
 ## Gewählte Einheiten (Nummern der Insulaner, Wächter, Anführer); das Profil zeigt dann ihre Zahl.
 var units: Array = []
@@ -518,6 +520,8 @@ func prof_act(k: int) -> String:
 		return ""
 	match k:
 		0:
+			if str(b.type) == "kaserne" and bool(b.done):
+				return "troop"
 			return "upgrade" if game.max_level(str(b.type)) > 1 else ""
 		1:
 			if str(b.type) == "kaserne" and bool(b.done):
@@ -537,7 +541,9 @@ func prof_locked(k: int) -> bool:
 		"upgrade":
 			return game.why_not(me, "upgrade", [int(b.id)]) != ""
 		"enlist":
-			return game.why_not(me, "enlist", []) != ""
+			return game.why_not(me, "enlist", enlist_args()) != ""
+		"troop":
+			return false
 		"send":
 			return game.why_not(me, "send", ["b", int(b.id)]) != ""
 		"raze":
@@ -545,6 +551,17 @@ func prof_locked(k: int) -> bool:
 		"close":
 			return false
 	return true
+
+
+## Befehlsangaben für die Ausbildung der gewählten Truppe ([] = Wächter).
+func enlist_args() -> Array:
+	return [] if troop == "wache" or not game.troop_kinds().has(troop) else [troop]
+
+
+## Nächste Truppenart (Knopf 0 der Kaserne).
+func next_troop() -> void:
+	var kinds := game.troop_kinds()
+	troop = str(kinds[(kinds.find(troop) + 1) % kinds.size()])
 
 
 func deny_prof(k: int) -> void:
@@ -667,14 +684,16 @@ func slot_cost(i: int) -> Array:
 	match str(slots[i]):
 		"insulaner":
 			return game.islander_cost()
-		"bauen", "waechter", "banner", "handel", "schmuck":
+		"waechter":
+			return Res.from_dict(game.unit_spec(troop).cost)
+		"bauen", "banner", "handel", "schmuck":
 			return Res.empty()
 	return game.cost_of(str(slots[i]))
 
 
 ## Waffen, die ein Platz kostet (nur der Wächter).
 func slot_arms(i: int) -> int:
-	return int(game.cfg.guard.arms) if str(slots[i]) == "waechter" else 0
+	return int(game.unit_spec(troop).arms) if str(slots[i]) == "waechter" else 0
 
 
 ## Die anderen Dörfer in Sitzfolge.
@@ -698,7 +717,7 @@ func slot_locked(i: int) -> bool:
 		return true
 	match str(slots[i]):
 		"waechter":
-			return game.why_not(me, "enlist", []) != ""
+			return game.why_not(me, "enlist", enlist_args()) != ""
 		"banner":
 			return game.guards(me).is_empty()
 	if not Res.covers(game.players[me].res, slot_cost(i)):
@@ -791,6 +810,27 @@ func _glyph(kind: String, c: Vector2, col: Color) -> void:
 			_line([c + Vector2(-16, 12), c + Vector2(14, -15)], col, 2.0)
 			_line([c + Vector2(16, 12), c + Vector2(-14, -15)], col, 2.0)
 			_shield(c + Vector2(0, 1), 11.0, col)
+		"bogenschuetze":
+			# Mensch mit gespanntem Bogen.
+			_person(c + Vector2(-6, 2), 30.0, col)
+			var bow: Array = []
+			for k in 9:
+				var a := -1.1 + k * 0.275
+				bow.append(c + Vector2(6, 0) + Vector2(cos(a), sin(a)) * 13.0)
+			_line(bow, col, 2.0)
+			_line([bow[0], c + Vector2(9, 0), bow[8]], col, 1.2)
+		"speertraeger":
+			# Mensch mit langem Speer und rundem Schild.
+			_person(c + Vector2(-5, 2), 30.0, col)
+			_line([c + Vector2(13, 15), c + Vector2(13, -19)], col, 2.2)
+			draw_colored_polygon(PackedVector2Array([c + Vector2(10, -17), c + Vector2(13, -25), c + Vector2(16, -17)]), col)
+			draw_circle(c + Vector2(5, 5), 6.5, col, false, 2.0, true)
+		"spaeher":
+			# Mensch mit Feder am Hut und Fernblick (Auge).
+			_person(c + Vector2(-6, 2), 30.0, col)
+			_line([c + Vector2(-4, -12), c + Vector2(4, -20), c + Vector2(6, -16)], col, 1.8)
+			_line([c + Vector2(6, -2), c + Vector2(12, -6), c + Vector2(18, -2), c + Vector2(12, 2), c + Vector2(6, -2)], col, 1.6)
+			draw_circle(c + Vector2(12, -2), 2.0, col)
 		"waechter":
 			_person(c + Vector2(-4, 2), 30.0, col)
 			_line([c + Vector2(11, 13), c + Vector2(11, -15)], col, 2.0)
@@ -1273,6 +1313,15 @@ func _profile() -> void:
 		var c := rect.get_center() + Vector2(0, -8 if k != PROF_CLOSE else 0)
 		var alarm := _deny if k == _deny_prof else 0.0
 		match k:
+			0 when act == "troop":
+				# Truppenart wählen: die gewählte Art zwischen zwei Pfeilen.
+				_glyph(troop if troop != "wache" else "waechter", c + Vector2(0, 2), col)
+				_line([c + Vector2(-30, -4), c + Vector2(-35, 2), c + Vector2(-30, 8)], col, 2.0)
+				_line([c + Vector2(30, -4), c + Vector2(35, 2), c + Vector2(30, 8)], col, 2.0)
+				var kinds := game.troop_kinds()
+				for j in kinds.size():
+					var dot := Vector2(rect.get_center().x + (j - (kinds.size() - 1) * 0.5) * 10.0, rect.end.y - 10.0)
+					draw_circle(dot, 3.0 if str(kinds[j]) == troop else 2.0, col if str(kinds[j]) == troop else UITheme.GOLD_SHADE)
 			0:
 				# Pfeil nach oben über einem Giebel.
 				_line([c + Vector2(-14, 12), c + Vector2(-14, 4), c + Vector2(0, -6), c + Vector2(14, 4), c + Vector2(14, 12)], col)
@@ -1282,12 +1331,22 @@ func _profile() -> void:
 					_small_costs(rect, game.upgrade_cost(b), alarm)
 			1:
 				if act == "enlist":
-					_glyph("waechter", c, col)
-					var acol := UITheme.LACQUER_LINE if game.arms(me) < int(game.cfg.guard.arms) else col
+					_glyph(troop if troop != "wache" else "waechter", c, col)
+					var u := game.unit_spec(troop)
+					var cost := Res.from_dict(u.cost)
+					var paid := 0
+					for v in cost:
+						paid += int(v)
+					var acol := UITheme.LACQUER_LINE if game.arms(me) < int(u.arms) else col
 					if alarm > 0.0:
 						acol = acol.lerp(Color("#ffd9cc"), alarm)
-					_arm(Vector2(rect.get_center().x - 8, rect.end.y - 11), 13.0, acol)
-					_txt(fb, Vector2(rect.get_center().x + 2, rect.end.y - 6), str(int(game.cfg.guard.arms)), 12, acol)
+					if int(u.arms) > 0:
+						var ax := rect.get_center().x - 8 if paid == 0 else rect.position.x + 14
+						_arm(Vector2(ax, rect.end.y - 11), 13.0, acol)
+						_txt(fb, Vector2(ax + 10, rect.end.y - 6), str(int(u.arms)), 12, acol)
+					if paid > 0:
+						var off := 26.0 if int(u.arms) > 0 else 0.0
+						_small_costs(Rect2(rect.position + Vector2(off, 0), rect.size - Vector2(off, 0)), cost, alarm)
 				else:
 					_person(c + Vector2(-6, 2), 26.0, col)
 					_line([c + Vector2(8, -4), c + Vector2(18, -4)], col, 2.4)

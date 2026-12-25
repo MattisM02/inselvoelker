@@ -284,6 +284,11 @@
       "schwer": {"camps": 1, "men": 1, "take": 1, "every": 0.7}
     }
   },
+  "units": {
+    "bogenschuetze": {"hp": 60, "atk": 9, "arm": 8, "range": 9.0, "sight": 16.0, "arms": 1, "cost": {"wood": 2}, "drill": 120},
+    "speertraeger": {"hp": 160, "atk": 9, "arm": 15, "speed": 0.85, "sight": 12.0, "arms": 1, "cost": {"ore": 1}, "drill": 130, "vs_strong": 0.5},
+    "spaeher": {"hp": 50, "atk": 3, "arm": 4, "speed": 1.6, "sight": 30.0, "arms": 0, "cost": {"wool": 1, "grain": 1}, "drill": 60}
+  },
   "guard": {
     "arms": 1,
     "drill_ticks": 100,
