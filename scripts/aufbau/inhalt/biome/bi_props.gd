@@ -184,7 +184,7 @@ static func fern(art: String, variante := 0) -> ArrayMesh:
 	if art != "tree":
 		return mesh(art, VOLL, variante)
 	variante = posmod(variante, BAUM.size())
-	var key := "fern/tree/%d" % variante
+	var key := "~/%d" % variante
 	if _cache.has(key):
 		return _cache[key]
 	var st := M.begin()
