@@ -118,6 +118,8 @@ var bar_hover := -1
 ## Gerade gesetztes Gebäude ("" = keins) und ob es am Zeiger stehen kann.
 var ghost := ""
 var ghost_ok := true
+## Wo der Grundriss des Bauteils im Bild liegt (DScreen._anchor_ghost); Häkchen und ✕ schweben darunter.
+var ghost_box := Rect2()
 ## Ziel unter dem Zeiger und sein Ort im Bild.
 var hover := {}
 var hover_px := Vector2.ZERO
@@ -397,6 +399,8 @@ func _won_panel() -> void:
 
 
 func finger_rect(i: int) -> Rect2:
+	if ghost != "" and FINGER_CMDS[i] in GHOST_ROW:
+		return _ghost_row(GHOST_ROW.find(FINGER_CMDS[i]))
 	if FINGER_CMDS[i] == &"accept":
 		# Häkchen: fest über dem Zurück-Knopf am rechten Rand (eine Reihe höher, damit die Bildhälfte reicht).
 		return Rect2(finger_rect(0).position - Vector2(0, FINGER_BTN.y + 10.0), FINGER_BTN)
@@ -404,6 +408,23 @@ func finger_rect(i: int) -> Rect2:
 		# Rahmen: über dem Drehknopf (beide nie zugleich: Drehen nur mit Bauteil, Rahmen nur ohne).
 		return Rect2(finger_rect(1).position - Vector2(0, FINGER_BTN.y + 10.0), FINGER_BTN)
 	return Rect2(Vector2(size.x - 20.0 - (i + 1) * FINGER_BTN.x - i * 10.0, size.y - SLOT.y - 14.0 - 12.0 - FINGER_BTN.y), FINGER_BTN)
+
+
+## Mit Bauteil in der Hand: ✕, Drehen und Häkchen in einer Reihe unter dem Bauteil (über ihm, wenn unten kein Platz ist),
+## immer ganz im Bild und über der Leiste. Sie folgen dem Bauteil, auch wenn die Kamera fährt.
+const GHOST_ROW: Array[StringName] = [&"back", &"rb", &"accept"]
+const GHOST_GAP := 14.0
+
+
+func _ghost_row(k: int) -> Rect2:
+	var w := GHOST_ROW.size() * FINGER_BTN.x + (GHOST_ROW.size() - 1) * 10.0
+	var low := size.y - SLOT.y - 26.0 - FINGER_BTN.y
+	var y := ghost_box.end.y + GHOST_GAP
+	if y > low:
+		y = ghost_box.position.y - GHOST_GAP - FINGER_BTN.y
+	y = clampf(y, 66.0, low)
+	var x := clampf(ghost_box.get_center().x - w * 0.5, 14.0, size.x - 14.0 - w)
+	return Rect2(Vector2(x + k * (FINGER_BTN.x + 10.0), y), FINGER_BTN)
 
 
 func finger_shown(i: int) -> bool:
