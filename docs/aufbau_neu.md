@@ -99,7 +99,9 @@ Frei setzen, in Achtelschritten drehen. Nicht auf Gebäude, Bäume, Fels, Steilh
 steinernes Fundament füllt bis zum tiefsten. Nichts schwebt, keine Ecke steckt im Hang; breite Quellen (Fels,
 Lehmgrube) sitzen auf dem tiefsten Punkt ihres Platzes.
 Bezahlt wird sofort; es entsteht eine Baustelle, die von unten nach oben wächst. Ein freier Insulaner baut von
-selbst, weitere kann man schicken (bis 3). Wer Acker oder Pferch baut, bewirtschaftet ihn danach gleich.
+selbst, weitere kann man schicken (bis 3). Wer Acker oder Pferch baut, bewirtschaftet ihn danach gleich. Die Bauzeit ist
+`work` (Takte je Erbauer, 10 je Sekunde) mal `build_time` in `data/dorf.json` (2,5 seit dem 25.12.2026, Mattis: „Die
+Baugeschwindigkeit ist zu hoch“): Eine Hütte braucht allein 17,5 s statt 7 s, das Wahrzeichen 65 s statt 26 s.
 
 Geplant (Stufen 2 bis 4): Forsthaus, Ziegelei, Werkstatt (Werkzeug macht Arbeit schneller), Wege (schneller
 laufen), Wachturm, Markt (Handel), Wahrzeichen je Volk als Ziel.
