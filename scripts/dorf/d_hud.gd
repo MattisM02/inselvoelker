@@ -52,7 +52,11 @@ var _tip_t := 0.0
 ## Profil des gewählten eigenen Gebäudes (links über der Leiste): Wappen, Name, Stufe, Zustand; darunter feste
 ## Knöpfe Ausbauen, Einsatz (Kaserne: Wächter ausbilden; mit Arbeitsplätzen: Insulaner schicken), Abreißen, und
 ## oben rechts Schließen. Ein Knopf, der hier nichts tut, bleibt grau an seinem Platz.
-const PROF_SIZE := Vector2(340, 204)
+const PROF_SIZE := Vector2(340, 250)
+## Breiteste Auswahlkarte (unten links fest verankert, bis kurz vor die Bauleiste).
+const PROF_W_MAX := 420.0
+## Bildnis des gewählten Gebäudes (oder der Figuren) oben links in der Karte.
+const PROF_PORTRAIT := Vector2(92, 92)
 const PROF_BTN := Vector2(84, 62)
 const PROF_CLOSE := 3
 ## Nummer des gewählten Gebäudes (-1 = keins), mit Tasten gewählter Knopf und der unter der Maus.
@@ -622,8 +626,27 @@ func selected() -> Dictionary:
 	return b if not b.is_empty() and int(b.p) == me else {}
 
 
+## Die Auswahlkarte (Mattis 25.12.2026: präsenter, wie eine feste Auswahl-Leiste): unten links verankert, so breit, wie
+## links der Bauleiste Platz ist. Reicht der Platz nicht (schmales Fenster), steht sie wie früher über der Leiste.
+## Hängt nur an der Fenstergröße: Sie bewegt sich nie, auch nicht bei Hover oder längerem Text.
 func prof_panel() -> Rect2:
+	var room := bar_rect(0).position.x - 14.0 - 14.0
+	if room >= PROF_SIZE.x:
+		var w := minf(room, PROF_W_MAX)
+		return Rect2(Vector2(14.0, size.y - 14.0 - PROF_SIZE.y), Vector2(w, PROF_SIZE.y))
 	return Rect2(Vector2(14.0, size.y - SLOT.y - 14.0 - 10.0 - PROF_SIZE.y), PROF_SIZE)
+
+
+func prof_portrait() -> Rect2:
+	return Rect2(prof_panel().position + Vector2(12, 12), PROF_PORTRAIT)
+
+
+## Rahmen des Bildnisses: Pergament-Feld mit Goldkante.
+func _portrait_frame() -> Rect2:
+	var r := prof_portrait()
+	draw_style_box(UITheme.kt("pergfeld"), r)
+	draw_rect(r.grow(-1.0), UITheme.GOLD_SHADE, false, 1.5)
+	return r
 
 
 ## Knopf k des Profils: 0 Ausbauen, 1 Einsatz, 2 Abreißen (unten nebeneinander), 3 Schließen (oben rechts).
@@ -1453,19 +1476,67 @@ func _unit_panel() -> void:
 			guards += 1
 		else:
 			workers += 1
-	var y := p.position.y + 62.0
-	var x := p.position.x + 26.0
+	# Bildnis: der Anführer als Wappen, sonst eine große Figur; daneben, was gewählt ist.
+	var pr := _portrait_frame()
+	if hero:
+		KtArt.draw(self, KtArt.shield(id, 64.0), Rect2(pr.get_center() - Vector2(32, 32), Vector2(64, 64)))
+	elif guards > 0 and workers == 0:
+		_shield(pr.get_center(), 26.0, light)
+	else:
+		_person(pr.get_center() + Vector2(0, 6), 64.0, light)
+	# Neben dem Bildnis: wie viele Arbeiter, Wächter und ob der Anführer dabei ist.
+	var y := p.position.y + 40.0
+	var x := p.position.x + PROF_PORTRAIT.x + 34.0
 	_person(Vector2(x, y), 34.0, light if workers > 0 else UITheme.ASH_TEXT)
 	_txt(fb, Vector2(x + 18, y + 9), str(workers), 24, UITheme.GOLD_LIGHT if workers > 0 else UITheme.ASH_TEXT)
-	x += 84.0
+	x += 70.0
 	_shield(Vector2(x, y), 13.0, light if guards > 0 else UITheme.ASH_TEXT, guards == 0)
 	_txt(fb, Vector2(x + 18, y + 9), str(guards), 24, UITheme.GOLD_LIGHT if guards > 0 else UITheme.ASH_TEXT)
-	x += 84.0
+	x += 70.0
 	if hero:
 		KtArt.draw(self, KtArt.shield(id, 34.0), Rect2(Vector2(x - 17, y - 19), Vector2(34, 34)))
-	# Kleine Figuren in einer Reihe: je gewählte Einheit eine.
-	for k in mini(units.size(), 12):
-		_person(Vector2(p.position.x + 22 + k * 22, p.end.y - 40), 20.0, light)
+	# Darunter Stärke (Angriff zusammen) und Leben (zusammen, als Balken).
+	var atk := 0
+	var hp := 0
+	var hp_max := 0
+	for u in units:
+		var isl := game.islander(int(u))
+		if isl.is_empty():
+			continue
+		# Stärke zählt nur, wer kämpft (Wächter, Truppen, Anführer).
+		if str(isl.task) == "guard" or bool(isl.get("hero", false)):
+			atk += int(game.unit_of(isl).get("atk", 0))
+		hp += int(isl.get("hp", 0))
+		hp_max += game.max_hp(isl)
+	var y2 := p.position.y + 86.0
+	var x2 := p.position.x + PROF_PORTRAIT.x + 26.0
+	_arm(Vector2(x2 + 8, y2), 18.0, UITheme.GOLD_LIGHT)
+	_txt(fb, Vector2(x2 + 22, y2 + 7), str(atk), 18, UITheme.GOLD_LIGHT)
+	var bar := Rect2(x2 + 64, y2 - 5, p.end.x - 16.0 - (x2 + 64), 10)
+	draw_rect(bar, Color(0.05, 0.04, 0.02, 0.55))
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(float(hp) / maxf(1.0, float(hp_max)), 0.0, 1.0), bar.size.y)), UITheme.GOLD_LIGHT)
+	draw_rect(bar, UITheme.GOLD_SHADE, false, 1.0)
+	# Unten je gewählte Figur eine kleine, mit ihrem Leben darunter.
+	var k := 0
+	var fits := int((p.size.x - 40.0) / 32.0)
+	for u in units:
+		if k >= fits:
+			break
+		var isl := game.islander(int(u))
+		if isl.is_empty():
+			continue
+		var fx := p.position.x + 32.0 + k * 32.0
+		var fy := p.position.y + 160.0
+		if bool(isl.get("hero", false)):
+			KtArt.draw(self, KtArt.shield(id, 30.0), Rect2(Vector2(fx - 15, fy - 17), Vector2(30, 30)))
+		elif str(isl.task) == "guard":
+			_shield(Vector2(fx, fy), 12.0, light)
+		else:
+			_person(Vector2(fx, fy), 32.0, light)
+		var f := clampf(float(isl.get("hp", 0)) / float(game.max_hp(isl)), 0.0, 1.0)
+		draw_rect(Rect2(fx - 12, fy + 22, 24, 4), Color(0.05, 0.04, 0.02, 0.55))
+		draw_rect(Rect2(fx - 12, fy + 22, 24 * f, 4), UITheme.GOLD_LIGHT if f > 0.4 else UITheme.LACQUER_LINE)
+		k += 1
 	var rect := prof_rect(PROF_CLOSE)
 	_box("neutral", rect, "focus" if prof_hover == PROF_CLOSE else "")
 	var c := rect.get_center()
@@ -1486,24 +1557,33 @@ func _profile() -> void:
 	var fb := UITheme.font_bold()
 	var id := str(game.players[me].people)
 	var light := Color(str(KtArt.PEOPLE_LIGHT.get(id, "#ecd08f")))
-	KtArt.draw(self, KtArt.shield(id, 28.0), Rect2(p.position + Vector2(12, 12), Vector2(28, 28)))
+	# Bildnis: das Haus selbst (wie im Bau-Panel), das Wappen des Volks klein in der Ecke.
+	var pr := _portrait_frame()
+	if _thumbs.has(str(b.type)):
+		draw_texture_rect(_thumbs[str(b.type)], pr.grow(-6.0), false)
+		KtArt.draw(self, KtArt.shield(id, 26.0), Rect2(pr.end - Vector2(24, 24), Vector2(26, 26)))
+	else:
+		# Ohne Bild (Dorfplatz): das Wappen groß.
+		KtArt.draw(self, KtArt.shield(id, 64.0), Rect2(pr.get_center() - Vector2(32, 32), Vector2(64, 64)))
+	var tx := PROF_PORTRAIT.x + 26.0
 	# Der Name folgt der Stufe (ausgebaute Hütte: Wohnhaus mittel, groß).
 	var looks: Array = (game.btype(b).get("up", {}) as Dictionary).get("look", [])
 	var look := str(looks[mini(game.level(b) - 2, looks.size() - 1)]) if game.level(b) >= 2 and not looks.is_empty() else str(b.type)
 	var name := tr(Gebaeude.name_von(look)) if Gebaeude.ARTEN.has(look) else str(b.type)
-	_txt(fb, p.position + Vector2(48, 31), name, 18, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_LEFT, p.size.x - 48.0 - 60.0)
+	_txt(fb, p.position + Vector2(tx, 36), name, 20, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_LEFT, p.size.x - tx - 60.0)
 	# Stufe: volle und leere Punkte unter dem Namen.
 	var top := game.max_level(str(b.type))
 	for k in top:
-		var c := p.position + Vector2(54 + k * 14, 46)
+		var c := p.position + Vector2(tx + 6 + k * 15, 54)
 		if k < game.level(b):
 			draw_circle(c, 4.5, UITheme.GOLD_LIGHT, true, -1.0, true)
 		else:
 			draw_circle(c, 4.5, UITheme.GOLD_SHADE, false, 1.4, true)
 	# Zweck in einem Satz (data/dorf.json), bei jedem Gebäude an derselben Stelle.
-	_lines(Rect2(p.position.x + 16, p.position.y + 56, p.size.x - 32, 34), info_of(str(b.type)), 13, UITheme.PARCHMENT)
+	_lines(Rect2(p.position.x + tx, p.position.y + 66, p.size.x - tx - 12, 40), info_of(str(b.type)), 13, UITheme.PARCHMENT)
 	# Zustand: Baufortschritt, Ertrag mit Arbeitern, Schlafplätze, Wächter, Waffen.
-	var y := p.position.y + 106.0
+	# Kernwerte in einer Zeile unter dem Bildnis, über die ganze Breite.
+	var y := p.position.y + 128.0
 	var x := p.position.x + 16.0
 	if not bool(b.done):
 		var full := maxf(1.0, float(game.btype(b).work))
