@@ -63,10 +63,16 @@ func _test_katalog() -> void:
 		_ok(m.TEMPO.size() == m.NAMEN.size(), "TEMPO passt nicht zu NAMEN")  # i18n: aus
 		for nr in m.RUHE + [m.GANG, m.FLUCHT, m.WACH]:
 			_ok(int(nr) >= 0 and int(nr) < m.NAMEN.size(), "Tätigkeit %s gibt es nicht" % nr)  # i18n: aus
-	_ok(Art.arten().size() >= 25, "Nur %d Arten im Katalog" % Art.arten().size())  # i18n: aus
+	_ok(Art.arten().size() >= 51, "Nur %d Arten im Katalog" % Art.arten().size())  # i18n: aus
 	for raum in Art.LEBENSRAUM:
 		for e in Art.LEBENSRAUM[raum]:
 			_ok(Art.gibt(str(e[0])), "%s: Art %s fehlt im Katalog" % [raum, e[0]])  # i18n: aus
+	for biom in ["wiese", "wald", "fels", "lehm", "korn", "heide"]:  # i18n: aus
+		_ok(Art.BIOM.has(biom) and not (Art.BIOM[biom] as Array).is_empty(), "BIOM kennt %s nicht" % biom)  # i18n: aus
+	for biom in Art.BIOM:
+		for art in Art.BIOM[biom]:
+			_ok(Art.gibt(str(art)), "BIOM %s: Art %s fehlt im Katalog" % [biom, art])  # i18n: aus
+			_ok(not Art.gibt(str(art)) or not (Art.werte(str(art)).zahm and not str(art) in ["schaf", "lamm", "widder", "heidschnucke"]), "BIOM %s: Hoftier %s im Gelände" % [biom, art])  # i18n: aus
 	for jaeger in Art.RAEUBER:
 		for beute in Art.RAEUBER[jaeger]:
 			_ok(Art.gibt(jaeger) and Art.gibt(beute), "Räuber %s oder Beute %s fehlt" % [jaeger, beute])  # i18n: aus
@@ -122,7 +128,7 @@ func _test_netz(art: String) -> void:
 	var n: int = (rig.gelenke as Array).size()
 	_ok(mesh == Art.netz(art), "%s: Mesh wird nicht wiederverwendet" % art)  # i18n: aus
 	var flaechen := FigNetz.flaechen(mesh)
-	_ok(flaechen > 40 and flaechen < 900, "%s hat %d Flächen" % [art, flaechen])  # i18n: aus
+	_ok(flaechen > 40 and flaechen < 1500, "%s hat %d Flächen" % [art, flaechen])  # i18n: aus
 	var arrays := mesh.surface_get_arrays(0)
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	var gut := arrays[Mesh.ARRAY_COLOR] != null and arrays[Mesh.ARRAY_TEX_UV2] != null
@@ -376,6 +382,25 @@ func _test_luft() -> void:
 		oben = maxf(oben, leben.ort(huhn).y)
 	_ok(flattert and oben < 0.01, "Huhn flattert nicht davon (Höhe %.2f)" % oben)  # i18n: aus
 	_ok(leben.ort(huhn).distance_to(Vector3(1, 0, 0)) > 2.0, "Huhn läuft nicht weg")  # i18n: aus
+	leben.raeume()
+	leben.stoerer = []
+	# Enten schwimmen auf dem Wasser (x > 0) und gehen an Land wieder zu Fuß; Krähen schwimmen nie.
+	leben.wasser = func(x: float, _z: float) -> bool: return x > 0.0
+	var nass: int = leben.tier("ente", Vector3(3, 0, 0), 1.0)  # i18n: aus
+	var trocken: int = leben.tier("ente", Vector3(-3, 0, 0), 1.0)  # i18n: aus
+	var kraehe: int = leben.tier("kraehe", Vector3(3, 0, 3), 1.0)  # i18n: aus
+	var schwamm := false
+	var falsch := false
+	for i in 200:
+		leben.schritt(0.1)
+		schwamm = schwamm or leben.taetigkeit(nass) == Vogel.SCHWIMMEN
+		falsch = falsch or leben.taetigkeit(trocken) == Vogel.SCHWIMMEN or leben.taetigkeit(kraehe) == Vogel.SCHWIMMEN
+		falsch = falsch or (i > 2 and leben.taetigkeit(nass) in [Vogel.STEHEN, Vogel.GEHEN, Vogel.PICKEN])
+	_ok(schwamm and not falsch, "Ente schwimmt nicht auf dem Wasser oder an Land")  # i18n: aus
+	leben.gehe(nass, Vector3(-3, 0, 2))
+	for i in 400:
+		leben.schritt(0.1)
+	_ok(leben.ort(nass).x < 0.0 and leben.taetigkeit(nass) != Vogel.SCHWIMMEN, "Ente kommt nicht an Land: %s" % leben.ort(nass))  # i18n: aus
 	leben.queue_free()
 
 
@@ -403,7 +428,7 @@ func _test_demo() -> void:
 	for id in demo.leben.ids():
 		gesehen[demo.leben.art_von(id)] = true
 		var ort: Vector3 = demo.leben.ort(id)
-		_ok(ort.is_finite() and absf(ort.x) < 66.0 and absf(ort.z) < 42.0, "%s läuft aus der Welt: %s" % [demo.leben.art_von(id), ort])  # i18n: aus
+		_ok(ort.is_finite() and absf(ort.x) < 66.0 and ort.z > -42.0 and ort.z < 66.0, "%s läuft aus der Welt: %s" % [demo.leben.art_von(id), ort])  # i18n: aus
 	for art in Art.arten():
 		_ok(gesehen.has(art), "Die Vorschau zeigt %s nicht" % art)  # i18n: aus
 		_ok(demo.TITEL.has(art), "Die Vorschau hat keinen Titel für %s" % art)  # i18n: aus

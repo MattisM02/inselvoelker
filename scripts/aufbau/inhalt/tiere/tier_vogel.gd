@@ -1,5 +1,6 @@
 extends RefCounted
-## Größere Vögel der Tier-Bibliothek: Steinadler, Krähe, Rebhuhn, Huhn, Hahn.
+## Größere Vögel der Tier-Bibliothek: Steinadler, Bussard, Krähe, Taube, Rebhuhn, Fasan, Storch, Ente, Erpel, Gans,
+## Huhn, Hahn.
 ## (Den kleinen Singvogel gibt es schon in der Figuren-Bibliothek, fig_tiere.gd.)
 ## Ein Körperbau, ein Satz Tätigkeiten; jede Art ist eine Zeile Maße und Farben (ARTEN).
 ## Die Flügel sind ausgebreitet gebaut; die Posen am Boden legen sie an.
@@ -8,15 +9,16 @@ extends RefCounted
 const FigRig = preload("res://scripts/aufbau/inhalt/figuren/fig_rig.gd")
 const N = preload("res://scripts/aufbau/inhalt/figuren/fig_netz.gd")
 
-const NAMEN: Array = ["stehen", "picken", "gehen", "fliegen", "gleiten", "flattern"]
+const NAMEN: Array = ["stehen", "picken", "gehen", "fliegen", "gleiten", "flattern", "schwimmen"]
 const STEHEN := 0
 const PICKEN := 1
 const GEHEN := 2
 const FLIEGEN := 3
 const GLEITEN := 4
 const FLATTERN := 5
+const SCHWIMMEN := 6
 ## Takt am Boden mal `takt` der Art; fliegen = `schlag`, gleiten bleibt.
-const TEMPO: Array = [2.0, 4.6, 9.0, 22.0, 2.0, 20.0]
+const TEMPO: Array = [2.0, 4.6, 9.0, 22.0, 2.0, 20.0, 2.4]
 const RUHE: Array = [STEHEN, PICKEN, PICKEN]
 const GANG := GEHEN
 const FLUCHT := FLIEGEN
@@ -50,6 +52,10 @@ const GRUND := {
 	"gleit": 6.0, "flughoehe": Vector2(3.5, 6.0), "fliegt": true, "kreist": false, "takt": 1.0, "scheu": 7.0,
 	"aufrecht": 0.3,
 	"zahm": false,
+	# platt = breiter Entenschnabel, innen = Farbe des inneren Flügels (sonst fluegel), ring = heller Halsring.
+	"platt": false, "innen": null, "ring": null,
+	# schwimmt = liegt auf dem Wasser, wo das Leben Wasser kennt (tier_leben.wasser).
+	"schwimmt": false,
 }
 
 const ARTEN := {
@@ -67,6 +73,61 @@ const ARTEN := {
 		"fluegel": Color("#8a6a4c"), "kopf_f": Color("#c9793f"), "schnabel_f": Color("#d8c9a6"),
 		"bein_f": Color("#b9a58a"), "schwanz_f": Color("#a5562f"), "gang": 0.16, "schlag": 34.0, "flug": 7.0,
 		"flughoehe": Vector2(1.4, 2.4), "takt": 1.2, "scheu": 5.0, "aufrecht": 0.1,
+	},
+	"bussard": {
+		"rl": 0.52, "rd": 0.115, "spann": 0.64, "tiefe": 0.3, "bein": 0.1, "hals": 0.09, "kopf": 0.07, "schnabel": 0.06,
+		"schwanz": Vector2(0.22, 0.22), "ruecken": Color("#7a5c40"), "bauch": Color("#d9c7a3"), "fluegel": Color("#6a4e36"),
+		"innen": Color("#b99a72"), "kopf_f": Color("#8a6a4a"), "schnabel_f": Color("#e0b548"), "bein_f": Color("#e0b548"),
+		"schwanz_f": Color("#a5764a"), "finger": true, "haken": true, "gang": 0.24, "schlag": 15.0, "flug": 8.0,
+		"gleit": 6.5, "flughoehe": Vector2(5.0, 7.5), "kreist": true, "takt": 0.8, "scheu": 0.0, "aufrecht": 0.8,
+	},
+	"taube": {
+		"rl": 0.3, "rd": 0.085, "spann": 0.3, "tiefe": 0.15, "bein": 0.045, "hals": 0.06, "kopf": 0.042,
+		"schnabel": 0.026, "schwanz": Vector2(0.11, 0.09), "ruecken": Color("#a3abb5"), "bauch": Color("#c3c8cf"),
+		"fluegel": Color("#8f98a3"), "kopf_f": Color("#8a93a0"), "schnabel_f": Color("#d8c9b6"),
+		"bein_f": Color("#c9736a"), "schwanz_f": Color("#6f7782"), "ring": Color("#9ab5a3"), "gang": 0.15,
+		"schlag": 28.0, "flug": 7.0, "flughoehe": Vector2(3.0, 5.0), "takt": 1.2, "scheu": 3.0, "aufrecht": 0.2,
+	},
+	"fasan": {
+		"rl": 0.46, "rd": 0.105, "spann": 0.3, "tiefe": 0.17, "bein": 0.09, "hals": 0.11, "kopf": 0.046,
+		"schnabel": 0.03, "schwanz": Vector2(0.46, 0.06), "schwanz_w": 0.22, "ruecken": Color("#b0683a"),
+		"bauch": Color("#9a5630"), "fluegel": Color("#a97a4c"), "kopf_f": Color("#2f5145"),
+		"schnabel_f": Color("#e3d6b0"), "bein_f": Color("#8f7f6c"), "schwanz_f": Color("#c49a5c"),
+		"ring": Color("#f3ecdc"), "kamm": 0.25, "gang": 0.22, "schlag": 30.0, "flug": 7.5,
+		"flughoehe": Vector2(1.6, 3.0), "takt": 1.0, "scheu": 6.0, "aufrecht": 0.25,
+	},
+	"storch": {
+		"rl": 0.56, "rd": 0.12, "spann": 0.84, "tiefe": 0.3, "bein": 0.44, "hals": 0.3, "kopf": 0.055,
+		"schnabel": 0.17, "schwanz": Vector2(0.16, 0.14), "ruecken": Color("#f1ebde"), "bauch": Color("#f4efe4"),
+		"fluegel": Color("#34313a"), "innen": Color("#eee7d8"), "kopf_f": Color("#f1ebde"),
+		"schnabel_f": Color("#d0583f"), "bein_f": Color("#d0583f"), "schwanz_f": Color("#3d3a42"), "finger": true,
+		"gang": 0.5, "schlag": 10.0, "flug": 8.0, "gleit": 7.0, "flughoehe": Vector2(5.0, 8.0), "takt": 0.6,
+		"scheu": 9.0, "aufrecht": 0.4,
+	},
+	"ente": {
+		"schwimmt": true,
+		"rl": 0.4, "rd": 0.105, "spann": 0.3, "tiefe": 0.16, "bein": 0.05, "hals": 0.1, "kopf": 0.05, "schnabel": 0.055,
+		"schwanz": Vector2(0.1, 0.1), "schwanz_w": 0.35, "ruecken": Color("#9a7a55"), "bauch": Color("#c9b08a"),
+		"fluegel": Color("#7d6244"), "kopf_f": Color("#a98a62"), "schnabel_f": Color("#d99a3a"),
+		"bein_f": Color("#d9853a"), "platt": true, "gang": 0.13, "schlag": 26.0, "flug": 7.0,
+		"flughoehe": Vector2(2.5, 4.5), "takt": 1.0, "scheu": 4.0, "aufrecht": 0.15,
+	},
+	"erpel": {
+		"schwimmt": true,
+		"rl": 0.42, "rd": 0.11, "spann": 0.32, "tiefe": 0.17, "bein": 0.05, "hals": 0.11, "kopf": 0.052,
+		"schnabel": 0.058, "schwanz": Vector2(0.1, 0.1), "schwanz_w": 0.5, "ruecken": Color("#b9b4a8"),
+		"bauch": Color("#d9d3c5"), "fluegel": Color("#8f8a80"), "kopf_f": Color("#3f6a4c"),
+		"schnabel_f": Color("#e0c048"), "bein_f": Color("#d9853a"), "schwanz_f": Color("#3a3438"),
+		"ring": Color("#f3ecdc"), "platt": true, "gang": 0.13, "schlag": 26.0, "flug": 7.0,
+		"flughoehe": Vector2(2.5, 4.5), "takt": 1.0, "scheu": 4.0, "aufrecht": 0.15,
+	},
+	"gans": {
+		"schwimmt": true,
+		"rl": 0.6, "rd": 0.15, "spann": 0.46, "tiefe": 0.24, "bein": 0.12, "hals": 0.27, "kopf": 0.062,
+		"schnabel": 0.07, "schwanz": Vector2(0.14, 0.14), "schwanz_w": 0.3, "ruecken": Color("#efe8da"),
+		"bauch": Color("#f4efe4"), "fluegel": Color("#ddd4c2"), "schnabel_f": Color("#e09a3a"),
+		"bein_f": Color("#e09a3a"), "platt": true, "gang": 0.26, "fliegt": false, "takt": 0.85, "scheu": 2.5,
+		"aufrecht": 0.4,
 	},
 	"huhn": {
 		"rl": 0.36, "rd": 0.12, "spann": 0.2, "tiefe": 0.17, "bein": 0.1, "hals": 0.13, "kopf": 0.055,
@@ -125,6 +186,9 @@ static func schritt(name: String, nr: int) -> float:
 			return float(a.gleit) * TAU / tempo(name, nr)
 		FLATTERN:
 			return float(a.gang) * 3.0
+		SCHWIMMEN:
+			# Ruhiges Paddeln mit etwa 0,35 m/s.
+			return 0.35 * TAU / tempo(name, nr)
 	return 0.0
 
 
@@ -246,6 +310,17 @@ static func pose(nr: int, t: float, p: FigRig.Pose, a: Dictionary) -> void:
 			p.d[KOPF].x = -0.2
 			p.ort.y = rd * 0.35 * absf(s) - bein * 0.12
 			p.d[SCHWANZ].x = 0.2 * schlag
+		SCHWIMMEN:
+			# Liegt bis zum Bauch im Wasser (das Leben stellt das Tier auf die Wasserhöhe), wiegt sich sacht,
+			# sieht sich um und wackelt ab und zu mit dem Schwanz.
+			_anlegen(p)
+			var blick := FigRig.puls(t, 0.12, 0.22, 0.42) - FigRig.puls(t, 0.55, 0.65, 0.85)
+			p.ort.y = -(bein + rd * 0.5) + rd * 0.06 * s
+			p.d[RUMPF] = v(-steil * 0.25 + 0.03 * FigRig.c(t), 0, 0.045 * FigRig.s(t * 2.0))
+			p.d[KOPF] = v(steil * 0.25 + 0.1 * FigRig.puls(t, 0.86, 0.9, 0.98), 0.55 * blick)
+			p.d[BEIN_L].x = 1.2 + 0.25 * s
+			p.d[BEIN_R].x = 1.2 - 0.25 * s
+			p.d[SCHWANZ] = v(-0.15, 0.5 * FigRig.s(t * 7.0) * FigRig.puls(t, 0.44, 0.48, 0.56))
 
 
 # --- Mesh ---------------------------------------------------------------------------
@@ -276,7 +351,14 @@ static func netz(name: String) -> ArrayMesh:
 	N.teil(st, N.cyl(kr * 0.8, rd * 0.62, hals_l, 6), N.at(0, 0, 0, Vector3(neig, 0, 0)).translated((km + hals_fuss) * 0.5), kopf_f.darkened(0.06), KOPF, st3)
 	N.teil(st, N.ball(1.0, 6, 3), N.at(km.x, km.y, km.z, Vector3.ZERO, Vector3(kr * 0.95, kr * 0.95, kr * 1.1)), kopf_f, KOPF, st3)
 	var sl: float = a.schnabel
-	N.teil(st, N.cyl(0.0, kr * 0.42, sl, 4), N.at(0, km.y - kr * 0.12, km.z + kr * 0.85 + sl * 0.5, Vector3(PI * 0.5, 0, 0)), a.schnabel_f, KOPF)
+	if a.platt:
+		# Breiter, flacher Schnabel mit runder Spitze.
+		N.teil(st, N.box(kr * 0.85, kr * 0.34, sl), N.at(0, km.y - kr * 0.2, km.z + kr * 0.8 + sl * 0.5, Vector3(0.12, 0, 0)), a.schnabel_f, KOPF)
+		N.teil(st, N.ball(1.0, 5, 2), N.at(0, km.y - kr * 0.26, km.z + kr * 0.8 + sl, Vector3.ZERO, Vector3(kr * 0.45, kr * 0.18, kr * 0.36)), (a.schnabel_f as Color).darkened(0.1), KOPF)
+	else:
+		N.teil(st, N.cyl(0.0, kr * 0.42, sl, 4), N.at(0, km.y - kr * 0.12, km.z + kr * 0.85 + sl * 0.5, Vector3(PI * 0.5, 0, 0)), a.schnabel_f, KOPF)
+	if a.ring != null:
+		N.teil(st, N.cyl(kr * 0.86, kr * 0.96, hals_l * 0.22, 6), N.at(0, 0, 0, Vector3(neig, 0, 0)).translated(km.lerp(hals_fuss, 0.42)), a.ring, KOPF)
 	if a.haken:
 		N.teil(st, N.box(kr * 0.3, kr * 0.5, kr * 0.3), N.at(0, km.y - kr * 0.4, km.z + kr * 0.8 + sl * 0.85, Vector3(0.5, 0, 0)), Color("#3a2e27"), KOPF)
 	var kamm: float = a.kamm
@@ -292,7 +374,7 @@ static func netz(name: String) -> ArrayMesh:
 		N.teil(st, N.box(kr * 0.18, kr * 0.32, kr * 0.32), N.at(s * kr * 0.88, km.y + kr * 0.15, km.z + kr * 0.4), AUGE, KOPF)
 		var innen := FL_L if s > 0.0 else FL_R
 		var aussen := SP_L if s > 0.0 else SP_R
-		N.teil(st, N.box(halb + rd * 0.3, dick, tiefe), N.at(s * (sch.x + halb * 0.5 - rd * 0.15), sch.y, sch.z - tiefe * 0.3), fluegel.lightened(0.05), innen, st3)
+		N.teil(st, N.box(halb + rd * 0.3, dick, tiefe), N.at(s * (sch.x + halb * 0.5 - rd * 0.15), sch.y, sch.z - tiefe * 0.3), (a.innen as Color) if a.innen != null else fluegel.lightened(0.05), innen, st3)
 		N.teil(st, N.box(halb, dick * 0.8, tiefe * 0.82), N.at(s * (sch.x + halb * 1.5), sch.y, sch.z - tiefe * 0.36, Vector3(0, -0.2 * s, 0)), fluegel.darkened(0.12), aussen, st3)
 		if a.finger:
 			# Gespreizte Handschwingen
