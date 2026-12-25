@@ -150,6 +150,10 @@ func _run() -> void:
 	check(scr.hud.bm_open, "A auf Bauen öffnet das Bau-Panel")
 	eq(scr.hud.bm_sel, 0, "die Wahl steht vorn im Panel")
 	eq(scr.hud.bm_kind(0), "huette", "vorn: die Hütte")
+	eq(scr.hud.bm_tip, -1, "Tooltip erst nach kurzer Ruhe")
+	await get_tree().create_timer(DHud.BM_TIP_DELAY + 0.2).timeout
+	eq(scr.hud.bm_tip, 0, "Controller: Tooltip zur Wahl")
+	check(not scr.hud.bm_tip_rect(0).intersects(scr.hud.bm_rect(0)), "der Tooltip verdeckt den Platz nicht")
 	var panel: Rect2 = scr.hud.bm_panel()
 	press(&"right")
 	eq(scr.hud.bm_sel, 1, "rechts: nächstes Gebäude")
@@ -245,6 +249,14 @@ func _run() -> void:
 	check(scr.hud.bm_open, "Klick auf Bauen öffnet das Panel")
 	eq(scr.hud.bm_sel, -1, "mit der Maus steht keine Tastenwahl")
 	check(scr.hud.covers(scr.hud.bm_panel().get_center()), "das Panel verdeckt die Welt")
+	# Überfahren mit der Maus: nach kurzer Ruhe der Tooltip, Knöpfe bleiben stehen.
+	var r1: Rect2 = scr.hud.bm_rect(1)
+	InputRouter.mouse_active = true
+	InputRouter.pointer_moved.emit(r1.get_center())
+	InputRouter.mouse_active = false
+	await get_tree().create_timer(DHud.BM_TIP_DELAY + 0.2).timeout
+	eq(scr.hud.bm_tip, 1, "Maus: Tooltip beim Überfahren")
+	eq(scr.hud.bm_rect(1), r1, "der Platz bleibt, wo er ist")
 	click(scr.hud.bm_rect(0).get_center())
 	eq(scr.hud.ghost, "huette", "Klick wählt die Hütte")
 	check(not scr.hud.bm_open, "das Panel schließt")
@@ -1261,6 +1273,16 @@ func _touch_play() -> void:
 	var bi := DHud.FINGER_CMDS.find(&"back")
 	check(scr.hud.finger_shown(bi), "Zurück-Knopf schließt das Panel")
 	check(not scr.hud.finger_rect(bi).intersects(scr.hud.bm_panel()), "das Panel lässt die Fingerknöpfe frei")
+	# Langes Drücken: Tooltip, aber nichts in die Hand; kurzes Tippen danach wählt wie gewohnt.
+	var lp: Vector2 = scr.hud.bm_rect(scr.hud.bm_index("lager")).get_center()
+	_finger(lp, true)
+	await get_tree().create_timer(DHud.BM_TIP_LONG + 0.25).timeout
+	eq(scr.hud.bm_tip, scr.hud.bm_index("lager"), "langes Drücken zeigt den Tooltip")
+	_finger(lp, false)
+	eq(scr.hud.ghost, "", "nach langem Drücken nichts in der Hand")
+	check(scr.hud.bm_open, "das Panel bleibt offen")
+	await get_tree().create_timer(0.45).timeout
+	eq(scr.hud.bm_tip, -1, "Finger weg: Tooltip weg")
 	await _tap(scr.hud.bm_rect(scr.hud.bm_index("huette")).get_center())
 	eq(scr.hud.ghost, "huette", "Tippen auf den Platz der Hütte nimmt sie in die Hand")
 	check(not scr.hud.bm_open, "das Panel gibt den Blick frei")
