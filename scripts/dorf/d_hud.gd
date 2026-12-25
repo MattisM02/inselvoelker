@@ -36,6 +36,8 @@ var menu: Array = []
 var bm_open := false
 ## Mit Tasten gewählter Platz (Reihe * BM_COLS + Spalte; -1 = keiner) und der unter dem Mauszeiger.
 var bm_sel := -1
+## Maus über den freien Insulanern der Kopfleiste.
+var idle_hover := false
 var bm_hover := -1
 var _deny_bm := -1
 ## Tooltip im Bau-Panel (Name und Wirkung des Gebäudes): Maus beim Überfahren, Controller auf der Wahl, Finger bei
@@ -250,9 +252,97 @@ func hit(pos: Vector2) -> int:
 	return -1
 
 
+## --- Minikarte ---------------------------------------------------------------
+## Oben rechts unter den Nachbarn: die Lichtung von oben (nur Erkundetes in Farbe), eigene und gesehene Häuser,
+## Räuberlager, ein Ring für den Blick. Antippen oder Klicken fährt die Kamera dorthin.
+const MAP := 150.0
+const MAP_N := 72
+## Blickpunkt der Kamera (setzt der Bildschirm jedes Bild).
+var map_view := Vector2.ZERO
+var _map_tex: ImageTexture
+var _map_base: PackedColorArray
+var _map_rev := -1
+## Nie Gesehenes: der beige Nebel wie in der Welt.
+const MAP_FOG := Color("#cbbd9c")
+const MAP_COLORS := {"wald": Color("#6f8f4e"), "fels": Color("#b9b6ae"), "lehm": Color("#c58a70"), "korn": Color("#e3c87a"),
+	"heide": Color("#a9b878"), "wiese": Color("#a9c46a")}
+
+
+func map_rect() -> Rect2:
+	return Rect2(Vector2(size.x - 14.0 - MAP, 12.0 + NACHBAR.y + 8.0), Vector2(MAP, MAP))
+
+
+## Halbe Seitenlänge der gezeigten Fläche (Meter): die Lichtung mit etwas Rand.
+func map_span() -> float:
+	return game.play_r * 1.08
+
+
+func map_to_world(pos: Vector2) -> Vector2:
+	var r := map_rect()
+	var t := (pos - r.position) / r.size
+	return Vector2(lerpf(-map_span(), map_span(), t.x), lerpf(-map_span(), map_span(), t.y))
+
+
+func world_to_map(at: Vector2) -> Vector2:
+	var r := map_rect()
+	return r.position + (at / map_span() * 0.5 + Vector2(0.5, 0.5)) * r.size
+
+
+func _map_refresh() -> void:
+	var s := map_span()
+	if _map_base.is_empty():
+		_map_base.resize(MAP_N * MAP_N)
+		for j in MAP_N:
+			for i in MAP_N:
+				var x := lerpf(-s, s, (i + 0.5) / MAP_N)
+				var z := lerpf(-s, s, (j + 0.5) / MAP_N)
+				var col: Color = MAP_COLORS.get(game.biome_at(x, z), MAP_COLORS.wald)
+				if Vector2(x, z).length() > game.play_r:
+					col = Color("#4f6b3c")
+				elif game.in_pond(x, z, 0.0):
+					col = Color("#8fb6c9")
+				_map_base[j * MAP_N + i] = col
+	var rev := int(game.seen_rev[me]) if me >= 0 and me < game.seen_rev.size() else 0
+	if rev == _map_rev and _map_tex != null:
+		return
+	_map_rev = rev
+	var img := Image.create(MAP_N, MAP_N, false, Image.FORMAT_RGBA8)
+	for j in MAP_N:
+		for i in MAP_N:
+			var x := lerpf(-s, s, (i + 0.5) / MAP_N)
+			var z := lerpf(-s, s, (j + 0.5) / MAP_N)
+			var col: Color = _map_base[j * MAP_N + i]
+			img.set_pixel(i, j, col if game.explored(me, x, z) else MAP_FOG.lerp(col, 0.15))
+	if _map_tex == null:
+		_map_tex = ImageTexture.create_from_image(img)
+	else:
+		_map_tex.update(img)
+
+
+func _minimap() -> void:
+	var r := map_rect()
+	_map_refresh()
+	_box("tafel", r.grow(5.0))
+	draw_texture_rect(_map_tex, r, false)
+	for b in game.buildings:
+		var at := Vector2(float(b.x), float(b.z))
+		if int(b.p) != me and not game.explored(me, at.x, at.y):
+			continue
+		var col: Color = UITheme.GOLD_LIGHT if int(b.p) == me else UITheme.LACQUER_LINE
+		var d := 5.0 if str(b.type) == "dorfplatz" else 3.0
+		draw_rect(Rect2(world_to_map(at) - Vector2(d, d) * 0.5, Vector2(d, d)), col)
+	for cp in game.camps:
+		if bool(cp.get("gone", false)) or not game.explored(me, float(cp.x), float(cp.z)):
+			continue
+		draw_circle(world_to_map(Vector2(cp.x, cp.z)), 3.5, Color("#7a2a22"))
+	var v := world_to_map(map_view)
+	if r.has_point(v):
+		draw_circle(v, 9.0, UITheme.PARCHMENT, false, 1.6, true)
+
+
 ## Liegt der Punkt auf einer Tafel der Oberfläche? (Dann gilt ein Klick nicht der Welt.)
 func covers(pos: Vector2) -> bool:
-	return hit(pos) >= 0 or finger_hit(pos) >= 0 or STOCK.has_point(pos) or FOLK.has_point(pos) or WEHR.has_point(pos) or WAPPEN.has_point(pos) or (pal_open and pal_panel().has_point(pos)) \
+	return map_rect().grow(5.0).has_point(pos) or hit(pos) >= 0 or finger_hit(pos) >= 0 or STOCK.has_point(pos) or FOLK.has_point(pos) or WEHR.has_point(pos) or WAPPEN.has_point(pos) or (pal_open and pal_panel().has_point(pos)) \
 		or (bm_open and bm_panel().has_point(pos)) or ((not selected().is_empty() or not units.is_empty()) and prof_panel().has_point(pos)) \
 		or (tr_open and tr_panel().has_point(pos)) or (won >= 0 and won_panel().has_point(pos))
 
@@ -1037,11 +1127,18 @@ func _folk() -> void:
 	var c := Vector2(FOLK.position.x + 24, FOLK.get_center().y + 2)
 	_person(c, 26.0, col)
 	_txt(fb, c + Vector2(14, 5), "%d/%d" % [game.pop(me), game.beds(me)], 19, UITheme.GOLD_LIGHT)
-	# Freie Insulaner (ohne Arbeit): hohle Figur.
+	# Freie Insulaner (ohne Arbeit): hohle Figur. Antippen wählt reihum einen davon.
 	var idle := game.idle_count(me)
+	if idle_hover and idle > 0:
+		_box("neutral", idle_rect(), "focus")
 	var c2 := Vector2(FOLK.position.x + 112, c.y)
 	_person(c2, 26.0, UITheme.PARCHMENT if idle > 0 else UITheme.ASH_TEXT, true)
 	_txt(fb, c2 + Vector2(14, 5), str(idle), 19, UITheme.GOLD_LIGHT if idle > 0 else UITheme.ASH_TEXT)
+
+
+## Die freien Insulaner in der Kopfleiste (rechter Teil der Volk-Tafel): ein Knopf, fest an seinem Platz.
+func idle_rect() -> Rect2:
+	return Rect2(FOLK.position.x + 88.0, FOLK.position.y, FOLK.size.x - 88.0, FOLK.size.y)
 
 
 func _bar() -> void:
@@ -1650,6 +1747,7 @@ func _draw() -> void:
 	_folk()
 	_wehr()
 	_crests()
+	_minimap()
 	_profile()
 	_bar()
 	if finger:
@@ -1679,7 +1777,7 @@ func _join_sign() -> void:
 ## Prüft die festen Flächen (Tests, Layout-Matrix): nichts ragt aus dem Bild, nichts überlappt.
 func layout_findings() -> Array[String]:
 	var out: Array[String] = []
-	var rects: Array = [STOCK, FOLK, WEHR, WAPPEN]
+	var rects: Array = [STOCK, FOLK, WEHR, WAPPEN, map_rect().grow(5.0)]
 	for k in neighbours().size():
 		rects.append(neighbour_rect(k))
 	for i in slots.size():

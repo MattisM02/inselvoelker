@@ -333,6 +333,9 @@ func _run() -> void:
 	await _military()
 	await _profile()
 	await _units()
+	await _marquee()
+	await _sheep_target()
+	await _idle_button()
 	await _ghost_over_fog()
 	await _stones_under_paths()
 	await _building_info()
@@ -390,6 +393,8 @@ func _animations() -> void:
 		if chopping:
 			break
 	check(chopping, "er arbeitet am Baum")
+	# Knappe Bäume (node_scale): voll aufgefüllt, damit er sichtbar „voll“ steht und zittert.
+	tree.left = int(g.cfg.nodes.tree.amount)
 	w.reduced = false
 	w.update(1.0, 0.05, true)
 	check(w.modes.values().has(DMesh.MODE_CHOP), "die Ansicht zeigt die Axt-Bewegung")
@@ -466,6 +471,8 @@ func _animations() -> void:
 	eq(w.bird_count(), 0, "Bewegung reduzieren: keine Vögel")
 	eq(BiMesh.wind(), 0.0, "Bewegung reduzieren: kein Wind")
 	# Abbau-Stufen aus der Biom-Bibliothek: voll, ab der Hälfte halb (der Baum liegt), am Ende leer (Stumpf).
+	tree.left = int(g.cfg.nodes.tree.amount)
+	w.sync()
 	eq(w.node_stage(tree), BiProps.VOLL, "frischer Baum: voll")
 	eq(int(w._stage[int(tree.id)]), BiProps.VOLL, "so wird er gezeigt")
 	tree.left = int(g.cfg.nodes.tree.amount) / 2
@@ -1398,6 +1405,114 @@ func _right_drop() -> void:
 	scr._mouse = false
 
 
+## Jedes Schaf ist dort anklickbar, wo es gerade grast (nicht nur an seiner Stelle im Regelkern).
+func _sheep_target() -> void:
+	await open(7)
+	var w = scr.world
+	var n := 0
+	for id in w._sheep_life:
+		var lid := int(w._sheep_life[id])
+		if not w.leben.gibt(lid):
+			continue
+		var o: Vector3 = w.leben.ort(lid)
+		var t: Dictionary = w.target_at(Vector2(o.x, o.z), 1.2)
+		if t.get("tk", "") == "n" and int(t.get("t", -1)) == int(id):
+			n += 1
+		else:
+			check(false, "Schaf %d am Körper nicht getroffen (%s)" % [int(id), str(t)])
+	check(n > 0, "Schafe am Körper anklickbar (%d)" % n)
+
+
+## Mausereignis wie vom System (geht durch den InputRouter).
+func _mouse_ev(pos: Vector2, button := 0, down := false) -> void:
+	var ev: InputEvent
+	if button == 0:
+		ev = InputEventMouseMotion.new()
+	else:
+		var mb := InputEventMouseButton.new()
+		mb.button_index = button
+		mb.pressed = down
+		ev = mb
+	ev.position = pos
+	ev.global_position = pos
+	# Direkt an den Router (wie mouse_test); zwischen den Schritten vergeht kein Bild, sonst sähe _box_tick die Taste
+	# (ohne echtes Fenster nie gedrückt) schon als losgelassen.
+	InputRouter._input(ev)
+
+
+## Auswahlrahmen per Maus (Mattis 25.12.2026, „wie Windows“): Linksziehen zieht ihn auf und wählt beim Loslassen;
+## ein Klick ohne Ziehen bleibt ein Klick (ins Leere: abwählen); die Kamera fährt dabei nicht.
+func _marquee() -> void:
+	await open(7)
+	var hud = scr.hud
+	var kam = scr.steuerung.kam
+	InputRouter.set_touch_mode(false)
+	scr._mouse = true
+	await frames(2)
+	var a := Vector2(40, 90)
+	var b: Vector2 = hud.size - Vector2(40, 170)
+	var at0: Vector2 = kam.at
+	_mouse_ev(a)
+	_mouse_ev(a, MOUSE_BUTTON_LEFT, true)
+	for k in 6:
+		_mouse_ev(a.lerp(b, (k + 1) / 6.0))
+	check(hud.box.size != Vector2.ZERO, "Ziehen zeigt den Rahmen")
+	_mouse_ev(b, MOUSE_BUTTON_LEFT, false)
+	await frames(2)
+	check(hud.units.size() >= 3, "der Rahmen wählt mehrere (%d)" % hud.units.size())
+	eq(hud.box, Rect2(), "Rahmen weg")
+	check(kam.at.distance_to(at0) < 0.01, "die Kamera blieb stehen")
+	# Ein Klick ohne Ziehen ins Leere wählt ab, ein Rahmen entsteht nicht.
+	var empty_w := _empty_spot(scr.game.players[0].start + Vector2(10, 6))
+	check(empty_w != Vector2.INF, "freie Stelle gefunden")
+	var empty: Vector2 = scr.world.screen_of(empty_w, 0.0)
+	_mouse_ev(empty)
+	_mouse_ev(empty, MOUSE_BUTTON_LEFT, true)
+	_mouse_ev(empty + Vector2(3, 2))
+	_mouse_ev(empty + Vector2(3, 2), MOUSE_BUTTON_LEFT, false)
+	await frames(2)
+	eq(hud.box, Rect2(), "kurzes Zittern ist kein Rahmen")
+	eq(hud.units.size(), 0, "Klick ins Leere wählt ab")
+	scr._clear_units()
+
+
+## Freie Insulaner in der Kopfleiste (Mattis 25.12.2026): Antippen wählt reihum einen, der nichts zu tun hat, und fährt
+## die Kamera zu ihm; Maus, Finger und Controller (Stick drücken) gleich.
+func _idle_button() -> void:
+	await open(7)
+	var hud = scr.hud
+	var g: DGame = scr.game
+	var r: Rect2 = hud.idle_rect()
+	check(r.size.x >= 44.0 and r.size.y >= 44.0, "Knopf groß genug (%s)" % str(r.size))
+	var free: Array = g.islanders.filter(func(i): return int(i.p) == 0 and str(i.task) == "idle" and not bool(i.get("hero", false)))
+	check(free.size() >= 2, "zwei frei (%d)" % free.size())
+	var seen := {}
+	for k in free.size():
+		click(r.get_center())
+		eq(hud.units.size(), 1, "ein Freier gewählt")
+		if hud.units.size() == 1:
+			var isl := g.islander(int(hud.units[0]))
+			eq(str(isl.task), "idle", "er hat nichts zu tun")
+			seen[int(hud.units[0])] = true
+	eq(seen.size(), free.size(), "reihum alle Freien")
+	click(r.get_center())
+	check(seen.has(int(hud.units[0])), "dann wieder von vorn")
+	eq(hud.idle_rect(), r, "der Knopf steht fest")
+	# Controller: Stick drücken.
+	scr._clear_units()
+	press(&"volk", 0)
+	eq(hud.units.size(), 1, "Controller wählt einen Freien")
+	scr._clear_units()
+	# Finger: Antippen.
+	InputRouter.set_touch_mode(true)
+	await get_tree().create_timer(0.45).timeout
+	await _tap(r.get_center())
+	eq(hud.units.size(), 1, "Finger wählt einen Freien")
+	scr._clear_units()
+	InputRouter.set_touch_mode(false)
+	await get_tree().create_timer(0.45).timeout
+
+
 ## Der Bau-Geist liegt nie unter dem Nebel (Mattis 25.12.2026): nach dem Nebelnetz gezeichnet, ohne Tiefentest.
 func _ghost_over_fog() -> void:
 	await open(7)
@@ -1501,6 +1616,33 @@ func _building_info() -> void:
 	for i in rects.size():
 		eq(hud.bm_rect(i), rects[i], "Plätze stehen fest (%d)" % i)
 	scr._close_menu()
+
+
+## Minikarte (Mattis 25.12.2026): oben rechts, fest, verdeckt nichts; Antippen oder Klicken fährt die Kamera hin.
+func _minimap() -> void:
+	await open(7)
+	var hud = scr.hud
+	var kam = scr.steuerung.kam
+	var r: Rect2 = hud.map_rect()
+	check(Rect2(Vector2.ZERO, hud.size).encloses(r.grow(5.0)), "Minikarte im Bild")
+	check(r.size.x >= 44.0 and r.size.y >= 44.0, "groß genug für den Finger")
+	check(hud.layout_findings().is_empty(), "Flächen sauber %s" % str(hud.layout_findings()))
+	check(hud.covers(r.get_center()), "ein Klick auf die Karte gilt nicht der Welt")
+	var want: Vector2 = scr.game.players[0].start + Vector2(20, 12)
+	var px: Vector2 = hud.world_to_map(want)
+	check(hud.map_to_world(px).distance_to(want) < 0.01, "Karte und Welt rechnen gleich")
+	click(px)
+	await frames(2)
+	check(kam.at.distance_to(want) < 0.5, "Klick fährt die Kamera hin (%s)" % str(kam.at))
+	await frames(2)
+	eq(hud.map_rect(), r, "die Karte steht fest")
+	InputRouter.set_touch_mode(true)
+	await get_tree().create_timer(0.45).timeout
+	var want2: Vector2 = scr.game.players[0].start + Vector2(-15, 6)
+	await _tap(hud.world_to_map(want2))
+	check(kam.at.distance_to(want2) < 0.5, "Antippen fährt die Kamera hin")
+	InputRouter.set_touch_mode(false)
+	await get_tree().create_timer(0.45).timeout
 
 
 func _tap(pos: Vector2) -> void:
@@ -1888,6 +2030,7 @@ func _profile() -> void:
 	eq(hud.sel, -1, "✕ wählt ab")
 	# Tippen mit dem Finger wählt sofort; Tippen ins Leere wählt ab.
 	var at3 := free_spot("acker")
+	g.players[0].res = [40, 40, 40, 40, 40]
 	check(g.cmd(0, "build", ["acker", at3.x, at3.y, 0]), "Acker gesetzt")
 	var farm: Dictionary = g.buildings[-1]
 	farm.done = true
@@ -1953,7 +2096,7 @@ func _units() -> void:
 			near += 1
 	check(near >= 2, "die Gewählten stehen am Ort (%d)" % near)
 	eq(hud.units, ids, "die Auswahl bleibt")
-	# Befehl an eine Quelle: so viele, wie Plätze frei sind.
+	# Befehl an eine Quelle: so viele, wie Plätze frei sind; die übrigen gehen an die Bäume ringsum.
 	var tree := nearest("tree")
 	scr._command(Vector2(tree.x, tree.z))
 	eq(g.workers_at("n", int(tree.id)), g.slots_at("n", int(tree.id)), "die Gewählten arbeiten am Baum")
@@ -1970,7 +2113,12 @@ func _units() -> void:
 	var empty := _empty_spot(Vector2(one.x, one.z))
 	check(empty != Vector2.INF, "leerer Boden im Bild")
 	var task_before := str(g.islander(int(one.id)).task)
-	click(w.screen_of(empty, 0.0))
+	# Leerer Boden wählt erst beim Loslassen ohne Ziehen ab (Ziehen zieht den Rahmen auf): ein echter Klick.
+	var ep: Vector2 = w.screen_of(empty, 0.0)
+	_mouse_ev(ep)
+	_mouse_ev(ep, MOUSE_BUTTON_LEFT, true)
+	_mouse_ev(ep, MOUSE_BUTTON_LEFT, false)
+	await frames(1)
 	eq(hud.units, [], "Klick ins Leere wählt ab")
 	eq(str(g.islander(int(one.id)).task), task_before, "Klick ins Leere schickt niemanden los")
 	# Controller: X ohne Ziel wählt alle im Kreis ums Fadenkreuz.
@@ -1991,7 +2139,14 @@ func _units() -> void:
 	await _tap(hud.finger_rect(li).get_center())
 	check(not hud.lasso, "noch einmal: aus")
 	w.update(1.0, 0.05, true)
-	# Zwei, die stehen (am Ort warten), damit das Tippen sie sicher trifft.
+	# Zwei, die stehen (am Ort warten), damit das Tippen sie sicher trifft. (Der Befehl an den Baum oben schickt alle
+	# Gewählten an Bäume ringsum; zwei holen wir zurück.)
+	var back_two: Array = g.islanders.filter(func(i): return int(i.p) == 0 and not bool(i.hero) and int(i.n) == 0)
+	if back_two.size() >= 2:
+		var stand := Vector2(back_two[0].x, back_two[0].z)
+		g.cmd(0, "move", [[int(back_two[0].id), int(back_two[1].id)], stand.x, stand.y])
+		for k in 200:
+			g.step()
 	var still: Array = g.islanders.filter(func(i): return int(i.p) == 0 and str(i.task) == "idle" and str(i.st) == "idle" and not bool(i.hero))
 	check(still.size() >= 2, "zwei stehen (%d)" % still.size())
 	var a: Dictionary = still[0]

@@ -263,17 +263,23 @@ func _mouse() -> void:
 	var a := at(900, 600)
 	var b := at(1040, 520)
 	var grabbed: Vector2 = kam.ground_point(a, VIEW)
-	scr._on_drag(MOUSE_BUTTON_LEFT, b - a, b)
-	check((kam.ground_point(b, VIEW) as Vector2).distance_to(grabbed) < 0.01, "Linksziehen greift den Boden")
+	scr._on_drag(MOUSE_BUTTON_MIDDLE, b - a, b)
+	check((kam.ground_point(b, VIEW) as Vector2).distance_to(grabbed) < 0.01, "Mittelziehen greift den Boden")
+	# Linksziehen mit der Maus zieht den Auswahlrahmen auf, die Kamera bleibt stehen.
+	var at1 := kam.at
+	scr._on_drag(MOUSE_BUTTON_LEFT, Vector2(60, 40), b + Vector2(60, 40))
+	eq(kam.at, at1, "Linksziehen fährt die Kamera nicht")
+	check(scr.hud.box.size != Vector2.ZERO, "Linksziehen zieht den Rahmen auf")
+	scr._clear_units()
 	run(6)
 	check(kam.now_at.distance_to(kam.at) < 0.3, "der gegriffene Boden klebt am Zeiger")
-	# Rechts- oder Mittelziehen dreht und neigt.
+	# Rechtsziehen dreht und neigt.
 	var yaw := kam.yaw
 	var pitch := kam.pitch
 	scr._on_drag(MOUSE_BUTTON_RIGHT, Vector2(100, 0), b)
 	check(kam.yaw != yaw and kam.pitch == pitch, "Rechtsziehen quer dreht")
-	scr._on_drag(MOUSE_BUTTON_MIDDLE, Vector2(0, 40), b)
-	check(kam.pitch > pitch, "Mittelziehen hoch/runter neigt")
+	scr._on_drag(MOUSE_BUTTON_RIGHT, Vector2(0, 40), b)
+	check(kam.pitch > pitch, "Rechtsziehen hoch/runter neigt")
 	scr._on_drag(MOUSE_BUTTON_RIGHT, Vector2(0, -9000), b)
 	eq(kam.pitch, DKamera.PITCH_MIN, "nie flach am Boden")
 	scr._on_drag(MOUSE_BUTTON_RIGHT, Vector2(0, 9000), b)
@@ -362,7 +368,9 @@ func _pad() -> void:
 	run(1)
 	var slow := kam.at.distance_to(p)
 	axis(0, JOY_AXIS_LEFT_X, 1.0)
-	run(120)
+	# Wieder zur Mitte, damit die volle Fahrt nicht schon in die Randbremse läuft.
+	kam.at = at0
+	run(90)
 	p = kam.at
 	run(1)
 	var fast := kam.at.distance_to(p)

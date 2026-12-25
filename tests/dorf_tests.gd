@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -305,6 +305,7 @@ func _test_build() -> void:
 	eq(g.idle_count(0), 4, "der Erbauer ist wieder frei")
 	# Abbrechen gibt die Rohstoffe zurück.
 	var at2 := _spot(g, 0, "lager")
+	g.players[0].res = [40, 40, 40, 40, 40]
 	var res2: Array = (g.players[0].res as Array).duplicate()
 	g.cmd(0, "build", ["lager", at2.x, at2.y, 0])
 	var site2: Dictionary = g.buildings[g.buildings.size() - 1]
@@ -374,7 +375,7 @@ func _test_train() -> void:
 ## Baut ein Gebäude sofort fertig (für Prüfungen, die erst danach beginnen).
 func _built(g: DGame, p: int, type: String) -> Dictionary:
 	var at := _spot(g, p, type)
-	g.players[p].res = [40, 40, 40, 40, 40]
+	g.players[p].res = [99, 99, 99, 99, 99]
 	check(g.cmd(p, "build", [type, at.x, at.y, 0]), "%s gesetzt" % type)
 	var b: Dictionary = g.buildings[g.buildings.size() - 1]
 	# Bis fertig (die Bauzeit hängt an build_time in dorf.json), höchstens drei Minuten.
@@ -1394,7 +1395,9 @@ func _test_units() -> void:
 	var slots := g.slots_at("n", tree)
 	check(g.cmd(0, "order", [ids, "n", tree]), "alle an den Baum")
 	eq(g.workers_at("n", tree), slots, "nur so viele, wie Plätze frei sind")
-	eq(g.why_not(0, "order", [ids, "n", tree]), "full", "voll: abgelehnt")
+	# Voll: Die übrigen gehen an freie Bäume ringsum; gibt es keinen, wird abgelehnt.
+	eq(g.why_not(0, "order", [ids, "n", tree]), "" if g._free_node_near(0, tree) >= 0 else "full", "voll: Nachbarbaum oder abgelehnt")
+	check(ids.all(func(id): return str(g.islander(int(id)).tk) == "n"), "alle Gewählten an einer Quelle")
 	var other: Array = g.islanders.filter(func(i): return int(i.p) == 1)
 	eq(g.why_not(0, "order", [[int(other[0].id)], "n", tree]), "args", "fremde Insulaner nie")
 	eq(g.why_not(0, "order", [[], "n", tree]), "args", "leere Auswahl")
@@ -1767,7 +1770,9 @@ func _test_new_buildings() -> void:
 		var total := 0
 		for v in Res.from_dict(_cfg.buildings[t].cost):
 			total += int(v)
-		check(total >= 5 and total <= 14, "%s kostet fair (%d)" % [t, total])
+		# Rahmen mit dem Kostenfaktor (cost_scale) mitgehoben.
+		var dear := float(_cfg.get("cost_scale", 1.0))
+		check(total >= 5 and total <= ceili(14 * dear), "%s kostet fair (%d)" % [t, total])
 	# Kornspeicher: Getreide geht dorthin, Holz nicht.
 	var g := _new()
 	var ks := _built(g, 0, "kornspeicher")
@@ -1911,6 +1916,115 @@ func _test_training_bar() -> void:
 
 ## Kein Zappeln an Häusern (Mattis 25.12.2026): Liegt der Ruheplatz in einem Haus, steht die Figur still davor; im
 ## dichten Dorf läuft niemand auf der Stelle hin und her.
+## Mattis 25.12.2026 (Räuber): Ein Trupp ist unterwegs angreifbar (Wächter, Anführer), fällt er, verliert das Lager die
+## Männer und die Beute geht ans Dorf; die Trupps sind verschieden groß.
+func _test_raid_intercept() -> void:
+	var g := _wild(1, "mittel")
+	var c: Dictionary = g.camps[0]
+	c.men = 4
+	c.hp = 4 * int(g.cfg.bandits.hp_per_man)
+	# Raubzüge der Reihe nach: verschieden große Trupps.
+	var sizes := {}
+	for k in 6:
+		c.pt = -1
+		c.next = g.tick
+		g._step_camp(c)
+		if int(c.pt) >= 0:
+			sizes[g.party_men(c)] = true
+	check(sizes.size() >= 2, "verschieden große Trupps (%s)" % str(sizes.keys()))
+	check(int(c.pt) == 0, "ein Trupp ist unterwegs")
+	# Mit Beute auf dem Heimweg stellen ihn sechs Wächter (zwei verlören gegen vier Räuber).
+	c.pb = true
+	c.pr = 0
+	c.pn = 3
+	c.px = float(c.x) + 12.0
+	c.pz = float(c.z)
+	var men0 := int(c.men)
+	var party := g.party_men(c)
+	var wood0 := int(g.players[0].res[0])
+	var gs := _make_guards(g, 0, 6)
+	for isl in gs:
+		isl.x = float(c.px) + 1.0
+		isl.z = float(c.pz)
+		# Hingeschickt (Posten): nur sie stellen einen Trupp unterwegs, Wächter zu Hause wehren am Dorf ab.
+		isl.post = true
+		isl.px = isl.x
+		isl.pz = isl.z
+	var at0 := Vector2(c.px, c.pz)
+	g._step_camp(c)
+	eq(Vector2(c.px, c.pz), at0, "gestellt: der Trupp bleibt stehen")
+	var broken := false
+	for k in 4000:
+		for isl in gs:
+			isl.x = float(c.px) + 1.0
+			isl.z = float(c.pz)
+		g.tick += 1
+		g._step_camp(c)
+		if int(c.pt) < 0:
+			broken = true
+			break
+	check(broken, "der Trupp fällt")
+	eq(int(c.men), maxi(1, men0 - party), "das Lager verliert die Männer")
+	eq(int(g.players[0].res[0]), wood0 + 3, "die Beute geht ans Dorf")
+	# Spielstand kennt den Trupp.
+	var h := DGame.new()
+	check(h.from_dict(_cfg, JSON.parse_string(JSON.stringify(g.to_dict()))), "Stand lädt")
+	eq(h.checksum(), g.checksum(), "gleiche Prüfsumme")
+## Mattis 25.12.2026: Jedes Schaf taugt als Ziel; mehrere Gewählte an ein Schaf verteilen sich auf die Schafe ringsum.
+func _test_sheep_spread() -> void:
+	var g := _new()
+	# 20 je Schaf in dorf.json, mit node_scale 0,6 (Wirtschaft knapper) 12.
+	eq(int(g.cfg.nodes.schaf.amount), 12, "ein Schaf gibt 12 Wolle")
+	# Eine Herde: das Schaf mit den meisten Nachbarn.
+	var herd: Array = []
+	for nd in g.nodes:
+		if str(nd.kind) != "schaf":
+			continue
+		var near: Array = g.nodes.filter(func(o): return str(o.kind) == "schaf" and Vector2(o.x, o.z).distance_to(Vector2(nd.x, nd.z)) < DGame.SPILL_R)
+		if near.size() > herd.size():
+			herd = near
+	check(herd.size() >= 3, "eine Herde mit mindestens 3 Schafen (%d)" % herd.size())
+	var first: Dictionary = herd[0]
+	for nd in herd:
+		var fc := g.fog_cell(float(nd.x), float(nd.z))
+		var sn: PackedByteArray = g.seen[0]
+		sn[fc.y * g.fog_n + fc.x] = 1
+		g.seen[0] = sn
+	var ids: Array = []
+	for isl in g.islanders:
+		if int(isl.p) == 0 and str(isl.task) == "idle" and not bool(isl.get("hero", false)) and ids.size() < 3:
+			ids.append(int(isl.id))
+	eq(ids.size(), 3, "drei Freie")
+	eq(g.why_not(0, "order", [ids, "n", int(first.id)]), "", "Auftrag geht")
+	g.cmd(0, "order", [ids, "n", int(first.id)])
+	var at := {}
+	for id in ids:
+		var isl := g.islander(int(id))
+		eq(str(isl.tk), "n", "an einer Quelle")
+		at[int(isl.t)] = true
+	eq(at.size(), 3, "jeder an ein eigenes Schaf")
+	for t in at:
+		eq(str(g.nodes[int(t)].kind), "schaf", "und es ist ein Schaf")
+		check(g.workers_at("n", int(t)) <= g.slots_at("n", int(t)), "kein Schaf überbelegt")
+## Mattis 25.12.2026 („Deko-Raster zu grob“): Zwei Bänke dürfen dicht beieinander stehen, nur nicht ineinander.
+func _test_decor_close() -> void:
+	var g := _new()
+	g.players[0].res = [999, 999, 999, 999, 999]
+	var s: Vector2 = g.players[0].start
+	var at := Vector2(999, 999)
+	for ring in range(7, 30):
+		for k in 16:
+			var p: Vector2 = s + Vector2.from_angle(TAU * k / 16.0) * ring
+			if at.x > 900 and g.why_not(0, "decor", ["bank", p.x, p.y, 0]) == "" and g.why_not(0, "decor", ["bank", p.x + 0.65, p.y, 0]) == "" \
+					and g.why_not(0, "decor", ["bank", p.x + 0.4, p.y, 0]) == "":
+				at = p
+	check(at.x < 900, "Platz für zwei Bänke")
+	check(g.cmd(0, "decor", ["bank", at.x, at.y, 0]), "erste Bank")
+	# Zwei Bänke (r 0,9): Mindestabstand (0,9 + 0,9) x DECOR_GAP = 0,54 m (vorher 0,9 m).
+	eq(g.why_not(0, "decor", ["bank", at.x + 0.65, at.y, 0]), "", "0,65 m daneben geht")
+	eq(g.why_not(0, "decor", ["bank", at.x + 0.4, at.y, 0]), "blocked", "0,4 m: ineinander")
+	check(g.cmd(0, "decor", ["bank", at.x + 0.65, at.y, 3]), "zweite Bank, um 135° gedreht")
+	eq(int(g.decor[g.decor.size() - 1].rot), 3, "Drehung in 45°-Schritten")
 ## Mattis 25.12.2026: Nie gesehenes Land ist unbebaubar; erkundet, aber gerade außer Sicht, geht.
 func _test_build_fog() -> void:
 	var g := _new()
