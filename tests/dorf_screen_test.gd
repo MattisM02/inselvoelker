@@ -1916,7 +1916,7 @@ func _units() -> void:
 			near += 1
 	check(near >= 2, "die Gewählten stehen am Ort (%d)" % near)
 	eq(hud.units, ids, "die Auswahl bleibt")
-	# Befehl an eine Quelle: so viele, wie Plätze frei sind.
+	# Befehl an eine Quelle: so viele, wie Plätze frei sind; die übrigen gehen an die Bäume ringsum.
 	var tree := nearest("tree")
 	scr._command(Vector2(tree.x, tree.z))
 	eq(g.workers_at("n", int(tree.id)), g.slots_at("n", int(tree.id)), "die Gewählten arbeiten am Baum")
@@ -1954,7 +1954,11 @@ func _units() -> void:
 	await _tap(hud.finger_rect(li).get_center())
 	check(not hud.lasso, "noch einmal: aus")
 	w.update(1.0, 0.05, true)
-	# Zwei, die stehen (am Ort warten), damit das Tippen sie sicher trifft.
+	# Zwei, die stehen (am Ort warten), damit das Tippen sie sicher trifft. (Der Befehl an den Baum oben schickt alle
+	# Gewählten an Bäume ringsum; zwei holen wir zurück.)
+	var back_two: Array = g.islanders.filter(func(i): return int(i.p) == 0 and not bool(i.hero) and int(i.n) == 0)
+	for i in mini(2, back_two.size()):
+		g._idle(back_two[i])
 	var still: Array = g.islanders.filter(func(i): return int(i.p) == 0 and str(i.task) == "idle" and str(i.st) == "idle" and not bool(i.hero))
 	check(still.size() >= 2, "zwei stehen (%d)" % still.size())
 	var a: Dictionary = still[0]

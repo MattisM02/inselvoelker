@@ -1390,7 +1390,9 @@ func _test_units() -> void:
 	var slots := g.slots_at("n", tree)
 	check(g.cmd(0, "order", [ids, "n", tree]), "alle an den Baum")
 	eq(g.workers_at("n", tree), slots, "nur so viele, wie Plätze frei sind")
-	eq(g.why_not(0, "order", [ids, "n", tree]), "full", "voll: abgelehnt")
+	# Voll: Die übrigen gehen an freie Bäume ringsum; gibt es keinen, wird abgelehnt.
+	eq(g.why_not(0, "order", [ids, "n", tree]), "" if g._free_node_near(0, tree) >= 0 else "full", "voll: Nachbarbaum oder abgelehnt")
+	check(ids.all(func(id): return str(g.islander(int(id)).tk) == "n"), "alle Gewählten an einer Quelle")
 	var other: Array = g.islanders.filter(func(i): return int(i.p) == 1)
 	eq(g.why_not(0, "order", [[int(other[0].id)], "n", tree]), "args", "fremde Insulaner nie")
 	eq(g.why_not(0, "order", [[], "n", tree]), "args", "leere Auswahl")
