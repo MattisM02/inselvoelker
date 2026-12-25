@@ -678,8 +678,10 @@ func _living_world() -> void:
 		kinds[w.leben.art_von(id)] = true
 	check(kinds.has("huhn") and kinds.has("hahn"), "am fertigen Acker picken Hühner")
 	# Ein Gebäude über Beiwerk: das Teil verschwindet.
-	if not w.props.is_empty():
-		var pr: Dictionary = w.props[0]
+	var open_props: Array = w.props.filter(func(q): return not bool(q.get("veiled", false)))
+	if not open_props.is_empty():
+		# Ein Teil auf erkundetem Boden (im Nebel ist es ohnehin verborgen).
+		var pr: Dictionary = open_props[0]
 		var fake := {"id": 99999, "type": "huette", "x": pr.at.x, "z": pr.at.y, "p": 0, "done": false}
 		g.buildings.append(fake)
 		w._sync_props()
