@@ -1435,8 +1435,10 @@ func _path_cell(at: Vector2) -> Vector2i:
 	return Vector2i(int(floor(at.x / PATH_CELL)), int(floor(at.y / PATH_CELL)))
 
 
-## Trampelpfade vom Dorfplatz zu jedem Gebäude (Zierde: Die Insulaner laufen weiter frei). Kacheln von 4 × 4, die
-## Stücke wählt die Bibliothek aus den Anschlüssen der Nachbarn.
+## Wege: Was der Spieler legt, sind Kacheln von 4 × 4 aus der Bibliothek (Stücke nach den Anschlüssen der Nachbarn).
+## Dazu kommen die Trampelpfade (Zierde: Die Insulaner laufen weiter frei): je Dorf ein Wegenetz, in dem jedes
+## Gebäude auf kürzestem Weg an das nächste schon verbundene anschließt (vom Dorfplatz aus). Jeder Pfad schwingt
+## leicht, weicht Häusern, Bäumen, Felsen und Teichen aus und liegt als flaches Low-Poly-Band im Gelände.
 func _sync_paths() -> void:
 	var key := "%d|" % game.decor_rev
 	for b in game.buildings:
@@ -1449,50 +1451,18 @@ func _sync_paths() -> void:
 	_paths = Node3D.new()
 	_paths.name = "Pfade"  # i18n: aus
 	add_child(_paths)
-	var cells := {}
-	for b in game.buildings:
-		if str(b.type) == "dorfplatz":
-			continue
-		var hall: Vector2 = game.players[int(b.p)].start
-		var from := _path_cell(Vector2(b.x, b.z))
-		var to := _path_cell(hall)
-		var c := from
-		cells[c] = "pfad"
-		while c.x != to.x:
-			c.x += signi(to.x - c.x)
-			cells[c] = "pfad"
-		while c.y != to.y:
-			c.y += signi(to.y - c.y)
-			cells[c] = "pfad"
-	# Keine Kachel unter Gebäuden, an Quellen oder am Hang.
-	for c in cells.keys():
-		var mid := (Vector2(c) + Vector2(0.5, 0.5)) * PATH_CELL
-		var bad := false
-		for b in game.buildings:
-			if mid.distance_to(Vector2(b.x, b.z)) < float(game.btype(b).radius) + 0.4:
-				bad = true
-		for nd in game.nodes:
-			if int(nd.left) > 0 and mid.distance_to(Vector2(nd.x, nd.z)) < 2.4:
-				bad = true
-		var lo := 1e9
-		var hi := -1e9
-		for o in [Vector2(-2, -2), Vector2(2, -2), Vector2(-2, 2), Vector2(2, 2), Vector2.ZERO]:
-			var h := ground(mid.x + o.x, mid.y + o.y)
-			lo = minf(lo, h)
-			hi = maxf(hi, h)
-		if bad or hi - lo > 0.35:
-			cells.erase(c)
-	# Was der Spieler selbst legt, gilt vor den Trampelpfaden (die Regeln haben den Platz schon geprüft).
+	_trail_n = 0
+	_trail_node = _build_trails()
+	if _trail_node != null:
+		_paths.add_child(_trail_node)
 	for c in game.paths:
-		cells[c] = str(game.paths[c].art)
-	for c in cells:
 		var mid := (Vector2(c) + Vector2(0.5, 0.5)) * PATH_CELL
-		var art := str(cells[c])
+		var art := str(game.paths[c].art)
 		var typ := art
 		var dreh := 0.0
 		if Dekor.WEG_ARTEN.has(art):
-			var k: Dictionary = Dekor.weg_kachel(art, cells.has(c + Vector2i(-1, 0)), cells.has(c + Vector2i(0, 1)),
-				cells.has(c + Vector2i(1, 0)), cells.has(c + Vector2i(0, -1)))
+			var k: Dictionary = Dekor.weg_kachel(art, game.paths.has(c + Vector2i(-1, 0)), game.paths.has(c + Vector2i(0, 1)),
+				game.paths.has(c + Vector2i(1, 0)), game.paths.has(c + Vector2i(0, -1)))
 			typ = str(k.typ)
 			dreh = float(k.dreh)
 		var mi := MeshInstance3D.new()
@@ -1502,6 +1472,145 @@ func _sync_paths() -> void:
 		mi.transform = tile_xf(mid, dreh)
 		mi.set_meta(&"zelle", c)
 		_paths.add_child(mi)
+
+
+## Trampelpfad: Abstand der Stützpunkte (m), halbe Breite in der Mitte bzw. an den Enden, Saum ins Gras.
+const TRAIL_STEP := 1.2
+const TRAIL_HALF := 0.6
+const TRAIL_HALF_END := 0.38
+const TRAIL_SEAM := 0.34
+const TRAIL_TONE := Color("#b6976d")
+var _trail_node: MeshInstance3D
+var _trail_n := 0
+## Stützpunkte jedes Pfads (für Tests und Ansicht): Array von PackedVector2Array.
+var trail_lines: Array = []
+
+
+func _build_trails() -> MeshInstance3D:
+	trail_lines = []
+	var fort: Array = (game.cfg.get("build_menu", {}) as Dictionary).get("befestigung", [])
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	for p in game.players.size():
+		var hall: Dictionary = game._hall(p)
+		if hall.is_empty():
+			continue
+		var todo: Array = game.buildings.filter(func(b): return int(b.p) == p and str(b.type) != "dorfplatz" and not (str(b.type) in fort))
+		var net: Array = [hall]
+		# Prim: immer die kürzeste Verbindung vom Netz zu einem noch freien Gebäude (bei Gleichstand die kleinere Nummer).
+		while not todo.is_empty():
+			var bi := 0
+			var bj := 0
+			var bd := 1e18
+			for i in todo.size():
+				var a := Vector2(todo[i].x, todo[i].z)
+				for j in net.size():
+					var d := a.distance_squared_to(Vector2(net[j].x, net[j].z))
+					if d < bd - 0.0001:
+						bd = d
+						bi = i
+						bj = j
+			_trail(st, net[bj], todo[bi])
+			net.append(todo[bi])
+			todo.remove_at(bi)
+	if _trail_n == 0:
+		return null
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.name = "Trampelpfade"  # i18n: aus
+	mi.mesh = st.commit()
+	mi.material_override = _plain
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+## Ein Trampelpfad von Gebäude a zu Gebäude b (Rand zu Rand): leicht geschwungen, Hindernissen ausweichend, geglättet.
+func _trail(st: SurfaceTool, a: Dictionary, b: Dictionary) -> void:
+	var pa := Vector2(a.x, a.z)
+	var pb := Vector2(b.x, b.z)
+	var dist := pa.distance_to(pb)
+	var ra := float(game.btype(a).radius) + 0.2
+	var rb := float(game.btype(b).radius) + 0.2
+	if dist < ra + rb + 1.0:
+		return
+	var dir := (pb - pa) / dist
+	var s := pa + dir * ra
+	var e := pb - dir * rb
+	var length := s.distance_to(e)
+	var n := maxi(3, int(ceil(length / TRAIL_STEP)))
+	var side := Vector2(-dir.y, dir.x)
+	var seed_v := absi(int(a.id) * 7919 + int(b.id) * 104729)
+	# Ein sanfter Bogen (Seite je Pfad fest) und darüber ein leichtes Schlängeln; an beiden Enden null.
+	var bend := minf(1.2, 0.3 + length * 0.04) * (1.0 if seed_v % 2 == 0 else -1.0)
+	var amp := minf(0.8, length * 0.05)
+	var ph := float(seed_v % 628) * 0.01
+	var fq := 0.55 + float(seed_v % 5) * 0.12
+	var pts := PackedVector2Array()
+	for k in n + 1:
+		var t := float(k) / n
+		pts.append(s.lerp(e, t) + side * sin(PI * t) * (bend + amp * sin(ph + t * TAU * fq)))
+	# Hindernisse: andere Gebäude, Bäume und Felsen, Teiche.
+	var obst: Array = []
+	for o in game.buildings:
+		if int(o.id) != int(a.id) and int(o.id) != int(b.id):
+			obst.append([Vector2(o.x, o.z), float(game.btype(o).radius) + 0.9])
+	var box := Rect2(s, Vector2.ZERO).expand(e).grow(4.0)
+	for nd in game.nodes:
+		if int(nd.left) > 0 and box.has_point(Vector2(nd.x, nd.z)):
+			obst.append([Vector2(nd.x, nd.z), 1.5])
+	for pt in game.patches:
+		if str(pt.kind) == "teich":
+			obst.append([Vector2(pt.x, pt.z), float(pt.r) * DGame.POND_WATER + 0.8])
+	for it in 5:
+		for k in range(1, n):
+			for o in obst:
+				var c: Vector2 = o[0]
+				var off: Vector2 = pts[k] - c
+				var r: float = o[1]
+				if off.length() < r:
+					pts[k] = c + (off.normalized() if off.length() > 0.01 else side) * r
+		var sm := pts.duplicate()
+		for k in range(1, n):
+			sm[k] = pts[k] * 0.5 + (pts[k - 1] + pts[k + 1]) * 0.25
+		pts = sm
+	trail_lines.append(pts)
+	_trail_n += 1
+	# Band: Saum (zum Gras hin aufgehellt), Mitte festgetretene Erde; je Dreieck ein Ton (Low Poly).
+	var rows: Array = []
+	for k in n + 1:
+		var t := float(k) / n
+		var tan: Vector2 = (pts[mini(k + 1, n)] - pts[maxi(k - 1, 0)]).normalized()
+		var nrm := Vector2(-tan.y, tan.x)
+		var hw: float = lerpf(TRAIL_HALF_END, TRAIL_HALF, sin(PI * t)) * (0.88 + 0.24 * _jitter(seed_v, k, 1))
+		var sw := hw + TRAIL_SEAM * (0.7 + 0.6 * _jitter(seed_v, k, 2))
+		var row: Array = []
+		for o in [-sw, -hw, hw * (0.85 + 0.3 * _jitter(seed_v, k, 3)), sw * (0.85 + 0.3 * _jitter(seed_v, k, 4))]:
+			var q: Vector2 = pts[k] + nrm * float(o)
+			row.append(Vector3(q.x, ground(q.x, q.y) + 0.045, q.y))
+		rows.append(row)
+	for k in n:
+		var r0: Array = rows[k]
+		var r1: Array = rows[k + 1]
+		for band in 3:
+			var mid: Vector3 = (r0[band] + r1[band + 1]) * 0.5
+			var col := TRAIL_TONE.darkened(0.04 * _jitter(seed_v, k, band + 10))
+			if band != 1:
+				col = col.lerp(_ground_color(mid.x, mid.z, k, band, 0), 0.5)
+			_tri(st, r0[band], r1[band], r0[band + 1], col.lightened(0.03 * _jitter(seed_v, k, band + 20)))
+			_tri(st, r1[band], r1[band + 1], r0[band + 1], col)
+
+
+## Dreieck mit einem Ton, Vorderseite nach oben (wie der Boden).
+func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, col: Color) -> void:
+	if (b - a).cross(c - a).y > 0.0:
+		var t := b
+		b = c
+		c = t
+	st.set_color(col)
+	st.add_vertex(a)
+	st.add_vertex(b)
+	st.add_vertex(c)
 
 
 ## Lage einer Wegkachel: der Neigung des Bodens angeschmiegt, damit sie am Hang weder schwebt noch versinkt.
@@ -1600,9 +1709,14 @@ func raze_at(at: Vector2, p: int) -> Dictionary:
 	return best
 
 
-## Anzahl der Pfadkacheln (Test).
+## Anzahl der gelegten Wegkacheln (Test; ohne die Trampelpfade).
 func path_tiles() -> int:
-	return 0 if _paths == null else _paths.get_child_count()
+	return 0 if _paths == null else _paths.get_child_count() - (1 if _trail_node != null and is_instance_valid(_trail_node) and _trail_node.get_parent() == _paths else 0)
+
+
+## Anzahl der Trampelpfade (Test).
+func trail_count() -> int:
+	return _trail_n
 
 
 ## Teiche: eine flache Wasserfläche (pastellblau, leicht durchscheinend) knapp unter dem niedrigsten Ufer, dazu
