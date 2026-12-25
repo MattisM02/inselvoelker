@@ -169,7 +169,7 @@ func _wald() -> void:
 	_streue("busch", 5, 0.8, 0.3, 0.9, 0.7, 1.0)
 	_streue("gras", 16, 0.3, 0.0, 0.92)
 	_fx(BLAETTER, {"radius": radius * 0.6, "hoehe": 4.6, "menge": 16})
-	_fx(VOEGEL, {"anzahl": 5, "radius": radius * 0.6, "hoehe": 9.5})
+	_fx(VOEGEL, {"anzahl": 1, "radius": radius * 0.6, "hoehe": 9.5})
 
 
 ## Felsland: Felsgruppen mit Erzadern, Geröll, karges Gras.
@@ -179,21 +179,15 @@ func _fels() -> void:
 	_streue("stein", 22, 0.6, 0.0, 0.92, 0.8, 1.6)
 	_streue("gras", 10, 0.3, 0.0, 0.92)
 	_streue("busch", 2, 0.9, 0.5, 0.9, 0.6, 0.8)
-	_fx(VOEGEL, {"anzahl": 2, "radius": radius * 0.7, "hoehe": 12.0, "tempo": 0.7})
 
 
-## Lehmhügel: Lehmgruben in den Kuppen, ein kleiner Brennofen mit Rauch.
+## Lehmhügel, brachliegend: kahle, trockene Erde mit Lehmgruben in den Kuppen; kein Bewuchs, nur ein paar
+## kleine Steine und Erdklumpen.
 func _lehm() -> void:
-	var ofen := _platz(1.9, 0.25, 0.5)
-	if ofen != Vector3.INF:
-		var lage := Transform3D(Basis.from_euler(Vector3(0, 0.5, 0)), ofen)
-		_deko["schlot/0"] = [lage]
-		_fx(RAUCH, {"staerke": 1.6}, lage * P.schlot_muendung())
 	for k in 6:
 		_quelle("clay", k % 2, _platz(2.3, 0.0, 0.78), 0.85, 1.15)
-	_streue("stein", 6, 0.6, 0.0, 0.9)
-	_streue("busch", 4, 0.9, 0.4, 0.9, 0.7, 1.0)
-	_streue("gras", 14, 0.3, 0.0, 0.92)
+	for k in 4:
+		_schmuck("stein", k % 3, _platz(0.6, 0.0, 0.9), 0.45, 0.7)
 
 
 ## Kornaue: Korn in Reihen entlang der Furchen, Garben am Rand, ein paar Blumen.
@@ -217,15 +211,14 @@ func _korn() -> void:
 	_streue("blume", 8, 0.4, 0.76, 0.92)
 	_streue("gras", 14, 0.3, 0.78, 0.93)
 	_fx(INSEKTEN, {"anzahl": 4, "radius": radius * 0.5})
-	_fx(VOEGEL, {"anzahl": 3, "radius": radius * 0.5, "hoehe": 7.5, "tempo": 1.2})
+	_fx(VOEGEL, {"anzahl": 1, "radius": radius * 0.5, "hoehe": 7.5, "tempo": 1.2})
 
 
-## Heide: Schafe zwischen Heidekraut, Büsche und Findlinge.
+## Heide als Schafwiese, schlicht wie die Wiese am Dorfstart: Gras, wenige Büsche, die Schafe darauf.
 func _heide() -> void:
 	for k in 6:
 		_quelle("schaf", k % 2, _platz(1.3, 0.0, 0.7), 0.9, 1.1)
-	_streue("heidekraut", 38, 0.55, 0.0, 0.92, 0.8, 1.5)
-	_streue("busch", 5, 0.9, 0.3, 0.9, 0.7, 1.0)
-	_streue("stein", 6, 0.6, 0.0, 0.9, 0.8, 1.5)
-	_streue("gras", 18, 0.3, 0.0, 0.92)
+	_streue("busch", 3, 1.2, 0.5, 0.88, 0.7, 1.0)
+	_streue("gras", 30, 0.3, 0.0, 0.92)
+	_streue("blume", 6, 0.45, 0.2, 0.9)
 	_fx(INSEKTEN, {"anzahl": 5, "radius": radius * 0.5})
