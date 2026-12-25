@@ -335,6 +335,7 @@ func _run() -> void:
 	await _units()
 	await _marquee()
 	await _sheep_target()
+	await _sheep_touch()
 	await _idle_button()
 	await _ghost_over_fog()
 	await _stones_under_paths()
@@ -1423,6 +1424,64 @@ func _sheep_target() -> void:
 	check(n > 0, "Schafe am Körper anklickbar (%d)" % n)
 
 
+## Mattis 25.12.2026: größere Herden auf der Heide, und jedes Schaf ist mit dem Finger (iPad) antippbar – auch weit
+## herausgezoomt: Die Trefferfläche ist mindestens 44 pt groß.
+func _sheep_touch() -> void:
+	await open(7)
+	var w = scr.world
+	var g: DGame = scr.game
+	var herds := {}
+	for nd in g.nodes:
+		if str(nd.kind) == "schaf":
+			var pt := ""
+			for i in g.patches.size():
+				var p: Dictionary = g.patches[i]
+				if str(p.kind) == "heide" and Vector2(nd.x, nd.z).distance_to(Vector2(p.x, p.z)) <= float(p.r):
+					pt = str(i)
+			herds[pt] = int(herds.get(pt, 0)) + 1
+	var biggest := 0
+	for k in herds:
+		biggest = maxi(biggest, int(herds[k]))
+	check(biggest >= int(g.cfg.biomes.heide.count) - 1, "eine richtige Herde je Heide (%s)" % str(herds))
+	InputRouter.set_touch_mode(true)
+	# Weit heraus: Ein Schaf ist dort nur ein paar Bildpunkte groß.
+	var sheep: Dictionary = {}
+	for id in w._sheep_life:
+		if w.leben.gibt(int(w._sheep_life[id])):
+			sheep = g.nodes[int(id)]
+			break
+	check(not sheep.is_empty(), "ein Schaf lebt")
+	g._reveal(0, Vector2(sheep.x, sheep.z), 20.0)
+	look_at(Vector2(sheep.x, sheep.z))
+	w.cam_dist = 60.0
+	w._place_camera(true)
+	w.update(1.0, 0.05, true)
+	var o: Vector3 = w.leben.ort(int(w._sheep_life[int(sheep.id)]))
+	var sp: Vector2 = w.screen_of(Vector2(o.x, o.z), 0.0)
+	var side = w.ground_at(sp + Vector2(21.0, 0.0))
+	check(side != null, "Boden neben dem Schaf")
+	if side != null:
+		var reach: float = scr._touch_reach(side)
+		var t: Dictionary = w.target_at(side, reach)
+		check(t.get("tk", "") == "n" and str(g.nodes[int(t.t)].kind) == "schaf", "21 px neben dem Schaf: ein Schaf getroffen (%s)" % str(t))
+		# Die Reichweite deckt immer mindestens 22 Bildpunkte am Boden (44 pt Trefferfläche).
+		var px22 = w.ground_at(w.screen_of(side, 0.0) + Vector2(22.0, 0.0))
+		check(px22 != null and reach >= side.distance_to(px22) - 0.01, "Finger reicht mindestens 22 px (%.1f m)" % reach)
+	# Echtes Antippen: ein Freier gewählt, Tippen neben das Schaf schickt ihn zum Scheren.
+	var free: Array = g.islanders.filter(func(i): return int(i.p) == 0 and str(i.task) == "idle" and not bool(i.hero))
+	check(not free.is_empty(), "ein Freier")
+	if not free.is_empty():
+		await get_tree().create_timer(0.45).timeout
+		scr._clear_units()
+		scr._toggle_unit(int(free[0].id))
+		w.update(1.0, 0.05, true)
+		o = w.leben.ort(int(w._sheep_life[int(sheep.id)]))
+		await _tap(w.screen_of(Vector2(o.x, o.z), 0.0) + Vector2(14.0, 0.0))
+		var isl: Dictionary = g.islander(int(free[0].id))
+		check(str(isl.tk) == "n" and int(isl.t) >= 0 and str(g.nodes[int(isl.t)].kind) == "schaf", "angetippt: er geht zu einem Schaf (%s %s)" % [str(isl.tk), str(isl.t)])
+	InputRouter.set_touch_mode(false)
+
+
 ## Mausereignis wie vom System (geht durch den InputRouter).
 func _mouse_ev(pos: Vector2, button := 0, down := false) -> void:
 	var ev: InputEvent
@@ -1449,7 +1508,13 @@ func _marquee() -> void:
 	InputRouter.set_touch_mode(false)
 	scr._mouse = true
 	await frames(2)
+	# Start auf freiem Boden oben links (auf einem Ziel würde der Druck das Ziel meinen, nicht den Rahmen).
 	var a := Vector2(40, 90)
+	for k in 40:
+		var cand := Vector2(40 + (k % 8) * 24, 80 + (k / 8) * 24)
+		if not scr._no_ground_click(cand):
+			a = cand
+			break
 	var b: Vector2 = hud.size - Vector2(40, 170)
 	var at0: Vector2 = kam.at
 	_mouse_ev(a)
