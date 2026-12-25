@@ -3,7 +3,7 @@
 Mattis, 24.12.2026: „Nicht die originale Map, sondern ein komplett neues Spiel. Man ist am Boden, sieht kein Wasser
 und muss mit den Siedler-Rohstoffen ein Dorf bauen.“ Der bisherige Aufbau lief auf dem Sechseckbrett der Insel
 (`docs/aufbau.md`) und wird durch dieses Konzept ersetzt. Arbeitsname im Code: **Dorf** (`scripts/dorf/`), im Menü
-weiter „Aufbau (Vorschau)“, nur mit `--dev`. Klassisch und Archipel bleiben unberührt.
+weiter „Aufbau (Vorschau)“ (seit 25.12.2026 immer im Hauptmenü, auch ohne `--dev`). Klassisch und Archipel bleiben unberührt.
 
 ## Leitidee
 

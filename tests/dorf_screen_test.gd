@@ -759,12 +759,12 @@ func _menu_start(main) -> Node:
 	return main.get("_game")
 
 
-## Hauptmenü: „Aufbau (Vorschau)“ gibt es nur mit --dev; der Eintrag startet das Dorf, die Pause führt zurück.
+## Hauptmenü: „Aufbau (Vorschau)“ steht immer da; der Eintrag startet das Dorf, die Pause führt zurück.
 func _menu() -> void:
 	var MainMenu = load("res://scripts/ui/main_menu.gd")
 	MainMenu.force_dev = false
 	MainMenu.force_release = true
-	check(not MainMenu.items().any(func(it): return it.id == "aufbau"), "ohne --dev kein Eintrag „Aufbau“")
+	check(MainMenu.items().any(func(it): return it.id == "aufbau"), "auch ohne --dev steht „Aufbau (Vorschau)“ im Menü")
 	MainMenu.force_release = false
 	MainMenu.force_dev = true
 	var main = load("res://scenes/main.tscn").instantiate()
