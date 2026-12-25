@@ -41,7 +41,7 @@ func _ready() -> void:
 		var art: Dictionary = Gebaeude.ARTEN.get(typ, {})
 		check(art.has("name") and art.has("r") and art.has("gruppe"), "%s: name, r und gruppe" % typ)
 		check((Gebaeude.mesh(typ, Gebaeude.VOELKER.bergvolk) as ArrayMesh).surface_get_array_len(0) > 600, "%s: eigenes Modell, nicht die Ersatzhütte" % typ)
-	check(Gebaeude.rauch("ziegelei").y > 4.0 and Gebaeude.rauch("huette") == Vector3.ZERO, "rauch(): Schlot der Ziegelei")
+	check(Gebaeude.rauch("ziegelei").y > 4.0 and Gebaeude.rauch("huette").y > 3.5 and Gebaeude.rauch("lager") == Vector3.ZERO, "rauch(): Schlot der Ziegelei und der Hütte, kein Rauch am Lager")
 
 	for volk in Gebaeude.VOELKER:
 		var col: Color = Gebaeude.VOELKER[volk]
