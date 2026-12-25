@@ -24,7 +24,8 @@ const FIGURE := 9.0
 ## Tätigkeiten: 0 warten, 1 gehen, 2 Axt, 3 tragen, 4 Hacke, 5 Spaten, 6 Sichel, 7 Schere, 8 Hammer,
 ## 9 Wache stehen, 10 marschieren, 11 mit dem Speer üben.
 const MODE_IDLE := 0.0
-const MODE_WALK := 1.0
+## Unterwegs ohne Last: leichter Laufschritt (FigPosen.LAUFEN, 18); Gehen (1) wirkt bei 2,6 m/s zu hastig.
+const MODE_WALK := 18.0
 const MODE_CHOP := 2.0
 const MODE_CARRY := 3.0
 const MODE_MINE := 4.0
