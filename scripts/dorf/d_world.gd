@@ -598,6 +598,75 @@ func _build_deco() -> void:
 			mm.set_instance_transform(k, Transform3D(Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)).scaled(Vector3(sc, sc, sc)),
 				Vector3(at.x, ground(at.x, at.y) - 0.03, at.y)))
 	_build_rare_deco()
+	_build_biome_props()
+
+
+## Beiwerk je Landschaft aus der Dekor-Bibliothek (Dekor.fuer_biom; nur Ansicht, fester Zufall aus dem Startwert):
+## Bienenstand, Schubkarre und Bank auf der Wiese, Hackklotz und Laubhaufen im Wald, Steinmann und Lesesteine in Fels
+## und Lehm, Kürbisbeet und Vogelscheuche in der Kornaue, Futterraufe und Bienenstand auf der Heide. Abseits der
+## Dorfplätze und Quellen; was ein Gebäude überdeckt, verschwindet.
+var props: Array = []
+var _props_key := -1
+
+
+func _build_biome_props() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = game.seed_value + 517
+	var spots: Array = []
+	for pt in game.patches:
+		if Dekor.fuer_biom(str(pt.kind)).is_empty():
+			continue
+		for k in 2 + int(float(pt.r) / 8.0):
+			spots.append(Vector2(pt.x, pt.z) + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * float(pt.r) * 0.75)
+	# Im Wald rund um die Lichtung.
+	for k in 120:
+		spots.append(Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(game.play_r * 0.3, game.play_r * 0.95))
+	for at in spots:
+		var list := Dekor.fuer_biom(game.biome_at(at.x, at.y))
+		var typ := str(list[rng.randi() % list.size()]) if not list.is_empty() else ""
+		var yaw := rng.randf() * TAU
+		if typ == "" or not _prop_free(at, Dekor.radius(typ)):
+			continue
+		var mi := MeshInstance3D.new()
+		mi.mesh = Dekor.dekor_mesh(typ)
+		mi.material_override = Dekor.material()
+		mi.transform = Transform3D(Basis.from_euler(Vector3(0, yaw, 0)), Vector3(at.x, ground(at.x, at.y) - 0.02, at.y))
+		add_child(mi)
+		props.append({"node": mi, "at": at, "r": Dekor.radius(typ), "typ": typ})
+
+
+func _prop_free(at: Vector2, r: float) -> bool:
+	if game.in_pond(at.x, at.y, r + 0.5) or game.in_camp(at.x, at.y, r + 1.5) or at.length() > game.play_r - 2.0:
+		return false
+	for pl in game.players:
+		if at.distance_to(pl.start) < 14.0:
+			return false
+	# Im Wald nur in einer kleinen Lücke, sonst verdecken die Kronen das Teil.
+	var clear := 2.6 if game.biome_at(at.x, at.y) == "wald" else r + 1.4
+	for nd in game.nodes:
+		if at.distance_to(Vector2(nd.x, nd.z)) < maxf(clear, r + 1.4):
+			return false
+	for p in props:
+		if at.distance_to(p.at) < r + float(p.r) + 2.0:
+			return false
+	return true
+
+
+## Beiwerk unter einem Gebäude (oder seiner Baustelle) blendet aus.
+func _sync_props() -> void:
+	var key := game.buildings.size()
+	for b in game.buildings:
+		key += int(b.id) * 7919
+	if key == _props_key:
+		return
+	_props_key = key
+	for p in props:
+		var free := true
+		for b in game.buildings:
+			if (p.at as Vector2).distance_to(Vector2(b.x, b.z)) < float(game.btype(b).radius) + float(p.r) + 0.3:
+				free = false
+				break
+		(p.node as MeshInstance3D).visible = free
 
 
 ## Seltene Fundstücke je Landschaft (nur Ansicht), mit eigenem Zufall, damit der übrige Bewuchs bleibt, wie er ist:
@@ -1974,6 +2043,7 @@ func _sync_farm() -> void:
 
 
 func _sync_buildings() -> void:
+	_sync_props()
 	var seen := {}
 	for b in game.buildings:
 		var id := int(b.id)

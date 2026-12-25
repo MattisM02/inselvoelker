@@ -147,6 +147,18 @@ func _kulisse(g) -> void:
 
 
 func _tiere(g) -> void:
+	# Je Schafart der Heide eine Nahaufnahme (scherbare Quellen).
+	var w = scr.world
+	if "SHEEP_KEYS" in w:
+		var done := {}
+		for sid in w._sheep:
+			var nd: Dictionary = g.nodes[int(sid)]
+			var key: String = w.sheep_key(nd)
+			if done.has(key):
+				continue
+			done[key] = true
+			_look(Vector2(nd.x, nd.z), 5.0, 32.0)
+			await _shot("schaf_" + key)
 	for kind in ["wiese", "wald", "fels", "lehm", "korn", "heide", "teich"]:
 		var at := _patch(g, kind)
 		if at.x > 1e5:
@@ -156,12 +168,17 @@ func _tiere(g) -> void:
 
 
 func _deko(g) -> void:
-	for kind in ["wiese", "heide", "korn", "lehm"]:
-		var at := _patch(g, kind)
-		if at.x > 1e5:
+	var w = scr.world
+	if not "props" in w:
+		return
+	var done := {}
+	print("dorf_kern4_shots: Beiwerk %d Teile" % w.props.size())
+	for p in w.props:
+		if done.has(p.typ):
 			continue
-		_look(at + Vector2(3, 3), 20.0, 45.0)
-		await _shot("deko_" + kind)
+		done[p.typ] = true
+		_look(p.at, 22.0, 40.0)
+		await _shot("deko_" + str(p.typ))
 
 
 func _patch(g, kind: String) -> Vector2:
