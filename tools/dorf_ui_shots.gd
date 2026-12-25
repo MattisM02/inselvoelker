@@ -52,6 +52,13 @@ func _run() -> void:
 	scr._mouse = true
 	scr._choose(scr.hud.slots.find("bauen"))
 	await _shot("bau_panel")
+	# Tooltip beim Überfahren: Hütte, Kornspeicher, Ziegelei.
+	for type in ["huette", "kornspeicher", "ziegelei"]:
+		scr.hud.bm_hover = scr.hud.bm_index(type)
+		for k in 40:
+			await get_tree().process_frame
+		await _shot("bau_tipp_" + type)
+	scr.hud.bm_hover = -1
 	scr._mouse = false
 	scr._close_menu()
 	scr._choose(scr.hud.slots.find("bauen"))

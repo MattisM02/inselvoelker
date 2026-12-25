@@ -800,7 +800,11 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		&"d_tr":
 			_choose_tr(hud.tr_hover)
 		&"d_bm":
-			_choose_bm(hud.bm_hover)
+			if InputRouter.touch_mode:
+				# Finger: erst beim Heben wählen; langes Drücken zeigt nur den Tooltip.
+				hud.bm_press = hud.bm_hover
+			else:
+				_choose_bm(hud.bm_hover)
 		&"d_prof":
 			_choose_prof(hud.prof_hover)
 		&"d_unsel":
@@ -1270,6 +1274,12 @@ func _paintable(type: String) -> bool:
 func _on_released(device: int, cmd: StringName) -> void:
 	if not _mine(device):
 		return
+	if cmd == &"d_bm" and hud.bm_press >= 0:
+		var i: int = hud.bm_press
+		var long: bool = hud.bm_tip == i
+		hud.bm_press = -1
+		if not long and hud.bm_hover == i:
+			_choose_bm(i)
 	if cmd == &"accept":
 		_painting = false
 	if steuerung != null and steuerung.on_released(device, cmd, hud.ghost == "" and not is_paused()):
