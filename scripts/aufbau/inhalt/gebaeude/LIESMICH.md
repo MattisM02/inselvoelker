@@ -5,6 +5,12 @@ Spieldatei, nichts im Spiel benutzt sie bisher. Der Aufbau bindet sie über `geb
 
 - Maßstab: 1 Einheit = etwa 1 m, ein Insulaner ist etwa 1,8 hoch. Ursprung am Boden in der Mitte, Eingang nach +Z.
 - Farben an den Ecken, eine Fläche je Mesh, **ein Material für alle Gebäude** (MultiMesh-tauglich).
+- Dieselbe Farbe steht zusätzlich roh in CUSTOM0 (RGBA8, a = 1), wie bei den Figuren (#486): Wer Gebäude als
+  MultiMesh zeichnet, liest sie im Web/iPad (GLES3) im eigenen Shader von dort.
+- Feinheit: 500 bis 3.000 Dreiecke je Gebäude, im Schnitt etwa 1.500 (Test: unter 2.200). Dächer in
+  Schindelreihen mit Windbrettern, Sparrenköpfen und rundem First, Türen mit Fugen, Bändern und Knauf, Fenster
+  mit Kreuz, Sims und Läden in Volksfarbe, Kamine mit Kopf und Tonrohren, Kegeldächer in drei Lagen. Was im Dorf
+  groß genug ist, um rund zu wirken (ab etwa 0,3 m Radius), bekommt mehr Ecken; Kleinteile bleiben kantig.
 - Keine Texturen, keine Konturen, keine Higgsfield-Credits.
 
 ## Schnittstelle
@@ -60,7 +66,8 @@ Schnüre, Baustoff), 1 halbfertig (Gerüst, halbe Wände, Sparren), 2 fertig.
 ## Dateien
 
 - `gebaeude.gd` – Schnittstelle, Typen, Stil je Volk, Materialien.
-- `g_kit.gd` – Baukasten (Kasten, Walze, Kugel, Keil, Haus mit Satteldach, Bau-Zustände).
+- `g_kit.gd` – Baukasten (Kasten, Walze, Kugel, Keil, Haus mit Satteldach, Bau-Zustände; einzeln nutzbar:
+  `satteldach`, `kegeldach`, `tuer`, `fenster`, `kaminkopf`).
 - `g_zivil.gd`, `g_militaer.gd`, `g_wahrzeichen.gd`, `g_neu.gd`, `g_runde3.gd` – die Gebäude.
 - `demo_gebaeude.gd` + `scenes/aufbau/demo_gebaeude.tscn` – Demo, Tasten 1–9 wechseln die Ansicht.
 - Test: `godot --headless --audio-driver Dummy --path . res://tests/aufbau_gebaeude_test.tscn`

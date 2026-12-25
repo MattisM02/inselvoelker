@@ -80,6 +80,18 @@ func _run() -> void:
 	check(ms < 3000.0, "Einrichten bleibt unter 3 s (%.0f ms)" % ms)
 	check(look.umgebung != null and is_equal_approx(look.umgebung.adjustment_saturation, 0.82), "Sättigung bleibt 0,82 (docs/stil.md)")
 	check(look.sonne != null, "findet die Sonne der Wetter-Bibliothek")
+	var kurve: GradientTexture1D = look.umgebung.adjustment_color_correction
+	check(kurve != null and kurve == look.farbkurve, "Farbstimmung: eine Farbkurve liegt auf der Umgebung")
+	if kurve != null:
+		var dunkel: Color = kurve.gradient.sample(0.2)
+		var hell: Color = kurve.gradient.sample(0.85)
+		var mitte: Color = kurve.gradient.sample(0.5)
+		check(dunkel.b > dunkel.r and hell.r > hell.b, "Farbkurve: Schatten kühler, Lichter wärmer")
+		check(absf(mitte.r - 0.5) < 0.01 and absf(mitte.g - 0.5) < 0.01 and absf(mitte.b - 0.5) < 0.01, "Farbkurve: Mitteltöne bleiben")
+		check(absf(dunkel.g - 0.2) < 0.03 and absf(hell.g - 0.85) < 0.03, "Farbkurve: nur eine Spur, kein Farbstich")
+	check(look.sonne != null and look.sonne.shadow_blur > 1.0, "Schattenkanten sind weicher")
+	check(float(look.boden_material.get_shader_parameter("fein")) > 0.0, "Boden: feine Tupfen nah an der Kamera")
+	check("RENDERER_COMPATIBILITY" in Look.BODEN.code, "Boden: im Web nicht doppelt dunkel (eigener Zweig für GLES3)")
 	var ground := world.get_node_or_null(^"Ground") as MeshInstance3D
 	check(ground != null and ground.material_override == look.boden_material, "der Boden trägt das Look-Material")
 	check(look.boden_material.get_shader_parameter("kontakt") == look.kontakt_tex, "der Boden bekommt die Kontaktschatten")
