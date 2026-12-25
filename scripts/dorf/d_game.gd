@@ -1127,6 +1127,9 @@ func why_not(p: int, name: String, args: Array) -> String:
 			for k in [1, 2, 3]:
 				if not (args[k] is float or args[k] is int):
 					return "args"
+			# Unerkundetes Land (nie gesehen) bleibt unbebaubar; erkundet, aber gerade außer Sicht geht.
+			if not explored(p, float(args[1]), float(args[2])):
+				return "fog"
 			return why_not_place(p, str(args[0]), float(args[1]), float(args[2]), true, posmod(int(args[3]), 8))
 		"train":
 			if not Res.covers(players[p].res, islander_cost()):
