@@ -574,6 +574,19 @@ static func waechter(col: Color, form: String) -> ArrayMesh:
 	return mesh
 
 
+## Schlüssel der Truppen (Fassung 3), fest mit dem Kern abgestimmt.
+const TRUPPEN: Array = ["bogenschuetze", "speertraeger", "spaeher"]
+static var _truppen: GDScript = null
+
+
+## Eine Truppe in Farbe und Form des Volks, aufzurufen wie waechter(): key ist "bogenschuetze", "speertraeger"
+## oder "spaeher" (sonst null). Gebaut in fig_truppen.gd; dort stehen auch die passenden Tätigkeiten.
+static func truppe(key: String, col: Color, form: String) -> ArrayMesh:
+	if _truppen == null:
+		_truppen = load("res://scripts/aufbau/inhalt/figuren/fig_truppen.gd")
+	return _truppen.mesh(key, col, form)
+
+
 ## Zeichen des Volks als flaches Stück (Kreis, Dreieck, Raute, Quadrat); seine Fläche zeigt nach `normale`
 ## (+Z oder +X), die Spitze des Dreiecks nach oben.
 static func _form(st: SurfaceTool, ort: Vector3, normale: Vector3, groesse: float, form: String, farbe: Color, gelenk: int) -> void:

@@ -353,7 +353,8 @@ func _stimmung(nr: int) -> void:
 		_setze(liste[0], _farben[1], m + Vector3(0.4, 0, -1.8), 4.0)
 		_schild(Dekor.name_von(liste[0]).get_slice(" ", 1), m + Vector3(0, 0.45, 4.2), 40)
 	_zeile(["blumenbeet", "laubhaufen", "vogelscheuche"], Vector3(8.0, 0, z0 + 3.0), 0.9, 40)
-	_ansicht("stimmung", "Stimmung", "Stimmung  ·  hinten Beiwerk je Landschaft (Wiese, Wald, Felsland, Lehmhügel, Kornaue, Heide), vorn Blumenbeet, Laub, Vogelscheuche")  # i18n: aus
+	_zeile(["hackklotz", "schubkarre", "bienenstand", "steinmann", "futterraufe", "kuerbisbeet"], Vector3(8.0, 0, z0 + 8.0), 0.9, 40)
+	_ansicht("stimmung", "Stimmung", "Stimmung  ·  hinten Beiwerk je Landschaft (Wiese, Wald, Felsland, Lehmhügel, Kornaue, Heide), vorn Blumenbeet, Laub, Vogelscheuche, Hackklotz, Schubkarre, Bienenstand, Steinmann, Futterraufe, Kürbisbeet")  # i18n: aus
 
 
 func _lichter(nr: int) -> void:

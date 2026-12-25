@@ -52,6 +52,8 @@ const KEY_LABELS := {
 ## Apple-Tastatur (Mac/iPad, Safari): Symbole statt Wörter (⏎ ⎋ ⌘ ⌥ ⌃). null = noch nicht erkannt; Tests setzen es fest.
 static var apple_override = null
 static var _apple_cached := -1
+## Tastenbild für Zurück auf Apple-Tastaturen.
+const APPLE_BACK := "⌘."
 
 
 ## Läuft das Spiel auf macOS/iOS/iPadOS? Web: ivWeb.apple() (Safari meldet auf dem iPad „Macintosh“, darum
@@ -116,12 +118,14 @@ static var split_start := false
 
 ## Beschriftung der Tastaturtaste für einen Befehl (geänderte Belegung berücksichtigt).
 static func key_label(cmd: StringName) -> String:
+	# Apple: Zurück zeigt ⌘. (Befehl-Punkt, Abbrechen wie in macOS/iPadOS); die iPad-Tastaturen haben kein Esc.
+	# Esc und ⌘⌫ gehen dort weiter (InputRouter.is_apple_back).
+	if is_apple() and cmd == &"back" and int(key_overrides.get(cmd, KEY_ESCAPE)) == KEY_ESCAPE:
+		return APPLE_BACK
 	if key_overrides.has(cmd):
 		return keycode_label(int(key_overrides[cmd]))
 	if is_apple() and cmd == &"accept":
 		return "⏎"
-	if is_apple() and cmd == &"back":
-		return "⎋"
 	return KEY_LABELS.get(cmd, str(cmd))
 
 

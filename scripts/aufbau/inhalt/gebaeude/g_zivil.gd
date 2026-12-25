@@ -174,7 +174,7 @@ static func lehmhuette(b: Kit) -> void:
 	b.walze(0.5, 0.62, 0.1, 0.55, 0.05, 1.15, Kit.LEHM.darkened(0.12), 7)
 
 
-## Kornspeicher mit Mühle: achteckiger Turm, Kappe und vier Flügel, daneben der Speicher mit Säcken.
+## Kornmühle: achteckiger Turm, Kappe und vier Flügel, daneben der Speicher mit Säcken.
 static func kornmuehle(b: Kit) -> void:
 	b.platz(4.6, 3.6, 6.4, 0.38)
 	b.auf(Kit.at(-0.9, 0, -0.3))

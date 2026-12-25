@@ -497,6 +497,129 @@ static func _ueben(t: float, p: FigRig.Pose) -> void:
 	_stand(p, Vector3(0.13, 0.05 * heb, 0.06 + 0.24 * aus), Vector3(-0.12, 0, -0.14), 0.12, -0.3, 0.0, 0.2 * stoss)
 
 
+# --- Truppen (Fassung 3): Bogenschuss, Spähen, Horn -----------------------------------
+
+## Lage des Bogens in der linken Hand: Die Sehne liegt vom Griff aus entgegen `vor` (zum Schützen hin), die
+## Wurfarme stehen längs `auf` (wird senkrecht zu `vor` gerichtet).
+static func _bogen_basis(vor: Vector3, auf: Vector3) -> Basis:
+	var s := P.bogen_sehne()
+	var ruhe := Basis(s, Vector3(0, 0, 1).cross(s), Vector3(0, 0, 1))
+	var a := -vor.normalized()
+	var c := (auf - a * auf.dot(a)).normalized()
+	return Basis(a, c.cross(a), c) * ruhe.transposed()
+
+
+## Dreht ein Handgelenk so, dass die Hand im Raum der Figur die Lage `soll` hat (w = Anteil, 0 = locker).
+static func _hand_lage(p: FigRig.Pose, hand: int, unterarm: int, soll: Basis, w := 1.0) -> void:
+	var lokal := (A._xf(p, unterarm).basis.inverse() * soll).orthonormalized()
+	p.d[hand] = Quaternion.IDENTITY.slerp(lokal.get_rotation_quaternion(), clampf(w, 0.0, 1.0)).get_euler()
+
+
+## Bogenschuss: seitlich zum Ziel (+Z). Pfeil aus dem Köcher, auflegen, Bogen heben und zum Kinn ausziehen,
+## halten, lösen (P.BOGEN_SCHUSS): die Zughand schnellt zurück, der Bogen kippt nach, dann senken.
+static func _bogen(t: float, p: FigRig.Pose) -> void:
+	var schuss := P.BOGEN_SCHUSS
+	var nach := t >= schuss
+	var heben := _w(t, 0.22, 0.42) * (1.0 - _w(t, schuss + 0.08, 0.94))
+	var koecher := FigRig.puls(t, 0.0, 0.1, 0.21)
+	var ruck := FigRig.puls(t, schuss, schuss + 0.03, schuss + 0.22)
+	# Heben und Ausziehen gehen zusammen: So bleibt die Sehne in Reichweite der Zughand.
+	var zug := _w(t, 0.24, 0.46)
+	var haft := _w(t, 0.14, 0.26)
+	var dreh := _w(t, 0.15, 0.27)
+	if nach:
+		zug = 1.0 + 0.24 * _aus(t, schuss, schuss + 0.035)
+		haft = 1.0 - _w(t, schuss + 0.06, 0.98)
+		# Die Hand löst sich gleich nach dem Schuss, solange der Arm noch oben ist.
+		dreh = 1.0 - _w(t, schuss + 0.02, schuss + 0.1)
+	if t >= 0.125 and t < 0.46875:
+		p.wz = P.WZ_PFEIL
+	elif t >= 0.46875 and t < schuss:
+		p.wz = P.WZ_ZUG
+	p.ort = Vector3(0.0, -0.04 - 0.015 * heben, 0.0)
+	p.d[P.W] = v(0.0, -0.55 - 0.37 * heben, 0.0)
+	p.d[P.R] = v(0.04 - 0.07 * heben - 0.03 * ruck, -0.1 - 0.35 * heben - 0.2 * koecher, 0.0)
+	# Der Kopf bleibt beim Ziel, wie weit sich der Körper auch abwendet.
+	p.d[P.K] = v(-0.02 - 0.03 * heben, -((p.d[P.W] as Vector3).y + (p.d[P.R] as Vector3).y) - 0.08, 0.04 * heben)
+	_atem(t, p, 2.0, 0.5 * (1.0 - heben))
+	_arme_locker(p, 0.0, 0.3)
+	_stand(p, Vector3(0.05, 0, 0.2), Vector3(-0.06, 0, -0.2), -0.2, -1.05)
+	var frei := A._hand(p, -1.0)
+	# Anker der Zughand rechts am Kinn; von dort liegt der Pfeil nach vorn, leicht erhoben.
+	var vor := Vector3(0.0, 0.1, 1.0).normalized()
+	var quer := Vector3(-0.9, 0.44, 0.0)
+	quer = (quer - vor * quer.dot(vor)).normalized()
+	var nocke := A._xf(p, P.K) * Vector3(-0.15, 1.17, 0.09) - quer * 0.04
+	var g1 := _bogen_basis(vor, Vector3(0.1, 1.0, 0.0).rotated(Vector3.RIGHT, 0.35 * ruck))
+	var g0 := _bogen_basis(Vector3(0.25, -0.2, 0.95), Vector3(0.5, 0.8, 0.3))
+	var g := Basis(g0.get_rotation_quaternion().slerp(g1.get_rotation_quaternion(), heben))
+	var links1 := nocke + vor * P.BOGEN_AUSZUG - g1 * (P.BOGEN_GRIFF - (P.GELENKE[P.HL][2] as Vector3))
+	# Gesenkt liegt der Bogen quer vor dem Leib, die Sehne zum Körper: dort legt die Rechte den Pfeil auf.
+	var links := Vector3(0.02, 0.82, 0.25).lerp(links1, heben) + vor * 0.02 * ruck
+	A._merke("bogenhand", A._arm(p, 1.0, links, 0.2))
+	_hand_lage(p, P.HL, P.UL, g)
+	# Zughand: über die rechte Schulter zum Köcher, dann an die Sehne, die sie bis zum Anker auszieht.
+	var hl := A._xf(p, P.HL)
+	var sehne := hl * (P.BOGEN_GRIFF + P.bogen_sehne() * lerpf(P.BOGEN_SEHNE, P.BOGEN_AUSZUG, zug))
+	var richt := -(hl.basis * P.bogen_sehne())
+	var quer_r := Vector3(-0.9, 0.44, 0.0)
+	quer_r = (quer_r - richt * quer_r.dot(richt)).normalized()
+	A._merke("zughand", A._arm(p, -1.0, frei.lerp(sehne + quer_r * 0.04, haft), -0.8 * haft))
+	# Der Griff zum Köcher in Gelenkwinkeln (Oberarm hoch, Ellbogen ganz gebeugt): so schwingt der Arm ruhig hinauf.
+	for e in [[P.OR, v(-2.5, 0.0, -0.3)], [P.UR, v(-2.05)]]:
+		p.d[e[0]] = Quaternion.from_euler(p.d[e[0]]).slerp(Quaternion.from_euler(e[1]), koecher).get_euler()
+	_hand_lage(p, P.HR, P.UR, Basis(quer_r.cross(richt), quer_r, richt), dreh)
+
+
+## Spähen: rechtes Knie am Boden, linker Fuß aufgestellt, Hand über den Augen; der Blick wandert weit nach
+## links und nach rechts, die Linke stützt sich aufs Knie.
+static func _spaehen(t: float, p: FigRig.Pose) -> void:
+	var links := FigRig.puls(t, 0.06, 0.24, 0.46)
+	var rechts := FigRig.puls(t, 0.52, 0.7, 0.94)
+	var blick := links - rechts
+	p.ort = Vector3(0.0, -0.31 + 0.012 * _s(t * 2.0), 0.03)
+	p.d[P.W] = v(0.0, 0.1 * blick, 0.0)
+	p.d[P.R] = v(0.3 + 0.05 * absf(blick), 0.3 * blick, 0.0)
+	p.d[P.K] = v(-0.3, 0.6 * blick, 0.05 * blick)
+	_atem(t, p, 2.0, 0.6)
+	_arme_locker(p, 0.0, 0.3)
+	_stand(p, Vector3(0.14, 0, 0.21), Vector3(-0.13, 0, -0.3), 0.12, -0.1, 0.0, 1.3)
+	_greif(p, -1.0, P.K, STIRN_R + v(0.0, 0.03, 0.04), 1.0, -0.5)
+	p.d[P.HR] = v(0.9, 0.0, 0.5)
+	var knie := A._xf(p, P.SL) * ((P.GELENKE[P.SL][2] as Vector3) + Vector3(0.0, 0.06, 0.08))
+	# Dreht sich der Rumpf weg, löst sich die Hand ein Stück vom Knie statt den Arm zu überstrecken.
+	var schulter := A._xf(p, P.R) * (P.GELENKE[P.OL][2] as Vector3)
+	A._merke("kniehand", A._arm(p, 1.0, schulter + (knie - schulter).limit_length(0.45), 0.5))
+	p.d[P.HL] = v(0.5, 0.0, 0.0)
+
+
+## Hornsignal: Stand breit, die Rechte führt das Horn an den Mund, Kopf in den Nacken, die Brust voraus
+## (Ton ab P.HORN_TON), die Linke stemmt sich in die Hüfte.
+static func _horn(t: float, p: FigRig.Pose) -> void:
+	var hoch := _aus(t, 0.04, 0.2) * (1.0 - _w(t, 0.78, 0.96))
+	var blas := FigRig.puls(t, 0.2, P.HORN_TON + 0.05, 0.74)
+	p.wz = P.WZ_HORN
+	_gewicht(p, 0.25 * hoch)
+	_atem(t, p, 1.0, 1.0 - blas)
+	p.d[P.R] += v(-0.1 * blas, 0.25 * hoch)
+	p.d[P.K] += v(-0.2 * hoch - 0.1 * blas, -0.2 * hoch)
+	_arme_locker(p, 0.0, 0.2)
+	_stand(p, FL0 + v(0.03), FR0 + v(-0.03), 0.2, -0.22)
+	_greif(p, 1.0, P.R, HUEFTE_L, hoch, 0.9)
+	p.d[P.HL] = v(0.3, 0, -0.9) * hoch
+	# Das Horn zeigt vom Mund nach vorn oben; der Unterarm kommt von unten rechts.
+	var kb := A._xf(p, P.K)
+	var achse := kb.basis * Vector3(0.0, 0.42, 0.9).normalized()
+	var arm := kb.basis * Vector3(-0.45, -0.85, 0.1)
+	arm = (arm - achse * arm.dot(achse)).normalized()
+	var soll := Basis(arm.cross(achse), arm, achse)
+	var ziel := kb * Vector3(0.0, 1.215, 0.2) - soll * (P.HORN_MUND - (P.GELENKE[P.HR][2] as Vector3))
+	var bogen := A._xf(p, P.R).basis * Vector3(0.0, 0.0, 0.2 * sin(PI * hoch))
+	var rest := A._arm(p, -1.0, A._hand(p, -1.0).lerp(ziel, hoch) + bogen, -0.6 * hoch)
+	A._merke("hornhand", rest)
+	_hand_lage(p, P.HR, P.UR, soll, hoch)
+
+
 # --- Verteiler ----------------------------------------------------------------------
 
 static func _stelle(nr: int, t: float, p: FigRig.Pose) -> void:
@@ -528,3 +651,9 @@ static func _stelle(nr: int, t: float, p: FigRig.Pose) -> void:
 			_reden(t, p)
 		P.FEIERABEND:
 			_feierabend(t, p)
+		P.BOGEN:
+			_bogen(t, p)
+		P.SPAEHEN:
+			_spaehen(t, p)
+		P.HORN:
+			_horn(t, p)

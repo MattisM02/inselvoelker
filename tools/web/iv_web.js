@@ -37,7 +37,8 @@
 		// das Spiel zeigt dann ⏎ ⎋ ⌘ statt Enter/Esc/Strg.
 		apple: function () {
 			const p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
-			return /Mac|iPhone|iPad|iPod/.test(p) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+			// Groß/klein egal: Chrome/Edge am Mac melden „macOS“, Safari „MacIntel“.
+			return /mac|iphone|ipad|ipod/i.test(p) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 		},
 		verdeckt: function () {
 			return document.visibilityState === 'hidden';
@@ -96,6 +97,15 @@
 		}
 	}, { passive: false });
 	document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
+
+	// Apple: ⌘. und ⌘⌫ sind im Spiel „Zurück“ (InputRouter.is_apple_back), weil die iPad-Tastaturen kein Esc haben.
+	// Safari nutzt ⌘. sonst selbst (Laden abbrechen) und ⌘⌫ (zurückblättern); hier nur das Browser-Verhalten
+	// abschalten, die Taste selbst bekommt das Spiel weiter (kein stopPropagation).
+	window.addEventListener('keydown', function (e) {
+		if (e.metaKey && !e.ctrlKey && !e.altKey && (e.key === '.' || e.code === 'Period' || e.key === 'Backspace') && web.apple()) {
+			e.preventDefault();
+		}
+	}, { capture: true });
 
 	Object.freeze(web);
 	window.ivWeb = web;
