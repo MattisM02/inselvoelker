@@ -671,6 +671,11 @@ func prof_hit(pos: Vector2) -> int:
 
 
 ## Befehl hinter einem Knopf des Profils ("" = tut bei diesem Gebäude nichts).
+## Welcher Turm aus diesem Mauerabschnitt wird: aus Stein ein Steinturm, sonst ein Wachturm.
+func tower_of(b: Dictionary) -> String:
+	return "steinturm" if str(b.type).begins_with("stein") else "wachturm"
+
+
 func prof_act(k: int) -> String:
 	if not units.is_empty():
 		return "close" if k == PROF_CLOSE else ""
@@ -681,6 +686,8 @@ func prof_act(k: int) -> String:
 		0:
 			if str(b.type) == "kaserne" and bool(b.done):
 				return "troop"
+			if bool(b.done) and game.is_wall(str(b.type)) and not game.is_gate(b):
+				return "tower"
 			return "upgrade" if game.max_level(str(b.type)) > 1 else ""
 		1:
 			if str(b.type) == "kaserne" and bool(b.done):
@@ -699,6 +706,8 @@ func prof_locked(k: int) -> bool:
 	match prof_act(k):
 		"upgrade":
 			return game.why_not(me, "upgrade", [int(b.id)]) != ""
+		"tower":
+			return game.why_not(me, "tower", [int(b.id), tower_of(b)]) != ""
 		"enlist":
 			return game.why_not(me, "enlist", enlist_args()) != ""
 		"troop":
@@ -1684,6 +1693,11 @@ func _profile() -> void:
 				for j in kinds.size():
 					var dot := Vector2(rect.get_center().x + (j - (kinds.size() - 1) * 0.5) * 10.0, rect.end.y - 10.0)
 					draw_circle(dot, 3.0 if str(kinds[j]) == troop else 2.0, col if str(kinds[j]) == troop else UITheme.GOLD_SHADE)
+			0 when act == "tower":
+				# Turm: schmaler Schaft mit Zinnen, darüber der Ausbaupfeil.
+				_line([c + Vector2(-8, 12), c + Vector2(-8, -6), c + Vector2(8, -6), c + Vector2(8, 12)], col)
+				_line([c + Vector2(-11, -6), c + Vector2(-11, -12), c + Vector2(-5, -12), c + Vector2(-5, -9), c + Vector2(5, -9), c + Vector2(5, -12), c + Vector2(11, -12), c + Vector2(11, -6)], col)
+				_small_costs(rect, game.cost_of(tower_of(b)), alarm)
 			0:
 				# Pfeil nach oben über einem Giebel.
 				_line([c + Vector2(-14, 12), c + Vector2(-14, 4), c + Vector2(0, -6), c + Vector2(14, 4), c + Vector2(14, 12)], col)
