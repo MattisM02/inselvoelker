@@ -250,20 +250,23 @@ static func _beine2(st: SurfaceTool, hose: Color, stiefel: Color, umschlag := Co
 		var fuss := P.FL if side > 0.0 else P.FR
 		var x: float = side * 0.11
 		ohne_deckel = true
-		teil(st, cyl(0.088, 0.072, 0.3, 6), _oval(x, 0.43, 0.0, 0.92), hose, bein, MASKE_STOFF)
+		teil(st, cyl(0.088, 0.072, 0.3, 8), _oval(x, 0.43, 0.0, 0.92), hose, bein, MASKE_STOFF)
+		# Fassung 3: Wade und Fessel statt eines Kegels; das Knie ist eine Kugel am Schienbein und schließt die Beuge.
+		teil(st, cyl(0.068, 0.075, 0.1, 8), _oval(x, 0.27, -0.004, 0.97), hose.darkened(0.05), schien, MASKE_STOFF)
+		teil(st, cyl(0.075, 0.057, 0.13, 8), _oval(x, 0.155, -0.004, 0.97), hose.darkened(0.07), schien, MASKE_STOFF)
 		ohne_deckel = false
-		# Das Schienbein behält den Deckel: er schließt das Knie, wenn es sich beugt.
-		ohne_boden = true
-		teil(st, cyl(0.07, 0.058, 0.22, 6), _oval(x, 0.21, 0.0, 0.95), hose.darkened(0.06), schien, MASKE_STOFF)
-		ohne_boden = false
+		teil(st, ball(0.073, 6, 1), at(x, 0.305, 0.004, Vector3.ZERO, Vector3(1.0, 0.85, 1.0)), hose.darkened(0.025), schien, MASKE_STOFF)
 		if umschlag.a > 0.0:
-			teil(st, cyl(0.072, 0.074, 0.045, 6), at(x, 0.16, 0.0), umschlag, schien, MASKE_STOFF)
-		# Stiefel: Schaft, Rist, runde Kappe, Sohle (Sohle wie früher von Ferse -0,095 bis Spitze 0,175).
+			teil(st, cyl(0.072, 0.074, 0.045, 8), at(x, 0.16, 0.0), umschlag, schien, MASKE_STOFF)
+		# Stiefel: Schaft mit Rand, Rist mit Riemen, runde Kappe, Sohle (wie früher von Ferse -0,095 bis Spitze 0,175).
 		ohne_deckel = true
-		teil(st, cyl(0.066, 0.07, 0.11, 6), at(x, 0.115, -0.005), stiefel, fuss)
+		teil(st, cyl(0.066, 0.07, 0.11, 8), at(x, 0.115, -0.005), stiefel, fuss)
+		if umschlag.a <= 0.0:
+			teil(st, cyl(0.071, 0.069, 0.028, 8), at(x, 0.158, -0.005), stiefel.lightened(0.09), fuss)
 		ohne_deckel = false
 		teil(st, box(0.13, 0.075, 0.2), at(x, 0.05, 0.0), stiefel, fuss)
-		teil(st, cyl(0.065, 0.065, 0.13, 5), at(x, 0.045, 0.1, Vector3(0, 0, PI * 0.5), Vector3(1.0, 1.0, 0.85)), stiefel.lightened(0.04), fuss)
+		teil(st, cyl(0.065, 0.065, 0.13, 7), at(x, 0.045, 0.1, Vector3(0, 0, PI * 0.5), Vector3(1.0, 1.0, 0.85)), stiefel.lightened(0.04), fuss)
+		teil(st, box(0.136, 0.022, 0.05), at(x, 0.083, 0.035, Vector3(0.25, 0, 0)), stiefel.darkened(0.22), fuss)
 		teil(st, box(0.145, 0.022, 0.268), at(x, 0.011, 0.039), sohle, fuss)
 
 
@@ -274,16 +277,20 @@ static func _arme2(st: SurfaceTool, aermel: Color, stulpe := Color(0, 0, 0, 0)) 
 		var unter := P.UL if side > 0.0 else P.UR
 		var hand := P.HL if side > 0.0 else P.HR
 		var x: float = side * P.SCHULTER
-		teil(st, ball(0.088, 5, 2), at(x - side * 0.01, 1.0, 0.0, Vector3.ZERO, Vector3(1.0, 0.85, 1.0)), aermel, ober, MASKE_STOFF)
+		teil(st, ball(0.088, 6, 2), at(x - side * 0.01, 1.0, 0.0, Vector3.ZERO, Vector3(1.0, 0.85, 1.0)), aermel, ober, MASKE_STOFF)
 		ohne_deckel = true
-		teil(st, cyl(0.07, 0.06, 0.22, 6), at(x, 0.89, 0.0), aermel, ober, MASKE_STOFF)
-		teil(st, cyl(0.062, 0.05, 0.19, 6), at(x, 0.7, 0.0), aermel.darkened(0.06), unter, MASKE_STOFF)
-		teil(st, cyl(0.063, 0.063, 0.035, 6), at(x, 0.615, 0.0), rand, unter, MASKE_STOFF)
+		teil(st, cyl(0.07, 0.06, 0.22, 8), at(x, 0.89, 0.0), aermel, ober, MASKE_STOFF)
+		teil(st, cyl(0.062, 0.05, 0.19, 8), at(x, 0.7, 0.0), aermel.darkened(0.06), unter, MASKE_STOFF)
+		teil(st, cyl(0.063, 0.063, 0.035, 8), at(x, 0.615, 0.0), rand, unter, MASKE_STOFF)
 		ohne_deckel = false
-		# Hand: Ballen und Finger, der Daumen nach vorn innen.
+		# Fassung 3: Ellbogen als Kugel am Unterarm (schließt die Beuge).
+		teil(st, ball(0.062, 6, 1), at(x, 0.782, -0.004, Vector3.ZERO, Vector3(1.0, 0.9, 1.0)), aermel.darkened(0.03), unter, MASKE_STOFF)
+		# Hand: Ballen, zwei Fingergruppen (die hinteren etwas mehr gekrümmt), Daumen in zwei Gliedern nach vorn innen.
 		teil(st, box(0.07, 0.07, 0.085), at(x, 0.555, 0.0), SKIN, hand, MASKE_HAUT)
-		teil(st, box(0.062, 0.05, 0.075), at(x, 0.51, 0.006, Vector3(0.18, 0, 0)), SKIN.darkened(0.04), hand, MASKE_HAUT)
-		teil(st, box(0.028, 0.05, 0.03), at(x - side * 0.026, 0.54, 0.05, Vector3(0.35, 0, side * 0.3)), SKIN.darkened(0.06), hand, MASKE_HAUT)
+		teil(st, box(0.06, 0.056, 0.04), at(x, 0.508, 0.026, Vector3(0.14, 0, 0)), SKIN.darkened(0.04), hand, MASKE_HAUT)
+		teil(st, box(0.058, 0.048, 0.036), at(x - side * 0.004, 0.512, -0.017, Vector3(0.26, 0, side * -0.12)), SKIN.darkened(0.07), hand, MASKE_HAUT)
+		teil(st, box(0.03, 0.04, 0.032), at(x - side * 0.024, 0.552, 0.048, Vector3(0.3, 0, side * 0.25)), SKIN.darkened(0.05), hand, MASKE_HAUT)
+		teil(st, box(0.026, 0.036, 0.028), at(x - side * 0.034, 0.522, 0.062, Vector3(0.55, 0, side * 0.4)), SKIN.darkened(0.08), hand, MASKE_HAUT)
 
 
 ## Kopf mit Gesicht. Frisuren und Bärte kommen als Varianten dazu (_haare, _bart).
@@ -291,16 +298,25 @@ static func _kopf2(st: SurfaceTool) -> void:
 	ohne_deckel = true
 	teil(st, cyl(0.062, 0.075, 0.09, 6), at(0, 1.12, -0.005), SKIN.darkened(0.1), P.K, MASKE_HAUT)
 	ohne_deckel = false
-	teil(st, ball(0.19, 8, 4), at(0, 1.305, 0.0, Vector3.ZERO, Vector3(1.0, 1.05, 0.95)), SKIN, P.K, MASKE_HAUT)
-	teil(st, ball(0.15, 5, 2), at(0, 1.235, 0.035, Vector3.ZERO, Vector3(1.0, 0.75, 0.95)), SKIN, P.K, MASKE_HAUT)
+	# Fassung 3: Schädel und Kiefer feiner gerundet, Kinn, Nase mit Flügeln.
+	teil(st, ball(0.19, 10, 4), at(0, 1.305, 0.0, Vector3.ZERO, Vector3(1.0, 1.05, 0.95)), SKIN, P.K, MASKE_HAUT)
+	teil(st, ball(0.15, 7, 3), at(0, 1.235, 0.035, Vector3.ZERO, Vector3(1.0, 0.75, 0.95)), SKIN, P.K, MASKE_HAUT)
+	teil(st, box(0.085, 0.04, 0.04), at(0, 1.16, 0.135, Vector3(-0.25, 0, 0)), SKIN.darkened(0.03), P.K, MASKE_HAUT)
 	ohne_boden = true
 	teil(st, cyl(0.018, 0.034, 0.075, 5), at(0, 1.282, 0.2, Vector3(PI * 0.5 + 0.25, 0, 0)), SKIN.darkened(0.08), P.K, MASKE_HAUT)
 	ohne_boden = false
+	teil(st, box(0.06, 0.022, 0.03), at(0, 1.262, 0.186), SKIN.darkened(0.11), P.K, MASKE_HAUT)
 	for side in [1.0, -1.0]:
 		teil(st, box(0.035, 0.07, 0.05), at(side * 0.188, 1.3, -0.005, Vector3(0, 0, side * 0.15)), SKIN.darkened(0.1), P.K, MASKE_HAUT)
+		teil(st, box(0.012, 0.035, 0.024), at(side * 0.207, 1.302, 0.0, Vector3(0, 0, side * 0.15)), SKIN.darkened(0.2), P.K, MASKE_HAUT)
 		teil(st, box(0.034, 0.044, 0.02), at(side * 0.07, 1.332, 0.172), EYE, P.K)
 		teil(st, box(0.064, 0.016, 0.022), at(side * 0.072, 1.378, 0.172, Vector3(0, 0, side * -0.12)), HAIR.darkened(0.1), P.K, MASKE_HAAR)
 	teil(st, box(0.05, 0.012, 0.012), at(0, 1.215, 0.172), MUND, P.K, MASKE_HAUT)
+
+
+## Lage der Haarkappe: eine Kugel, nach hinten oben versetzt, sodass Stirn, Gesicht und Ohren frei bleiben.
+static func _haarkappe() -> Transform3D:
+	return at(0, 1.385, -0.04, Vector3.ZERO, Vector3(1.02, 0.8, 1.0))
 
 
 ## Vier Frisuren (Gruppe 10..13): kurz, Schopf bis in den Nacken, Zopf, fast kahl. lang = false lässt die
@@ -308,20 +324,20 @@ static func _kopf2(st: SurfaceTool) -> void:
 static func _haare(st: SurfaceTool, lang := true) -> void:
 	var h := HAIR
 	if lang:
+		# Fassung 3: Die Haare liegen als Kappe um den Hinterkopf statt als Kästen.
 		gruppe = G_HAAR
-		teil(st, box(0.34, 0.2, 0.17), at(0, 1.35, -0.105), h, P.K, MASKE_HAAR)
-		teil(st, box(0.32, 0.08, 0.3), at(0, 1.452, -0.01), h, P.K, MASKE_HAAR)
+		teil(st, ball(0.205, 8, 2), _haarkappe(), h, P.K, MASKE_HAAR)
+		teil(st, box(0.2, 0.035, 0.05), at(0, 1.452, 0.105, Vector3(0.5, 0, 0)), h.darkened(0.06), P.K, MASKE_HAAR)
 		gruppe = G_HAAR + 1
-		teil(st, box(0.37, 0.32, 0.17), at(0, 1.29, -0.11), h, P.K, MASKE_HAAR)
-		teil(st, box(0.33, 0.09, 0.31), at(0, 1.455, -0.005), h, P.K, MASKE_HAAR)
+		teil(st, ball(0.205, 8, 2), _haarkappe(), h, P.K, MASKE_HAAR)
+		teil(st, box(0.36, 0.2, 0.13), at(0, 1.22, -0.13, Vector3(0.12, 0, 0)), h.darkened(0.04), P.K, MASKE_HAAR)
 		for side in [1.0, -1.0]:
 			teil(st, box(0.05, 0.16, 0.1), at(side * 0.175, 1.33, 0.06), h, P.K, MASKE_HAAR)
 		gruppe = G_HAAR + 3
 		teil(st, box(0.36, 0.12, 0.14), at(0, 1.3, -0.12), h, P.K, MASKE_HAAR)
 	gruppe = G_HAAR + 2
 	if lang:
-		teil(st, box(0.34, 0.2, 0.17), at(0, 1.35, -0.105), h, P.K, MASKE_HAAR)
-		teil(st, box(0.32, 0.08, 0.3), at(0, 1.452, -0.01), h, P.K, MASKE_HAAR)
+		teil(st, ball(0.205, 8, 2), _haarkappe(), h, P.K, MASKE_HAAR)
 	teil(st, ball(0.07, 5, 2), at(0, 1.27, -0.2), h, P.K, MASKE_HAAR)
 	ohne_deckel = true
 	teil(st, cyl(0.045, 0.025, 0.2, 4), at(0, 1.13, -0.215, Vector3(-0.2, 0, 0)), h, P.K, MASKE_HAAR)
@@ -349,21 +365,24 @@ static func _rumpf(st: SurfaceTool, hose: Color, kittel: Color, guertel: Color, 
 	var w := 1.0 + weite
 	# Innen liegende Deckel sieht man nie: weglassen.
 	ohne_deckel = true
-	teil(st, cyl(0.2 * w, 0.205 * w, 0.14, 8), _oval(0, 0.6, 0, 0.8), hose, P.W, MASKE_STOFF)
+	teil(st, cyl(0.2 * w, 0.205 * w, 0.14, 10), _oval(0, 0.6, 0, 0.8), hose, P.W, MASKE_STOFF)
 	gruppe = G_BAUCH
-	teil(st, cyl(0.218 * w, 0.255 * w, 0.2, 8), _oval(0, 0.63, 0.005, 0.8), kittel, P.R, MASKE_STOFF)
-	teil(st, cyl(0.205 * w, 0.218 * w, 0.17, 8), _oval(0, 0.8, 0.0, 0.8), kittel, P.R, MASKE_STOFF)
-	teil(st, cyl(0.214 * w, 0.214 * w, 0.055, 8), _oval(0, 0.73, 0.0, 0.83), guertel, P.R)
+	teil(st, cyl(0.218 * w, 0.255 * w, 0.2, 10), _oval(0, 0.63, 0.005, 0.8), kittel, P.R, MASKE_STOFF)
+	teil(st, cyl(0.205 * w, 0.218 * w, 0.17, 10), _oval(0, 0.8, 0.0, 0.8), kittel, P.R, MASKE_STOFF)
+	teil(st, cyl(0.214 * w, 0.214 * w, 0.055, 10), _oval(0, 0.73, 0.0, 0.83), guertel, P.R)
 	gruppe = G_BRUST
-	teil(st, cyl(0.222 * w, 0.205 * w, 0.2, 8), _oval(0, 0.965, 0.0, 0.78), kittel, P.R, MASKE_STOFF)
+	teil(st, cyl(0.222 * w, 0.205 * w, 0.2, 10), _oval(0, 0.965, 0.0, 0.78), kittel, P.R, MASKE_STOFF)
 	ohne_deckel = false
 	gruppe = G_BAUCH
-	teil(st, cyl(0.258 * w, 0.258 * w, 0.03, 8), _oval(0, 0.54, 0.005, 0.8), kittel.darkened(0.1), P.R, MASKE_STOFF)
+	teil(st, cyl(0.258 * w, 0.258 * w, 0.03, 10), _oval(0, 0.54, 0.005, 0.8), kittel.darkened(0.1), P.R, MASKE_STOFF)
 	teil(st, box(0.06, 0.05, 0.02), at(0, 0.73, 0.18), STEEL.lightened(0.1), P.R)
 	gruppe = 0
 	ohne_deckel = true
-	teil(st, cyl(0.11, 0.21 * w, 0.075, 8), _oval(0, 1.1, 0.0, 0.82), kittel.darkened(0.04), P.R, MASKE_STOFF)
+	teil(st, cyl(0.11, 0.21 * w, 0.075, 10), _oval(0, 1.1, 0.0, 0.82), kittel.darkened(0.04), P.R, MASKE_STOFF)
 	ohne_deckel = false
+	# Fassung 3: Halsausschnitt mit zwei Kragenecken.
+	for side in [1.0, -1.0]:
+		teil(st, box(0.085, 0.022, 0.05), at(side * 0.05, 1.118, 0.098, Vector3(0.5, 0, side * -0.55)), kittel.darkened(0.13), P.R, MASKE_STOFF)
 
 
 ## Der Insulaner. art: "kittel" (Hose und Kittel) oder "kleid" (langes Kleid mit Schürze und Kopftuch).
