@@ -315,7 +315,7 @@ func _split() -> void:
 	var w := floorf(full.x * 0.5) - 2.0
 	var n := hud.slots.size()
 	var bar := n * DHud.SLOT.x + (n - 1) * DHud.SLOT_GAP + 40.0
-	var top := DHud.WAPPEN.end.x + 8.0 + (game.players.size() - 1) * (DHud.NACHBAR.x + 8.0) + 14.0
+	var top := DHud.WAPPEN.end.x + 8.0 + DHud.MAP + 14.0
 	# Die Tafeln über der Leiste stehen mittig und lassen rechts die Fingerknöpfe frei.
 	var panels := maxf(hud.bm_panel().size.x, hud.pal_panel().size.x) + 2.0 * (20.0 + 3.0 * DHud.FINGER_BTN.x + 2.0 * 10.0)
 	var need := maxf(maxf(bar, top), panels)
@@ -554,9 +554,21 @@ func _aim() -> void:
 				# Mauern und Tore rasten bündig an Mauerenden und Türme an.
 				_ghost_at = game.snap_wall(hud.ghost, at.x, at.y, _ghost_rot)
 			_ghost_valid = game.why_not_place(me, hud.ghost, _ghost_at.x, _ghost_at.y, true, _ghost_rot) == "" and game.explored(me, _ghost_at.x, _ghost_at.y)
-			# Gedrückt halten und ziehen: Mauerabschnitte legen sich fort.
-			if _painting and _ghost_valid and game.is_wall(hud.ghost) and _ghost_at.distance_to(_painted) > 0.5:
-				_place()
+			# Mauer ziehen: vom Anfang bis zum Zeiger eine ganze Linie, mit Vorschau und Gesamtkosten.
+			if _line_from.x < 1e8 and _line_type(hud.ghost):
+				_line_segs = _wall_line(at)
+				var oks: Array = []
+				for sg in _line_segs:
+					oks.append(game.why_not_place(me, hud.ghost, float(sg.x), float(sg.z), true, int(sg.rot)) == "" and game.explored(me, float(sg.x), float(sg.z)))
+				hud.line_n = _line_segs.size()
+				var cost := game.cost_of(hud.ghost)
+				for r in cost.size():
+					cost[r] = int(cost[r]) * _line_segs.size()
+				hud.line_cost = cost
+				hud.ghost_ok = oks.has(true)
+				world.ghost("", Vector2.ZERO, 0, true, 0, blick)
+				world.ghost_line(hud.ghost, _line_segs, oks, me)
+				return
 		hud.ghost_ok = _ghost_valid
 		world.ghost(hud.ghost, _ghost_at, _ghost_rot, _ghost_valid, me, blick, hud.ghost_house())
 		return
@@ -953,6 +965,14 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				var to = world.ground_at(_cursor(), blick)
 				if to != null:
 					_command(to)
+			elif hud.ghost != "" and _line_type(hud.ghost):
+				# Mauer: mit der Maus drücken, ziehen, loslassen; am Finger und Controller Anfang tippen, dann Ende.
+				if _line_from.x > 1e8:
+					_line_from = _ghost_at - DGame.DIRS[posmod(_ghost_rot, 8)] * _wall_span() * 0.5
+					_line_segs = [{"x": _ghost_at.x, "z": _ghost_at.y, "rot": _ghost_rot}]
+					_painting = _mouse
+				elif not _mouse:
+					_place_line()
 			elif hud.ghost != "":
 				_painting = true
 				_place()
@@ -1398,9 +1418,62 @@ func _on_released(device: int, cmd: StringName) -> void:
 		if not long and hud.bm_hover == i:
 			_choose_bm(i)
 	if cmd == &"accept":
+		if _painting and _line_from.x < 1e8:
+			_place_line()
 		_painting = false
 	if steuerung != null and steuerung.on_released(device, cmd, hud.ghost == "" and not is_paused()):
 		Audio.play("ui_move")
+
+
+# --- Mauer ziehen ---------------------------------------------------------------------
+
+## Anfang einer gezogenen Mauerlinie (Welt); INF = keine Linie.
+var _line_from := Vector2.INF
+var _line_segs: Array = []
+
+
+## Gezogen werden Mauern, keine Tore (die sitzen einzeln in der Linie).
+func _line_type(type: String) -> bool:
+	return game.is_wall(type) and not bool((game.cfg.buildings.get(type, {}) as Dictionary).get("gate", false))
+
+
+func _wall_span() -> float:
+	return float((game.cfg.buildings[hud.ghost] as Dictionary).get("len", 4.0))
+
+
+## Abschnitte vom Anfang bis zum Zeiger; nah am Anfang bleibt es der eine Abschnitt am Zeiger, wie gedreht.
+func _wall_line(to: Vector2) -> Array:
+	if to.distance_to(_line_from) < _wall_span() * 0.75:
+		return [{"x": _ghost_at.x, "z": _ghost_at.y, "rot": _ghost_rot}]
+	return game.wall_line(hud.ghost, _line_from, to)
+
+
+## Setzt die ganze Linie: jeden Abschnitt, der geht, der Reihe nach, bis der Vorrat nicht mehr reicht.
+func _place_line() -> void:
+	var placed := 0
+	for sg in _line_segs:
+		if not Res.covers(game.players[me].res, game.cost_of(hud.ghost)):
+			break
+		if game.why_not_place(me, hud.ghost, float(sg.x), float(sg.z), true, int(sg.rot)) != "" or not game.explored(me, float(sg.x), float(sg.z)):
+			continue
+		if _cmd("build", [hud.ghost, float(sg.x), float(sg.z), int(sg.rot)]):
+			placed += 1
+	_end_line()
+	if placed == 0:
+		hud.deny_bm(hud.bm_index(hud.ghost))
+		Audio.play("not_allowed")
+		return
+	world.sync()
+	if game.why_not_place(me, hud.ghost, 0.0, 0.0) == "cost" or hud.bm_locked(hud.bm_index(hud.ghost)):
+		_stop_ghost()
+
+
+func _end_line() -> void:
+	_line_from = Vector2.INF
+	_line_segs = []
+	hud.line_n = 0
+	hud.line_cost = []
+	world.ghost_line("", [], [])
 
 
 ## Finger: Das Bauteil erscheint in der Bildmitte und lässt sich von dort verschieben.
@@ -1410,6 +1483,7 @@ func _ghost_start() -> void:
 
 
 func _stop_ghost() -> void:
+	_end_line()
 	hud.ghost = ""
 	_finger_at = null
 	_finger_key = ""
@@ -1563,6 +1637,8 @@ func _on_game_event(kind: String, data: Dictionary) -> void:
 	match kind:
 		"gone":
 			world.fell(int(data.node))
+			world.sync()
+		"regrow":
 			world.sync()
 		"built", "canceled", "upgraded", "razed":
 			world.sync()

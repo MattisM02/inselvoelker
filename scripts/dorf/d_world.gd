@@ -1710,6 +1710,23 @@ func puff(at: Vector3, col: Color, amount := 8) -> void:
 	ps.finished.connect(ps.queue_free)
 
 
+## Rauch genau aus dem Kaminkopf des Modells (Gebaeude.rauch, im Gebäudebezug), so verkleinert wie das Modell; ohne
+## Kamin keiner. Beim Ausbau rückt er an den Kamin des neuen Hauses.
+func _place_smoke(e: Dictionary, look: String) -> void:
+	var at: Vector3 = Gebaeude.rauch(look) * float(e.get("k", 1.0)) if Gebaeude.ARTEN.has(look) else Vector3.ZERO
+	var old: Node3D = e.get("smoke")
+	if at == Vector3.ZERO:
+		if old != null:
+			old.queue_free()
+		e.erase("smoke")
+		return
+	if old == null:
+		_smoke(e.root, at)
+		e.smoke = (e.root as Node3D).get_child((e.root as Node3D).get_child_count() - 1)
+	else:
+		old.position = at
+
+
 func _smoke(root: Node3D, at: Vector3) -> void:
 	var ps := _particles(Color("#efe9dc"), 7, 3.6)
 	ps.direction = Vector3(0.25, 1, 0.1)
@@ -2263,6 +2280,7 @@ func _sync_buildings() -> void:
 			var look := level_look(b)
 			(e.body as MeshInstance3D).mesh = building_mesh(look, _colors[int(b.p)])
 			e.k = minf(1.0, Gebaeude.radius(str(b.type)) / Gebaeude.radius(look)) if look != str(b.type) and Gebaeude.ARTEN.has(look) else 1.0
+			_place_smoke(e, look)
 			if not fresh:
 				e.pop = 0.0
 				puff((e.root as Node3D).position + Vector3(0, 0.6, 0), Color("#d8c9a6"), 14)
@@ -2277,6 +2295,7 @@ func _sync_buildings() -> void:
 				puff((e.root as Node3D).position + Vector3(0, 0.6, 0), Color("#d8c9a6"), 14)
 			body_mi.material_override = _plain
 			wetter.belege(body_mi)
+			_place_smoke(e, level_look(b))
 			# Fackeln am Dorfplatz und an den großen Häusern: Sie brennen von selbst, wenn es dunkel wird.
 			if _torches < TORCHES and str(b.type) in ["dorfplatz", "kaserne", "lager", "schmiede"]:
 				_torches += 1
@@ -2284,10 +2303,6 @@ func _sync_buildings() -> void:
 				var fp2 := footprint(str(b.type))
 				torch.position = Vector3(fp2.x * 0.5 + 0.3, 0.0, fp2.y * 0.5 + 0.3)
 				(e.root as Node3D).add_child(torch)
-			if str(b.type) == "huette":
-				_smoke(e.root, Vector3(0.8, 3.0, -0.5))
-			elif str(b.type) == "schmiede":
-				_smoke(e.root, Vector3(0.95, 3.7, -0.75))
 		elif not done:
 			var top := body_mi.mesh.get_aabb().end.y
 			(body_mi.material_override as ShaderMaterial).set_shader_parameter("cut", 0.25 + (top - 0.2) * grown)
@@ -2417,6 +2432,98 @@ func mark(tk: String, t: int, v := 0) -> void:
 	marker.visible = true
 	marker.position = Vector3(at.x, ground(at.x, at.y) + 0.25, at.y)
 	marker.scale = Vector3(r, 1, r)
+
+
+# --- Mauern verbinden ------------------------------------------------------------------
+
+var _posts_root: Node3D
+var _posts_key := ""
+var _post_meshes := {}
+var _line_root: Node3D
+var _line_mats: Array = []
+var _line_meshes := {}
+
+
+## Pfeiler an Enden, Ecken, T und Kreuzungen der Mauern (DGame.wall_joints): Die Linie schließt sich sichtbar.
+func _sync_posts() -> void:
+	var joints := game.wall_joints()
+	var key := str(joints)
+	if key == _posts_key:
+		return
+	_posts_key = key
+	if _posts_root == null:
+		_posts_root = Node3D.new()
+		_posts_root.name = "Pfeiler"  # i18n: aus
+		add_child(_posts_root)
+	for ch in _posts_root.get_children():
+		ch.queue_free()
+	for j in joints:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _post_mesh(str(j.type))
+		mi.material_override = _plain
+		mi.position = Vector3(float(j.x), ground(float(j.x), float(j.z)), float(j.z))
+		_posts_root.add_child(mi)
+
+
+## Pfeiler je Mauerart: an der Palisade ein dicker Stamm mit Spitze, an der Steinmauer ein Steinpfeiler mit Deckplatte,
+## je etwas höher und breiter als die Mauer.
+func _post_mesh(type: String) -> Mesh:
+	if _post_meshes.has(type):
+		return _post_meshes[type]
+	var wall_h := building_mesh(type, Color.WHITE).get_aabb().end.y
+	var thick := game.wall_thick(type)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if type.begins_with("palisade"):
+		var h := wall_h + 0.25
+		DMesh.add(st, DMesh.cyl(thick * 0.42, thick * 0.48, h, 7), DMesh.at(0, h * 0.5, 0), DMesh.WOOD_LIGHT.darkened(0.12))
+		DMesh.add(st, DMesh.cyl(0.0, thick * 0.42, 0.4, 7), DMesh.at(0, h + 0.22, 0), DMesh.WOOD_LIGHT)
+	else:
+		var h2 := wall_h + 0.3
+		var w := thick * 1.25
+		DMesh.add(st, DMesh.box(Vector3(w, h2, w)), DMesh.at(0, h2 * 0.5, 0), Color("#b9b3a6"))
+		DMesh.add(st, DMesh.box(Vector3(w + 0.22, 0.16, w + 0.22)), DMesh.at(0, h2 + 0.08, 0), Color("#9e978a"))
+	st.generate_normals()
+	var mesh := st.commit()
+	_post_meshes[type] = mesh
+	return mesh
+
+
+## Vorschau einer gezogenen Mauerlinie: je Abschnitt ein Geist, grün, wo er geht, rot, wo nicht (leer blendet aus).
+func ghost_line(type: String, segs: Array, oks: Array, p := 0) -> void:
+	if _line_root == null:
+		_line_root = Node3D.new()
+		_line_root.name = "Mauerlinie"  # i18n: aus
+		add_child(_line_root)
+		for ok in [true, false]:
+			var mat := StandardMaterial3D.new()
+			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			mat.vertex_color_use_as_albedo = true
+			mat.vertex_color_is_srgb = true
+			mat.roughness = 1.0
+			mat.render_priority = GHOST_PRIORITY
+			mat.no_depth_test = true
+			mat.albedo_color = Color(0.85, 1.0, 0.8, 0.72) if ok else Color(1.0, 0.55, 0.45, 0.6)
+			_line_mats.append(mat)
+	var kids := _line_root.get_children()
+	while kids.size() < segs.size():
+		var mi := MeshInstance3D.new()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_line_root.add_child(mi)
+		kids.append(mi)
+	var mkey := "%s:%d" % [type, p]
+	if type != "" and not _line_meshes.has(mkey):
+		_line_meshes[mkey] = building_mesh(type, _colors[p])
+	for i in kids.size():
+		var mi: MeshInstance3D = kids[i]
+		mi.visible = i < segs.size()
+		if not mi.visible:
+			continue
+		var sg: Dictionary = segs[i]
+		mi.mesh = _line_meshes[mkey]
+		mi.material_override = _line_mats[0 if bool(oks[i]) else 1]
+		mi.position = Vector3(float(sg.x), site_span(type, float(sg.x), float(sg.z), int(sg.rot)).y + 0.03, float(sg.z))
+		mi.rotation = Vector3(0, int(sg.rot) * PI * 0.25, 0)
 
 
 ## Grundriss und Vorschau beim Bauen: grünlich, wenn es geht, rötlich, wenn nicht ("" blendet aus).
@@ -2554,6 +2661,7 @@ func screen_of(at: Vector2, up := 0.0, v := 0) -> Vector2:
 
 func sync() -> void:
 	_sync_buildings()
+	_sync_posts()
 	_sync_stock()
 	_sync_paths()
 	_sync_decor()

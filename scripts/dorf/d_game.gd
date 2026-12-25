@@ -77,6 +77,8 @@ var winner := -1
 ## Folgt nur aus dem Stand (Bewohner, Gebäude), Host und Gäste rechnen gleich. Computer sehen alles.
 const FOG_CELL := 4.0
 const FOG_EVERY := 10
+## Wie oft (Takte) nachgesehen wird, ob eine leere Quelle nachwächst.
+const REGROW_EVERY := 50
 var fog_n := 0
 var seen: Array = []
 ## Zählt hoch, sobald sich der Nebel eines Spielers lichtet (die Ansicht malt dann neu).
@@ -296,7 +298,7 @@ func _free_spot(at: Vector2, keep: float) -> bool:
 func _add_node(kind: String, at: Vector2, rng: RandomNumberGenerator) -> void:
 	# Auf 1 mm gerundet: so übersteht die Stelle den Spielstand (JSON) Ziffer für Ziffer.
 	nodes.append({"id": nodes.size(), "kind": kind, "x": snappedf(at.x, 0.001), "z": snappedf(at.y, 0.001), "left": int(cfg.nodes[kind].amount),
-		"var": rng.randi() % 1000})
+		"var": rng.randi() % 1000, "dry": -1})
 
 
 ## Legt die Landschaften: Jeder Dorfplatz bekommt Felsland, Lehmhügel, Kornaue und Heide in Laufweite rings um
@@ -578,6 +580,57 @@ func snap_wall(type: String, x: float, z: float, rot: int) -> Vector2:
 					best_d = dist
 					best = (e as Vector2) - (m as Vector2)
 	return Vector2(x, z) + best
+
+
+## Mauer ziehen (Mattis 25.12.2026): Höchstens so viele Abschnitte setzt ein Zug auf einmal.
+const WALL_LINE_MAX := 16
+
+
+## Eine Mauerlinie von a (Anfang) Richtung b: Abschnitte in der nächsten der acht Richtungen, bündig hintereinander;
+## der erste rastet an stehende Mauern und Türme an. [{"x", "z", "rot"}, …], mindestens einer.
+func wall_line(type: String, a: Vector2, b: Vector2) -> Array:
+	var span := float((cfg.buildings.get(type, {}) as Dictionary).get("len", 4.0))
+	var d := b - a
+	var rot := posmod(roundi(-atan2(d.y, d.x) / (PI * 0.25)), 8)
+	var dir: Vector2 = DIRS[rot]
+	var n := clampi(roundi(maxf(0.0, d.dot(dir)) / span), 1, WALL_LINE_MAX)
+	var first := snap_wall(type, a.x + dir.x * span * 0.5, a.y + dir.y * span * 0.5, rot)
+	var out: Array = []
+	for k in n:
+		var c := first + dir * span * k
+		out.append({"x": c.x, "z": c.y, "rot": rot})
+	return out
+
+
+## Wie die Welt Mauern verbindet: An jeder Stelle, an der Mauerenden liegen, steht ein Pfeiler – außer, wo genau zwei
+## Abschnitte gerade durchlaufen (Mitte einer Linie) oder ein Tor angrenzt (das bringt eigene Pfosten mit).
+## [{"x", "z", "type", "n"}]; n = wie viele Enden dort zusammenkommen (1 Ende, 2 Ecke, 3 T, 4 Kreuz).
+func wall_joints() -> Array:
+	var spots := {}
+	for b in buildings:
+		if not is_wall(str(b.type)):
+			continue
+		var e := wall_ends(str(b.type), float(b.x), float(b.z), int(b.rot))
+		var dir: Vector2 = DIRS[posmod(int(b.rot), 8)]
+		for k in 2:
+			var at: Vector2 = e[k]
+			var key := Vector2i(roundi(at.x * 2.0), roundi(at.y * 2.0))
+			if not spots.has(key):
+				spots[key] = {"x": at.x, "z": at.y, "type": str(b.type), "dirs": [], "gate": false}
+			(spots[key].dirs as Array).append(dir if k == 1 else -dir)
+			if is_gate(b):
+				spots[key].gate = true
+	var out: Array = []
+	for key in spots:
+		var sp: Dictionary = spots[key]
+		var dirs: Array = sp.dirs
+		if bool(sp.gate):
+			continue
+		if dirs.size() == 2 and (dirs[0] as Vector2).dot(dirs[1]) < -0.99:
+			continue
+		out.append({"x": float(sp.x), "z": float(sp.z), "type": str(sp.type), "n": dirs.size()})
+	out.sort_custom(func(p1, p2): return p1.x < p2.x or (p1.x == p2.x and p1.z < p2.z))
+	return out
 
 
 ## Stärkste Beschleunigung einer Gebäudeart des Dorfs (fertig; mehrere zählen nicht doppelt): Faktor auf die Takte.
@@ -1645,6 +1698,43 @@ func _recall(p: int, tk: String, t: int) -> void:
 			return
 
 
+# --- Nachwachsen --------------------------------------------------------------------
+
+## Leere Quellen wachsen langsam nach (Mattis 25.12.2026: Die Karte darf nach 20 Minuten nicht leer sein): Wald,
+## Lehm und Fels kommen „regrow“[Art] Takte nach dem letzten Abbau an derselben Stelle voll zurück, nur wenn dort
+## nichts gebaut, gelegt oder gesetzt ist. Ohne Zufall, nur am Takt: online und im Test gleich.
+func _regrow() -> void:
+	var rg: Dictionary = cfg.get("regrow", {})
+	if rg.is_empty():
+		return
+	for nd in nodes:
+		if int(nd.left) > 0 or not rg.has(str(nd.kind)):
+			continue
+		if int(nd.get("dry", -1)) < 0:
+			nd.dry = tick
+			continue
+		if tick - int(nd.dry) < int(rg[str(nd.kind)]) or not regrow_free(nd):
+			continue
+		nd.left = int(cfg.nodes[nd.kind].amount)
+		nd.dry = -1
+		event.emit("regrow", {"node": int(nd.id)})
+
+
+## Ist die Stelle einer leeren Quelle frei genug, dass sie nachwachsen darf?
+func regrow_free(nd: Dictionary) -> bool:
+	var q := Vector2(float(nd.x), float(nd.z))
+	var r := float(cfg.nodes[nd.kind].radius)
+	for b in buildings:
+		var room := wall_thick(str(b.type)) * 0.5 if is_wall(str(b.type)) else float(btype(b).radius)
+		if _gap_to(str(b.type), float(b.x), float(b.z), int(b.rot), q) < room + r:
+			return false
+	for dc in decor:
+		var spec: Dictionary = cfg.decor.get(str(dc.type), {})
+		if q.distance_to(Vector2(float(dc.x), float(dc.z))) < float(spec.get("r", 0.5)) + r * 0.6:
+			return false
+	return not paths.has(path_cell(q.x, q.y))
+
+
 # --- Zeit -------------------------------------------------------------------------
 
 func step() -> void:
@@ -1672,6 +1762,8 @@ func step() -> void:
 	if tick % FOG_EVERY == 0:
 		for p in players.size():
 			_scout(p)
+	if tick % REGROW_EVERY == 0:
+		_regrow()
 	_towers_shoot()
 	if winner < 0 and goal != "frei":
 		var w := _goal_winner()
@@ -1868,6 +1960,7 @@ func _gather(isl: Dictionary) -> void:
 				if tk == "n":
 					nodes[t].left = int(nodes[t].left) - 1
 					if int(nodes[t].left) <= 0:
+						nodes[t].dry = tick
 						event.emit("gone", {"node": t})
 				if int(isl.n) >= carry(int(isl.p)) or not source_alive(tk, t):
 					isl.st = "back"
@@ -2967,7 +3060,8 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 	for nd in d.nodes:
 		if not cfg.nodes.has(str(nd.kind)):
 			return false
-		nodes.append({"id": nodes.size(), "kind": str(nd.kind), "x": float(nd.x), "z": float(nd.z), "left": int(nd.left), "var": int(nd["var"])})
+		nodes.append({"id": nodes.size(), "kind": str(nd.kind), "x": float(nd.x), "z": float(nd.z), "left": int(nd.left), "var": int(nd["var"]),
+			"dry": int(nd.get("dry", -1))})
 	buildings = []
 	for b in d.buildings:
 		if not cfg.buildings.has(str(b.type)) or int(b.p) < 0 or int(b.p) >= players.size():

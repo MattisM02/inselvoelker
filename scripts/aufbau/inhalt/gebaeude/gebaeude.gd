@@ -26,18 +26,18 @@ const STUFEN: Array[String] = ["Grundriss", "Halbfertig", "Fertig"]  # i18n: aus
 ## Typ -> Name, Radius am Boden, Gruppe. Die ersten neun Namen sind die Typnamen des Aufbaus (d_game.gd).
 const ARTEN := {
 	"dorfplatz": {"name": "Dorfplatz", "r": 3.4, "gruppe": "dorf"},  # i18n: aus
-	"huette": {"name": "Wohnhaus (klein)", "r": 2.0, "gruppe": "dorf"},  # i18n: aus
+	"huette": {"name": "Wohnhaus (klein)", "r": 2.0, "gruppe": "dorf", "rauch": Vector3(0.7, 4.4, -0.5)},  # i18n: aus
 	"lager": {"name": "Lagerhaus", "r": 2.1, "gruppe": "dorf"},  # i18n: aus
 	"acker": {"name": "Kornmühle", "r": 2.8, "gruppe": "arbeit"},  # i18n: aus
 	"pferch": {"name": "Schafstall", "r": 2.8, "gruppe": "arbeit"},  # i18n: aus
-	"schmiede": {"name": "Schmiede", "r": 2.2, "gruppe": "militaer"},  # i18n: aus
+	"schmiede": {"name": "Schmiede", "r": 2.2, "gruppe": "militaer", "rauch": Vector3(-0.85, 4.65, 0.1)},  # i18n: aus
 	"kaserne": {"name": "Kaserne", "r": 2.6, "gruppe": "militaer"},  # i18n: aus
 	"wachturm": {"name": "Wachturm", "r": 1.6, "gruppe": "militaer"},  # i18n: aus
 	"wahrzeichen": {"name": "Wahrzeichen", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus
-	"wohnhaus_mittel": {"name": "Wohnhaus (mittel)", "r": 2.5, "gruppe": "dorf"},  # i18n: aus
-	"wohnhaus_gross": {"name": "Wohnhaus (groß)", "r": 3.0, "gruppe": "dorf"},  # i18n: aus
+	"wohnhaus_mittel": {"name": "Wohnhaus (mittel)", "r": 2.5, "gruppe": "dorf", "rauch": Vector3(-1.1, 4.9, -0.6)},  # i18n: aus
+	"wohnhaus_gross": {"name": "Wohnhaus (groß)", "r": 3.0, "gruppe": "dorf", "rauch": Vector3(1.5, 6.65, -0.7)},  # i18n: aus
 	"holzfaeller": {"name": "Holzfällerhütte", "r": 2.5, "gruppe": "arbeit"},  # i18n: aus
-	"bergwerk": {"name": "Bergwerkshaus", "r": 2.9, "gruppe": "arbeit"},  # i18n: aus
+	"bergwerk": {"name": "Bergwerkshaus", "r": 2.9, "gruppe": "arbeit", "rauch": Vector3(1.65, 3.95, -1.0)},  # i18n: aus
 	"lehmhuette": {"name": "Lehmhütte", "r": 2.5, "gruppe": "arbeit"},  # i18n: aus
 	"palisade": {"name": "Palisade", "r": 2.0, "gruppe": "militaer"},  # i18n: aus
 	"palisadentor": {"name": "Palisadentor", "r": 2.0, "gruppe": "militaer"},  # i18n: aus
@@ -47,12 +47,12 @@ const ARTEN := {
 	"eckturm": {"name": "Eckbastion", "r": 2.2, "gruppe": "militaer"},  # i18n: aus
 	"markt": {"name": "Markt", "r": 2.8, "gruppe": "arbeit"},  # i18n: aus
 	"brunnen": {"name": "Brunnen", "r": 1.6, "gruppe": "dorf"},  # i18n: aus
-	"werkstatt": {"name": "Werkstatt", "r": 2.4, "gruppe": "arbeit"},  # i18n: aus
+	"werkstatt": {"name": "Werkstatt", "r": 2.4, "gruppe": "arbeit", "rauch": Vector3(-0.9, 4.75, -0.3)},  # i18n: aus
 	"taverne": {"name": "Taverne", "r": 2.6, "gruppe": "dorf"},  # i18n: aus
 	"kornspeicher": {"name": "Kornspeicher", "r": 2.8, "gruppe": "dorf"},  # i18n: aus
-	"jaegerhuette": {"name": "Jägerhütte", "r": 2.3, "gruppe": "arbeit"},  # i18n: aus
+	"jaegerhuette": {"name": "Jägerhütte", "r": 2.3, "gruppe": "arbeit", "rauch": Vector3(0.15, 3.9, -0.85)},  # i18n: aus
 	"ziegelei": {"name": "Ziegelei", "r": 2.8, "gruppe": "arbeit", "rauch": Vector3(-1.15, 4.9, -0.5)},  # i18n: aus
-	"heilerhaus": {"name": "Heilerhaus", "r": 2.6, "gruppe": "dorf"},  # i18n: aus
+	"heilerhaus": {"name": "Heilerhaus", "r": 2.6, "gruppe": "dorf", "rauch": Vector3(-1.55, 4.65, -0.95)},  # i18n: aus
 	"wahrzeichen_handelsliga": {"name": "Kontor der Handelsliga", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus
 	"wahrzeichen_bergvolk": {"name": "Bergfried des Bergvolks", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus
 	"wahrzeichen_waldlaeufer": {"name": "Hüterbaum der Waldläufer", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus

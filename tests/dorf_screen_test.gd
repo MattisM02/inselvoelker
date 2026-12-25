@@ -337,9 +337,11 @@ func _run() -> void:
 	await _sheep_target()
 	await _sheep_touch()
 	await _idle_button()
+	await _wall_drag()
 	await _ghost_over_fog()
 	await _stones_under_paths()
 	await _building_info()
+	await _presence_card()
 	await _right_drop()
 	await _walls()
 	await _living_world()
@@ -1424,6 +1426,45 @@ func _sheep_target() -> void:
 	check(n > 0, "Schafe am Körper anklickbar (%d)" % n)
 
 
+## Mattis 25.12.2026 („präsenter, wie Civ 6“): Die Auswahlkarte ist unten links fest verankert, mit Bildnis, Namen und
+## Knopfreihe; sie bewegt sich nie und verdeckt keine feste Fläche – für Gebäude wie für gewählte Figuren.
+func _presence_card() -> void:
+	await open(7)
+	var hud = scr.hud
+	var g: DGame = scr.game
+	scr._mouse = true
+	var was: Vector2 = hud.size
+	for win in [Vector2(1280, 720), Vector2(1366, 1024), Vector2(1152, 648)]:
+		hud.size = win
+		await frames(1)
+		hud.size = win
+		hud.sel = int(g.buildings[0].id)
+		await frames(1)
+		var p: Rect2 = hud.prof_panel()
+		var room: float = hud.bar_rect(0).position.x - 28.0
+		if room >= hud.PROF_SIZE.x:
+			eq(p.end.y, hud.size.y - 14.0, "%s: Karte unten verankert" % str(win))
+			check(p.size.x >= hud.PROF_SIZE.x and p.end.x <= hud.bar_rect(0).position.x - 14.0, "%s: so breit wie links Platz ist (%s)" % [str(win), str(p)])
+		check(p.encloses(hud.prof_portrait()), "%s: Bildnis in der Karte" % str(win))
+		for k in 4:
+			var r: Rect2 = hud.prof_rect(k)
+			check(p.encloses(r) and r.size.x >= 44.0 and r.size.y >= 44.0, "%s: Knopf %d groß genug und in der Karte" % [str(win), k])
+		check(hud.layout_findings().is_empty(), "%s: Flächen sauber mit Karte: %s" % [str(win), str(hud.layout_findings())])
+		hud.prof_hover = 0
+		await frames(1)
+		eq(hud.prof_panel(), p, "%s: Hover bewegt die Karte nicht" % str(win))
+		hud.prof_hover = -1
+		hud.sel = -1
+		# Gewählte Figuren: dieselbe Karte am selben Ort.
+		hud.units = [int(g.islanders[0].id)]
+		await frames(1)
+		eq(hud.prof_panel(), p, "%s: Figuren-Karte am selben Ort" % str(win))
+		check(hud.covers(p.get_center()), "%s: die Karte verdeckt die Welt" % str(win))
+		hud.units = []
+	hud.size = was
+	await frames(1)
+
+
 ## Mattis 25.12.2026: größere Herden auf der Heide, und jedes Schaf ist mit dem Finger (iPad) antippbar – auch weit
 ## herausgezoomt: Die Trefferfläche ist mindestens 44 pt groß.
 func _sheep_touch() -> void:
@@ -1539,6 +1580,68 @@ func _marquee() -> void:
 	eq(hud.box, Rect2(), "kurzes Zittern ist kein Rahmen")
 	eq(hud.units.size(), 0, "Klick ins Leere wählt ab")
 	scr._clear_units()
+
+
+## Mauer ziehen (Mattis 25.12.2026): Mit der Maus drücken, ziehen, loslassen setzt eine ganze Reihe, mit Vorschau und
+## Gesamtkosten; am Finger tippt man Anfang und Ende.
+func _wall_drag() -> void:
+	await open(7)
+	var hud = scr.hud
+	var g: DGame = scr.game
+	g.players[0].res = [400, 400, 400, 400, 400]
+	var a: Vector2 = g.players[0].start + Vector2(12, -14)
+	for nd in g.nodes:
+		if Vector2(nd.x, nd.z).distance_to(a + Vector2(8, 0)) < 12.0:
+			nd.left = 0
+	scr.world.sync()
+	look_at(a + Vector2(8, 0))
+	InputRouter.set_touch_mode(false)
+	scr._mouse = true
+	scr._choose_bm(hud.bm_index("palisade"))
+	if not eq(hud.ghost, "palisade", "Palisade am Zeiger"):
+		return
+	var walls0 := g.buildings.filter(func(b): return str(b.type) == "palisade").size()
+	var wood0 := int(g.players[0].res[0])
+	var pa: Vector2 = scr.world.screen_of(a + Vector2(2, 0), 0.0)
+	var pb: Vector2 = scr.world.screen_of(a + Vector2(16, 0), 0.0)
+	_mouse_ev(pa)
+	await frames(2)
+	_mouse_ev(pa, MOUSE_BUTTON_LEFT, true)
+	for k in 6:
+		_mouse_ev(pa.lerp(pb, (k + 1) / 6.0))
+		await frames(1)
+	await frames(2)
+	check(hud.line_n >= 3, "beim Ziehen: eine Reihe in der Vorschau (%d)" % hud.line_n)
+	var per: int = int(g.cost_of("palisade")[0])
+	eq(int(hud.line_cost[0]), per * hud.line_n, "Gesamtkosten der Reihe")
+	var n: int = hud.line_n
+	_mouse_ev(pb, MOUSE_BUTTON_LEFT, false)
+	await frames(2)
+	var walls1 := g.buildings.filter(func(b): return str(b.type) == "palisade").size()
+	eq(walls1 - walls0, n, "Loslassen setzt die ganze Reihe")
+	eq(int(g.players[0].res[0]), wood0 - per * n, "bezahlt: alle Abschnitte")
+	eq(hud.line_n, 0, "danach keine Vorschau mehr")
+	# Finger: Anfang tippen, Ende tippen.
+	scr._stop_ghost()
+	InputRouter.set_touch_mode(true)
+	scr._mouse = false
+	var c := a + Vector2(0, 8)
+	for nd in g.nodes:
+		if Vector2(nd.x, nd.z).distance_to(c + Vector2(6, 0)) < 10.0:
+			nd.left = 0
+	scr._choose_bm(hud.bm_index("palisade"))
+	scr._finger_at = c + Vector2(2, 0)
+	await frames(2)
+	press(&"accept")
+	await frames(1)
+	scr._finger_at = c + Vector2(12, 0)
+	await frames(2)
+	eq(hud.line_n, 3, "Finger: die Reihe zwischen den zwei Tipps (%d)" % hud.line_n)
+	press(&"accept")
+	await frames(2)
+	eq(g.buildings.filter(func(b): return str(b.type) == "palisade").size() - walls1, 3, "Finger: zweiter Tipp setzt sie")
+	scr._stop_ghost()
+	InputRouter.set_touch_mode(false)
 
 
 ## Freie Insulaner in der Kopfleiste (Mattis 25.12.2026): Antippen wählt reihum einen, der nichts zu tun hat, und fährt
@@ -1693,6 +1796,19 @@ func _minimap() -> void:
 	check(r.size.x >= 44.0 and r.size.y >= 44.0, "groß genug für den Finger")
 	check(hud.layout_findings().is_empty(), "Flächen sauber %s" % str(hud.layout_findings()))
 	check(hud.covers(r.get_center()), "ein Klick auf die Karte gilt nicht der Welt")
+	# Ganz oben rechts in der Ecke (Mattis 25.12.2026); die Nachbarn stehen darunter, auf 720p, iPad und schmal.
+	var keep: Vector2 = hud.size
+	for sz in [Vector2(1280, 720), Vector2(1366, 1024), Vector2(1152, 648)]:
+		hud.size = sz
+		var m: Rect2 = hud.map_rect()
+		check(is_equal_approx(m.end.x, sz.x - 14.0) and is_equal_approx(m.position.y, 12.0), "Minikarte in der Ecke oben rechts (%s)" % str(sz))
+		for k in 3:
+			var n: Rect2 = hud.neighbour_rect(k)
+			check(not n.intersects(m.grow(5.0)) and Rect2(Vector2.ZERO, sz).encloses(n), "Nachbar %d unter der Karte im Bild (%s)" % [k, str(sz)])
+			for j in hud.slots.size():
+				check(not n.intersects(hud.bar_rect(j)), "Nachbar %d nicht über der Leiste" % k)
+		check(not m.intersects(hud.WAPPEN) and not m.intersects(hud.WEHR), "Karte frei von der Kopfleiste (%s)" % str(sz))
+	hud.size = keep
 	var want: Vector2 = scr.game.players[0].start + Vector2(20, 12)
 	var px: Vector2 = hud.world_to_map(want)
 	check(hud.map_to_world(px).distance_to(want) < 0.01, "Karte und Welt rechnen gleich")
@@ -2269,14 +2385,14 @@ func _walls() -> void:
 	press(&"accept", 0)
 	InputRouter.released.emit(0, &"accept")
 	var walls := func(): return g.buildings.filter(func(b): return str(b.type) == "steinmauer")
-	eq(walls.call().size(), 1, "der erste Abschnitt")
+	# Mit dem Controller: A setzt den Anfang der Reihe, A am Ende setzt sie.
+	eq(walls.call().size(), 0, "A setzt erst den Anfang")
 	eq(hud.ghost, "steinmauer", "die Mauer bleibt am Zeiger")
-	press(&"accept", 0)
-	look_at(at + Vector2(4.4, 0.3))
 	look_at(at + Vector2(8.3, -0.2))
+	press(&"accept", 0)
 	InputRouter.released.emit(0, &"accept")
 	var row: Array = walls.call()
-	eq(row.size(), 3, "im Ziehen legen sich drei Abschnitte")
+	eq(row.size(), 3, "A am Ende legt drei Abschnitte")
 	if row.size() == 3:
 		check(Vector2(row[1].x, row[1].z).distance_to(at + Vector2(4, 0)) < 0.01, "bündig eingerastet")
 	press(&"back", 0)
