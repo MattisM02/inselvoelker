@@ -18,6 +18,7 @@ const GRUPPEN: Array = [
 	["neudorf", "Markt und Dorf", ["markt", "brunnen", "werkstatt", "taverne"]],  # i18n: aus
 	["runde3", "Speicher, Jagd, Ziegel und Heilung", ["kornspeicher", "jaegerhuette", "ziegelei", "heilerhaus"]],  # i18n: aus
 	["runde4", "Wohnen und Dorfleben", ["bauernkate", "reihenhaus", "stadthaus", "rundhaus", "herrenhaus", "speicherhaus", "backhaus"]],  # i18n: aus
+	["runde5", "Handwerk", ["koehlerei", "imkerei", "weberei", "toepferei", "steinmetz", "saegewerk", "raeucherhaus", "gerberei", "brauerei"]],  # i18n: aus
 	["wahrzeichen", "Wahrzeichen", ["wahrzeichen_handelsliga", "wahrzeichen_bergvolk", "wahrzeichen_waldlaeufer", "wahrzeichen_seefahrerbund"]],  # i18n: aus
 ]
 const DORF: Array[String] = ["huette", "wohnhaus_mittel", "lager", "schmiede", "wachturm"]

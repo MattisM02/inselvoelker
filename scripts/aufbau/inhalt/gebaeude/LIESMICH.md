@@ -71,6 +71,15 @@ ist. `Gebaeude.rathausstufe(typ)` liest sie (Arten ohne Angabe: 1). Gruppen: `do
 | `herrenhaus` | Herrenhaus: Mittelbau, zwei Giebelflügel, Säulenvorbau, Fahne (Stufe 5) | 3,4 |
 | `speicherhaus` | Speicherhaus: hoher Warenspeicher, drei Ladeluken, Kranbalken (Stufe 2) | 2,5 |
 | `backhaus` | Backhaus mit Kuppelofen und Brottisch (Stufe 2) | 2,4 |
+| `koehlerei` | Köhlerei: rauchender Erdmeiler, Köhlerzelt, Kohlehaufen (Stufe 1) | 2,6 |
+| `imkerei` | Imkerei: Bretterhütte, Bienenstand mit Strohkörben, Blumenwiese (Stufe 1) | 2,3 |
+| `weberei` | Weberei mit Trockengerüst, Färbebottichen und Spinnrad (Stufe 2) | 2,6 |
+| `toepferei` | Töpferei: Brennofen, Werkstatt mit Drehscheibe und Krügen (Stufe 2) | 2,4 |
+| `steinmetz` | Steinmetzhütte mit Dreibein-Kran und Säulentrommeln (Stufe 2) | 2,5 |
+| `saegewerk` | Sägewerk: offener Schuppen mit Gattersäge, Bretter- und Stammstapel (Stufe 2) | 3,0 |
+| `raeucherhaus` | Räucherhaus: schmaler Bretterturm mit Dachreiter, Schinkengestell (Stufe 2) | 2,0 |
+| `gerberei` | Gerberei mit Lohgruben und Spannrahmen (Stufe 3) | 2,7 |
+| `brauerei` | Brauerei: Sudhaus mit Kupferkessel, Fassstapel, Hopfenstangen (Stufe 3) | 2,8 |
 | `wahrzeichen` | Wahrzeichen des Volks, dem die Farbe gehört | 4,0 |
 | `wahrzeichen_handelsliga` … `_seefahrerbund` | Kontor, Bergfried, Hüterbaum, Leuchtfeuer | 4,0 |
 
@@ -80,7 +89,7 @@ ist. `Gebaeude.rathausstufe(typ)` liest sie (Arten ohne Angabe: 1). Gruppen: `do
 - `g_kit.gd` – Baukasten (Kasten, Walze, Kugel, Keil, Haus mit Satteldach, Bau-Zustände; einzeln nutzbar:
   `satteldach`, `kegeldach`, `tuer`, `fenster`, `kaminkopf`; `giebelhaus` = Haus mit dem Giebel nach vorn,
   `fenster_um` = Fenster an runder oder seitlicher Wand).
-- `g_zivil.gd`, `g_militaer.gd`, `g_wahrzeichen.gd`, `g_neu.gd`, `g_runde3.gd`, `g_runde4.gd` – die Gebäude.
+- `g_zivil.gd`, `g_militaer.gd`, `g_wahrzeichen.gd`, `g_neu.gd`, `g_runde3.gd`, `g_runde4.gd`, `g_runde5.gd` – die Gebäude.
 - `demo_gebaeude.gd` + `scenes/aufbau/demo_gebaeude.tscn` – Demo, Tasten 1–9 wechseln die Ansicht, Pfeil
   links/rechts blättert durch alle.
 - Test: `godot --headless --audio-driver Dummy --path . res://tests/aufbau_gebaeude_test.tscn`
