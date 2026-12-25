@@ -996,7 +996,8 @@ func _bar() -> void:
 		elif i == bar_sel or i == bar_hover:
 			state = "focus"
 		_box("neutral", rect, state)
-		_glyph(kind, rect.position + Vector2(SLOT.x * 0.5, 31), UITheme.ASH_TEXT if locked else UITheme.GOLD_LIGHT)
+		var art := troop if kind == "waechter" and troop != "wache" else kind
+		_glyph(art, rect.position + Vector2(SLOT.x * 0.5, 31), UITheme.ASH_TEXT if locked else UITheme.GOLD_LIGHT)
 		if kind == "handel":
 			# Wie viele Nachbarn gerade etwas anbieten: kleine Marke in der Ecke (der Platz selbst bleibt, wo er ist).
 			var n := tr_offers().size()
@@ -1011,8 +1012,13 @@ func _bar() -> void:
 			var acol := UITheme.LACQUER_LINE if lack else UITheme.GOLD_LIGHT
 			if lack and i == _deny_slot and _deny > 0.0:
 				acol = acol.lerp(Color("#ffd9cc"), _deny)
-			_arm(cost_c + Vector2(-9, 0), 15.0, acol)
-			_txt(UITheme.font_bold(), cost_c + Vector2(3, 5), str(slot_arms(i)), 14, acol)
+			# Truppe mit Waffe und Rohstoff (Bogenschütze, Speerträger): Waffe links, Rohstoff rechts daneben.
+			var extra := slot_cost(i).any(func(v): return int(v) > 0)
+			var ax := -22.0 if extra else -9.0
+			_arm(cost_c + Vector2(ax, 0), 15.0, acol)
+			_txt(UITheme.font_bold(), cost_c + Vector2(ax + 12, 5), str(slot_arms(i)), 14, acol)
+			if extra:
+				_costs(cost_c + Vector2(14, 0), slot_cost(i), _deny if i == _deny_slot else 0.0)
 		else:
 			_costs(cost_c, slot_cost(i), _deny if i == _deny_slot else 0.0)
 	if pal_open:
