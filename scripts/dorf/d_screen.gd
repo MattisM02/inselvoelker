@@ -1322,6 +1322,12 @@ func _choose_prof(k: int) -> void:
 			if _cmd("upgrade", [int(b.id)]):
 				world.sync()
 				Audio.play("ui_confirm")
+		"gate":
+			# Mauer → Tor: gleich ausgerichtet an derselben Stelle; ein Weg darf hindurch.
+			if _cmd("gate", [int(b.id), hud.gate_of(b)]):
+				_deselect()
+				world.sync()
+				Audio.play("ui_confirm")
 		"tower":
 			# Mauer → Turm: der Abschnitt weicht, an seiner Stelle entsteht die Baustelle des Turms.
 			if _cmd("tower", [int(b.id), hud.tower_of(b)]):
