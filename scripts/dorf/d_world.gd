@@ -43,7 +43,7 @@ const FigTruppen = preload("res://scripts/aufbau/inhalt/figuren/fig_truppen.gd")
 const FigPosen = preload("res://scripts/aufbau/inhalt/figuren/fig_posen.gd")
 const CHIPS := {"tree": Color("#c9a877"), "rock": Color("#b9b6ae"), "clay": Color("#c58a70"), "grain": Color("#e3c87a"), "schaf": Color("#f1ead6")}
 ## Vögel über dem Dorf je Art: hoch kreisende Milane, ein Krähentrupp in Achten, flinke Schwalben über den Wiesen.
-const BIRD_FLOCKS := {"milan": 2, "kraehe": 6, "schwalbe": 8}
+const BIRD_FLOCKS := {"milan": 1, "kraehe": 1, "schwalbe": 1}
 const BIRD_SCALE := {"milan": 1.7, "kraehe": 0.95, "schwalbe": 0.7}
 const Wetter = preload("res://scripts/aufbau/inhalt/wetter/wetter.gd")
 const Look = preload("res://scripts/dorf/look.gd")
@@ -566,7 +566,7 @@ func _build_deco() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = game.seed_value + 311
 	var kinds := {"fels": "stein", "lehm": "busch", "korn": "gras", "heide": "heidekraut", "wiese": "blume", "wald": "farn"}
-	var chance := {"fels": 0.75, "lehm": 0.4, "korn": 0.9, "heide": 0.75, "wiese": 0.12, "wald": 0.07}
+	var chance := {"fels": 0.75, "lehm": 0.02, "korn": 0.9, "heide": 0.11, "wiese": 0.12, "wald": 0.07}
 	var lists := {}
 	for k in int(9000.0 * pow(game.play_r / 75.0, 2.0)):
 		var at := Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * game.play_r
@@ -674,9 +674,9 @@ func _sync_props() -> void:
 const RARE := {
 	"wald": [["pilz", 0.05], ["totholz", 0.025], ["jungbaum", 0.04]],
 	"fels": [["findling", 0.06]],
-	"heide": [["findling", 0.025]],
+	"heide": [["findling", 0.008]],
 	"wiese": [["pilz", 0.012]],
-	"lehm": [["totholz", 0.012]],
+	"lehm": [["totholz", 0.002]],
 }
 
 
