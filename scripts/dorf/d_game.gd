@@ -601,6 +601,41 @@ func _hit_wall(id: int, dmg: int) -> void:
 		event.emit("wall_broken", {"b": id, "p": int(b.p)})
 
 
+## Steinbau (mehr Lehm als Holz) nahe einer eigenen fertigen Ziegelei: geht schneller (Anteil der Bauzeit, 1 = normal).
+func stone_boost(p: int, site: Dictionary) -> float:
+	var c := cost_of(str(site.type))
+	if int(c[Res.BRICK]) <= int(c[Res.WOOD]):
+		return 1.0
+	var f := 1.0
+	for b in buildings:
+		if int(b.p) == p and bool(b.done) and btype(b).has("near") and Vector2(b.x, b.z).distance_to(Vector2(site.x, site.z)) <= float(btype(b).near):
+			f = minf(f, float((btype(b).get("boost", {}) as Dictionary).get("stone", 1.0)))
+	return f
+
+
+## Vorrat, den Räuber und Nachbarn nicht holen können (Kornspeicher: Getreide und Wolle).
+func safe_res(p: int) -> Array:
+	var out: Array = []
+	for b in buildings:
+		if int(b.p) == p and bool(b.done):
+			for k in btype(b).get("safe", []):
+				var r := Res.KEYS.find(str(k))
+				if r >= 0 and not out.has(r):
+					out.append(r)
+	return out
+
+
+## Größter Vorrat, den man stehlen kann (-1 = nichts).
+func _loot_pick(p: int) -> int:
+	var res: Array = players[p].res
+	var safe := safe_res(p)
+	var best := -1
+	for r in Res.COUNT:
+		if not safe.has(r) and (best < 0 or int(res[r]) > int(res[best])):
+			best = r
+	return best
+
+
 func cost_of(type: String) -> Array:
 	return Res.from_dict(cfg.buildings[type].get("cost", {}))
 
@@ -1211,6 +1246,7 @@ func cmd(p: int, name: String, args: Array) -> bool:
 		"build":
 			_pay(p, cost_of(str(args[0])))
 			var b := _add_building(str(args[0]), p, float(args[1]), float(args[2]), posmod(int(args[3]), 8), false)
+			b.work = maxi(1, roundi(int(b.work) * stone_boost(p, b)))
 			# Wege unter dem neuen Haus weichen.
 			for c in paths.keys():
 				if path_mid(c).distance_to(Vector2(b.x, b.z)) < float(btype(b).radius) + 0.4:
@@ -1751,6 +1787,10 @@ func _nearest_store(isl: Dictionary) -> Dictionary:
 	var best_d := 1e9
 	for b in buildings:
 		if int(b.p) == int(isl.p) and bool(b.done) and bool(btype(b).get("store", false)):
+			# Kornspeicher nehmen nur Getreide und Wolle an.
+			var only: Array = btype(b).get("store_only", [])
+			if not only.is_empty() and (int(isl.res) < 0 or not only.has(Res.KEYS[int(isl.res)])):
+				continue
 			var d := Vector2(b.x, b.z).distance_to(Vector2(isl.x, isl.z))
 			if d < best_d:
 				best_d = d
@@ -1945,8 +1985,19 @@ func work_ticks(p: int, spec: Dictionary, at := Vector2.INF) -> int:
 	if at != Vector2.INF:
 		for b in buildings:
 			if int(b.p) == p and bool(b.done) and btype(b).has("near") and at.distance_to(Vector2(b.x, b.z)) <= float(btype(b).near):
-				well = minf(well, float((btype(b).get("boost", {}) as Dictionary).get("work", 1.0)))
-	return maxi(1, roundi(float(spec.ticks) * float(f.get(str(spec.get("res", "")), 1.0)) * night * well))
+				var bo: Dictionary = btype(b).get("boost", {})
+				well = minf(well, float(bo.get("work", 1.0)) * float(bo.get(str(spec.get("res", "")), 1.0)))
+	# Jägerhütte: Mit genug Wald in der Nähe geht die Jagd schneller.
+	var wild := 1.0
+	if spec.has("wild") and at != Vector2.INF:
+		var w: Dictionary = spec.wild
+		var n := 0
+		for nd in nodes:
+			if str(nd.kind) == "tree" and int(nd.left) > 0 and at.distance_to(Vector2(nd.x, nd.z)) <= float(w.r):
+				n += 1
+		if n >= int(w.trees):
+			wild = float(w.f)
+	return maxi(1, roundi(float(spec.ticks) * float(f.get(str(spec.get("res", "")), 1.0)) * night * well * wild))
 
 
 ## Wie viel ein Bewohner auf einmal trägt.
@@ -2240,7 +2291,12 @@ func _heal(isl: Dictionary) -> void:
 	for c in camps:
 		if not bool(c.gone) and Vector2(isl.x, isl.z).distance_to(Vector2(c.x, c.z)) <= float(cfg.bandits.siege_r) + float(cfg.guard.ring) + 3.0:
 			return
-	isl.hp = mini(max_hp(isl), int(isl.hp) + int(cb.get("heal", 2)))
+	# Heilerhaus in der Nähe: schneller wieder bei Kräften.
+	var f := 1.0
+	for b in buildings:
+		if int(b.p) == int(isl.p) and bool(b.done) and btype(b).has("near") and Vector2(isl.x, isl.z).distance_to(Vector2(b.x, b.z)) <= float(btype(b).near):
+			f = maxf(f, float((btype(b).get("boost", {}) as Dictionary).get("heal", 1.0)))
+	isl.hp = mini(max_hp(isl), int(isl.hp) + roundi(float(cb.get("heal", 2)) * f))
 
 
 ## Ein Wächter (nie der Anführer) gibt auf und wird wieder ein freier Bewohner; die Waffe ist verloren.
@@ -2275,11 +2331,8 @@ func _plunder() -> void:
 			var dfn := defense(q)
 			if atk > dfn:
 				var res: Array = players[q].res
-				var best := 0
-				for r in Res.COUNT:
-					if int(res[r]) > int(res[best]):
-						best = r
-				var got := mini(int(cb.get("plunder_take", 2)), int(res[best]))
+				var best := _loot_pick(q)
+				var got := mini(int(cb.get("plunder_take", 2)), int(res[best])) if best >= 0 else 0
 				if got > 0:
 					res[best] = int(res[best]) - got
 					players[p].res[best] = int(players[p].res[best]) + got
@@ -2472,12 +2525,9 @@ func _step_camp(c: Dictionary) -> void:
 		event.emit("raid_repelled", {"camp": int(c.id), "p": tp})
 		return
 	var res: Array = players[tp].res
-	var best := 0
-	for r in Res.COUNT:
-		if int(res[r]) > int(res[best]):
-			best = r
+	var best := _loot_pick(tp)
 	var take := int(lv.grow_take) if int(c.men) > int(lv.men) else int(lv.take)
-	var got := mini(take, int(res[best]))
+	var got := mini(take, int(res[best])) if best >= 0 else 0
 	if got > 0:
 		res[best] = int(res[best]) - got
 		c.pr = best

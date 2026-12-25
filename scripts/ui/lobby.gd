@@ -1749,10 +1749,14 @@ func _build_card(i: int) -> Dictionary:
 	c.title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	c.title.custom_minimum_size.x = 60
 	head.add_child(c.title)
-	# Rechts: ✕ (Spieler oder Computer entfernen); leer bei freien Plätzen und online.
+	# Rechts: ✕ (Spieler oder Computer entfernen); leer bei freien Plätzen und online. Etwas von der rechten
+	# Kante weg: Sonst reicht er in die eingezogene Ecke und über die innere Zierlinie der Karte.
+	var x_box := MarginContainer.new()
+	x_box.add_theme_constant_override("margin_right", int(X_CORNER_CLEAR))
+	head.add_child(x_box)
 	c.remove_slot = HBoxContainer.new()
 	c.remove_slot.alignment = BoxContainer.ALIGNMENT_END
-	head.add_child(c.remove_slot)
+	x_box.add_child(c.remove_slot)
 	c.remove_state = ""
 
 	var dev_row := HBoxContainer.new()
@@ -2208,7 +2212,7 @@ func _set_remove(c: Dictionary, i: int, kind: String, act: String) -> void:
 		ch.queue_free()
 	if act != "":
 		var glyph := kind != "" and not ControllerType.touch
-		c.remove_slot.add_child(_chip(kind, &"back" if glyph else &"", "✕", _slot(i, &"x"), "nein", Vector2(CHIP_H if ControllerType.touch else 88.0, CHIP_H)))
+		c.remove_slot.add_child(_chip(kind, &"back" if glyph else &"", "✕", _slot(i, &"x"), "nein", Vector2(CHIP_H if ControllerType.touch else X_CHIP_W, CHIP_H)))
 
 
 ## Steht der Rahmen eines Geräts auf dem Computer dieser Karte?
@@ -2265,6 +2269,12 @@ func _chip_at(node: Node, pos: Vector2) -> String:
 const MINI_SHIELD := 22.0
 ## Knöpfe auf den Karten: mindestens 44 Punkte hoch (Finger), feste Größe (Text verändert sie nie).
 const CHIP_H := 44.0
+## Zusätzlicher Abstand des ✕ zur rechten Kartenkante: Ecke (14,7) + innere Zierlinie (5,3) + Luft, gemessen ab
+## dem Inhaltsrand der Karte (16 rechts, 12 oben).
+const X_CORNER_CLEAR := 14.0
+## Breite des ✕ mit Tastenbild (Controller, Tastatur); mit Finger ein Quadrat CHIP_H. Schmal genug, dass der Name
+## daneben auch in schmalen Karten ganz steht („COMPUTER“ bei 1280 × 720).
+const X_CHIP_W := 80.0
 ## Tastenbereich einer belegten Karte: zwei Knopfzeilen.
 const KEYS_H := 92.0
 ## Breite der Knöpfe auf den Karten.

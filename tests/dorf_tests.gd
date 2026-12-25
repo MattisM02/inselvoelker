@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1747,3 +1747,93 @@ func _test_troops() -> void:
 	eq(copy.checksum(), r.checksum(), "gleicher Lauf mit Truppen")
 	# Wächter ohne Art bleiben Wächter (ältere Stände).
 	eq(g.max_hp({}), int(_cfg.combat.guard_hp), "Wächter ohne Art: Werte der Wache")
+
+
+## Neue Gebäude (Runde 3): Kornspeicher (Ablage für Getreide und Wolle, Räuber holen sie nicht), Jägerhütte (langsam
+## Nahrung, schneller mit Wald), Ziegelei (Lehm schneller, Steinbauten in der Nähe schneller), Heilerhaus
+## (Truppen in der Nähe erholen sich schneller). Im Bau-Menü, Werte in dorf.json.
+func _test_new_buildings() -> void:
+	var menu: Dictionary = _cfg.build_menu
+	for t in ["kornspeicher", "heilerhaus"]:
+		check((menu.zivil as Array).has(t), "%s im Bau-Menü (zivil)" % t)
+	for t in ["jaegerhuette", "ziegelei", "acker", "pferch"]:
+		check((menu.arbeit as Array).has(t), "%s im Bau-Menü (Arbeit)" % t)
+	for t in ["kornspeicher", "jaegerhuette", "ziegelei", "heilerhaus"]:
+		check(_cfg.buildings.has(t), "%s in dorf.json" % t)
+		var total := 0
+		for v in Res.from_dict(_cfg.buildings[t].cost):
+			total += int(v)
+		check(total >= 5 and total <= 14, "%s kostet fair (%d)" % [t, total])
+	# Kornspeicher: Getreide geht dorthin, Holz nicht.
+	var g := _new()
+	var ks := _built(g, 0, "kornspeicher")
+	var isl: Dictionary = g.islanders[0]
+	isl.x = float(ks.x) + 3.0
+	isl.z = float(ks.z)
+	isl.res = Res.GRAIN
+	eq(int(g._nearest_store(isl).id), int(ks.id), "Getreide in den nahen Kornspeicher")
+	isl.res = Res.WOOD
+	check(int(g._nearest_store(isl).id) != int(ks.id), "Holz nicht in den Kornspeicher")
+	# Räuber: holen kein Getreide und keine Wolle, wenn ein Kornspeicher steht.
+	g.players[0].res = [1, 2, 30, 40, 0]
+	eq(g._loot_pick(0), Res.BRICK, "Räuber nehmen das Größte, das nicht im Kornspeicher liegt")
+	g.players[0].res = [0, 0, 30, 40, 0]
+	eq(g._loot_pick(0), Res.WOOD, "nur Gesichertes: nichts Wertvolles (Holz 0)")
+	var h := _new()
+	h.players[0].res = [1, 2, 30, 40, 0]
+	eq(h._loot_pick(0), Res.GRAIN, "ohne Kornspeicher geht das Getreide")
+	# Jägerhütte: liefert Getreide, mit Wald schneller.
+	var j := _new()
+	var hut := _built(j, 0, "jaegerhuette")
+	eq(j.slots_at("b", int(hut.id)), int(_cfg.buildings.jaegerhuette.slots), "ein Jäger")
+	var spec: Dictionary = _cfg.buildings.jaegerhuette
+	var woods := Vector2.INF
+	var open := Vector2.INF
+	for k in 400:
+		var at := Vector2(-110.0 + (k % 20) * 11.0, -110.0 + (k / 20) * 11.0)
+		var n := 0
+		for nd in j.nodes:
+			if str(nd.kind) == "tree" and at.distance_to(Vector2(nd.x, nd.z)) <= float(spec.wild.r):
+				n += 1
+		if n >= int(spec.wild.trees) and woods == Vector2.INF:
+			woods = at
+		if n == 0 and open == Vector2.INF:
+			open = at
+	if check(woods != Vector2.INF and open != Vector2.INF, "Wald und freie Fläche gefunden"):
+		check(j.work_ticks(0, spec, woods) < j.work_ticks(0, spec, open), "mit Wald geht die Jagd schneller")
+		check(j.work_ticks(0, spec, open) > j.work_ticks(0, _cfg.buildings.acker, open), "ohne Wald langsamer als ein Acker")
+	var grain := int(j.players[0].res[Res.GRAIN])
+	check(j.cmd(0, "send", ["b", int(hut.id)]), "ein Jäger geht los")
+	_run(j, 120.0)
+	check(int(j.players[0].res[Res.GRAIN]) > grain, "die Jägerhütte bringt Nahrung")
+	# Ziegelei: Steinbau in der Nähe schneller, Holzbau nicht; Lehm in der Nähe schneller.
+	var z := _new()
+	var zg := _built(z, 0, "ziegelei")
+	var near := Vector2(zg.x, zg.z) + Vector2(6, 0)
+	var stone := {"type": "steinturm", "x": near.x, "z": near.y}
+	var wood := {"type": "wachturm", "x": near.x, "z": near.y}
+	check(z.stone_boost(0, stone) < 1.0, "Steinturm nahe der Ziegelei baut schneller")
+	eq(z.stone_boost(0, wood), 1.0, "Holzturm nicht")
+	var far := {"type": "steinturm", "x": near.x + 200.0, "z": near.y}
+	eq(z.stone_boost(0, far), 1.0, "weit weg nicht")
+	check(z.work_ticks(0, _cfg.nodes.clay, near) < z.work_ticks(0, _cfg.nodes.clay, near + Vector2(200, 0)), "Lehm nahe der Ziegelei schneller")
+	eq(z.work_ticks(0, _cfg.nodes.tree, near), z.work_ticks(0, _cfg.nodes.tree, near + Vector2(200, 0)), "Holz nicht")
+	# Heilerhaus: Truppe in der Nähe erholt sich schneller.
+	var hh := _new()
+	var heal := _built(hh, 0, "heilerhaus")
+	var w := _make_guards(hh, 0, 2)
+	w[0].x = float(heal.x) + 4.0
+	w[0].z = float(heal.z)
+	w[1].x = float(heal.x) + 60.0
+	w[1].z = float(heal.z)
+	w[0].hp = 10
+	w[1].hp = 10
+	for k in 100:
+		hh.tick += 1
+		hh._heal(w[0])
+		hh._heal(w[1])
+	check(int(w[0].hp) > int(w[1].hp) and int(w[1].hp) > 10, "am Heilerhaus schneller gesund (%d gegen %d)" % [int(w[0].hp), int(w[1].hp)])
+	# Gleicher Lauf und Stand mit den neuen Gebäuden.
+	var copy := DGame.new()
+	check(copy.from_dict(_cfg, JSON.parse_string(JSON.stringify(z.to_dict()))), "Stand mit Ziegelei lädt")
+	eq(copy.checksum(), z.checksum(), "gleiche Prüfsumme")
