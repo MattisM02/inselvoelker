@@ -340,6 +340,7 @@ func _run() -> void:
 	await _wall_drag()
 	await _ghost_over_fog()
 	await _stones_under_paths()
+	await _pause_button()
 	await _building_info()
 	await _presence_card()
 	await _right_drop()
@@ -2423,3 +2424,32 @@ func _walls() -> void:
 	scr._choose_bm(hud.bm_index("brunnen"))
 	check(hud.ghost_house() and not hud.ghost_decor(), "Brunnen aus dem Bau-Panel ist ein Gebäude")
 	scr._stop_ghost()
+
+
+## Pause-Knopf (Mattis 26.12.2026: auf dem iPad gibt es kein Esc): fest rechts neben dem Wappen, groß genug für den Finger,
+## öffnet die Pause wie Esc, per Finger und per Maus; er steht in keiner Lage im Weg.
+func _pause_button() -> void:
+	await open(7)
+	var r: Rect2 = DHud.PAUSE
+	check(r.size.x >= 44.0 and r.size.y >= 44.0, "Pause-Knopf groß genug für den Finger")
+	check(Rect2(Vector2.ZERO, scr.hud.size).encloses(r), "ganz im Bild")
+	check(not r.intersects(scr.hud.map_rect().grow(5.0)) and not r.intersects(DHud.WAPPEN), "nicht unter der Karte, nicht auf dem Wappen")
+	eq(scr.hud.layout_findings(), [] as Array[String], "keine Überlappung in der festen Anordnung")
+	check(scr.hud.covers(r.get_center()), "der Knopf deckt den Boden darunter ab")
+	await _tap(r.get_center())
+	check(scr.pause_menu != null, "Tippen auf den Pause-Knopf öffnet die Pause")
+	var tick: int = scr.game.tick
+	for k in 10:
+		scr._process(0.1)
+	eq(scr.game.tick, tick, "die Uhr steht")
+	scr.close_pause()
+	await frames(2)
+	check(scr.pause_menu == null, "Weiter schließt sie")
+	InputRouter.set_touch_mode(false)
+	_mouse_ev(r.get_center())
+	_mouse_ev(r.get_center(), MOUSE_BUTTON_LEFT, true)
+	_mouse_ev(r.get_center(), MOUSE_BUTTON_LEFT, false)
+	await frames(2)
+	check(scr.pause_menu != null, "ein Mausklick öffnet sie auch")
+	scr.close_pause()
+	await frames(2)
