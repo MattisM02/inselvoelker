@@ -614,6 +614,10 @@ uniform float origin = -170.0;
 uniform float span = 340.0;
 uniform float zeit = 0.0;
 uniform vec4 tone : source_color = vec4(0.92, 0.93, 0.94, 1.0);
+// Schleier über Erkundetem, das gerade niemand sieht: kühler, halb durchsichtig.
+uniform vec4 veil_tone : source_color = vec4(0.72, 0.75, 0.80, 1.0);
+uniform float veil = 0.22;
+uniform vec2 texel = vec2(0.0118, 0.0118);
 varying vec3 wpos;
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -621,16 +625,25 @@ void vertex() {
 }
 void fragment() {
 	vec2 uv = (wpos.xz - origin) / span;
-	float open = texture(fog, uv).r;
+	// Weiche Kante: neun Proben um den Punkt (R: erkundet, G: in Sicht).
+	vec2 o = texel;
+	vec2 s = texture(fog, uv).rg * 0.25;
+	s += (texture(fog, uv + vec2(o.x, 0.0)).rg + texture(fog, uv - vec2(o.x, 0.0)).rg
+		+ texture(fog, uv + vec2(0.0, o.y)).rg + texture(fog, uv - vec2(0.0, o.y)).rg) * 0.125;
+	s += (texture(fog, uv + o).rg + texture(fog, uv - o).rg
+		+ texture(fog, uv + vec2(o.x, -o.y)).rg + texture(fog, uv + vec2(-o.x, o.y)).rg) * 0.0625;
 	float n = sin(wpos.x * 0.31 + zeit * 0.2) * sin(wpos.z * 0.27 - zeit * 0.17) * 0.5 + 0.5;
-	float a = smoothstep(0.3, 0.7, 1.0 - open + (n - 0.5) * 0.3);
-	if (a < 0.03) {
+	float a = smoothstep(0.25, 0.75, 1.0 - s.r + (n - 0.5) * 0.3);
+	float v = (1.0 - smoothstep(0.15, 0.85, s.g)) * smoothstep(0.3, 0.7, s.r) * veil;
+	float alpha = max(a, v);
+	if (alpha < 0.03) {
 		discard;
 	}
-	ALBEDO = mix(tone.rgb * 0.86, tone.rgb, n);
+	vec3 cloud = mix(tone.rgb * 0.86, tone.rgb, n);
+	ALBEDO = mix(veil_tone.rgb, cloud, clamp(a / max(alpha, 0.001), 0.0, 1.0));
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
-	ALPHA = a;
+	ALPHA = alpha;
 }
 """
 
@@ -641,7 +654,7 @@ func _build_fog() -> void:
 	var n := game.fog_n
 	if n <= 0:
 		return
-	_fog_img = Image.create(n, n, false, Image.FORMAT_L8)
+	_fog_img = Image.create(n, n, false, Image.FORMAT_RG8)
 	_fog_img.fill(Color.BLACK)
 	_fog_tex = ImageTexture.create_from_image(_fog_img)
 	_fog_mat = ShaderMaterial.new()
@@ -651,6 +664,7 @@ func _build_fog() -> void:
 	_fog_mat.set_shader_parameter("fog", _fog_tex)
 	_fog_mat.set_shader_parameter("origin", -game.half)
 	_fog_mat.set_shader_parameter("span", game.fog_n * DGame.FOG_CELL)
+	_fog_mat.set_shader_parameter("texel", Vector2.ONE / float(n))
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var c := DGame.FOG_CELL
@@ -693,21 +707,44 @@ func _update_fog() -> void:
 	var revs: Array = []
 	for p in fog_for:
 		revs.append(int(game.seen_rev[p]) if p >= 0 and p < game.seen_rev.size() else -1)
+	# Was in Sicht ist, ändert sich mit jedem Schritt: etwa dreimal je Sekunde neu (nur Anzeige).
+	revs.append(game.tick / 3)
 	if revs == _fog_seen:
 		return
 	_fog_seen = revs
 	var n := game.fog_n
 	var data := PackedByteArray()
-	data.resize(n * n)
+	data.resize(n * n * 2)
 	for p in fog_for:
 		if p < 0 or p >= game.seen.size():
 			continue
 		var a: PackedByteArray = game.seen[p]
 		for k in a.size():
 			if a[k] != 0:
-				data[k] = 255
-	_fog_img.set_data(n, n, false, Image.FORMAT_L8, data)
+				data[k * 2] = 255
+		for spot in game.sight_spots(p):
+			_mark_sight(data, n, spot[0], float(spot[1]))
+	_fog_img.set_data(n, n, false, Image.FORMAT_RG8, data)
 	_fog_tex.update(_fog_img)
+
+
+func _mark_sight(data: PackedByteArray, n: int, at: Vector2, r: float) -> void:
+	var lo := game.fog_cell(at.x - r, at.y - r)
+	var hi := game.fog_cell(at.x + r, at.y + r)
+	var c := DGame.FOG_CELL
+	for j in range(lo.y, hi.y + 1):
+		for i in range(lo.x, hi.x + 1):
+			var mid := Vector2(-game.half + (i + 0.5) * c, -game.half + (j + 0.5) * c)
+			if mid.distance_to(at) <= r + c * 0.5:
+				data[(j * n + i) * 2 + 1] = 255
+
+
+## Sieht das Volk p die Stelle gerade (nicht nur erkundet)? Nur Anzeige.
+func in_sight(p: int, x: float, z: float) -> bool:
+	for spot in game.sight_spots(p):
+		if (spot[0] as Vector2).distance_to(Vector2(x, z)) <= float(spot[1]):
+			return true
+	return false
 
 
 ## Ist die Stelle für die Menschen an diesem Bildschirm schon erkundet?
