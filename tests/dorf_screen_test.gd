@@ -333,6 +333,8 @@ func _run() -> void:
 	await _military()
 	await _profile()
 	await _units()
+	await _ghost_over_fog()
+	await _stones_under_paths()
 	await _building_info()
 	await _right_drop()
 	await _walls()
@@ -678,8 +680,10 @@ func _living_world() -> void:
 		kinds[w.leben.art_von(id)] = true
 	check(kinds.has("huhn") and kinds.has("hahn"), "am fertigen Acker picken Hühner")
 	# Ein Gebäude über Beiwerk: das Teil verschwindet.
-	if not w.props.is_empty():
-		var pr: Dictionary = w.props[0]
+	var open_props: Array = w.props.filter(func(q): return not bool(q.get("veiled", false)))
+	if not open_props.is_empty():
+		# Ein Teil auf erkundetem Boden (im Nebel ist es ohnehin verborgen).
+		var pr: Dictionary = open_props[0]
 		var fake := {"id": 99999, "type": "huette", "x": pr.at.x, "z": pr.at.y, "p": 0, "done": false}
 		g.buildings.append(fake)
 		w._sync_props()
@@ -1392,6 +1396,75 @@ func _right_drop() -> void:
 	rclick(hud.bar_rect(0).get_center())
 	check(not hud.bm_open, "ohne Bauteil: Rechtsklick schließt das Panel wie Zurück")
 	scr._mouse = false
+
+
+## Der Bau-Geist liegt nie unter dem Nebel (Mattis 25.12.2026): nach dem Nebelnetz gezeichnet, ohne Tiefentest.
+func _ghost_over_fog() -> void:
+	await open(7)
+	var w = scr.world
+	check(w._ghost_mat.render_priority > w._fog_mat.render_priority, "Geist nach dem Nebel gezeichnet")
+	check(w._ghost_mat.no_depth_test, "Geist ohne Tiefentest")
+	check((w._ghost_ring.material_override as StandardMaterial3D).render_priority > w._fog_mat.render_priority, "Ring ebenso")
+	# Bäume ragen nicht aus dem Nebel: Kulisse und Quellen im nie gesehenen Land sind verborgen, im erkundeten sichtbar.
+	var g: DGame = scr.game
+	var hidden := 0
+	var wrong := 0
+	for e in w._veil:
+		var wait: PackedInt32Array = e.wait
+		for k in (e.xf as Array).size():
+			if int(e.cell[k]) < 0:
+				continue
+			var o: Vector3 = (e.xf[k] as Transform3D).origin
+			var shown: bool = not wait.has(k)
+			if g.explored(0, o.x, o.z) != shown:
+				wrong += 1
+			if not shown:
+				hidden += 1
+	check(hidden > 100, "Kulisse im Nebel verborgen (%d)" % hidden)
+	for pr in w.props:
+		var at: Vector2 = pr.at
+		if not g.explored(0, at.x, at.y):
+			check(not (pr.node as MeshInstance3D).visible, "Fundstück im Nebel verborgen")
+			break
+	eq(wrong, 0, "verborgen genau im nie gesehenen Land")
+	var trees_hidden := 0
+	var trees_wrong := 0
+	for nd in g.nodes:
+		if str(nd.kind) == "tree":
+			var dark := not g.explored(0, float(nd.x), float(nd.z))
+			if dark:
+				trees_hidden += 1
+			if dark != w._node_veiled.has(int(nd.id)):
+				trees_wrong += 1
+	check(trees_hidden > 0, "es gibt Bäume im Nebel (%d)" % trees_hidden)
+	eq(trees_wrong, 0, "Bäume genau im nie gesehenen Land verborgen")
+
+
+## Steine und Bewuchs unter einem Weg verschwinden und kommen zurück, wenn der Weg weicht (Mattis 25.12.2026).
+func _stones_under_paths() -> void:
+	await open(7)
+	var w = scr.world
+	var g: DGame = scr.game
+	g.players[0].res = [999, 999, 999, 999, 999]
+	var hit := {}
+	for e in w._veil:
+		for k in (e.xf as Array).size():
+			if int(e.cell[k]) < 0 or (e.wait as PackedInt32Array).has(k):
+				continue
+			var o: Vector3 = (e.xf[k] as Transform3D).origin
+			var c := g.path_cell(o.x, o.z)
+			if hit.is_empty() and g.why_not_path(0, "pflaster", c.x, c.y) == "":
+				hit = {"e": e, "k": k, "c": c}
+	check(not hit.is_empty(), "ein Stück Bewuchs auf erkundetem, bepflasterbarem Boden")
+	if hit.is_empty():
+		return
+	g.cmd(0, "path", ["pflaster", hit.c.x, hit.c.y])
+	w.sync()
+	eq(int(hit.e.cov[hit.k]), 1, "unter dem Weg verborgen")
+	g.cmd(0, "raze", ["w", hit.c.x, hit.c.y])
+	w.sync()
+	eq(int(hit.e.cov[hit.k]), 0, "Weg weg: wieder da")
+	eq(w.RARE.fels.size(), 0, "im Felsland keine Zier-Findlinge (große Brocken sind abbaubar)")
 
 
 ## Zweck je Gebäude (Mattis 25.12.2026): Jedes baubare Gebäude hat einen Satz in dorf.json; das Bau-Panel zeigt ihn in

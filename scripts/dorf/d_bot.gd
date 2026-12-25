@@ -294,7 +294,8 @@ func _spot(type: String) -> Vector2:
 				var at := center + Vector2.from_angle(a) * r
 				if meadow_only and game.biome_at(at.x, at.y) != "wiese":
 					continue
-				if game.why_not_place(player, type, at.x, at.y, false) == "" and _roomy(type, at):
+				# Nur auf schon gesehenem Land (wie für Menschen: Unerkundetes ist unbebaubar).
+				if game.explored(player, at.x, at.y) and game.why_not_place(player, type, at.x, at.y, false) == "" and _roomy(type, at):
 					return at
 	return Vector2(1e6, 1e6)
 
