@@ -381,14 +381,33 @@ func _animations() -> void:
 	check(w._fig.values().any(func(f): return int(f.nr) == FigPosen.AXT), "die Figur aus der Bibliothek holzt (die Axt steckt im Mesh)")
 	check(w._bodies[0].visible_instance_count >= 1, "Insulaner sind zu sehen")
 	check(w._shaken.has(int(tree.id)), "der Baum zittert unter der Axt")
-	eq(w._birds.visible_instance_count, w.BIRDS, "Vögel kreisen")
+	var flock := 0
+	for kind in w.BIRD_FLOCKS:
+		flock += int(w.BIRD_FLOCKS[kind])
+	eq(w.bird_count(), flock, "Vögel kreisen")
+	check(w.BIRD_FLOCKS.size() >= 3, "mehrere Vogelarten")
+	for kind in w._birds:
+		var bm: MultiMesh = w._birds[kind]
+		# Im GLES3-Pfad (Web) wird die Vertexfarbe mit der Instanzfarbe malgenommen: ohne sie wären die Vögel schwarz.
+		check(bm.use_colors, "%s: mit Instanzfarbe (im Web nicht schwarz)" % kind)
+	var p0: Vector3 = w.bird_at(w._bird_paths[0], 1.0)
+	check(p0.distance_to(w.bird_at(w._bird_paths[0], 1.0)) < 0.0001, "Flugbahn fest (gleiche Zeit, gleicher Ort)")
+	check(p0.distance_to(w.bird_at(w._bird_paths[0], 3.0)) > 0.1, "die Vögel fliegen weiter")
+	# Tiere je Landschaft: am Teich Wasservögel, in der Lehmgrube Arten aus der Bibliothek.
+	var arten := {}
+	for id in w.leben.ids():
+		arten[str(w.leben.art_von(id))] = true
+	if w.game.patches.any(func(pt): return str(pt.kind) == "teich"):
+		check(arten.has("ente") or arten.has("gans"), "am Teich schwimmen Enten oder Gänse")
+	if w.game.patches.any(func(pt): return str(pt.kind) == "lehm"):
+		check(arten.has("kaninchen") or arten.has("wiesel") or arten.has("igel"), "in der Lehmgrube leben Tiere")
 	var BiMesh = load("res://scripts/aufbau/inhalt/biome/bi_mesh.gd")
 	var BiProps = load("res://scripts/aufbau/inhalt/biome/bi_props.gd")
 	eq(BiMesh.wind(), 1.0, "Bäume wiegen sich")
 	w.reduced = true
 	w.update(1.0, 0.05, true)
 	check(w._shaken.is_empty(), "Bewegung reduzieren: der Baum steht still")
-	eq(w._birds.visible_instance_count, 0, "Bewegung reduzieren: keine Vögel")
+	eq(w.bird_count(), 0, "Bewegung reduzieren: keine Vögel")
 	eq(BiMesh.wind(), 0.0, "Bewegung reduzieren: kein Wind")
 	# Abbau-Stufen aus der Biom-Bibliothek: voll, ab der Hälfte halb (der Baum liegt), am Ende leer (Stumpf).
 	eq(w.node_stage(tree), BiProps.VOLL, "frischer Baum: voll")
