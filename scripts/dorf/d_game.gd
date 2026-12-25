@@ -1427,7 +1427,7 @@ func _add_islander(p: int, hall: Dictionary) -> Dictionary:
 	var spot := _wait_spot(hall, k)
 	var isl := {"id": k, "p": p, "x": spot.x, "z": spot.y, "task": "idle", "tk": "", "t": -1, "st": "idle",
 		"res": -1, "n": 0, "w": 0, "quit": false, "hx": spot.x, "hz": spot.y, "hero": false,
-		"post": false, "px": 0.0, "pz": 0.0}
+		"post": false, "px": 0.0, "pz": 0.0, "hp": max_hp({})}
 	_next_i += 1
 	islanders.append(isl)
 	return isl
@@ -1543,6 +1543,7 @@ func _step_islander(isl: Dictionary) -> void:
 				spot = here if j == 0 else here + (RING[(j * 5) % RING.size()] as Vector2) * (1.6 + 1.4 * float(j / RING.size()))
 			var far := _move(isl, spot, -1)
 			isl.st = "go" if far > 0.15 else "idle"
+			_heal(isl)
 		"build":
 			var b := building(int(isl.t))
 			if b.is_empty() or bool(b.done):
@@ -2153,12 +2154,56 @@ func _power(squad: Array, art: String) -> int:
 	return n
 
 
+## Lebenspunkte einer Einheit (combat.guard_hp; der Anführer verliert keine).
+func max_hp(_isl: Dictionary) -> int:
+	return maxi(1, int(_combat().get("guard_hp", 100)))
+
+
+## Räuber, die noch kämpfen: Ein angeschlagenes Lager schlägt schwächer zurück.
+func camp_fighters(c: Dictionary) -> int:
+	var per := maxi(1, int(cfg.bandits.hp_per_man))
+	return clampi(ceili(float(c.hp) / per), 1, int(c.men))
+
+
+## Gegenschlag des Lagers: trifft den angeschlagensten Wächter der Gruppe (nie den Anführer). Panzerung des Anführers
+## mildert den Schlag; fällt die Lebenskraft auf null, gibt der Wächter auf und die Waffe ist verloren.
+func _strike_back(c: Dictionary, p: int, squad: Array) -> void:
+	var target := {}
+	for isl in squad:
+		if bool(isl.get("hero", false)):
+			continue
+		if target.is_empty() or int(isl.hp) < int(target.hp) or (int(isl.hp) == int(target.hp) and int(isl.id) < int(target.id)):
+			target = isl
+	if target.is_empty():
+		return
+	var cb := _combat()
+	var base := float(cb.get("guard", 10))
+	var armor := float(_power([target], "panzerung")) / base
+	var dmg := maxi(1, roundi(camp_fighters(c) * float(cb.get("bandit_hit", 12)) / maxf(1.0, armor)))
+	target.hp = int(target.hp) - dmg
+	event.emit("guard_hit", {"p": p, "isl": int(target.id), "n": dmg})
+	if int(target.hp) <= 0:
+		_lose_guard(p, [target])
+
+
+## Wächter außerhalb des Kampfs kommen langsam wieder zu Kräften.
+func _heal(isl: Dictionary) -> void:
+	var cb := _combat()
+	if int(isl.hp) >= max_hp(isl) or tick % maxi(1, int(cb.get("heal_every", 20))) != 0:
+		return
+	for c in camps:
+		if not bool(c.gone) and Vector2(isl.x, isl.z).distance_to(Vector2(c.x, c.z)) <= float(cfg.bandits.siege_r) + float(cfg.guard.ring) + 3.0:
+			return
+	isl.hp = mini(max_hp(isl), int(isl.hp) + int(cb.get("heal", 2)))
+
+
 ## Ein Wächter (nie der Anführer) gibt auf und wird wieder ein freier Bewohner; die Waffe ist verloren.
 func _lose_guard(p: int, squad: Array) -> void:
 	for k in range(squad.size() - 1, -1, -1):
 		var isl: Dictionary = squad[k]
 		if not bool(isl.get("hero", false)):
 			_idle(isl)
+			isl.hp = max_hp(isl)
 			event.emit("guard_lost", {"p": p, "isl": int(isl.id)})
 			return
 
@@ -2331,12 +2376,12 @@ func _step_camp(c: Dictionary) -> void:
 		if int(c.hp) <= 0:
 			_clear_camp(c, siege)
 			return
-		# Die Räuber wehren sich: Sind sie stärker als die Verteidigung der Belagerer, fällt ein Wächter zurück.
-		if tick % int(_combat().get("strike_every", 50)) == 0:
+		# Die Räuber wehren sich: Jeder Gegenschlag kostet einen Wächter Lebenskraft, bis er aufgibt.
+		if tick % int(_combat().get("strike_every", 40)) == 0:
 			for p in players.size():
 				var squad := _siege_squad(c, p)
-				if not squad.is_empty() and int(c.men) * int(_combat().get("guard", 10)) > _power(squad, "panzerung"):
-					_lose_guard(p, squad)
+				if not squad.is_empty():
+					_strike_back(c, p, squad)
 	if int(c.pt) < 0:
 		if total == 0 and tick >= int(c.next):
 			var p := _raid_target(c)
@@ -2461,7 +2506,7 @@ func checksum() -> int:
 	for i in islanders:
 		a.append_array([int(i.id), int(i.p), str(i.task).hash(), str(i.tk).hash(), int(i.t), str(i.st).hash(), int(i.res), int(i.n),
 			int(i.w), roundi(float(i.x) * 1000.0), roundi(float(i.z) * 1000.0), int(bool(i.get("post", false))),
-			roundi(float(i.get("px", 0.0)) * 1000.0), roundi(float(i.get("pz", 0.0)) * 1000.0)])
+			roundi(float(i.get("px", 0.0)) * 1000.0), roundi(float(i.get("pz", 0.0)) * 1000.0), int(i.get("hp", 0))])
 	return hash(a)
 
 func to_dict() -> Dictionary:
@@ -2541,6 +2586,7 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 			"t": t, "st": str(i.st), "res": clampi(int(i.res), -1, Res.COUNT - 1), "n": int(i.n), "w": int(i.w),
 			"quit": bool(i.quit), "hx": float(i.hx), "hz": float(i.hz), "hero": bool(i.get("hero", false)),
 			"post": bool(i.get("post", false)), "px": float(i.get("px", 0.0)), "pz": float(i.get("pz", 0.0))})
+		islanders[-1].hp = clampi(int(i.get("hp", max_hp(islanders[-1]))), 1, max_hp(islanders[-1]))
 	_next_b = int(d.get("next_b", buildings.size()))
 	_next_i = int(d.get("next_i", islanders.size()))
 	# Schmuck und Wege (fehlen in älteren Ständen).
