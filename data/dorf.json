@@ -52,7 +52,7 @@
     },
     "schaf": {
       "res": "wool",
-      "amount": 10,
+      "amount": 20,
       "slots": 1,
       "ticks": 24,
       "radius": 0.6
