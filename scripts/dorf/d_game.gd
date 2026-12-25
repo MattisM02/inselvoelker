@@ -2160,10 +2160,15 @@ func sight_spots(p: int) -> Array:
 	for isl in islanders:
 		if int(isl.p) == p:
 			out.append([Vector2(isl.x, isl.z), sight_of(isl)])
-	var extra := float((cfg.get("fog", {}) as Dictionary).get("building", 8.0))
+	# Das eigene Dorf liegt nie im Nebel: Jedes Gebäude (auch eine Baustelle) hält einen weiten Umkreis offen, der
+	# Dorfplatz die ganze Lichtung. Nebel bleibt so nur über der Wildnis.
+	var f: Dictionary = cfg.get("fog", {})
+	var extra := float(f.get("building", 8.0))
 	for b in buildings:
 		if int(b.p) == p:
 			var rr := float(btype(b).radius) + extra
+			if str(b.type) == "dorfplatz":
+				rr = maxf(rr, float(f.get("hall", 0.0)))
 			if bool(b.done):
 				rr = maxf(rr, float(btype(b).get("sight", 0.0)))
 			out.append([Vector2(b.x, b.z), rr])
