@@ -60,8 +60,23 @@ const PATH_CELL := 4.0
 const TierLeben = preload("res://scripts/aufbau/inhalt/tiere/tier_leben.gd")
 const TierArt = preload("res://scripts/aufbau/inhalt/tiere/tier_art.gd")
 const WILD_SPOTS := 9
+## Die scherbaren Schafe der Heide (Quellen für Wolle) in den Arten der Tier-Bibliothek, gewählt nach der Variante
+## der Quelle: meist Schaf, dazu Heidschnucke, Widder und Lamm. Alle zahm; geschoren zeigt die Biom-Bibliothek.
+const SHEEP_KEYS: Array = ["schaf", "heidschnucke", "schaf", "widder", "schaf", "lamm", "heidschnucke"]
+## Je Hofgebäude seine Tiere: [Art, Anzahl, als Rudel, Abstand vom Rand].
+const FARM_ANIMALS := {
+	"acker": [["huhn", 4, true, 3.0], ["hahn", 1, false, 1.5]],
+	"pferch": [["schaf", 2, true, 1.5], ["lamm", 1, false, 1.5], ["esel", 1, false, 2.0], ["hund", 1, false, 1.0]],
+	"dorfplatz": [["schwein", 2, true, 3.0], ["katze", 1, false, 1.5]],
+	"kornspeicher": [["taube", 4, true, 2.0], ["katze", 1, false, 1.0]],
+	"taverne": [["pferd", 1, false, 2.0], ["gans", 2, true, 2.5]],
+	"jaegerhuette": [["hund", 1, false, 1.2]],
+}
 var leben
 var _farm := {}
+## Quelle (Schaf) -> Tier im Leben; solange sie geschoren ist, steht dort das Schaf der Biom-Bibliothek.
+var _sheep_life := {}
+var _sheep_held := {}
 var _stock := {}
 var _paths: Node3D
 var _decor := {}
@@ -429,8 +444,33 @@ func _node_set(id: int, stage: int, xf: Transform3D) -> void:
 func _show_stage(nd: Dictionary, stage: int) -> void:
 	var id := int(nd.id)
 	_stage[id] = stage
+	# Ein Schaf mit Wolle lebt in der Tier-Bibliothek; nur geschoren zeigt es die Biom-Bibliothek.
+	var alive := str(nd.kind) == "schaf" and stage != BiProps.LEER
 	for k in BiProps.STUFEN:
-		_node_set(id, k, _node_xf(nd) if k == stage else HIDDEN)
+		_node_set(id, k, _node_xf(nd) if k == stage and not alive else HIDDEN)
+	if str(nd.kind) == "schaf":
+		_sheep_look(nd)
+
+
+func sheep_key(nd: Dictionary) -> String:
+	return str(SHEEP_KEYS[int(nd["var"]) % SHEEP_KEYS.size()])
+
+
+## Bringt das lebende Schaf einer Quelle auf ihren Stand: mit Wolle da, geschoren fort.
+func _sheep_look(nd: Dictionary) -> void:
+	if leben == null:
+		return
+	var id := int(nd.id)
+	var want := int(_stage.get(id, BiProps.VOLL)) != BiProps.LEER
+	if want and not _sheep_life.has(id):
+		var xf := _node_xf(nd)
+		var lid: int = leben.tier(sheep_key(nd), xf.origin, 1.2)
+		leben.setze(lid, xf.origin, (int(nd["var"]) % 628) * 0.01)
+		_sheep_life[id] = lid
+	elif not want and _sheep_life.has(id):
+		leben.entferne(int(_sheep_life[id]))
+		_sheep_life.erase(id)
+		_sheep_held.erase(id)
 
 
 ## Alle Quellen auf den Stand des Regelkerns bringen (Start, Laden, nach Ereignissen).
@@ -1171,13 +1211,25 @@ func _shake_trees(shake: Dictionary) -> void:
 		_node_set(int(id), BiProps.VOLL, xf)
 
 
-## Wilde Schafe grasen: Sie drehen sich langsam und rücken ein Stück vor und zurück. Wer geschoren wird, hält still.
+## Wilde Schafe grasen: Die lebenden äsen in ihrem kleinen Revier (Tier-Bibliothek); wer geschoren wird, steht still an
+## seinem Platz. Geschorene drehen sich langsam und rücken ein Stück vor und zurück.
 func _graze() -> void:
+	for sid in _sheep_life:
+		var nd: Dictionary = game.nodes[int(sid)]
+		var lid := int(_sheep_life[sid])
+		var busy := game.workers_at("n", int(sid)) > 0
+		if busy and not _sheep_held.has(sid):
+			leben.setze(lid, _node_xf(nd).origin)
+			leben.spiele(lid, "stehen")
+			_sheep_held[sid] = true
+		elif not busy and _sheep_held.has(sid):
+			leben.frei(lid)
+			_sheep_held.erase(sid)
 	if reduced:
 		return
 	for k in _sheep.size():
 		var nd: Dictionary = game.nodes[int(_sheep[k])]
-		if game.workers_at("n", int(nd.id)) > 0:
+		if _sheep_life.has(int(nd.id)) or game.workers_at("n", int(nd.id)) > 0:
 			continue
 		var xf := _node_xf(nd)
 		var t := _clock * 0.22 + int(nd["var"]) * 0.01
@@ -1790,7 +1842,10 @@ func _build_animals() -> void:
 		var kind := str(pt.kind)
 		var mid := Vector3(pt.x, 0.0, pt.z)
 		if kind in ["fels", "korn", "heide", "wiese"]:
-			leben.besiedle(kind, mid, float(pt.r) * 0.8, 0.7)
+			for lid in leben.besiedle(kind, mid, float(pt.r) * 0.8, 0.7):
+				# Schafe auf der Heide sind die scherbaren Quellen (unten); keine zweite Herde, die man nicht scheren kann.
+				if str(leben.art_von(lid)) in SHEEP_KEYS:
+					leben.entferne(lid)
 		elif kind == "teich":
 			leben.besiedle("teich", mid, float(pt.r) + 2.5, 0.8)
 		elif kind == "lehm":
@@ -1810,6 +1865,9 @@ func _build_animals() -> void:
 		if game.biome_at(at.x, at.y) == "wald":
 			leben.besiedle("wald", Vector3(at.x, 0.0, at.y), 12.0, 0.6)
 			placed += 1
+	# Die scherbaren Schafe der Heide.
+	for sid in _sheep:
+		_sheep_look(game.nodes[int(sid)])
 
 
 ## Hoftiere ziehen ein, sobald Acker oder Pferch stehen.
@@ -1818,15 +1876,22 @@ func _sync_farm() -> void:
 		var id := int(b.id)
 		if _farm.has(id) or not bool(b.done):
 			continue
+		if not FARM_ANIMALS.has(str(b.type)):
+			continue
 		var at := Vector3(b.x, 0.0, b.z)
 		var r := float(game.btype(b).radius)
-		match str(b.type):
-			"acker":
-				_farm[id] = leben.rudel("huhn", at, r + 3.0, 4) + [leben.tier("hahn", at + Vector3(r + 1.5, 0, 0), r + 3.0)]
-			"pferch":
-				_farm[id] = [leben.tier("esel", at + Vector3(r + 2.0, 0, 1.0), r + 4.0)]
-			"dorfplatz":
-				_farm[id] = leben.rudel("schwein", at + Vector3(-r - 3.0, 0, 2.0), 3.0, 2)
+		var ids: Array = []
+		var k := 0
+		# Jede Art auf ihrer Seite des Hauses (fester Winkel, gleiche Lage bei allen).
+		for e in FARM_ANIMALS[str(b.type)]:
+			var side := Vector3.FORWARD.rotated(Vector3.UP, k * 2.4 + id * 0.7) * (r + float(e[3]))
+			if e[2]:
+				ids.append_array(leben.rudel(str(e[0]), at + side, 3.0, int(e[1])))
+			else:
+				for n in int(e[1]):
+					ids.append(leben.tier(str(e[0]), at + side + Vector3(n * 0.8, 0, 0), r + 3.0))
+			k += 1
+		_farm[id] = ids
 
 
 func _sync_buildings() -> void:

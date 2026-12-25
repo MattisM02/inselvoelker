@@ -413,6 +413,28 @@ func _animations() -> void:
 		check(arten.has("ente") or arten.has("gans"), "am Teich schwimmen Enten oder Gänse")
 	if w.game.patches.any(func(pt): return str(pt.kind) == "lehm"):
 		check(arten.has("kaninchen") or arten.has("wiesel") or arten.has("igel"), "in der Lehmgrube leben Tiere")
+	# Die scherbaren Schafe sind Tiere der Bibliothek (Schaf, Heidschnucke, Widder, Lamm), je Quelle genau eins.
+	var sheep_n := 0
+	for id in w.leben.ids():
+		if str(w.leben.art_von(id)) in w.SHEEP_KEYS:
+			sheep_n += 1
+	eq(sheep_n, w._sheep.size(), "je Schaf-Quelle ein lebendes Schaf, keine zweite Herde")
+	if not w._sheep.is_empty():
+		var sid: int = w._sheep[0]
+		var nd: Dictionary = w.game.nodes[sid]
+		eq(str(w.leben.art_von(int(w._sheep_life[sid]))), w.sheep_key(nd), "Art nach der Variante der Quelle")
+		check(w.leben.ort(int(w._sheep_life[sid])).distance_to(Vector3(nd.x, w.leben.ort(int(w._sheep_life[sid])).y, nd.z)) < 2.0, "das Schaf steht an seiner Quelle")
+		var keys := {}
+		for s in w._sheep:
+			keys[w.sheep_key(w.game.nodes[s])] = true
+		check(w._sheep.size() < 6 or keys.size() >= 2, "verschiedene Schafe auf der Heide (%s)" % str(keys.keys()))
+		var left := int(nd.left)
+		nd.left = 0
+		w._refresh_nodes()
+		check(not w._sheep_life.has(sid), "geschoren: das Schaf der Biom-Bibliothek steht dort")
+		nd.left = left
+		w._refresh_nodes()
+		check(w._sheep_life.has(sid), "mit Wolle wieder lebendig")
 	var BiMesh = load("res://scripts/aufbau/inhalt/biome/bi_mesh.gd")
 	var BiProps = load("res://scripts/aufbau/inhalt/biome/bi_props.gd")
 	eq(BiMesh.wind(), 1.0, "Bäume wiegen sich")
