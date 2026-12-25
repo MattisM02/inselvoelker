@@ -15,7 +15,7 @@ static func dorfplatz(b: Kit) -> void:
 		b.kasten(Vector3(0.14, 1.5, 1.16), sx * 0.52, 5.2, 0, b.s.holz)
 	b.kasten(Vector3(0.5, 0.6, 1.14), 0, 5.35, 0, Kit.DUNKEL)
 	b.kugel(0.2, 0, 5.3, 0.5, Kit.GOLD, Vector3(1, 1.1, 1), 5, 2)
-	b.walze(0.0, 1.05, 1.4, 0, 6.65, 0, b.s.dach2, 4, Vector3(0, PI * 0.25, 0))
+	b.kegeldach(1.05, 1.4, 0, 6.65, 0, b.s.dach2, 4, Vector3(0, PI * 0.25, 0))
 	b.fahne(0, 7.2, 0)
 	b.deko = true
 	b.kiste(-2.2, 2.0, 0.7, 0.0, 0.3)
@@ -56,17 +56,20 @@ static func wohnhaus_gross(b: Kit) -> void:
 		# Geschossband und Fenster unten.
 		b.kasten(Vector3(4.6, 0.16, 3.2), 0, 2.1, 0, b.s.holz)
 		for fx in [-1.6, 1.6]:
-			b.kasten(Vector3(0.66, 0.7, 0.08), fx, 1.3, 1.52, b.s.holz)
-			b.kasten(Vector3(0.5, 0.54, 0.1), fx, 1.3, 1.52, Kit.FENSTER)
+			b.fenster(fx, 1.3, 1.52, 1.0, true)
+		b.fenster(1.6, 1.3, -1.52, -1.0, false)
 		b.kasten(Vector3(0.48, 2.2, 0.48), -1.6, 5.3, -0.7, b.s.stein.darkened(0.14))
+		b.kaminkopf(-1.6, 6.4, -0.7)
 	# Quergiebel: Vorbau mit eigenem Dach, First nach vorn.
 	b.auf(Kit.at(0, 0, 1.4, Vector3(0, PI * 0.5, 0)))
 	b.haus(1.0, 1.7, 3.4, 1.1, {"sockel": 0.3, "tuer": null, "ueber": 0.2, "dach": b.s.dach2})
 	b.zu()
 	if b.fertig():
-		b.kasten(Vector3(1.05, 1.85, 0.1), 0, 1.2, 1.93, b.s.holz)
-		b.kasten(Vector3(0.85, 1.7, 0.14), 0, 1.15, 1.93, b.s.holz.darkened(0.28))
+		b.tuer(0, 0.3, 1.93, 0.85, 1.7, 3.7)
+		b.kasten(Vector3(0.62, 0.66, 0.08), 0, 3.0, 1.93, b.s.holz)
 		b.kasten(Vector3(0.5, 0.54, 0.1), 0, 3.0, 1.93, Kit.FENSTER)
+		b.kasten(Vector3(0.05, 0.54, 0.12), 0, 3.0, 1.93, b.s.holz)
+		b.kasten(Vector3(0.5, 0.05, 0.12), 0, 3.04, 1.93, b.s.holz)
 	b.deko = true
 	b.fass(2.05, 1.5, 0.28, 0.7)
 
@@ -154,7 +157,7 @@ static func lehmhuette(b: Kit) -> void:
 	b.walze(1.25, 1.35, 0.9, -0.6, 0.45, -0.2, Kit.LEHM, 8)
 	b.walze(1.2, 1.25, 0.9, -0.6, 1.35, -0.2, Kit.LEHM.lightened(0.06), 8)
 	b.walze(1.3, 1.3, 0.12, -0.6, 1.84, -0.2, b.s.holz, 8)
-	b.walze(0.0, 1.65, 1.7, -0.6, 2.7, -0.2, Kit.STROH, 8)
+	b.kegeldach(1.65, 1.7, -0.6, 2.7, -0.2, Kit.STROH, 8)
 	b.walze(0.0, 0.5, 0.5, -0.6, 3.6, -0.2, Kit.STROH.darkened(0.18), 8)
 	b.kasten(Vector3(0.75, 1.5, 0.2), -0.6, 0.75, 1.02, b.s.holz.darkened(0.25))
 	b.kasten(Vector3(0.95, 0.12, 0.24), -0.6, 1.56, 1.02, b.s.holz)
@@ -179,7 +182,7 @@ static func kornmuehle(b: Kit) -> void:
 	b.walze(1.05, 1.25, 1.9, 0, 1.45, 0, b.s.putz, 8)
 	b.walze(0.85, 1.05, 1.8, 0, 3.3, 0, b.s.putz.darkened(0.04), 8)
 	b.walze(1.1, 1.1, 0.12, 0, 2.4, 0, b.s.holz, 8)
-	b.walze(0.0, 1.05, 1.1, 0, 4.75, 0, b.s.dach, 8)
+	b.kegeldach(1.05, 1.1, 0, 4.75, 0, b.s.dach, 8)
 	b.kasten(Vector3(0.75, 1.5, 0.16), 0, 1.2, 1.2, b.s.holz.darkened(0.25))
 	b.kasten(Vector3(0.4, 0.45, 0.12), 0, 3.1, 0.98, Kit.FENSTER)
 	# Flügel: Nabe vorn oben, vier Latten mit Segel.

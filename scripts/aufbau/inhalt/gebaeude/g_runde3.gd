@@ -219,9 +219,6 @@ static func heilerhaus(b: Kit) -> void:
 		b.walze(0.25, 0.25, 0.05, 0.14, 1.3, 1.24, b.s.akzent, 8, Vector3(PI * 0.5, 0, 0))
 		b.walze(0.2, 0.2, 0.07, 0.14, 1.3, 1.24, BLUETE, 8, Vector3(PI * 0.5, 0, 0))
 		b.kugel(0.13, 0.14, 1.3, 1.27, KRAUT, Vector3(0.6, 1.1, 0.3), 5, 3, Vector3(0, 0, 0.5))
-		# Fensterladen in Volksfarbe.
-		for sx in [-1.0, 1.0]:
-			b.kasten(Vector3(0.2, 0.66, 0.06), 0.8 + sx * 0.44, 1.54, 1.24, b.s.akzent)
 		# Trockenstange an der rechten Giebelwand mit Kräuterbündeln.
 		b.kasten(Vector3(0.06, 0.06, 1.9), 1.52, 2.0, 0, b.s.holz)
 		var buendel: Array[Color] = [KRAUT, LAVENDEL, SALBEI, Kit.GOLD, KRAUT.darkened(0.1), LAVENDEL.lightened(0.1)]

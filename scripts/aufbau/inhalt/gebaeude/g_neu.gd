@@ -6,13 +6,17 @@ const Kit = preload("res://scripts/aufbau/inhalt/gebaeude/g_kit.gd")
 
 
 ## Steinlagen von x0 bis x1: je Lage drei Blöcke in leicht anderem Ton, Fugen versetzt.
-static func _lagen(b: Kit, x0: float, x1: float, tiefe: float, y0: float, n: int, lage_h := 0.6) -> void:
-	var w := (x1 - x0) / 3.0
+static func _lagen(b: Kit, x0: float, x1: float, tiefe: float, y0: float, n: int, lage_h := 0.6, bloecke := 3) -> void:
+	var w := (x1 - x0) / bloecke
 	for k in n:
-		for i in 3:
-			var x := x0 + (i + 0.5) * w
+		# Jede zweite Lage ist um einen halben Stein versetzt (halbe Steine an beiden Enden): ein Mauerverband.
+		var versetzt := bloecke > 3 and k % 2 == 1
+		for i in (bloecke + 1 if versetzt else bloecke):
+			var a := x0 + (i - 0.5 if versetzt else float(i)) * w
+			var e := minf(a + w, x1)
+			a = maxf(a, x0)
 			var ton := 0.04 * ((k * 2 + i * 3) % 4)
-			b.kasten(Vector3(w * 0.985, lage_h * 0.97, tiefe - 0.04 * k), x, y0 + (k + 0.5) * lage_h, 0, b.s.stein.darkened(ton))
+			b.kasten(Vector3((e - a) - w * 0.015, lage_h * 0.97, tiefe - 0.04 * k - 0.02 * ((i + k) % 2)), (a + e) * 0.5, y0 + (k + 0.5) * lage_h, 0, b.s.stein.darkened(ton))
 
 
 ## Zinnen auf beiden Mauerseiten von x0 bis x1 in der Höhe y.
@@ -22,13 +26,14 @@ static func _zinnen(b: Kit, x0: float, x1: float, tiefe: float, y: float) -> voi
 		var x := x0 + (k + 0.5) * (x1 - x0) / n
 		for sz in [-1.0, 1.0]:
 			b.kasten(Vector3((x1 - x0) / n * 0.55, 0.5, 0.2), x, y, sz * (tiefe * 0.5 - 0.1), b.s.stein.darkened(0.06))
+			b.kasten(Vector3((x1 - x0) / n * 0.55 + 0.06, 0.07, 0.26), x, y + 0.28, sz * (tiefe * 0.5 - 0.1), b.s.stein.darkened(0.2))
 
 
 ## Steinmauer: ein Abschnitt von 4 Einheiten entlang X, lückenlos aneinanderzusetzen. Wehrgang mit Zinnen.
 static func steinmauer(b: Kit) -> void:
 	b.platz(4.0, 1.1, 3.3, 0.55, false)
 	b.kasten(Vector3(4.0, 0.3, 1.2), 0, 0.15, 0, b.s.stein.darkened(0.16))
-	_lagen(b, -2.0, 2.0, 1.0, 0.3, 4)
+	_lagen(b, -2.0, 2.0, 1.0, 0.3, 4, 0.6, 5)
 	b.kasten(Vector3(4.0, 0.14, 1.12), 0, 2.72, 0, b.s.stein.darkened(0.2))
 	b.kasten(Vector3(4.0, 0.12, 1.14), 0, 2.84, 0, b.s.akzent)
 	b.deko = true
@@ -71,6 +76,23 @@ static func steinturm(b: Kit) -> void:
 		for sx in [-1.0, 1.0]:
 			b.kasten(Vector3(br * 0.5, 0.84, br), sx * br * 0.25, 0.8 + k * 0.85, 0, b.s.stein.darkened(0.04 * ((k + int(sx)) % 3 + 1)))
 	b.kasten(Vector3(0.8, 1.3, 0.14), 0, 0.85, 1.38, b.s.holz.darkened(0.28))
+	if b.fertig():
+		# Ecksteine, Türgewände mit Sturz und Bändern, Rahmen der Scharten, Kragsteine unter der Plattform.
+		for sx in [-1.0, 1.0]:
+			for sz in [-1.0, 1.0]:
+				for k in 6:
+					var br := 2.7 - 0.06 * k
+					b.kasten(Vector3(0.36, 0.4, 0.36), sx * (br * 0.5 - 0.15), 0.62 + k * 0.85 + 0.42 * (k % 2), sz * (br * 0.5 - 0.15), b.s.stein.lightened(0.07))
+			b.kasten(Vector3(0.16, 1.4, 0.2), sx * 0.48, 0.9, 1.38, b.s.stein.darkened(0.16))
+			for k in 4:
+				b.kasten(Vector3(0.3, 0.3, 0.3), -1.2 + 0.8 * k, 5.72, sx * 1.5, b.s.stein.darkened(0.12))
+				b.kasten(Vector3(0.3, 0.3, 0.3), sx * 1.5, 5.72, -1.2 + 0.8 * k, b.s.stein.darkened(0.12))
+		b.kasten(Vector3(1.16, 0.2, 0.22), 0, 1.66, 1.38, b.s.stein.darkened(0.1))
+		for t in [0.6, 1.2]:
+			b.kasten(Vector3(0.76, 0.07, 0.16), 0, t, 1.38, Kit.EISEN.darkened(0.12))
+		for y in [3.2, 5.0]:
+			b.kasten(Vector3(0.44, 0.08, 0.2), 0, y - 0.3, 1.3, b.s.stein.lightened(0.06))
+			b.kasten(Vector3(0.44, 0.08, 0.2), 0, y + 0.3, 1.3, b.s.stein.lightened(0.06))
 	b.kasten(Vector3(0.28, 0.5, 0.14), 0, 3.2, 1.3, Kit.DUNKEL)
 	b.kasten(Vector3(0.28, 0.5, 0.14), 0, 5.0, 1.27, Kit.DUNKEL)
 	b.kasten(Vector3(3.6, 0.5, 3.6), 0, 6.1, 0, b.s.stein.darkened(0.2))
@@ -85,7 +107,7 @@ static func steinturm(b: Kit) -> void:
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			b.kasten(Vector3(0.2, 1.5, 0.2), sx * 1.0, 7.5, sz * 1.0, b.s.holz)
-	b.walze(0.0, 2.0, 1.5, 0, 8.4, 0, b.s.dach, 8)
+	b.kegeldach(2.0, 1.5, 0, 8.4, 0, b.s.dach, 8)
 	b.fahne(0, 9.1, 0, 1.2)
 	b.deko = false
 
@@ -104,7 +126,7 @@ static func eckturm(b: Kit) -> void:
 	for k in 8:
 		var a := k * TAU / 8.0
 		b.kasten(Vector3(0.5, 0.5, 0.5), sin(a) * 1.6, 5.6, cos(a) * 1.6, b.s.stein.darkened(0.06), Vector3(0, a, 0))
-	b.walze(0.0, 1.5, 1.7, 0, 6.6, 0, b.s.dach, 8)
+	b.kegeldach(1.5, 1.7, 0, 6.6, 0, b.s.dach, 8)
 	b.fahne(0, 7.3, 0, 1.3)
 	b.deko = false
 
@@ -146,8 +168,22 @@ static func brunnen(b: Kit) -> void:
 	for sx in [-1.0, 1.0]:
 		b.kasten(Vector3(0.14, 2.0, 0.14), sx * 0.95, 1.95, 0, b.s.holz)
 	b.kasten(Vector3(2.1, 0.1, 0.14), 0, 2.9, 0, b.s.holz.darkened(0.1))
+	if b.fertig():
+		# Decksteine auf dem Rand, Kopfbänder an den Pfosten.
+		for k in 12:
+			var a := (k + 0.5) * TAU / 12.0
+			b.kasten(Vector3(0.52, 0.1, 0.34), sin(a) * 1.08, 1.04, cos(a) * 1.08, b.s.stein.lightened(0.05 * (k % 3)), Vector3(0, a, 0))
+		for sx in [-1.0, 1.0]:
+			b.kasten(Vector3(0.1, 0.6, 0.1), sx * 0.72, 2.66, 0, b.s.holz, Vector3(0, 0, sx * 0.78))
 	b.deko = true
-	b.keil(Vector3(2.3, 0.5, 1.5), 0, 3.15, 0, b.s.dach, Vector3(0, 0, 0))
+	b.keil(Vector3(2.1, 0.5, 1.3), 0, 3.2, 0, b.s.planke)
+	b.auf(Kit.at(0, 0, 0, Vector3(0, PI * 0.5, 0)))
+	b.satteldach(1.3, 2.1, 2.95, 0.5, b.s.dach, 0.12, 0.1)
+	b.zu()
+	# Kurbel an der Welle, Henkel am Eimer.
+	b.kasten(Vector3(0.05, 0.34, 0.05), 1.06, 2.3, 0, Kit.EISEN)
+	b.kasten(Vector3(0.22, 0.05, 0.05), 1.16, 2.14, 0, Kit.EISEN)
+	b.kasten(Vector3(0.3, 0.03, 0.03), 0.2, 1.5, 0, Kit.EISEN)
 	b.stamm(0.1, 1.9, 0, 2.3, 0, b.s.holz.lightened(0.1))
 	b.kasten(Vector3(0.03, 0.8, 0.03), 0.2, 1.8, 0, Kit.HOLZ_HELL)
 	b.walze(0.16, 0.2, 0.3, 0.2, 1.3, 0, b.s.holz, 6)
