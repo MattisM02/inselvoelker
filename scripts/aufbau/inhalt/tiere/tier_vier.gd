@@ -1,5 +1,6 @@
 extends RefCounted
-## Vierbeiner der Tier-Bibliothek: Reh, Rehbock, Hirsch, Wildschwein, Fuchs, Ziege, Kuh, Schwein, Esel, Pferd.
+## Vierbeiner der Tier-Bibliothek: Reh, Rehbock, Kitz, Hirsch, Wildschwein, Frischling, Fuchs, Dachs, Ziege, Steinbock,
+## Schaf, Widder, Lamm, Heidschnucke, Kuh, Rind, Kalb, Schwein, Esel, Pferd, Fohlen, Hund, Katze.
 ## Ein Körperbau, ein Satz Tätigkeiten; jede Art ist nur eine Zeile Maße und Farben (ARTEN).
 ## Gerüst und Shader kommen aus der Figuren-Bibliothek (fig_rig.gd), gleiche INSTANCE_CUSTOM-Kanäle.
 ## Vorzeichen: Bein x < 0 = nach vorn, Lauf (Unterbein) x > 0 = anwinkeln, Hals/Kopf x > 0 = senken,
@@ -56,6 +57,10 @@ const GRUND := {
 	"flecken": null, "spiegel": false, "maehne": null, "bart": false, "brust": false, "euter": false, "blesse": false,
 	"w": 0.42, "gal": 0.8, "sprung": 0.1, "takt": 1.0, "aes": null, "sicher": -0.28, "heb": false, "wuehlt": false,
 	"kaut": false, "schwanz_flucht": 0.9, "scheu": 9.0, "zahm": false,
+	# kopf_f = Farbe des Kopfs (sonst fell), bein_o = Farbe des Oberbeins, wolle = Wollballen in dieser Farbe,
+	# streif = dunkle Streifen durchs Gesicht (Dachs), streifen = helle Längsstreifen (Frischling),
+	# tupfen = helle Flecken auf dem Rücken (Kitz).
+	"kopf_f": null, "bein_o": null, "wolle": null, "streif": null, "streifen": null, "tupfen": null,
 }
 
 const ARTEN := {
@@ -109,6 +114,107 @@ const ARTEN := {
 		"ohr": Vector2(0.24, 0.07), "ohr_w": 0.3, "bein_d": 0.06, "schwanz": "quaste", "schwanz_l": 0.45,
 		"fell": Color("#8d8478"), "bauch": Color("#d9d2c4"), "bein": Color("#7a7268"), "schnauze_f": Color("#e4dccd"),
 		"maehne": Color("#4a423b"), "gal": 0.68, "takt": 0.95, "sprung": 0.07, "zahm": true, "scheu": 0.0,
+	},
+	"kitz": {
+		"h": 0.3, "lang": 0.28, "breit": 0.06, "rumpf": Vector3(0.085, 0.1, 0.2), "hals": 0.17, "hals_w": 1.05,
+		"hals_d": 0.05, "kopf": Vector3(0.085, 0.09, 0.11), "schnauze": Vector3(0.048, 0.048, 0.06),
+		"ohr": Vector2(0.075, 0.042), "bein_d": 0.032, "schwanz_l": 0.06, "fell": Color("#b5804f"),
+		"tupfen": Color("#f0e4c8"), "spiegel": true, "heb": true, "sprung": 0.12, "takt": 1.35, "scheu": 10.0,
+	},
+	"frischling": {
+		"h": 0.2, "lang": 0.3, "breit": 0.07, "rumpf": Vector3(0.105, 0.12, 0.23), "hals": 0.07, "hals_w": 0.15,
+		"hals_d": 0.095, "kopf": Vector3(0.11, 0.11, 0.12), "schnauze": Vector3(0.06, 0.06, 0.09), "kopf_w": 0.4,
+		"ohr": Vector2(0.05, 0.045), "ohr_w": 0.3, "bein_d": 0.038, "schwanz": "quaste", "schwanz_l": 0.09,
+		"fell": Color("#a07a4e"), "bauch": Color("#8d6a44"), "bein": Color("#6f5438"), "nase": Color("#8a6a5c"),
+		"streifen": Color("#e3cf9f"), "w": 0.36, "gal": 0.65, "sprung": 0.04, "takt": 1.7, "aes": Vector2(0.62, 0.2),
+		"sicher": -0.12, "wuehlt": true, "schwanz_flucht": 1.6, "scheu": 6.0,
+	},
+	"dachs": {
+		"h": 0.16, "lang": 0.36, "breit": 0.085, "rumpf": Vector3(0.135, 0.125, 0.3), "hals": 0.09, "hals_w": 0.15,
+		"hals_d": 0.1, "kopf": Vector3(0.11, 0.095, 0.13), "schnauze": Vector3(0.05, 0.045, 0.09), "kopf_w": 0.3,
+		"ohr": Vector2(0.035, 0.04), "ohr_w": 0.5, "bein_d": 0.045, "schwanz": "kurz", "schwanz_l": 0.1,
+		"fell": Color("#9a958a"), "bauch": Color("#453f39"), "bein": Color("#3d3732"), "bein_o": Color("#4d463f"),
+		"kopf_f": Color("#f3ecdc"), "streif": Color("#3d3732"), "schwanz_f": Color("#b9b3a6"), "w": 0.36, "gal": 0.6,
+		"sprung": 0.03, "takt": 1.4, "aes": Vector2(0.55, 0.2), "sicher": -0.1, "wuehlt": true, "schwanz_flucht": 0.2,
+		"scheu": 6.0,
+	},
+	"steinbock": {
+		"h": 0.56, "lang": 0.6, "breit": 0.12, "rumpf": Vector3(0.2, 0.23, 0.46), "hals": 0.26, "hals_w": 1.0,
+		"hals_d": 0.11, "kopf": Vector3(0.12, 0.14, 0.18), "schnauze": Vector3(0.075, 0.075, 0.1),
+		"ohr": Vector2(0.08, 0.045), "ohr_w": 1.2, "bein_d": 0.062, "schwanz": "kurz", "fell": Color("#a48c6c"),
+		"bauch": Color("#cdbd9d"), "bein": Color("#6f5c46"), "hoerner": 0.5, "horn_art": "sichel", "bart": true,
+		"takt": 1.0, "sprung": 0.14, "scheu": 8.0,
+	},
+	"schaf": {
+		"h": 0.36, "lang": 0.5, "breit": 0.12, "rumpf": Vector3(0.2, 0.21, 0.4), "hals": 0.2, "hals_w": 0.8,
+		"hals_d": 0.1, "kopf": Vector3(0.115, 0.125, 0.16), "schnauze": Vector3(0.078, 0.075, 0.09), "kopf_w": 0.35,
+		"ohr": Vector2(0.095, 0.05), "ohr_w": 1.4, "bein_d": 0.05, "schwanz_l": 0.11, "fell": Color("#f1ead6"),
+		"bauch": Color("#e6dcc4"), "bein": Color("#4d4038"), "bein_o": Color("#584a41"), "kopf_f": Color("#4d4038"),
+		"hals_f": Color("#e8dfc8"), "wolle": Color("#f1ead6"), "nase": Color("#2f2520"), "w": 0.4, "gal": 0.7,
+		"sprung": 0.07, "takt": 1.05, "kaut": true, "zahm": true, "scheu": 0.0,
+	},
+	"widder": {
+		"h": 0.4, "lang": 0.56, "breit": 0.13, "rumpf": Vector3(0.22, 0.23, 0.44), "hals": 0.22, "hals_w": 0.8,
+		"hals_d": 0.12, "kopf": Vector3(0.13, 0.14, 0.18), "schnauze": Vector3(0.085, 0.085, 0.1), "kopf_w": 0.4,
+		"ohr": Vector2(0.09, 0.05), "ohr_w": 1.5, "bein_d": 0.056, "schwanz_l": 0.12, "fell": Color("#ece4cf"),
+		"bauch": Color("#e0d6bd"), "bein": Color("#4d4038"), "bein_o": Color("#584a41"), "kopf_f": Color("#4d4038"),
+		"hals_f": Color("#e2d9c1"), "wolle": Color("#ece4cf"), "nase": Color("#2f2520"), "hoerner": 0.4,
+		"horn_art": "schnecke", "w": 0.4, "gal": 0.7, "sprung": 0.07, "takt": 1.0, "kaut": true, "zahm": true, "scheu": 0.0,
+	},
+	"lamm": {
+		"h": 0.25, "lang": 0.27, "breit": 0.075, "rumpf": Vector3(0.11, 0.12, 0.21), "hals": 0.13, "hals_w": 0.9,
+		"hals_d": 0.06, "kopf": Vector3(0.085, 0.09, 0.105), "schnauze": Vector3(0.055, 0.052, 0.055), "kopf_w": 0.3,
+		"ohr": Vector2(0.075, 0.04), "ohr_w": 1.3, "bein_d": 0.036, "schwanz_l": 0.09, "fell": Color("#f6f0df"),
+		"bauch": Color("#ece3cd"), "bein": Color("#dccfb8"), "bein_o": Color("#efe7d2"), "kopf_f": Color("#f3ebd8"),
+		"hals_f": Color("#efe7d2"), "wolle": Color("#f6f0df"), "nase": Color("#c99a8e"), "w": 0.42, "gal": 0.75,
+		"sprung": 0.14, "takt": 1.45, "zahm": true, "scheu": 0.0,
+	},
+	"heidschnucke": {
+		"h": 0.34, "lang": 0.46, "breit": 0.11, "rumpf": Vector3(0.19, 0.2, 0.38), "hals": 0.2, "hals_w": 0.85,
+		"hals_d": 0.09, "kopf": Vector3(0.105, 0.115, 0.15), "schnauze": Vector3(0.07, 0.07, 0.085), "kopf_w": 0.35,
+		"ohr": Vector2(0.08, 0.045), "ohr_w": 1.4, "bein_d": 0.046, "schwanz_l": 0.1, "fell": Color("#b5ada0"),
+		"bauch": Color("#a39b8e"), "bein": Color("#2f2925"), "bein_o": Color("#3a332e"), "kopf_f": Color("#2f2925"),
+		"hals_f": Color("#a8a093"), "wolle": Color("#b5ada0"), "nase": Color("#1f1a17"), "hoerner": 0.2, "w": 0.4,
+		"gal": 0.7, "sprung": 0.08, "takt": 1.1, "kaut": true, "zahm": true, "scheu": 0.0,
+	},
+	"rind": {
+		"h": 0.74, "lang": 1.0, "breit": 0.2, "rumpf": Vector3(0.34, 0.37, 0.76), "hals": 0.34, "hals_w": 0.4,
+		"hals_d": 0.19, "kopf": Vector3(0.22, 0.22, 0.26), "schnauze": Vector3(0.17, 0.14, 0.16), "kopf_w": 0.5,
+		"ohr": Vector2(0.14, 0.08), "ohr_w": 1.35, "bein_d": 0.09, "schwanz": "quaste", "schwanz_l": 0.62,
+		"fell": Color("#a9673e"), "bauch": Color("#b87a4e"), "bein": Color("#8a5232"), "schnauze_f": Color("#e6d2b8"),
+		"nase": Color("#b98478"), "hoerner": 0.34, "horn_art": "weit", "w": 0.34, "gal": 0.5, "takt": 0.8, "sprung": 0.05,
+		"kaut": true, "zahm": true, "scheu": 0.0, "aes": Vector2(1.25, -0.45),
+	},
+	"kalb": {
+		"h": 0.5, "lang": 0.56, "breit": 0.13, "rumpf": Vector3(0.19, 0.21, 0.42), "hals": 0.22, "hals_w": 0.55,
+		"hals_d": 0.11, "kopf": Vector3(0.15, 0.155, 0.18), "schnauze": Vector3(0.11, 0.1, 0.1), "kopf_w": 0.45,
+		"ohr": Vector2(0.11, 0.065), "ohr_w": 1.35, "bein_d": 0.065, "schwanz": "quaste", "schwanz_l": 0.38,
+		"fell": Color("#f0e8d8"), "bauch": Color("#e6dccb"), "bein": Color("#e0d6c4"), "schnauze_f": Color("#e2b3a6"),
+		"nase": Color("#b98478"), "flecken": Color("#6a4630"), "w": 0.38, "gal": 0.6, "takt": 1.05, "sprung": 0.08,
+		"zahm": true, "scheu": 0.0,
+	},
+	"fohlen": {
+		"h": 0.7, "lang": 0.56, "breit": 0.11, "rumpf": Vector3(0.15, 0.17, 0.38), "hals": 0.36, "hals_w": 1.0,
+		"hals_d": 0.09, "kopf": Vector3(0.11, 0.125, 0.2), "schnauze": Vector3(0.082, 0.082, 0.11), "kopf_w": 0.55,
+		"ohr": Vector2(0.1, 0.05), "ohr_w": 0.2, "bein_d": 0.052, "schwanz": "schweif", "schwanz_l": 0.3,
+		"fell": Color("#946a48"), "bauch": Color("#8a6040"), "bein": Color("#5d4432"), "maehne": Color("#3d2f25"),
+		"blesse": true, "takt": 1.0, "sprung": 0.12, "zahm": true, "scheu": 0.0,
+	},
+	"hund": {
+		"h": 0.36, "lang": 0.44, "breit": 0.085, "rumpf": Vector3(0.125, 0.145, 0.3), "hals": 0.17, "hals_w": 0.85,
+		"hals_d": 0.08, "kopf": Vector3(0.125, 0.115, 0.13), "schnauze": Vector3(0.062, 0.058, 0.11), "kopf_w": 0.25,
+		"ohr": Vector2(0.075, 0.06), "ohr_w": 0.55, "bein_d": 0.042, "schwanz": "busch", "schwanz_l": 0.3,
+		"fell": Color("#4f4138"), "bauch": Color("#efe6d6"), "bein": Color("#e9dfcd"), "brust": true, "blesse": true,
+		"schnauze_f": Color("#efe6d6"), "takt": 1.4, "sprung": 0.08, "schwanz_flucht": 0.5, "zahm": true, "scheu": 0.0,
+		"aes": Vector2(1.5, -0.5),
+	},
+	"katze": {
+		"h": 0.16, "lang": 0.24, "breit": 0.045, "rumpf": Vector3(0.068, 0.078, 0.18), "hals": 0.07, "hals_w": 0.8,
+		"hals_d": 0.05, "kopf": Vector3(0.095, 0.085, 0.085), "schnauze": Vector3(0.042, 0.036, 0.03), "kopf_w": 0.15,
+		"ohr": Vector2(0.045, 0.045), "ohr_w": 0.25, "bein_d": 0.026, "schwanz": "lang", "schwanz_l": 0.22,
+		"fell": Color("#c98f4a"), "bauch": Color("#efe6d6"), "bein": Color("#efe6d6"), "brust": true,
+		"nase": Color("#c98a80"), "takt": 1.6, "sprung": 0.05, "schwanz_flucht": 0.3, "zahm": true, "scheu": 0.0,
+		"aes": Vector2(1.4, -0.5),
 	},
 	"pferd": {
 		"h": 0.95, "lang": 0.95, "breit": 0.16, "rumpf": Vector3(0.25, 0.28, 0.66), "hals": 0.55, "hals_w": 0.9,
@@ -332,6 +438,28 @@ static func netz(name: String) -> ArrayMesh:
 		for o in orte:
 			var gr: float = o[3]
 			N.teil(st, N.ball(1.0, 6, 3), N.at(float(o[0]) * r.x * 0.5, yb + r.y * float(o[1]), r.z * float(o[2]), Vector3.ZERO, Vector3(r.x * 0.58, r.y * (0.5 + gr), r.z * gr)), fl, RUMPF, st3)
+	if a.wolle != null:
+		# Wollballen rings um den Rumpf, jede etwas anders getönt.
+		var wo: Color = a.wolle
+		var ballen := [[0.0, 0.34, 0.5, 0.62], [0.0, 0.4, -0.52, 0.64], [0.0, 0.5, 0.0, 0.66], [0.5, 0.12, 0.05, 0.62],
+			[-0.5, 0.12, 0.05, 0.62], [0.42, -0.05, -0.55, 0.52], [-0.42, -0.05, -0.55, 0.52], [0.4, 0.0, 0.58, 0.5],
+			[-0.4, 0.0, 0.58, 0.5]]
+		for i in ballen.size():
+			var e: Array = ballen[i]
+			var gr2: float = e[3]
+			N.teil(st, N.ball(1.0, 5, 3), N.at(float(e[0]) * r.x, yb + float(e[1]) * r.y, float(e[2]) * r.z, Vector3(0, 0.6 * i, 0), Vector3(r.x * gr2 * 1.08, r.y * gr2, r.z * gr2 * 0.74)), wo.darkened(0.035 * (i % 3)), RUMPF, st3)
+	if a.streifen != null:
+		for side in [1.0, -1.0]:
+			for fz in [-0.5, 0.0, 0.5]:
+				for fx in [0.25, 0.62]:
+					var ort := _auf_rumpf(r, yb, float(side) * fx, fz)
+					N.teil(st, N.box(r.x * 0.16, r.y * 0.1, r.z * 0.44), N.at(ort.x, ort.y, ort.z, Vector3(0, 0, -0.7 * fx * float(side))), a.streifen, RUMPF)
+	if a.tupfen != null:
+		var punkte := [[0.3, 0.45], [0.55, 0.1], [0.28, -0.15], [0.6, -0.45], [0.25, -0.6], [0.5, 0.6]]
+		for side in [1.0, -1.0]:
+			for e in punkte:
+				var ort := _auf_rumpf(r, yb, float(side) * float(e[0]), float(e[1]) * float(side))
+				N.teil(st, N.ball(1.0, 4, 2), N.at(ort.x, ort.y, ort.z, Vector3.ZERO, Vector3(r.x * 0.16, r.y * 0.07, r.x * 0.16)), a.tupfen, RUMPF)
 	_beine(st, a)
 	_hals_kopf(st, a)
 	_schwanz(st, a)
@@ -341,6 +469,27 @@ static func netz(name: String) -> ArrayMesh:
 	mesh.custom_aabb = AABB(Vector3(-weit, -0.4, -weit), Vector3(weit * 2.0, weit * 2.0 + 0.6, weit * 2.0))
 	_netze[name] = mesh
 	return mesh
+
+
+## Punkt auf der Oberseite des Rumpfs (fx, fz = Anteil der Halbachsen).
+static func _auf_rumpf(r: Vector3, yb: float, fx: float, fz: float) -> Vector3:
+	return Vector3(fx * r.x, yb + r.y * sqrt(maxf(0.03, 1.0 - fx * fx - fz * fz)), fz * r.z)
+
+
+## Gebogenes Horn aus kurzen Stücken: beginnt mit der Neigung `w` und krümmt sich je Stück um `kruemm`.
+static func _horn(st: SurfaceTool, kxf: Transform3D, fuss: Vector3, s: float, lang: float, dick: float, w: float, kruemm: float, seit: float, n: int, seit_kruemm := 0.0) -> void:
+	var p := fuss
+	N.ohne_deckel = true
+	for i in n:
+		var b := Basis.from_euler(Vector3(w, 0, seit * s))
+		var seg := lang / n
+		var d0 := dick * (1.0 - 0.7 * i / n)
+		var d1 := dick * (1.0 - 0.7 * (i + 1) / n)
+		N.teil(st, N.cyl(d1, d0, seg * 1.12, 5), kxf * Transform3D(b, p + b * Vector3(0, seg * 0.5, 0)), HORN.darkened(0.3 - 0.05 * i), KOPF)
+		p += b * Vector3(0, seg, 0)
+		w += kruemm
+		seit += seit_kruemm
+	N.ohne_deckel = false
 
 
 static func _beine(st: SurfaceTool, a: Dictionary) -> void:
@@ -356,14 +505,16 @@ static func _beine(st: SurfaceTool, a: Dictionary) -> void:
 		var z: float = e[1]
 		var dick: float = e[4]
 		# Beine als verjüngte Säulen statt Kästen: oben kräftig (hinten mit Keule), zum Huf hin schlank.
-		N.teil(st, N.cyl(d * 0.84, d * 0.6, h * 0.5 + 0.06, 5), N.at(x, h * 0.75 + 0.02, z, Vector3.ZERO, Vector3(1.0, 1.0, dick)), fell.darkened(0.08), e[2], N.MASKE_STOFF)
+		var oben: Color = a.bein_o if a.bein_o != null else fell.darkened(0.08)
+		N.teil(st, N.cyl(d * 0.84, d * 0.6, h * 0.5 + 0.06, 5), N.at(x, h * 0.75 + 0.02, z, Vector3.ZERO, Vector3(1.0, 1.0, dick)), oben, e[2], N.MASKE_STOFF)
 		N.teil(st, N.cyl(d * 0.58, d * 0.46, h * 0.5 - huf + 0.01, 5), N.at(x, h * 0.25 + huf * 0.5, z), bein, e[3])
 		N.teil(st, N.cyl(d * 0.52, d * 0.7, huf, 5), N.at(x, huf * 0.5, z + d * 0.08), HUF, e[3])
 
 
 static func _hals_kopf(st: SurfaceTool, a: Dictionary) -> void:
-	var fell: Color = a.fell
-	var hals_f: Color = a.hals_f if a.hals_f != null else fell.darkened(0.05)
+	var rumpf_f: Color = a.fell
+	var hals_f: Color = a.hals_f if a.hals_f != null else rumpf_f.darkened(0.05)
+	var fell: Color = a.kopf_f if a.kopf_f != null else rumpf_f
 	var hf := _hals_fuss(a)
 	var kp := _kopf_punkt(a)
 	var hw: float = a.hals_w
@@ -382,6 +533,11 @@ static func _hals_kopf(st: SurfaceTool, a: Dictionary) -> void:
 	var sy := -(kopf.y - schn.y) * 0.5
 	N.teil(st, N.cyl(schn.x * 0.44, schn.x * 0.6, schn.z * 1.2, 5), kxf * N.at(0, sy, sz, Vector3(PI * 0.5, 0, 0), Vector3(1.0, 1.0, schn.y / maxf(0.001, schn.x))), schn_f, KOPF)
 	N.teil(st, N.box(schn.x * 0.6, schn.y * 0.42, 0.02), kxf * N.at(0, sy + schn.y * 0.16, sz + schn.z * 0.6), a.nase, KOPF)
+	if a.wolle != null:
+		N.teil(st, N.ball(1.0, 5, 3), kxf * N.at(0, kopf.y * 0.42, kopf.z * 0.05, Vector3.ZERO, Vector3(kopf.x * 0.56, kopf.y * 0.4, kopf.z * 0.5)), a.wolle, KOPF, N.MASKE_STOFF)
+	if a.streif != null:
+		for side in [1.0, -1.0]:
+			N.teil(st, N.box(kopf.x * 0.2, kopf.y * 0.34, kopf.z * 0.95 + schn.z * 0.8), kxf * N.at(float(side) * kopf.x * 0.4, kopf.y * 0.2, kopf.z * 0.42 + schn.z * 0.3, Vector3(0.2, 0.16 * float(side), 0)), a.streif, KOPF)
 	if a.blesse:
 		N.teil(st, N.box(kopf.x * 0.36, 0.012, kopf.z * 0.9 + schn.z * 0.7), kxf * N.at(0, kopf.y * 0.56, kopf.z * 0.5, Vector3(0.12, 0, 0)), WEISS, KOPF)
 	if a.bart:
@@ -411,7 +567,16 @@ static func _hals_kopf(st: SurfaceTool, a: Dictionary) -> void:
 		var ho: float = a.hoerner
 		if ho > 0.0:
 			var fuss_h := Vector3(s * kopf.x * 0.26, kopf.y * 0.48, kopf.z * 0.12)
-			if a.horn_art == "kurz":
+			if a.horn_art == "sichel":
+				# Steinbock: lang nach hinten geschwungen.
+				_horn(st, kxf, fuss_h, s, ho, 0.02 + ho * 0.055, -0.15, -0.36, -0.16, 5)
+			elif a.horn_art == "weit":
+				# Rind: erst zur Seite, dann nach oben.
+				_horn(st, kxf, fuss_h + Vector3(s * kopf.x * 0.12, -kopf.y * 0.06, 0), s, ho, 0.018 + ho * 0.06, -0.15, 0.0, -1.45, 4, 0.4)
+			elif a.horn_art == "schnecke":
+				# Widder: nach hinten, unten herum und wieder nach vorn.
+				_horn(st, kxf, fuss_h + Vector3(s * kopf.x * 0.14, -kopf.y * 0.06, 0), s, ho * 1.5, 0.022 + ho * 0.075, -1.2, -0.95, -0.3, 6)
+			elif a.horn_art == "kurz":
 				var quer := Basis.from_euler(Vector3(0.2, 0, -1.0 * s))
 				N.teil(st, N.box(0.035, ho, 0.035), kxf * Transform3D(quer, fuss_h + quer * Vector3(0, ho * 0.5, 0)), HORN, KOPF)
 			else:
@@ -434,6 +599,13 @@ static func _schwanz(st: SurfaceTool, a: Dictionary) -> void:
 			N.teil(st, N.ball(1.0, 5, 2), N.at(fuss.x, fuss.y - l * 0.3, fuss.z - l * 0.3, Vector3.ZERO, Vector3(l * 0.5, l * 0.7, l * 0.5)), WEISS if a.spiegel else farbe, SCHWANZ)
 		"kurz":
 			N.teil(st, N.box(0.045, l, 0.035), N.at(fuss.x, fuss.y + l * 0.3, fuss.z - l * 0.25, Vector3(-0.7, 0, 0)), farbe, SCHWANZ, N.MASKE_STOFF)
+		"lang":
+			# Dünner Katzenschwanz: schräg nach hinten oben, die Spitze steht hoch.
+			var b1 := Basis.from_euler(Vector3(-1.0, 0, 0))
+			var b2 := Basis.from_euler(Vector3(-0.25, 0, 0))
+			var mitte: Vector3 = fuss + b1 * Vector3(0, l * 0.6, 0)
+			N.teil(st, N.cyl(0.013, 0.017, l * 0.62, 5), Transform3D(b1, fuss + b1 * Vector3(0, l * 0.3, 0)), fell, SCHWANZ, N.MASKE_STOFF)
+			N.teil(st, N.cyl(0.009, 0.013, l * 0.42, 5), Transform3D(b2, mitte + b2 * Vector3(0, l * 0.2, 0)), farbe, SCHWANZ, N.MASKE_STOFF)
 		"busch":
 			# Nach hinten unten, zur Spitze dicker, weiße Spitze.
 			var neig := -(PI * 0.5 + 0.42)

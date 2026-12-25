@@ -25,16 +25,27 @@ const ORTE: Array = [
 	["korn", "Kornaue", Vector3(-34, 0, 15), Color("#c9b56a")],  # i18n: aus
 	["heide", "Heide", Vector3(0, 0, 15), Color("#b7b97c")],  # i18n: aus
 	["hof", "Hof", Vector3(34, 0, 15), Color("#b9a67c")],  # i18n: aus
+	["teich", "Teich", Vector3(0, 0, 45), Color("#a3b878")],  # i18n: aus
 ]
+## Der Teich der Vorschau: Mitte (relativ zum Lebensraum) und Radius.
+const TEICH_MITTE := Vector3(1.5, 0, -1.0)
+const TEICH_RADIUS := 4.6
 const TITEL := {
 	"reh": "Reh", "rehbock": "Rehbock", "hirsch": "Hirsch", "wildschwein": "Wildschwein", "fuchs": "Fuchs",  # i18n: aus
 	"ziege": "Ziege", "kuh": "Kuh", "schwein": "Schwein", "esel": "Esel", "pferd": "Pferd", "hase": "Hase",  # i18n: aus
 	"feldhase": "Feldhase", "kaninchen": "Kaninchen", "eichhoernchen": "Eichhörnchen", "murmeltier": "Murmeltier",  # i18n: aus
 	"maus": "Maus", "steinadler": "Steinadler", "kraehe": "Krähe", "rebhuhn": "Rebhuhn", "huhn": "Huhn",  # i18n: aus
 	"hahn": "Hahn", "schmetterling": "Schmetterling", "weissling": "Weißling", "biene": "Biene", "libelle": "Libelle",  # i18n: aus
+	"kitz": "Kitz", "frischling": "Frischling", "dachs": "Dachs", "steinbock": "Steinbock", "schaf": "Schaf",  # i18n: aus
+	"widder": "Widder", "lamm": "Lamm", "heidschnucke": "Heidschnucke", "rind": "Rind", "kalb": "Kalb",  # i18n: aus
+	"fohlen": "Fohlen", "hund": "Hütehund", "katze": "Katze", "igel": "Igel", "wiesel": "Wiesel", "frosch": "Frosch",  # i18n: aus
+	"bussard": "Bussard", "taube": "Taube", "fasan": "Fasan", "storch": "Storch", "ente": "Ente", "erpel": "Erpel",  # i18n: aus
+	"gans": "Gans", "zitronenfalter": "Zitronenfalter", "blaeuling": "Bläuling", "hummel": "Hummel",  # i18n: aus
 }
 ## Tätigkeiten, die der Bogen in der Luft zeigt.
 const IN_DER_LUFT: Array = ["fliegen", "gleiten", "schweben"]
+## Einzelbilder: Blick von schräg vorn; kleine Tiere näher und flacher.
+const PORTRAIT_GIER := 38.0
 const RADIUS := 12.0
 const STREIFEN := 56.0
 const ZWISCHEN := Color("#93a86a")
@@ -157,11 +168,17 @@ func _baue_welt() -> void:
 	_welt.add_child(_kamera)
 	leben = TierLeben.new()
 	leben.name = "Leben"  # i18n: aus
+	leben.wasser = _im_teich
 	_welt.add_child(leben)
 	schar = FigSchar.new()
 	schar.name = "Schar"  # i18n: aus
 	_welt.add_child(schar)
 	schar.angekommen.connect(_weiter)
+
+
+func _im_teich(x: float, z: float) -> bool:
+	var m: Vector3 = (ORTE[6][2] as Vector3) + TEICH_MITTE
+	return Vector2(x - m.x, z - m.z).length() < TEICH_RADIUS - 0.25
 
 
 func _blick(ziel: Vector3, abstand: float, neigung: float, gier: float) -> void:
@@ -187,7 +204,7 @@ func _flaeche(farben: bool) -> ArrayMesh:
 	rng.seed = 5
 	var schritt := 2.0
 	for i in range(-34, 34):
-		for j in range(-22, 22):
+		for j in range(-22, 34):
 			var x := i * schritt
 			var z := j * schritt
 			for halb in 2:
@@ -274,6 +291,23 @@ func _kulisse() -> void:
 				N.teil(st, N.box(4.2, 2.0, 3.0), N.at(m.x - 5.5, 1.0, m.z - 5.6), Color("#c9b592"))
 				N.teil(st, N.cyl(0.0, 3.3, 1.5, 4), N.at(m.x - 5.5, 2.75, m.z - 5.6, Vector3(0, PI * 0.25, 0), Vector3(1.0, 1.0, 0.78)), Color("#cfa860"))
 				N.teil(st, N.box(1.8, 0.35, 0.6), N.at(m.x + 5.0, 0.18, m.z - 6.0), holz.darkened(0.15))
+			"teich":
+				var tm := m + TEICH_MITTE
+				N.teil(st, N.cyl(TEICH_RADIUS, TEICH_RADIUS + 0.5, 0.03, 16), N.at(tm.x, 0.005, tm.z), Color("#c2b48c"))
+				N.teil(st, N.cyl(TEICH_RADIUS - 0.2, TEICH_RADIUS, 0.03, 16), N.at(tm.x, 0.02, tm.z), Color("#93bcc6"))
+				N.teil(st, N.cyl(TEICH_RADIUS * 0.6, TEICH_RADIUS * 0.62, 0.03, 12), N.at(tm.x + 0.5, 0.025, tm.z - 0.3), Color("#84b0bd"))
+				# Schilf am hinteren Ufer, Seerosenblätter auf dem Wasser
+				for i in 34:
+					var w3 := -2.6 + 2.1 * i / 33.0 + rng.randf_range(-0.05, 0.05)
+					var r3 := TEICH_RADIUS + rng.randf_range(0.1, 0.9)
+					var hoch3 := rng.randf_range(0.7, 1.3)
+					N.teil(st, N.box(0.035, hoch3, 0.035), N.at(tm.x + cos(w3) * r3, hoch3 * 0.5, tm.z + sin(w3) * r3, Vector3(rng.randf_range(-0.08, 0.08), 0, rng.randf_range(-0.08, 0.08))), Color("#7f9a52").darkened(rng.randf_range(0.0, 0.15)))
+					if i % 3 == 0:
+						N.teil(st, N.cyl(0.035, 0.035, 0.2, 5), N.at(tm.x + cos(w3) * r3, hoch3 + 0.08, tm.z + sin(w3) * r3), Color("#6a4a33"))
+				for i in 6:
+					var w4 := rng.randf() * TAU
+					var r4 := TEICH_RADIUS * rng.randf_range(0.2, 0.8)
+					N.teil(st, N.cyl(0.22, 0.22, 0.012, 7), N.at(tm.x + cos(w4) * r4, 0.042, tm.z + sin(w4) * r4), Color("#7fa35a").darkened(rng.randf_range(0.0, 0.1)))
 	st.generate_normals()
 	var mi := MeshInstance3D.new()
 	mi.name = "Kulisse"  # i18n: aus
@@ -395,6 +429,15 @@ func _fotos() -> void:
 		await _nah("kraehe", 6.0, "nah_heide", "Heide aus der Nähe: Krähen")  # i18n: aus
 		await _nah("murmeltier", 6.0, "nah_fels", "Felsland aus der Nähe: Murmeltiere")  # i18n: aus
 		await _nah("steinadler", 7.0, "nah_adler", "Steinadler im Kreisflug", true)  # i18n: aus
+		await _nah("schaf", 8.0, "nah_schafe", "Heide aus der Nähe: Schafe, Lämmer, Widder, Heidschnucken")  # i18n: aus
+		await _nah("ente", 8.0, "nah_teich", "Teich aus der Nähe: Enten, Erpel, Gänse, Frösche")  # i18n: aus
+		await _nah("gans", 7.0, "nah_gaense", "Hof aus der Nähe: Gänse")  # i18n: aus
+		await _nah("frischling", 6.0, "nah_frischlinge", "Wald aus der Nähe: Frischlinge")  # i18n: aus
+	if "--portraits" in args or (not ("--nur-boegen" in args)):
+		await _portraits()
+	if "--portraits" in args:
+		get_tree().quit()
+		return
 	await _boegen()
 	get_tree().quit()
 
@@ -417,6 +460,45 @@ func _nah(art: String, abstand: float, datei: String, text: String, am_tier := f
 			_text.text = text
 			await _foto(datei)
 			return
+
+
+## Je Art ein Einzelbild von schräg vorn (tier_<art>.png): das Tier in seiner ersten Ruhepose, groß im Bild.
+func _portraits() -> void:
+	leben.raeume()
+	(_welt.get_node("Kulisse") as Node3D).visible = false  # i18n: aus
+	var boden := _welt.get_node("Boden") as MeshInstance3D  # i18n: aus
+	var alt_mesh := boden.mesh
+	var alt_mat := boden.material_override
+	boden.mesh = _flaeche(false)
+	var hell := StandardMaterial3D.new()
+	hell.albedo_color = Color("#a9bd80")
+	hell.roughness = 1.0
+	boden.material_override = hell
+	var war_ruhig := leben.ruhig
+	leben.ruhig = true
+	for art in Art.arten():
+		if _nur_art != "" and art != _nur_art:
+			continue
+		var hoch: float = Art.hoehe(art)
+		var lang: float = Art.laenge(art)
+		var werte: Dictionary = Art.werte(art)
+		var m: GDScript = Art.modul(art)
+		var gross: float = maxf(hoch, lang)
+		if werte.has("spann"):
+			gross = maxf(gross, float(werte.spann) * 2.0)
+		var fliegt: bool = werte.get("falter", false) or werte.get("kreist", false)
+		var id: int = leben.tier(art, Vector3.ZERO, 1.0, 0, 1.0)
+		leben.setze(id, Vector3(0, gross * 0.6 if fliegt else 0.0, 0), 0.0)
+		leben.spiele(id, (m.GLEITEN if werte.get("kreist", false) else m.SCHWEBEN) if fliegt else m.RUHE[0], 0.9)
+		_blick(Vector3(0, (gross * 0.6 if fliegt else hoch * 0.5), 0), maxf(gross * 2.5, 0.4), 16.0, PORTRAIT_GIER)
+		_text.text = "%s  ·  Name im Code: %s" % [TITEL.get(art, art), art]  # i18n: aus
+		await _warte(0.25)
+		await _foto("tier_%s" % art)
+		leben.raeume()
+	leben.ruhig = war_ruhig
+	boden.mesh = alt_mesh
+	boden.material_override = alt_mat
+	(_welt.get_node("Kulisse") as Node3D).visible = true  # i18n: aus
 
 
 ## Je Art ein Bogen: jede Tätigkeit eine Reihe, sechs Phasen nebeneinander.

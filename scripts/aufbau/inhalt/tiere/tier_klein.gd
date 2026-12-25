@@ -1,5 +1,5 @@
 extends RefCounted
-## Kleintiere der Tier-Bibliothek: Hase, Feldhase, Kaninchen, Eichhörnchen, Murmeltier, Maus.
+## Kleintiere der Tier-Bibliothek: Hase, Feldhase, Kaninchen, Eichhörnchen, Murmeltier, Maus, Igel, Wiesel, Frosch.
 ## Ein Körperbau (Hoppler), ein Satz Tätigkeiten; jede Art ist eine Zeile Maße und Farben (ARTEN).
 ## Vorzeichen: Rumpf x < 0 = aufrichten, Kopf x > 0 = senken, Vorderpfoten x < 0 = nach vorn,
 ## Hinterläufe x > 0 = nach hinten strecken, Ohren x < 0 = anlegen, Schwanz x > 0 = heben.
@@ -37,6 +37,9 @@ const GRUND := {
 	"lang": 0.42, "dick": 0.11, "kopf": 0.0, "ohr": Vector2(0.13, 0.055), "ohr_w": 0.16, "ohr_spitze": null,
 	"schwanz": "blume", "schwanz_l": 0.1, "fell": Color("#7d6650"), "bauch": Color("#cdbfa8"), "schwanz_f": null,
 	"satz": 0.5, "sprung": 0.12, "takt": 1.0, "halter": false, "scheu": 6.0, "zahm": false,
+	# stacheln = Stachelkleid in dieser Farbe (Igel), schwanz_spitze = Farbe der Schwanzspitze,
+	# glupsch = Augen oben auf dem Kopf (Frosch).
+	"stacheln": null, "schwanz_spitze": null, "glupsch": false,
 }
 
 const ARTEN := {
@@ -58,6 +61,21 @@ const ARTEN := {
 		"lang": 0.46, "dick": 0.15, "kopf": 0.09, "ohr": Vector2(0.03, 0.04), "ohr_w": 1.0, "schwanz": "stummel",
 		"schwanz_l": 0.14, "fell": Color("#9b8563"), "bauch": Color("#c9b182"), "schwanz_f": Color("#5a4a38"),
 		"satz": 0.3, "sprung": 0.05, "takt": 0.9, "halter": true, "scheu": 7.0,
+	},
+	"igel": {
+		"lang": 0.24, "dick": 0.085, "kopf": 0.05, "ohr": Vector2(0.018, 0.022), "ohr_w": 0.8, "schwanz": "kein",
+		"fell": Color("#b59a74"), "bauch": Color("#d9c7a3"), "stacheln": Color("#6a5744"), "satz": 0.1,
+		"sprung": 0.008, "takt": 1.5, "scheu": 3.0,
+	},
+	"wiesel": {
+		"lang": 0.3, "dick": 0.036, "kopf": 0.032, "ohr": Vector2(0.016, 0.02), "ohr_w": 0.7, "schwanz": "faden",
+		"schwanz_l": 0.13, "fell": Color("#a8683a"), "bauch": Color("#f3ecdc"), "schwanz_f": Color("#a8683a"),
+		"schwanz_spitze": Color("#2f2520"), "satz": 0.3, "sprung": 0.05, "takt": 1.7, "halter": true, "scheu": 5.0,
+	},
+	"frosch": {
+		"lang": 0.1, "dick": 0.04, "kopf": 0.034, "ohr": Vector2(0.005, 0.005), "schwanz": "kein",
+		"fell": Color("#7fa35a"), "bauch": Color("#dfe0b0"), "glupsch": true, "satz": 0.32, "sprung": 0.13,
+		"takt": 0.75, "scheu": 2.5,
 	},
 	"maus": {
 		"lang": 0.1, "dick": 0.03, "ohr": Vector2(0.024, 0.026), "ohr_w": 0.9, "schwanz": "faden", "schwanz_l": 0.1,
@@ -204,6 +222,17 @@ static func netz(name: String) -> ArrayMesh:
 	N.teil(st, N.ball(1.0, 7, 4), N.at(0, d * 1.05, 0, Vector3.ZERO, Vector3(d * 0.9, d, l * 0.5)), fell, RUMPF, st3)
 	N.teil(st, N.ball(1.0, 6, 3), N.at(0, d * 1.12, -l * 0.2, Vector3.ZERO, Vector3(d * 1.0, d * 1.06, l * 0.3)), fell.darkened(0.05), RUMPF, st3)
 	N.teil(st, N.ball(1.0, 6, 3), N.at(0, d * 0.8, l * 0.02, Vector3.ZERO, Vector3(d * 0.8, d * 0.78, l * 0.45)), bauch, RUMPF)
+	if a.stacheln != null:
+		# Stachelkleid: eine dunkle Kuppel über Rücken und Flanken, darauf Reihen kurzer Stacheln.
+		var sta: Color = a.stacheln
+		N.teil(st, N.ball(1.0, 7, 4), N.at(0, d * 1.2, -l * 0.04, Vector3.ZERO, Vector3(d * 1.16, d * 1.2, l * 0.56)), sta, RUMPF, st3)
+		for i in 5:
+			var fz := -0.82 + 0.36 * i
+			for j in 5:
+				var w := -1.1 + 0.55 * j
+				var breit := sqrt(maxf(0.05, 1.0 - fz * fz))
+				var fuss := Vector3(sin(w) * d * 1.14 * breit, d * 1.2 + cos(w) * d * 1.18 * breit, -l * 0.04 + fz * l * 0.54)
+				N.teil(st, N.cyl(0.0, d * 0.15, d * 0.5, 3), N.at(fuss.x, fuss.y, fuss.z, Vector3(-0.5, 0, -w)), sta.lightened(0.3 if (i + j) % 2 == 0 else 0.12), RUMPF)
 	# Kopf
 	var km := _kopf_mitte(a)
 	N.teil(st, N.ball(1.0, 6, 3), N.at(km.x, km.y, km.z, Vector3.ZERO, Vector3(kr * 0.92, kr * 0.95, kr * 1.15)), fell.lightened(0.04), KOPF, st3)
@@ -213,7 +242,11 @@ static func netz(name: String) -> ArrayMesh:
 	var ow: float = a.ohr_w
 	for side in [1.0, -1.0]:
 		var s: float = side
-		N.teil(st, N.box(kr * 0.14, kr * 0.3, kr * 0.3), N.at(s * kr * 0.84, km.y + kr * 0.18, km.z + kr * 0.42), AUGE, KOPF)
+		if a.glupsch:
+			N.teil(st, N.ball(kr * 0.34, 5, 3), N.at(s * kr * 0.55, km.y + kr * 0.78, km.z + kr * 0.2), fell.lightened(0.1), KOPF)
+			N.teil(st, N.box(kr * 0.14, kr * 0.26, kr * 0.26), N.at(s * kr * 0.84, km.y + kr * 0.82, km.z + kr * 0.24), AUGE, KOPF)
+		else:
+			N.teil(st, N.box(kr * 0.14, kr * 0.3, kr * 0.3), N.at(s * kr * 0.84, km.y + kr * 0.18, km.z + kr * 0.42), AUGE, KOPF)
 		var ox := s * (kr * 0.42 + sin(ow) * ohr.x * 0.5)
 		var oy := km.y + kr * 0.62 + cos(ow) * ohr.x * 0.5
 		N.teil(st, N.box(ohr.y, ohr.x, ohr.y * 0.4), N.at(ox, oy, km.z - kr * 0.25, Vector3(-0.2, 0, -ow * s)), fell.darkened(0.1), OHREN, st3)
@@ -248,7 +281,12 @@ static func _schwanz(st: SurfaceTool, a: Dictionary) -> void:
 		"stummel":
 			N.teil(st, N.box(d * 0.4, d * 0.3, sl), N.at(fuss.x, fuss.y - d * 0.45, fuss.z - sl * 0.3, Vector3(-0.4, 0, 0)), farbe, SCHWANZ)
 		"faden":
-			N.teil(st, N.box(d * 0.16, d * 0.16, sl), N.at(fuss.x, d * 0.4, fuss.z - sl * 0.45, Vector3(-0.3, 0, 0)), farbe, SCHWANZ)
+			# Hoch genug, dass auch ein langer Schwanz nicht in den Boden taucht.
+			var fy := maxf(d * 0.4, sl * 0.36)
+			N.teil(st, N.box(d * 0.16, d * 0.16, sl), N.at(fuss.x, fy, fuss.z - sl * 0.45, Vector3(-0.3, 0, 0)), farbe, SCHWANZ)
+			if a.schwanz_spitze != null:
+				var ende := Basis.from_euler(Vector3(-0.3, 0, 0)) * Vector3(0, 0, -sl * 0.42)
+				N.teil(st, N.box(d * 0.2, d * 0.2, sl * 0.3), N.at(fuss.x, fy + ende.y, fuss.z - sl * 0.45 + ende.z, Vector3(-0.3, 0, 0)), a.schwanz_spitze, SCHWANZ)
 		"busch":
 			# Hoch über den Rücken, oben nach vorn gebogen.
 			N.teil(st, N.cyl(d * 1.0, d * 0.5, sl * 0.8, 6), N.at(fuss.x, fuss.y + sl * 0.36, fuss.z - d * 0.5, Vector3(-0.22, 0, 0)), fell.lightened(0.06), SCHWANZ, N.MASKE_STOFF)
