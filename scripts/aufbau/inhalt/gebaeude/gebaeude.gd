@@ -16,6 +16,7 @@ const Zivil = preload("res://scripts/aufbau/inhalt/gebaeude/g_zivil.gd")
 const Militaer = preload("res://scripts/aufbau/inhalt/gebaeude/g_militaer.gd")
 const Wahrzeichen = preload("res://scripts/aufbau/inhalt/gebaeude/g_wahrzeichen.gd")
 const Neu = preload("res://scripts/aufbau/inhalt/gebaeude/g_neu.gd")
+const Runde3 = preload("res://scripts/aufbau/inhalt/gebaeude/g_runde3.gd")
 
 const GRUNDRISS := 0
 const HALBFERTIG := 1
@@ -48,6 +49,10 @@ const ARTEN := {
 	"brunnen": {"name": "Brunnen", "r": 1.6, "gruppe": "dorf"},  # i18n: aus
 	"werkstatt": {"name": "Werkstatt", "r": 2.4, "gruppe": "arbeit"},  # i18n: aus
 	"taverne": {"name": "Taverne", "r": 2.6, "gruppe": "dorf"},  # i18n: aus
+	"kornspeicher": {"name": "Kornspeicher", "r": 2.8, "gruppe": "dorf"},  # i18n: aus
+	"jaegerhuette": {"name": "Jägerhütte", "r": 2.3, "gruppe": "arbeit"},  # i18n: aus
+	"ziegelei": {"name": "Ziegelei", "r": 2.8, "gruppe": "arbeit", "rauch": Vector3(-1.15, 4.9, -0.5)},  # i18n: aus
+	"heilerhaus": {"name": "Heilerhaus", "r": 2.6, "gruppe": "dorf"},  # i18n: aus
 	"wahrzeichen_handelsliga": {"name": "Kontor der Handelsliga", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus
 	"wahrzeichen_bergvolk": {"name": "Bergfried des Bergvolks", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus
 	"wahrzeichen_waldlaeufer": {"name": "Hüterbaum der Waldläufer", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus
@@ -180,6 +185,14 @@ static func _bauen(typ: String, farbe: Color, stufe: int) -> Dictionary:
 			Neu.werkstatt(b)
 		"taverne":
 			Neu.taverne(b)
+		"kornspeicher":
+			Runde3.kornspeicher(b)
+		"jaegerhuette":
+			Runde3.jaegerhuette(b)
+		"ziegelei":
+			Runde3.ziegelei(b)
+		"heilerhaus":
+			Runde3.heilerhaus(b)
 		"wahrzeichen":
 			Wahrzeichen.bauen(b, b.s.volk)
 		_:
@@ -216,6 +229,11 @@ static func flaeche(typ: String) -> Vector2:
 
 static func radius(typ: String) -> float:
 	return float((ARTEN.get(typ, {}) as Dictionary).get("r", 2.5))
+
+
+## Wo am fertigen Bau Rauch aufsteigt (Schlot der Ziegelei), im Bezug des Gebäudes; Vector3.ZERO = kein Rauch.
+static func rauch(typ: String) -> Vector3:
+	return (ARTEN.get(typ, {}) as Dictionary).get("rauch", Vector3.ZERO)
 
 
 static func name_von(typ: String) -> String:
