@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1633,3 +1633,117 @@ func _test_balance() -> void:
 	# Ausbildung und Wachstum brauchen Zeit, aber keine Ewigkeit.
 	check(int(_cfg.guard.drill_ticks) >= 5 * DGame.TICKS_PER_SECOND and int(_cfg.guard.drill_ticks) <= 30 * DGame.TICKS_PER_SECOND, "Ausbildung 5–30 s")
 	check(int(_cfg.islander.train_ticks) >= 5 * DGame.TICKS_PER_SECOND and int(_cfg.islander.train_ticks) <= 30 * DGame.TICKS_PER_SECOND, "Nachwuchs 5–30 s")
+
+
+## Eine fertige Truppe der Art „kind“ am Ort (Abkürzung, ohne Ausbildung).
+func _troop(g: DGame, p: int, kind: String, at: Vector2) -> Dictionary:
+	var isl := g._add_islander(p, g._hall(p))
+	isl.task = "guard"
+	isl.kind = kind
+	isl.hp = g.max_hp(isl)
+	isl.x = at.x
+	isl.z = at.y
+	return isl
+
+
+## Neue Truppen (Runde 3): Bogenschütze (Fernkampf, schwach im Nahkampf), Speerträger (zäh, gut gegen Übermacht,
+## langsamer), Späher (schnell, sieht weit, schwach im Kampf). Ausbildung in der Kaserne, Befehle wie Wächter.
+func _test_troops() -> void:
+	var g := _new()
+	var kinds: Array = g.troop_kinds()
+	for k in ["wache", "bogenschuetze", "speertraeger", "spaeher"]:
+		check(kinds.has(k), "Truppe %s" % k)
+	eq(g.why_not(0, "enlist", ["drache"]), "args", "unbekannte Truppe")
+	eq(g.why_not(0, "enlist", [3]), "args", "Truppe als Zahl")
+	eq(g.why_not(0, "enlist", ["spaeher"]), "nothing", "ohne Kaserne keine Truppe")
+	var b := _built(g, 0, "kaserne")
+	# Ausbildung: Kosten und Waffen je Art.
+	for kind in ["bogenschuetze", "speertraeger", "spaeher"]:
+		var u := g.unit_spec(kind)
+		g.players[0].res = Res.empty()
+		g.players[0].arms = 0
+		if int(u.arms) > 0 or not Res.from_dict(u.cost).all(func(v): return int(v) == 0):
+			eq(g.why_not(0, "enlist", [kind]), "cost", "%s kostet etwas" % kind)
+		g.players[0].res = Res.from_dict(u.cost)
+		g.players[0].arms = int(u.arms)
+		check(g.cmd(0, "enlist", [kind]), "%s zur Ausbildung" % kind)
+		eq(g.players[0].res, Res.empty(), "%s: bezahlt" % kind)
+		eq(g.arms(0), 0, "%s: Waffe ausgegeben" % kind)
+		_run(g, float(u.drill) / DGame.TICKS_PER_SECOND + 20.0)
+		var made := g.guards(0).filter(func(i): return str(i.kind) == kind)
+		if eq(made.size(), 1, "%s ist ausgebildet" % kind):
+			eq(int(made[0].hp), int(u.hp), "%s: volle Lebenskraft" % kind)
+	var archer: Dictionary = g.guards(0).filter(func(i): return str(i.kind) == "bogenschuetze")[0]
+	var spear: Dictionary = g.guards(0).filter(func(i): return str(i.kind) == "speertraeger")[0]
+	var scout: Dictionary = g.guards(0).filter(func(i): return str(i.kind) == "spaeher")[0]
+	# Werte stimmen zur Rolle.
+	var w := g.unit_spec("wache")
+	check(float(g.unit_spec("bogenschuetze").range) > 0.0 and int(g.unit_spec("bogenschuetze").hp) < int(w.hp), "Bogenschütze: Reichweite, wenig Lebenskraft")
+	check(int(g.unit_spec("bogenschuetze").arm) < int(w.arm), "Bogenschütze: schwach im Nahkampf")
+	check(int(g.unit_spec("speertraeger").hp) > int(w.hp) and float(g.unit_spec("speertraeger").speed) < 1.0, "Speerträger: zäh und langsamer")
+	check(float(g.unit_spec("spaeher").speed) > 1.0 and float(g.unit_spec("spaeher").sight) > float(w.sight) * 1.5, "Späher: schnell, große Sicht")
+	check(int(g.unit_spec("spaeher").atk) < int(w.atk), "Späher: schwach im Kampf")
+	# Sicht: Der Späher deckt mehr auf.
+	check(g.sight_of(scout) > g.sight_of(archer) and g.sight_of(archer) > 0.0, "Späher sieht am weitesten")
+	# Tempo: Der Späher läuft schneller, der Speerträger langsamer als ein Wächter.
+	var guard := _troop(g, 0, "wache", Vector2(0, 0))
+	var free := _spot(g, 0, "wahrzeichen")
+	for u in [guard, spear, scout]:
+		u.x = free.x
+		u.z = free.y
+		g._move(u, free + Vector2(0, 30), -1)
+	check(float(scout.z) > float(guard.z) and float(guard.z) > float(spear.z), "Tempo: Späher > Wächter > Speerträger (%.3f %.3f %.3f)" % [float(scout.z), float(guard.z), float(spear.z)])
+	# Mehrfachauswahl: Alle Truppen folgen demselben Befehl.
+	var ids := [int(archer.id), int(spear.id), int(scout.id)]
+	var to: Vector2 = g.players[0].start + Vector2(8, 8)
+	check(g.cmd(0, "move", [ids, to.x, to.y]), "Truppen ziehen gemeinsam")
+	for u in [archer, spear, scout]:
+		check(bool(u.post), "%s hat den Posten" % str(u.kind))
+	# Fernkampf: Am Lager bleiben Bogenschützen auf Abstand und werden nicht getroffen, solange Nahkämpfer vorne stehen.
+	var r := _wild(2, "mittel", 11)
+	var c: Dictionary = r.camps[0]
+	var cp := Vector2(c.x, c.z)
+	var a1 := _troop(r, 0, "bogenschuetze", cp + Vector2(25, 0))
+	var a2 := _troop(r, 0, "bogenschuetze", cp + Vector2(25, 1))
+	var m1 := _troop(r, 0, "speertraeger", cp + Vector2(2, 0))
+	check(r.cmd(0, "order", [[int(a1.id), int(a2.id), int(m1.id)], "c", int(c.id)]), "Truppen ans Lager")
+	check(Vector2(a1.px, a1.pz).distance_to(cp) > 4.0, "Bogenschützen stehen auf Schussweite (%.1f)" % Vector2(a1.px, a1.pz).distance_to(cp))
+	check(Vector2(m1.px, m1.pz).distance_to(cp) < 0.5, "der Speerträger geht ans Lager")
+	var hits := {}
+	r.event.connect(func(kind, data): if kind == "guard_hit": hits[int(data.isl)] = int(hits.get(int(data.isl), 0)) + 1)
+	var hp0 := int(c.hp)
+	for k in 400:
+		r.step()
+	check(int(c.hp) < hp0, "das Lager nimmt Schaden")
+	check(r.besiegers(c, 0) == 3 or bool(c.gone), "alle drei belagern (%d)" % r.besiegers(c, 0))
+	eq(int(hits.get(int(a1.id), 0)) + int(hits.get(int(a2.id), 0)), 0, "Schützen bleiben unberührt, solange der Speerträger vorne steht")
+	check(int(hits.get(int(m1.id), 0)) > 0, "der Speerträger fängt die Schläge ab")
+	# Nahkampf: Ohne Vordermann trifft ein Schlag den Bogenschützen härter als einen Speerträger.
+	var q := _wild(2, "mittel", 11)
+	var cq: Dictionary = q.camps[0]
+	var lone_a := _troop(q, 0, "bogenschuetze", Vector2(cq.x, cq.z))
+	var lone_s := _troop(q, 1, "speertraeger", Vector2(cq.x, cq.z))
+	var dmg := {}
+	q.event.connect(func(kind, data): if kind == "guard_hit": dmg[str(q.islander(int(data.isl)).kind)] = int(data.n))
+	q._strike_back(cq, 0, [lone_a])
+	q._strike_back(cq, 1, [lone_s])
+	check(int(dmg.get("bogenschuetze", 0)) * 2 > 3 * int(dmg.get("speertraeger", 0)), "Bogenschütze im Nahkampf schwach (%s)" % str(dmg))
+	# Speerträger gegen Übermacht: mehr Schaden, wenn die Räuber in der Überzahl sind.
+	check(q._power([lone_s], "ansturm", true) > q._power([lone_s], "ansturm", false), "Speerträger halten gegen eine Übermacht dagegen")
+	# Stand: Art und Lebenskraft überstehen Speichern und Laden, gleicher Lauf.
+	a1.hp = 17
+	var copy := DGame.new()
+	check(copy.from_dict(_cfg, JSON.parse_string(JSON.stringify(r.to_dict()))), "Stand mit Truppen lädt")
+	eq(str(copy.islander(int(a1.id)).kind), "bogenschuetze", "Art im Stand")
+	eq(int(copy.islander(int(a1.id)).hp), 17, "Lebenskraft im Stand")
+	eq(copy.checksum(), r.checksum(), "gleiche Prüfsumme nach dem Laden")
+	var bad := r.to_dict()
+	bad.islanders[0].kind = "drache"
+	bad.islanders[0].task = "guard"
+	check(not DGame.new().from_dict(_cfg, bad), "unbekannte Truppe im Stand wird abgelehnt")
+	for k in 200:
+		r.step()
+		copy.step()
+	eq(copy.checksum(), r.checksum(), "gleicher Lauf mit Truppen")
+	# Wächter ohne Art bleiben Wächter (ältere Stände).
+	eq(g.max_hp({}), int(_cfg.combat.guard_hp), "Wächter ohne Art: Werte der Wache")

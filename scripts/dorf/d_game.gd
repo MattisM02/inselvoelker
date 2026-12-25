@@ -1070,9 +1070,13 @@ func why_not(p: int, name: String, args: Array) -> String:
 			if pop(p) >= beds(p):
 				return "beds"
 		"enlist":
+			# [] = Wächter, [Truppe] = eine Truppe aus units (bogenschuetze, speertraeger, spaeher …).
+			if args.size() > 1 or (args.size() == 1 and not (args[0] is String and troop_kinds().has(str(args[0])))):
+				return "args"
 			if barracks(p).is_empty():
 				return "nothing"
-			if arms(p) < int(cfg.guard.arms):
+			var u := unit_spec(str(args[0]) if args.size() == 1 else "wache")
+			if arms(p) < int(u.arms) or not Res.covers(players[p].res, Res.from_dict(u.cost)):
 				return "cost"
 			if idle_count(p) == 0:
 				return "none_idle"
@@ -1232,7 +1236,12 @@ func cmd(p: int, name: String, args: Array) -> bool:
 					if d < best_d:
 						best_d = d
 						best = isl
-			players[p].arms = arms(p) - int(cfg.guard.arms)
+			var kind := str(args[0]) if args.size() == 1 else "wache"
+			var u := unit_spec(kind)
+			players[p].arms = arms(p) - int(u.arms)
+			_pay(p, Res.from_dict(u.cost))
+			best.kind = kind
+			best.hp = int(u.hp)
 			best.task = "drill"
 			best.tk = "b"
 			best.t = int(home.id)
@@ -1246,7 +1255,13 @@ func cmd(p: int, name: String, args: Array) -> bool:
 			if tk2 == "c":
 				for isl in units:
 					if str(isl.task) == "guard":
-						_post(isl, Vector2(camps[t2].x, camps[t2].z))
+						var cp := Vector2(camps[t2].x, camps[t2].z)
+						var rr := float(unit_of(isl).range)
+						var from := Vector2(isl.x, isl.z)
+						# Bogenschützen bleiben auf Schussweite stehen, alle anderen gehen ans Lager.
+						if rr > 0.0 and from.distance_to(cp) > 0.5:
+							cp += (from - cp).normalized() * minf(rr * 0.75, float(cfg.bandits.siege_r) - 1.0)
+						_post(isl, cp)
 				event.emit("ordered", {"p": p, "n": units.size()})
 				return true
 			var at := target_pos(tk2, t2)
@@ -1427,7 +1442,7 @@ func _add_islander(p: int, hall: Dictionary) -> Dictionary:
 	var spot := _wait_spot(hall, k)
 	var isl := {"id": k, "p": p, "x": spot.x, "z": spot.y, "task": "idle", "tk": "", "t": -1, "st": "idle",
 		"res": -1, "n": 0, "w": 0, "quit": false, "hx": spot.x, "hz": spot.y, "hero": false,
-		"post": false, "px": 0.0, "pz": 0.0, "hp": max_hp({})}
+		"post": false, "px": 0.0, "pz": 0.0, "kind": "", "hp": max_hp({})}
 	_next_i += 1
 	islanders.append(isl)
 	return isl
@@ -1619,15 +1634,16 @@ func _drill(isl: Dictionary) -> void:
 	var b := building(int(isl.t))
 	var p := int(isl.p)
 	if b.is_empty():
-		players[p].arms = arms(p) + int(cfg.guard.arms)
+		players[p].arms = arms(p) + int(unit_of(isl).arms)
 		_idle(isl)
+		isl.kind = ""
 		return
 	if _move(isl, Vector2(b.x, b.z), int(b.id)) > float(btype(b).radius) + REACH:
 		isl.st = "go"
 		return
 	isl.st = "work"
 	isl.w = int(isl.w) + 1
-	if int(isl.w) >= maxi(1, roundi(float(cfg.guard.drill_ticks) * speed_of(p, "drill"))):
+	if int(isl.w) >= maxi(1, roundi(float(unit_of(isl).drill) * speed_of(p, "drill"))):
 		isl.task = "guard"
 		isl.tk = ""
 		isl.t = -1
@@ -1750,7 +1766,7 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 		return d
 	var pace := float(cfg.islander.speed) / TICKS_PER_SECOND
 	if str(isl.get("task", "")) == "guard":
-		pace *= float(people_trait(int(isl.p), "guard_speed", 1.0))
+		pace *= float(people_trait(int(isl.p), "guard_speed", 1.0)) * float(unit_of(isl).speed)
 	if bool(isl.get("hero", false)) and str(hero_power(int(isl.p)).get("art", "")) == "tempo_sicht":
 		pace *= 1.0 + float(hero_power(int(isl.p)).wert)
 	if weather_art() in ["regen", "sturm"]:
@@ -2051,7 +2067,7 @@ func explored(p: int, x: float, z: float) -> bool:
 ## Wie weit man sieht (Meter): Bewohner, Wächter weiter, Gebäude um ihren Grundriss.
 func sight_of(isl: Dictionary) -> float:
 	var f: Dictionary = cfg.get("fog", {})
-	var r := float(f.get("guard", 14.0)) if str(isl.task) == "guard" else float(f.get("islander", 10.0))
+	var r := float(unit_of(isl).sight) if str(isl.task) == "guard" else float(f.get("islander", 10.0))
 	# Der Anführer erkundet weiter als alle anderen (mit „Tempo und Sicht“ noch weiter, siehe unten).
 	if bool(isl.get("hero", false)):
 		r = maxf(r, float(f.get("hero", r)))
@@ -2132,7 +2148,7 @@ func _siege_squad(c: Dictionary, p: int) -> Array:
 	if besiegers(c, p) == 0:
 		return []
 	var reach := float(cfg.bandits.siege_r) + float(cfg.guard.ring) + 3.0
-	return guards(p).filter(func(isl): return Vector2(isl.x, isl.z).distance_to(Vector2(c.x, c.z)) <= reach)
+	return guards(p).filter(func(isl): return Vector2(isl.x, isl.z).distance_to(Vector2(c.x, c.z)) <= reach + float(unit_of(isl).range))
 
 
 func _home_guards(p: int) -> Array:
@@ -2141,11 +2157,15 @@ func _home_guards(p: int) -> Array:
 
 ## Kraft einer Gruppe: Wächter 10, Anführer 15 (Werte unter combat); die Stärke des Anführers (Ansturm im Angriff, Panzerung in der
 ## Abwehr) wirkt auf alle in ihrem Umkreis. Gleichartige Stärken zählen nicht doppelt (je Volk ein Anführer).
-func _power(squad: Array, art: String) -> int:
+func _power(squad: Array, art: String, outnumbered := false) -> int:
 	var cb := _combat()
 	var n := 0
 	for isl in squad:
-		var base := float(cb.get("hero", 20)) if bool(isl.get("hero", false)) else float(cb.get("guard", 10))
+		var u := unit_of(isl)
+		var base := float(cb.get("hero", 20)) if bool(isl.get("hero", false)) else float(u.atk if art == "ansturm" else u.arm)
+		# Speerträger halten gegen eine Übermacht besonders gut dagegen.
+		if outnumbered and not bool(isl.get("hero", false)):
+			base *= 1.0 + float(u.vs_strong)
 		var st := hero_power(int(isl.p))
 		var hero := hero_of(int(isl.p))
 		if str(st.get("art", "")) == art and not hero.is_empty() and Vector2(isl.x, isl.z).distance_to(Vector2(hero.x, hero.z)) <= float(st.radius) + 0.01:
@@ -2154,9 +2174,32 @@ func _power(squad: Array, art: String) -> int:
 	return n
 
 
-## Lebenspunkte einer Einheit (combat.guard_hp; der Anführer verliert keine).
-func max_hp(_isl: Dictionary) -> int:
-	return maxi(1, int(_combat().get("guard_hp", 100)))
+## Lebenspunkte einer Einheit (Wächter: combat.guard_hp, Truppen: units; der Anführer verliert keine).
+func max_hp(isl: Dictionary) -> int:
+	return maxi(1, int(unit_of(isl).hp))
+
+
+## Truppenarten, die die Kaserne ausbildet (Wächter zuerst).
+func troop_kinds() -> Array:
+	var out: Array = ["wache"]
+	for k in (cfg.get("units", {}) as Dictionary).keys():
+		if not out.has(k):
+			out.append(k)
+	return out
+
+
+## Werte einer Truppenart: „wache“ aus combat/fog/guard, die anderen überschreiben das in units.
+func unit_spec(kind: String) -> Dictionary:
+	var cb := _combat()
+	var u := {"hp": int(cb.get("guard_hp", 100)), "atk": int(cb.get("guard", 10)), "arm": int(cb.get("guard", 10)), "speed": 1.0,
+		"sight": float((cfg.get("fog", {}) as Dictionary).get("guard", 14.0)), "range": 0.0, "arms": int(cfg.guard.arms),
+		"drill": int(cfg.guard.drill_ticks), "cost": {}, "vs_strong": 0.0}
+	u.merge((cfg.get("units", {}) as Dictionary).get(kind, {}), true)
+	return u
+
+
+func unit_of(isl: Dictionary) -> Dictionary:
+	return unit_spec(str(isl.get("kind", "")))
 
 
 ## Räuber, die noch kämpfen: Ein angeschlagenes Lager schlägt schwächer zurück.
@@ -2169,8 +2212,10 @@ func camp_fighters(c: Dictionary) -> int:
 ## mildert den Schlag; fällt die Lebenskraft auf null, gibt der Wächter auf und die Waffe ist verloren.
 func _strike_back(c: Dictionary, p: int, squad: Array) -> void:
 	var target := {}
+	# Zuerst trifft es die Nahkämpfer; Schützen auf Abstand erst, wenn niemand mehr vor ihnen steht.
+	var melee := squad.any(func(i): return not bool(i.get("hero", false)) and float(unit_of(i).range) <= 0.0)
 	for isl in squad:
-		if bool(isl.get("hero", false)):
+		if bool(isl.get("hero", false)) or (melee and float(unit_of(isl).range) > 0.0):
 			continue
 		if target.is_empty() or int(isl.hp) < int(target.hp) or (int(isl.hp) == int(target.hp) and int(isl.id) < int(target.id)):
 			target = isl
@@ -2179,7 +2224,8 @@ func _strike_back(c: Dictionary, p: int, squad: Array) -> void:
 	var cb := _combat()
 	var base := float(cb.get("guard", 10))
 	var armor := float(_power([target], "panzerung")) / base
-	var dmg := maxi(1, roundi(camp_fighters(c) * float(cb.get("bandit_hit", 12)) / maxf(1.0, armor)))
+	# Schwache Panzerung (Bogenschütze, Späher) heißt: Der Schlag trifft härter.
+	var dmg := maxi(1, roundi(camp_fighters(c) * float(cb.get("bandit_hit", 12)) / maxf(0.25, armor)))
 	target.hp = int(target.hp) - dmg
 	event.emit("guard_hit", {"p": p, "isl": int(target.id), "n": dmg})
 	if int(target.hp) <= 0:
@@ -2203,6 +2249,7 @@ func _lose_guard(p: int, squad: Array) -> void:
 		var isl: Dictionary = squad[k]
 		if not bool(isl.get("hero", false)):
 			_idle(isl)
+			isl.kind = ""
 			isl.hp = max_hp(isl)
 			event.emit("guard_lost", {"p": p, "isl": int(isl.id)})
 			return
@@ -2371,7 +2418,8 @@ func _step_camp(c: Dictionary) -> void:
 		var power := 0
 		for p in players.size():
 			if int(siege[p]) > 0:
-				power += _power(_siege_squad(c, p), "ansturm")
+				var sq := _siege_squad(c, p)
+				power += _power(sq, "ansturm", camp_fighters(c) > sq.size())
 		c.hp = int(c.hp) - maxi(1, power / int(_combat().get("guard", 10)))
 		if int(c.hp) <= 0:
 			_clear_camp(c, siege)
@@ -2506,7 +2554,7 @@ func checksum() -> int:
 	for i in islanders:
 		a.append_array([int(i.id), int(i.p), str(i.task).hash(), str(i.tk).hash(), int(i.t), str(i.st).hash(), int(i.res), int(i.n),
 			int(i.w), roundi(float(i.x) * 1000.0), roundi(float(i.z) * 1000.0), int(bool(i.get("post", false))),
-			roundi(float(i.get("px", 0.0)) * 1000.0), roundi(float(i.get("pz", 0.0)) * 1000.0), int(i.get("hp", 0))])
+			roundi(float(i.get("px", 0.0)) * 1000.0), roundi(float(i.get("pz", 0.0)) * 1000.0), int(i.get("hp", 0)), str(i.get("kind", "")).hash()])
 	return hash(a)
 
 func to_dict() -> Dictionary:
@@ -2586,6 +2634,10 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 			"t": t, "st": str(i.st), "res": clampi(int(i.res), -1, Res.COUNT - 1), "n": int(i.n), "w": int(i.w),
 			"quit": bool(i.quit), "hx": float(i.hx), "hz": float(i.hz), "hero": bool(i.get("hero", false)),
 			"post": bool(i.get("post", false)), "px": float(i.get("px", 0.0)), "pz": float(i.get("pz", 0.0))})
+		var kind := str(i.get("kind", ""))
+		if kind != "" and not troop_kinds().has(kind):
+			return false
+		islanders[-1].kind = kind if str(i.task) in ["guard", "drill"] else ""
 		islanders[-1].hp = clampi(int(i.get("hp", max_hp(islanders[-1]))), 1, max_hp(islanders[-1]))
 	_next_b = int(d.get("next_b", buildings.size()))
 	_next_i = int(d.get("next_i", islanders.size()))

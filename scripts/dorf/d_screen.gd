@@ -967,8 +967,8 @@ func _choose(i: int) -> void:
 			ton.melde("ausbildung_start", {"p": me, "volk": str(game.players[me].people), "art": "bewohner"})
 		return
 	if kind == "waechter":
-		# Klingt über den Bus (enlisted → ausbildung_start).
-		_cmd("enlist", [])
+		# Klingt über den Bus (enlisted → ausbildung_start). Ausgebildet wird die in der Kaserne gewählte Truppe.
+		_cmd("enlist", hud.enlist_args())
 		return
 	if kind == "bauen":
 		# Öffnet das Bau-Panel (noch einmal: schließt es). Mit Tasten steht die Wahl gleich im Raster.
@@ -1188,7 +1188,10 @@ func _choose_prof(k: int) -> void:
 				world.sync()
 				Audio.play("ui_confirm")
 		"enlist":
-			_cmd("enlist", [])
+			_cmd("enlist", hud.enlist_args())
+		"troop":
+			hud.next_troop()
+			Audio.play("ui_move")
 		"send":
 			if _cmd("send", ["b", int(b.id)]):
 				ton.melde("bewohner_gewaehlt", {"p": me, "volk": str(game.players[me].people)})

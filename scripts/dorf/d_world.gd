@@ -89,6 +89,8 @@ var _weather_left := 0.0
 var _torches := 0
 ## Wächter je Volk (Speer und Schild im Mesh).
 var _gear: Array = []
+## Weitere Truppen je Spieler: Art → MultiMesh (Bogenschütze, Speerträger, Späher).
+var _troops: Array = []
 ## Takt, Tätigkeit und Überblendung je Figur.
 var _fig := {}
 var _banners: Array = []
@@ -863,6 +865,11 @@ func _build_people() -> void:
 		var shape := str(KtArt.PEOPLE.get(str(game.players[p].people), {}).get("shape", "circle"))
 		_bodies.append(_mm(FigNetz.insulaner(_colors[p], shape), MAX_PEOPLE, false, true, mat))
 		_gear.append(_mm(FigNetz.waechter(_colors[p], shape), MAX_PEOPLE, false, true, mat))
+		var kinds := {}
+		for kind in game.troop_kinds():
+			if kind != "wache":
+				kinds[kind] = _mm(troop_mesh(str(kind), _colors[p], shape), MAX_PEOPLE, false, true, mat)
+		_troops.append(kinds)
 		var flag := MeshInstance3D.new()
 		flag.mesh = DMesh.building("banner", _colors[p])
 		flag.material_override = _plain
@@ -873,6 +880,17 @@ func _build_people() -> void:
 	# Die Last sitzt in der Kiepe und folgt der Figur (gleiche Lage, gleiche Werte).
 	for r in Res.COUNT:
 		_loads.append(_mm(FigNetz.last(r), MAX_PEOPLE, false, true, mat))
+
+
+## Figur einer Truppe aus der Figuren-Bibliothek (FigNetz.truppe); solange es die Art dort nicht gibt, das Wächter-Mesh.
+static func troop_mesh(kind: String, col: Color, shape: String) -> Mesh:
+	var lib: Variant = FigNetz
+	for m in (lib as GDScript).get_script_method_list():
+		if str(m.name) == "truppe":
+			var mesh = lib.call("truppe", kind, col, shape)
+			if mesh is Mesh:
+				return mesh
+	return FigNetz.waechter(col, shape)
 
 
 ## Tätigkeit eines Insulaners für die Ansicht: jede Arbeit hat ihre eigene Bewegung und ihr Werkzeug.
@@ -1004,10 +1022,12 @@ func _update_people(alpha: float, delta: float) -> void:
 	hero_seen.fill(0)
 	var counts: Array = []
 	var gear: Array = []
+	var troop_n: Array = []
 	var loads: Array = []
 	for p in game.players.size():
 		counts.append(0)
 		gear.append(0)
+		troop_n.append({})
 	for r in Res.COUNT:
 		loads.append(0)
 	var shake := {}
@@ -1080,7 +1100,14 @@ func _update_people(alpha: float, delta: float) -> void:
 			hm.set_instance_custom_data(0, custom)
 			hero_seen[p] = 1
 			continue
-		if mode in [DMesh.MODE_GUARD, DMesh.MODE_MARCH, DMesh.MODE_DRILL]:
+		var kind := str(isl.get("kind", ""))
+		if mode in [DMesh.MODE_GUARD, DMesh.MODE_MARCH, DMesh.MODE_DRILL] and (_troops[p] as Dictionary).has(kind):
+			var tm: MultiMesh = _troops[p][kind]
+			var tn := int(troop_n[p].get(kind, 0))
+			tm.set_instance_transform(tn, xf)
+			tm.set_instance_custom_data(tn, custom)
+			troop_n[p][kind] = tn + 1
+		elif mode in [DMesh.MODE_GUARD, DMesh.MODE_MARCH, DMesh.MODE_DRILL]:
 			var gm: MultiMesh = _gear[p]
 			gm.set_instance_transform(gear[p], xf)
 			gm.set_instance_custom_data(gear[p], custom)
@@ -1105,6 +1132,8 @@ func _update_people(alpha: float, delta: float) -> void:
 		(_heroes[p] as MultiMesh).visible_instance_count = int(hero_seen[p])
 		(_bodies[p] as MultiMesh).visible_instance_count = counts[p]
 		(_gear[p] as MultiMesh).visible_instance_count = gear[p]
+		for kind in (_troops[p] as Dictionary):
+			(_troops[p][kind] as MultiMesh).visible_instance_count = int(troop_n[p].get(kind, 0))
 		var pl: Dictionary = game.players[p]
 		var flag: MeshInstance3D = _banners[p]
 		flag.visible = bool(pl.rally)
