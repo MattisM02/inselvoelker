@@ -340,6 +340,7 @@ func _run() -> void:
 	await _ghost_over_fog()
 	await _stones_under_paths()
 	await _building_info()
+	await _presence_card()
 	await _right_drop()
 	await _walls()
 	await _living_world()
@@ -1422,6 +1423,45 @@ func _sheep_target() -> void:
 		else:
 			check(false, "Schaf %d am Körper nicht getroffen (%s)" % [int(id), str(t)])
 	check(n > 0, "Schafe am Körper anklickbar (%d)" % n)
+
+
+## Mattis 25.12.2026 („präsenter, wie Civ 6“): Die Auswahlkarte ist unten links fest verankert, mit Bildnis, Namen und
+## Knopfreihe; sie bewegt sich nie und verdeckt keine feste Fläche – für Gebäude wie für gewählte Figuren.
+func _presence_card() -> void:
+	await open(7)
+	var hud = scr.hud
+	var g: DGame = scr.game
+	scr._mouse = true
+	var was: Vector2 = hud.size
+	for win in [Vector2(1280, 720), Vector2(1366, 1024), Vector2(1152, 648)]:
+		hud.size = win
+		await frames(1)
+		hud.size = win
+		hud.sel = int(g.buildings[0].id)
+		await frames(1)
+		var p: Rect2 = hud.prof_panel()
+		var room: float = hud.bar_rect(0).position.x - 28.0
+		if room >= hud.PROF_SIZE.x:
+			eq(p.end.y, hud.size.y - 14.0, "%s: Karte unten verankert" % str(win))
+			check(p.size.x >= hud.PROF_SIZE.x and p.end.x <= hud.bar_rect(0).position.x - 14.0, "%s: so breit wie links Platz ist (%s)" % [str(win), str(p)])
+		check(p.encloses(hud.prof_portrait()), "%s: Bildnis in der Karte" % str(win))
+		for k in 4:
+			var r: Rect2 = hud.prof_rect(k)
+			check(p.encloses(r) and r.size.x >= 44.0 and r.size.y >= 44.0, "%s: Knopf %d groß genug und in der Karte" % [str(win), k])
+		check(hud.layout_findings().is_empty(), "%s: Flächen sauber mit Karte: %s" % [str(win), str(hud.layout_findings())])
+		hud.prof_hover = 0
+		await frames(1)
+		eq(hud.prof_panel(), p, "%s: Hover bewegt die Karte nicht" % str(win))
+		hud.prof_hover = -1
+		hud.sel = -1
+		# Gewählte Figuren: dieselbe Karte am selben Ort.
+		hud.units = [int(g.islanders[0].id)]
+		await frames(1)
+		eq(hud.prof_panel(), p, "%s: Figuren-Karte am selben Ort" % str(win))
+		check(hud.covers(p.get_center()), "%s: die Karte verdeckt die Welt" % str(win))
+		hud.units = []
+	hud.size = was
+	await frames(1)
 
 
 ## Mattis 25.12.2026: größere Herden auf der Heide, und jedes Schaf ist mit dem Finger (iPad) antippbar – auch weit
