@@ -9,12 +9,12 @@ const Geraeusche = preload("res://scripts/dorf/ton/ton_geraeusche.gd")
 const PAUSE := 0.75
 ## Szenen der Atmosphäre: [Name, Kamera-Abstand, Stunde, Wetter, Stärke, Landschaft, Sekunden].
 const SZENEN := [
-	["Tag im Wald, nah", 25.0, 11.0, "klar", 1.0, "wald", 4.0],
-	["Morgengrauen auf der Wiese", 30.0, 5.8, "klar", 1.0, "wiese", 12.0],
-	["Abend auf der Wiese", 28.0, 19.2, "klar", 1.0, "wiese", 10.0],
-	["Nacht im Wald", 30.0, 23.0, "klar", 1.0, "wald", 14.0],
-	["Regen", 40.0, 13.0, "regen", 0.8, "wiese", 10.0],
-	["Sturm, weit oben", 165.0, 15.0, "sturm", 1.0, "fels", 10.0],
+	["wald_tag_nah", 25.0, 11.0, "klar", 1.0, "wald", 4.0],
+	["wiese_morgengrauen", 30.0, 5.8, "klar", 1.0, "wiese", 12.0],
+	["wiese_abend", 28.0, 19.2, "klar", 1.0, "wiese", 10.0],
+	["wald_nacht", 30.0, 23.0, "klar", 1.0, "wald", 14.0],
+	["wiese_regen", 40.0, 13.0, "regen", 0.8, "wiese", 10.0],
+	["fels_sturm_oben", 165.0, 15.0, "sturm", 1.0, "fels", 10.0],
 ]
 
 
@@ -43,7 +43,7 @@ func _initialize() -> void:
 							else maxf(PAUSE, (paar[0] as AudioStream).get_length() + 0.3)).timeout
 	if was_hoeren != "nur_toene":
 		for s in (SZENEN.slice(0, 1) if was_hoeren == "kurz" else SZENEN):
-			print("Atmosphäre: %s" % s[0])
+			print("atmo %s" % s[0])
 			var ende := Time.get_ticks_msec() + int(float(s[6]) * 1000.0)
 			while Time.get_ticks_msec() < ende:
 				ton.umgebung(float(s[1]), float(s[2]), str(s[3]), float(s[4]), str(s[5]))
