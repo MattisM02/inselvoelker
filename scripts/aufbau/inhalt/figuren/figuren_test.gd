@@ -9,12 +9,13 @@ const P = preload("res://scripts/aufbau/inhalt/figuren/fig_posen.gd")
 const T = preload("res://scripts/aufbau/inhalt/figuren/fig_tiere.gd")
 const FigArbeit = preload("res://scripts/aufbau/inhalt/figuren/fig_arbeit.gd")
 const FigGang = preload("res://scripts/aufbau/inhalt/figuren/fig_gang.gd")
+const FigTruppen = preload("res://scripts/aufbau/inhalt/figuren/fig_truppen.gd")
 
 ## Mit dem Aufbau abgestimmt: Diese Nummern dürfen sich nie ändern (0..11 mit dem Kern, 12..22 mit Helden und Schar).
 const FEST: Array = [
 	"warten", "gehen", "axt", "tragen", "hacke", "spaten", "sichel", "schere", "hammer", "wache", "marsch", "ueben",
 	"saeen", "jubeln", "umsehen", "strecken", "stirn", "sitzen", "laufen", "waffe_tragen", "angriff", "block", "winken",
-	"reden", "feierabend",
+	"reden", "feierabend", "bogen", "spaehen", "horn",
 ]
 
 var _fehler := 0
@@ -44,7 +45,9 @@ func _lauf() -> void:
 	_test_werkzeug()
 	_test_netze()
 	_test_schar()
+	_test_truppen()
 	await _test_demo()
+	await _test_demo_truppen()
 	if _fehler == 0:
 		print("FIGUREN-TEST OK (%d Prüfungen)" % _geprueft)
 	else:
@@ -206,7 +209,7 @@ func _test_gang() -> void:
 			seit = Vector2(minf(seit.x, o.x), maxf(seit.y, o.x))
 			hoch = Vector2(minf(hoch.x, o.y), maxf(hoch.y, o.y))
 		_ok(seit.y - seit.x > 0.02 and hoch.y - hoch.x > 0.015, "%s: Becken steht starr" % name)  # i18n: aus
-	for nr in [P.WARTEN, P.UMSEHEN, P.STRECKEN, P.STIRN, P.REDEN, P.FEIERABEND, P.WINKEN, P.WACHE, P.BLOCK]:
+	for nr in [P.WARTEN, P.UMSEHEN, P.STRECKEN, P.STIRN, P.REDEN, P.FEIERABEND, P.WINKEN, P.WACHE, P.BLOCK, P.BOGEN, P.SPAEHEN, P.HORN]:
 		for seite in [[P.FL, 0.11], [P.FR, -0.11]]:
 			var punkt := Vector3(seite[1], 0, 0.17)
 			var start := FigRig.punkt(rig, nr, 0.0, seite[0], punkt)
@@ -296,9 +299,12 @@ func _test_ereignisse() -> void:
 func _test_werkzeug() -> void:
 	var rig := P.rig()
 	var soll := {P.AXT: P.WZ_AXT, P.HACKE: P.WZ_HACKE, P.SPATEN: P.WZ_SPATEN, P.SICHEL: P.WZ_SICHEL, P.SCHERE: P.WZ_SCHERE, P.HAMMER: P.WZ_HAMMER, P.SAEEN: P.WZ_SAAT, P.TRAGEN: P.WZ_KIEPE}
+	soll[P.HORN] = P.WZ_HORN
 	for nr in P.NAMEN.size():
 		for s in P.PROBEN:
 			var p := FigRig.pose(rig, nr, float(s) / P.PROBEN)
+			if nr == P.BOGEN:
+				continue
 			_ok(p.wz == int(soll.get(nr, 0)), "%s zeigt Werkzeug %d" % [P.NAMEN[nr], p.wz])  # i18n: aus
 	# Der Speer der Wache steht senkrecht, sein Fuß am Boden.
 	for s in FigRig.PROBEN:
@@ -316,6 +322,8 @@ func _test_netze() -> void:
 		netze["insulaner_" + form] = [FigNetz.insulaner(Color("#E07A2E"), form), P.GELENKE.size(), 1500]
 		netze["kleid_" + form] = [FigNetz.insulaner(Color("#76132F"), form, "kleid"), P.GELENKE.size(), 1500]
 		netze["waechter_" + form] = [FigNetz.waechter(Color("#2F62AE"), form), P.GELENKE.size(), 1500]
+		for key in FigNetz.TRUPPEN:
+			netze["%s_%s" % [key, form]] = [FigNetz.truppe(key, Color("#76132F"), form), P.GELENKE.size(), 1900]
 	for r in 5:
 		netze["last_%d" % r] = [FigNetz.last(r), P.GELENKE.size(), 300]
 	netze["schaf"] = [FigNetz.schaf(), T.SCHAF_GELENKE.size(), 700]
@@ -331,7 +339,7 @@ func _test_netze() -> void:
 		var gut := uv.size() > 0 and uv2.size() == uv.size() and arrays[Mesh.ARRAY_COLOR] != null
 		for i in uv.size():
 			gut = gut and uv[i].x >= 0.0 and uv[i].x < float(netze[name][1]) and uv[i].y >= 0.0 and uv[i].y <= 3.0
-			gut = gut and uv2[i].x >= 0.0 and uv2[i].x <= float(P.WZ_KIEPE)
+			gut = gut and uv2[i].x >= 0.0 and uv2[i].x <= float(P.WZ_MAX)
 		_ok(gut, "%s: Gelenk, Maske oder Werkzeug einer Ecke ungültig" % name)  # i18n: aus
 		# Web/iPad (GLES3): Die Farbe muss roh in CUSTOM0 stecken, COLOR allein wird dort schwarz (Instanzfarbe 0).
 		var roh = arrays[Mesh.ARRAY_CUSTOM0]
@@ -386,6 +394,105 @@ func _test_schar() -> void:
 	schar.schritt(0.1)
 	_ok(not schar.gibt(a), "Entfernte Figur ist noch da")  # i18n: aus
 	schar.queue_free()
+
+
+## Truppen (Fassung 3): Schlüssel, Meshes, passende Tätigkeiten, der Bogenschuss und das Horn.
+func _test_truppen() -> void:
+	var rig := P.rig()
+	var farbe := Color("#2F62AE")
+	_ok(FigNetz.TRUPPEN == ["bogenschuetze", "speertraeger", "spaeher"] and FigTruppen.KEYS == FigNetz.TRUPPEN, "Schlüssel der Truppen geändert")  # i18n: aus
+	_ok(FigNetz.truppe("gibtsnicht", farbe, "circle") == null, "unbekannte Truppe gibt ein Mesh")  # i18n: aus
+	var wacht := FigNetz.flaechen(FigNetz.waechter(farbe, "circle"))
+	for key in FigNetz.TRUPPEN:
+		var m := FigNetz.truppe(key, farbe, "circle")
+		_ok(m != null and m == FigNetz.truppe(key, farbe, "circle"), "%s: Mesh wird nicht gemerkt" % key)  # i18n: aus
+		_ok(m != FigNetz.truppe(key, farbe, "square"), "%s: je Volk dasselbe Mesh" % key)  # i18n: aus
+		var hoch := m.get_aabb().end.y
+		_ok(hoch > 1.5 and hoch < 2.0, "%s ist in der Ruhepose %.2f hoch" % [key, hoch])  # i18n: aus
+		_ok(m.custom_aabb.encloses(m.get_aabb()), "%s: custom_aabb umschließt das Mesh nicht" % key)  # i18n: aus
+		_ok(FigNetz.flaechen(m) > wacht * 0.8, "%s: gröber als der Wächter" % key)  # i18n: aus
+		var tat: Dictionary = FigTruppen.TAETIGKEIT[key]
+		for anlass in ["stehen", "ruhe", "gehen", "laufen", "angriff", "jubel", "sonder"]:
+			_ok(tat.has(anlass), "%s: Tätigkeit für %s fehlt" % [key, anlass])  # i18n: aus
+		for anlass in tat:
+			for nr in (tat[anlass] if tat[anlass] is Array else [tat[anlass]]):
+				_ok(int(nr) >= 0 and int(nr) < P.NAMEN.size(), "%s: %s zeigt auf Tätigkeit %s" % [key, anlass, nr])  # i18n: aus
+		_ok(P.SCHRITT.has(tat.gehen) and P.SCHRITT.has(tat.laufen), "%s: Gang ohne Schrittlänge" % key)  # i18n: aus
+	# Werkzeug-Teile: Bogenschütze mit Pfeil (zwei Zustände), gespannter und ruhender Sehne; Späher mit zwei Hörnern.
+	var zeigt := {}
+	for key in FigNetz.TRUPPEN:
+		zeigt[key] = {}
+		for u in FigNetz.truppe(key, farbe, "circle").surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]:
+			zeigt[key][int(u.x + 0.5)] = true
+	_ok(zeigt.bogenschuetze.has(P.WZ_PFEIL) and zeigt.bogenschuetze.has(P.WZ_ZUG) and zeigt.bogenschuetze.has(P.WZ_NICHT + P.WZ_ZUG), "Bogenschütze: Pfeil oder Sehne fehlt")  # i18n: aus
+	_ok(zeigt.spaeher.has(P.WZ_HORN) and zeigt.spaeher.has(P.WZ_NICHT + P.WZ_HORN), "Späher: Horn fehlt")  # i18n: aus
+	_ok(zeigt.speertraeger.keys() == [0], "Speerträger: trägt Werkzeug-Teile")  # i18n: aus
+	_ok("zeig >= 32" in FigRig.SHADER, "Shader kennt umgekehrte Werkzeug-Teile nicht")  # i18n: aus
+	# Der Schuss: erst kein Pfeil, dann aufgelegt, dann voller Auszug bis zum Lösen, danach ist der Pfeil fort.
+	var folge: Array = []
+	for s in P.PROBEN:
+		var wz := FigRig.pose(rig, P.BOGEN, float(s) / P.PROBEN).wz
+		if folge.is_empty() or folge[-1] != wz:
+			folge.append(wz)
+	_ok(folge == [0, P.WZ_PFEIL, P.WZ_ZUG, 0], "bogen: Folge der Zustände %s" % [folge])  # i18n: aus
+	var los := int(P.BOGEN_SCHUSS * P.PROBEN)
+	_ok(FigRig.pose(rig, P.BOGEN, float(los - 1) / P.PROBEN).wz == P.WZ_ZUG and FigRig.pose(rig, P.BOGEN, P.BOGEN_SCHUSS).wz == 0, "bogen: Pfeil löst sich nicht bei BOGEN_SCHUSS")  # i18n: aus
+	# Im vollen Auszug liegt die Nocke in der Zughand genau an der gespannten Sehne, der Pfeil zeigt nach vorn.
+	for s in range(int(0.5 * P.PROBEN), los):
+		var t := float(s) / P.PROBEN
+		var nocke := FigRig.gelenk_xf(rig, P.BOGEN, t, P.HR) * P.PFEIL_NOCKE
+		var sehne := FigRig.gelenk_xf(rig, P.BOGEN, t, P.HL) * (P.BOGEN_GRIFF + P.bogen_sehne() * P.BOGEN_AUSZUG)
+		_ok(nocke.distance_to(sehne) < 0.02, "bogen: Nocke %.3f neben der Sehne (Stützstelle %d)" % [nocke.distance_to(sehne), s])  # i18n: aus
+		var wurfarm := FigRig.gelenk_xf(rig, P.BOGEN, t, P.HL).basis * Vector3(0, 0, 1)
+		_ok(absf(wurfarm.y) > 0.95, "bogen: Bogen steht im Auszug schief (%.2f)" % wurfarm.y)  # i18n: aus
+	var ab := FigTruppen.abflug()
+	_ok(ab.basis.z.z > 0.97 and ab.basis.z.y > 0.0, "bogen: Pfeil fliegt nach %s statt nach vorn" % ab.basis.z)  # i18n: aus
+	_ok(ab.origin.y > 0.9 and ab.origin.y < 1.3 and absf(ab.origin.x) < 0.25, "bogen: Abflug bei %s" % ab.origin)  # i18n: aus
+	# Lösen mit Ruck: die Zughand schnellt zurück.
+	var vorher := FigRig.gelenk_xf(rig, P.BOGEN, P.BOGEN_SCHUSS, P.HR) * P.PFEIL_NOCKE
+	var danach := FigRig.gelenk_xf(rig, P.BOGEN, P.BOGEN_SCHUSS + 2.0 / P.PROBEN, P.HR) * P.PFEIL_NOCKE
+	_ok(danach.z < vorher.z - 0.04, "bogen: Zughand schnellt nicht zurück (%.3f)" % (vorher.z - danach.z))  # i18n: aus
+	var pfeil := FigTruppen.pfeil()
+	_ok(pfeil.get_aabb().end.z > P.PFEIL_LANG and FigNetz.flaechen(pfeil) < 60, "Pfeil-Mesh falsch")  # i18n: aus
+	# Horn: Im Ton liegt das Mundstück am Mund.
+	var mund := FigRig.gelenk_xf(rig, P.HORN, 0.5, P.K) * Vector3(0, 1.215, 0.2)
+	var stueck := FigRig.gelenk_xf(rig, P.HORN, 0.5, P.HR) * P.HORN_MUND
+	_ok(mund.distance_to(stueck) < 0.03, "horn: Mundstück %.3f vom Mund" % mund.distance_to(stueck))  # i18n: aus
+	# Spähen: tief am Boden, der Kopf bleibt unter Brusthöhe eines Stehenden.
+	_ok((FigRig.gelenk_xf(rig, P.SPAEHEN, 0.3, P.K) * Vector3(0, 1.3, 0)).y < 1.1, "spaehen: kniet nicht")  # i18n: aus
+	# Die Schar führt Truppen wie Wächter.
+	var schar := FigSchar.new()
+	root.add_child(schar)
+	var id := schar.truppe("bogenschuetze", farbe, "square")
+	schar.spiele(id, "bogen")
+	schar.schritt(0.1)
+	_ok(schar.taetigkeit(id) == P.BOGEN, "Schar spielt den Bogenschuss nicht")  # i18n: aus
+	schar.queue_free()
+
+
+## Die Vorschau der Truppen lädt, zeigt je Volk die drei Truppen und beschriftet unter dem Bild.
+func _test_demo_truppen() -> void:
+	var szene: PackedScene = load("res://scenes/aufbau/demo_truppen.tscn")
+	_ok(szene != null, "Vorschau der Truppen lädt nicht")  # i18n: aus
+	if szene == null:
+		return
+	var demo: Node = szene.instantiate()
+	root.add_child(demo)
+	await process_frame
+	_ok(demo.figuren.size() == 12, "Vorschau der Truppen zeigt %d Figuren" % demo.figuren.size())  # i18n: aus
+	var streifen: Control = demo.get_node("Streifen")  # i18n: aus
+	var bild: Control = demo.get_node("Bild")  # i18n: aus
+	_ok(streifen.get_global_rect().position.y >= bild.get_global_rect().end.y - 0.5, "Truppen: Beschriftung liegt über dem Bild")  # i18n: aus
+	for stufe in 5:
+		demo.zeige(stufe)
+		for k in 20:
+			demo.schritt(0.05)
+		_ok(demo.get_node("Streifen/Beschriftung").text != "", "Truppen: Beschriftung fehlt")  # i18n: aus
+		for f in demo.figuren:
+			_ok(int(f.nr) == int(demo.SCHAU[f.key][stufe][0]), "Truppen: Stufe %d zeigt die falsche Tätigkeit" % stufe)  # i18n: aus
+			_ok(((f.ort as Vector3) + (f.weg as Vector3)).length() < 12.0, "Truppen: Figur läuft aus dem Bild")  # i18n: aus
+	demo.queue_free()
+	await process_frame
 
 
 ## Die Vorschau lädt, führt jede Tätigkeit einmal vor und hält alle Figuren im Bild.
