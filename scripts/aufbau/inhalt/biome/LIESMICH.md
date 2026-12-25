@@ -35,14 +35,21 @@ Rohstoffe mit drei Stufen (`VOLL` 0, `HALB` 1, `LEER` 2):
 | `grain` | korn | 0, 1 | reifes Korn → halb gemäht mit Garbe → Stoppeln |
 | `schaf` | heide | 0 dunkles Gesicht, 1 helles | volle Wolle → halb geschoren → geschoren |
 
-Deko (nur Varianten): `busch` 5 (Laub, Wacholder, hell, Beeren, dürr), `blume` 6 (Margerite, Butterblume, rosa
-Kelch, blaue Kerzen, Mohn, bunte Wiesenecke), `stein` 4 (3 = bemooster Findling), `heidekraut` 4, `gras` 4 (kurz,
-trocken, Horst mit Rispen, Teppich), `farn` 2, `pilz` 2, `findling` 2, `totholz`, `jungbaum` 2, `stumpf`, `stamm`,
-`garbe`, `holzstapel`, `schlot` (kleiner Brennofen, Rauch an `BiProps.schlot_muendung()`), `saat` 3
-(wachsendes Korn: Keimling, grün, fast reif).
+Deko (nur Varianten): `busch` 6 (Laub, Wacholder, hell, Beeren, dürr, blühend), `blume` 6 (Margerite, Butterblume,
+rosa Kelch, blaue Kerzen, Mohn, bunte Wiesenecke), `stein` 6 (3 = bemooster Findling, 4 = geschichtete Platten,
+5 = Stein im Gras), `heidekraut` 4, `gras` 5 (kurz, trocken, Horst mit Rispen, Teppich, Horst mit Wiesenblumen),
+`farn` 3, `pilz` 3 (braun, hell, rot mit Tupfen), `findling` 3 (2 = gespalten), `totholz` 2 (liegend, stehend),
+`jungbaum` 3 (Laub, Tanne, Birke), `stumpf`, `stamm`, `garbe`, `holzstapel`, `schlot` (kleiner Brennofen, Rauch an
+`BiProps.schlot_muendung()`), `saat` 3 (wachsendes Korn: Keimling, grün, fast reif).
 
 Alle Meshes tragen `BiMesh.material()` und taugen für MultiMesh. Wind steckt im Material (UV.x = Auslenkung),
 auch im MultiMesh. Höchstens 1.500 Flächen je Mesh.
+
+**Wo die Flächen sitzen.** Laubbäume tragen 500 bis 670 Flächen (gestaffelte Ballen mit Laubpolstern, gewachsener
+Stamm mit Wurzelanlauf), die Tanne nur gut 200, weil sie zu Tausenden steht, Erzfelsen etwa 550. Für Kulissen weit
+hinter dem Spielfeld gibt es `BiProps.fern("tree", variante)`: gleicher Umriss, gleiche Farben, 70 bis 100 Flächen.
+Messen: `godot --headless -s res://tools/aufbau_props_mass.gd`; Bilder: `tools/aufbau_grafik2_bogen.tscn` (Props
+nah) und `tools/aufbau_grafik2_shots.tscn` (Welt, mit Dreiecksbilanz je MultiMesh).
 
 ## Effekte (`fx/`)
 
