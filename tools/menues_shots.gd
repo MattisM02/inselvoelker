@@ -5,6 +5,7 @@ extends Node
 ##   res://tools/menues_shots.tscn -- --out=<ordner>   (--kurz: nur bis zur Code-Eingabe, ohne Partie)
 
 ## Echte 1080er Bilder: nach „--“ zusätzlich --size=1920x1080 (siehe tools/shot_size.gd).
+## Mit --finger (zusammen mit --size, z. B. --size=844x390): Bilder wie mit Finger am Handy.
 const ShotSize = preload("res://tools/shot_size.gd")
 
 const Game = preload("res://scripts/core/game.gd")
@@ -24,6 +25,12 @@ func _ready() -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(_out)
 	InputRouter._kinds[0] = "xbox"
+	if "--finger" in OS.get_cmdline_user_args():
+		# Wie am Handy oder Tablet: Fingergröße der UI für die mit --size gewählte Bildgröße (z. B. 844x390).
+		var TouchScale = load("res://scripts/ui/touch_scale.gd")
+		TouchScale.force = 1
+		TouchScale.window_override = Vector2(ShotSize.wanted())
+		InputRouter.set_touch_mode(true)
 	_run.call_deferred()
 
 

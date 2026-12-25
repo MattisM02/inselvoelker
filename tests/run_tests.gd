@@ -3144,7 +3144,8 @@ func test_options_list() -> void:
 	# Bereich „Anzeige“ (bis 25.12.2026 eine Unterseite): steht direkt in den Optionen, über „Zurück“.
 	o.handle(&"up")
 	eq(o.current_row(), "reduce_motion", "über Zurück: letzte Zeile der Anzeige")
-	o.handle(&"lb")
+	for k in 4:
+		o.handle(&"up")
 	eq(o.page, "main", "Anzeige ist ein Bereich der Hauptseite")
 	eq(o.current_row(), "language", "erste Zeile Sprache")
 	eq([o._first, o._list.get_children().filter(func(c): return not c.is_queued_for_deletion()).size()], [o.rows.find("language"), 5], "rechts stehen genau die fünf Zeilen der Anzeige")
@@ -3235,7 +3236,7 @@ func test_pause_menu() -> void:
 	var changed := [{}]
 	pm.options_changed.connect(func(v: Dictionary): changed[0] = v)
 	var open_before := bool(pm._widget.values.open_res)
-	for k in 4:
+	for k in 3:
 		pm.handle(&"down")
 	eq(pm._widget.current_row(), "open_res", "Optionen: Zeile Rohstoffe offen")
 	pm.handle(&"accept")

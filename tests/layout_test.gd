@@ -588,7 +588,11 @@ func test_options_fit() -> void:
 					o._index = k
 					o._render()
 					await frames(1)
-					check(k >= o._first and k < o._first + o._list.get_child_count(), "%s: Zeile %d sichtbar" % [p, k])
+					if p == "main" and o.rows[k] == "back":
+						# „Zurück“ steht seit 25.12.2026 bei den Bereichen (Spalte oder Leiste), nicht in der Liste.
+						check(o._back_at >= 0 and o._cats.get_child_count() > o._back_at, "main: „Zurück“ steht bei den Bereichen")
+					else:
+						check(k >= o._first and k < o._first + o._list.get_child_count(), "%s: Zeile %d sichtbar" % [p, k])
 					var need: Vector2 = o.get_combined_minimum_size()
 					check(need.y + OptionsList.OUTER_SPACE <= h, "%s bei %d Zeilen, Schrift %.1f: passt (%.0f)" % [p, h, scale, need.y + OptionsList.OUTER_SPACE])
 					check(need.x <= o.custom_minimum_size.x, "%s: kein Text ragt über den Rahmen (%.0f)" % [p, need.x])

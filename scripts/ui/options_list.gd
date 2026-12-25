@@ -163,8 +163,18 @@ var _title: Label
 var _hint: Label
 var _keys: HBoxContainer
 ## Bereichsspalte links; _groups = [{id, text, start, size}] der Hauptseite (Lage in rows).
-var _cats: VBoxContainer
+var _cats: BoxContainer
 var _groups: Array = []
+var _outer: VBoxContainer
+var _body: HBoxContainer
+## Niedriges Bild (Handy quer, große Schrift): Die Spalte passt nicht in die Höhe. Dann stehen die Bereiche als
+## Leiste oben, an der Stelle des Titels; „Zurück“ ist ihr letztes Feld.
+var _strip := false
+## Platz von „Zurück“ unter den Kindern von _cats (-1 = nicht da).
+var _back_at := -1
+## Zeilenbereich, in dem das Fenster blättert: auf der Hauptseite der Bereich der Auswahl, sonst die ganze Seite.
+var _lo := 0
+var _hi := 0
 ## Bereich unter dem Mauszeiger (Index in _groups, -1 = keiner): ein Klick dort springt hinein.
 var _hover_cat := -1
 
@@ -173,15 +183,18 @@ func _init() -> void:
 	custom_minimum_size = Vector2(LIST_W + CAT_W + UITheme.GAP_XL, 0)
 	UITheme.menu_panel(self)
 	var outer := VBoxContainer.new()
+	_outer = outer
 	outer.add_theme_constant_override("separation", UITheme.GAP_L)
 	add_child(outer)
 	_title = UITheme.title_label("Optionen", UITheme.FS_HEADING)
 	_title.draw.connect(UITheme.draw_head_divider.bind(_title))
 	outer.add_child(_title)
 	var body := HBoxContainer.new()
+	_body = body
 	body.add_theme_constant_override("separation", UITheme.GAP_XL)
 	outer.add_child(body)
-	_cats = VBoxContainer.new()
+	_cats = BoxContainer.new()
+	_cats.vertical = true
 	_cats.name = "Bereiche"  # i18n: aus
 	_cats.custom_minimum_size.x = CAT_W
 	_cats.add_theme_constant_override("separation", ROW_GAP)
@@ -260,7 +273,8 @@ func visible_rows(view_h: float) -> int:
 		if c != _list and c.visible:
 			rest += (c as Control).get_combined_minimum_size().y + box.get_theme_constant("separation")
 	# Der Kopf steht über Spalte und Liste.
-	rest += _title.get_combined_minimum_size().y + float((_title.get_parent() as VBoxContainer).get_theme_constant("separation"))
+	var head := row_h() if _strip and page == "main" else _title.get_combined_minimum_size().y
+	rest += head + float(_outer.get_theme_constant("separation"))
 	# Mit Finger lieber eine Zeile weniger als eine verkleinerte Tafel (die Zeilen blieben sonst unter 44 Punkten).
 	var least := MIN_VISIBLE_FINGER if TouchScale.finger() else MIN_VISIBLE
 	return clampi(int((view_h - OUTER_SPACE - rest + ROW_GAP) / (row_h() + ROW_GAP)), least, MAX_VISIBLE)
@@ -278,8 +292,7 @@ static func row_h() -> float:
 ## (ein Mausrad gibt es am Handy nicht). Liefert &"up"/&"down" und stellt die Auswahl an den Rand des Fensters,
 ## damit der Befehl das Fenster schiebt; sonst &"".
 func _more_at(pos: Vector2) -> StringName:
-	# Die Hauptseite blättert nicht: Jeder Bereich passt ganz in die Liste.
-	if not TouchScale.finger() or page == "main":
+	if not TouchScale.finger():
 		return &""
 	var r := _list.get_global_rect()
 	if pos.x < r.position.x or pos.x > r.end.x:
@@ -287,12 +300,12 @@ func _more_at(pos: Vector2) -> StringName:
 	var zone := TouchScale.pitch_px(get_tree().root) * _list.get_global_transform().get_scale().y
 	# Ein Viertel Zeile Abstand zur Liste: Die Fingerkuppe trifft am Rand noch die Zeile, nicht das Blättern.
 	var gap := zone * 0.25
-	if pos.y >= r.end.y + gap and pos.y < r.end.y + gap + zone and _first + _shown < rows.size():
+	if pos.y >= r.end.y + gap and pos.y < r.end.y + gap + zone and _first + _shown < _hi:
 		if _index != _first + _shown - 1:
 			_index = _first + _shown - 1
 			_render()
 		return &"down"
-	if pos.y < r.position.y - gap and pos.y >= r.position.y - gap - zone and _first > 0:
+	if pos.y < r.position.y - gap and pos.y >= r.position.y - gap - zone and _first > _lo:
 		if _index != _first:
 			_index = _first
 			_render()
@@ -302,12 +315,10 @@ func _more_at(pos: Vector2) -> StringName:
 
 ## Kleine Pfeile über und unter der Liste, wenn dort weitere Zeilen folgen (verschieben nichts).
 func _draw_more() -> void:
-	if page == "main":
-		return
 	var x := _list.size.x * 0.5
-	if _first > 0:
+	if _first > _lo:
 		_list.draw_colored_polygon(PackedVector2Array([Vector2(x - 8, -2), Vector2(x + 8, -2), Vector2(x, -9)]), UITheme.GOLD)
-	if _first + _shown < rows.size():
+	if _first + _shown < _hi:
 		var y := _list.size.y
 		_list.draw_colored_polygon(PackedVector2Array([Vector2(x - 8, y + 2), Vector2(x + 8, y + 2), Vector2(x, y + 9)]), UITheme.GOLD)
 
@@ -498,7 +509,7 @@ func hover(pos: Vector2) -> StringName:
 		if c >= 0 and c < _groups.size():
 			_hover_cat = c
 			return &"cat"
-		if c > 0 and c == _groups.size() + 1:
+		if c >= 0 and c == _back_at:
 			# „Zurück“ unten in der Spalte: wie die Zeile markieren, ein Klick schließt.
 			if current_row() != "back":
 				_index = rows.find("back")
@@ -664,18 +675,33 @@ func _render() -> void:
 		c.queue_free()
 	UITheme.reserve_lines(_hint, HINTS.values().map(func(x): return x[0]), LIST_W - 60.0)
 	# Fenster aus _shown Zeilen, das der Auswahl folgt.
+	_strip = false
 	_shown = visible_rows(get_viewport_rect().size.y) if is_inside_tree() else MAX_VISIBLE
+	if is_inside_tree():
+		# Passt die Spalte (Bereiche und „Zurück“) nicht neben Liste, Erklärung und Tasten, stehen die Bereiche oben.
+		var pitch := row_h() + ROW_GAP
+		var side := float(_shown) * pitch - ROW_GAP
+		var box := _list.get_parent() as VBoxContainer
+		for c in box.get_children():
+			if c != _list and c.visible:
+				side += (c as Control).get_combined_minimum_size().y + box.get_theme_constant("separation")
+		if float(_groups.size() + 1) * pitch - ROW_GAP > side:
+			_strip = true
+			_shown = visible_rows(get_viewport_rect().size.y)
+	_place_cats()
 	# Die Liste ist auf jeder Seite gleich hoch: Die Tafel wächst und schrumpft nicht beim Wechseln.
 	_list.custom_minimum_size.y = _shown * (row_h() + ROW_GAP) - ROW_GAP
-	var last := rows.size()
+	_lo = 0
+	_hi = rows.size()
 	if page == "main" and not _groups.is_empty():
-		# Hauptseite: nur die Zeilen des Bereichs, in dem die Auswahl steht („Zurück“ steht in der Spalte).
+		# Hauptseite: nur die Zeilen des Bereichs, in dem die Auswahl steht („Zurück“ steht bei den Bereichen).
+		# Hat ein Bereich mehr Zeilen, als ins Bild passen, blättert er in sich.
 		var g: Dictionary = _groups[_group_at(_index)]
-		_first = int(g.start)
-		last = _first + mini(int(g.size), _shown)
-	else:
-		_first = clampi(_first, maxi(0, _index - _shown + 1), mini(_index, maxi(0, rows.size() - _shown)))
-		last = mini(rows.size(), _first + _shown)
+		_lo = int(g.start)
+		_hi = _lo + int(g.size)
+	var at := clampi(_index, _lo, _hi - 1)
+	_first = clampi(_first, maxi(_lo, at - _shown + 1), mini(at, maxi(_lo, _hi - _shown)))
+	var last := mini(_hi, _first + _shown)
 	_render_cats()
 	for i in range(_first, last):
 		var key: String = rows[i]
@@ -721,13 +747,30 @@ func _render_cats() -> void:
 				cur = g
 	for g in _groups.size():
 		_cats.add_child(_cat_row(str(_groups[g].text), g == cur, false))
+	_back_at = -1
 	if page == "main":
-		var gap := Control.new()
-		gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_cats.add_child(gap)
+		if not _strip:
+			var gap := Control.new()
+			gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_cats.add_child(gap)
+		_back_at = _groups.size() + (0 if _strip else 1)
 		_cats.add_child(_cat_row(LABELS["back"], current_row() == "back", true))
 	_cats.queue_redraw()
+
+
+## Spalte links neben der Liste oder – auf niedrigem Bild – Leiste an der Stelle des Titels (nur Hauptseite; auf
+## der Unterseite steht dort wieder der Titel).
+func _place_cats() -> void:
+	var want: Node = _outer if _strip else _body
+	if _cats.get_parent() != want:
+		_cats.get_parent().remove_child(_cats)
+		want.add_child(_cats)
+		want.move_child(_cats, 1 if _strip else 0)
+	_cats.vertical = not _strip
+	_cats.custom_minimum_size.x = 0.0 if _strip else CAT_W
+	_cats.visible = not _strip or page == "main"
+	_title.visible = not _strip or page != "main"
 
 
 ## Zeile der Spalte. Bereich: schlicht, der aktuelle mit Goldlicht und Rahmen. „Zurück“: wie ein Knopf, gewählt
@@ -746,13 +789,21 @@ func _cat_row(text: String, current: bool, button: bool) -> Control:
 		else:
 			sb.bg_color = Color(UITheme.LEATHER, 0.0)
 			sb.border_color = Color(UITheme.BRASS_DARK, 0.0)
+	if _strip:
+		# Leiste: sieben Felder nebeneinander, der Text braucht die Breite.
+		sb = sb.duplicate()
+		sb.content_margin_left = 4
+		sb.content_margin_right = 4
 	row.add_theme_stylebox_override("panel", sb)
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SUBHEAD))
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	if button:
+	if button or _strip:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if _strip:
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.clip_text = true
 	l.add_theme_color_override("font_color", UITheme.row_text_color(current) if button or current else UITheme.PARCHMENT_DIM)
 	row.add_child(UITheme.fixed_slot(l, row_h() - 8.0))
 	UITheme.fit_text(l, UITheme.fs(UITheme.FS_SUBHEAD), UITheme.MIN_FONT)
@@ -761,5 +812,7 @@ func _cat_row(text: String, current: bool, button: bool) -> Control:
 
 ## Feine Linie zwischen Spalte und Liste (im Abstand, verschiebt nichts).
 func _draw_cat_rule() -> void:
+	if _strip:
+		return
 	var x := _cats.size.x + UITheme.GAP_XL * 0.5
 	_cats.draw_line(Vector2(x, 2), Vector2(x, _cats.size.y - 2), Color(UITheme.GOLD_SHADE, 0.7), 1.0)
