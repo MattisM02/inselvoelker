@@ -1196,9 +1196,22 @@ func ghost_info_rect() -> Rect2:
 	return Rect2((size.x - w) * 0.5, 70.0, w, 46.0)
 
 
+## Gezogene Mauerlinie: wie viele Abschnitte und was alle zusammen kosten (0 = keine Linie).
+var line_n := 0
+var line_cost: Array = []
+
+
 func _ghost_info() -> void:
 	var r := ghost_info_rect()
 	_box("plakette", r)
+	if line_n > 1:
+		# Statt des Zwecks: Zahl der Abschnitte und Gesamtkosten, rechts in der Plakette.
+		var cr := Rect2(r.end.x - 170.0, r.position.y + 4.0, 160.0, r.size.y - 8.0)
+		_small_costs(cr, line_cost, 0.0)
+		_txt(UITheme.font_bold(), Vector2(cr.position.x - 52.0, r.get_center().y + 7), "× %d" % line_n, 20, UITheme.GOLD_LIGHT)
+		var nm0 := tr(Gebaeude.name_von(ghost)) if Gebaeude.ARTEN.has(ghost) else ghost
+		_txt(UITheme.font_bold(), Vector2(r.position.x + 14, r.get_center().y + 5), nm0, 15, UITheme.GOLD_LIGHT)
+		return
 	var fb := UITheme.font_bold()
 	var nm := tr(Gebaeude.name_von(ghost)) if Gebaeude.ARTEN.has(ghost) else ghost
 	var nw := fb.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x

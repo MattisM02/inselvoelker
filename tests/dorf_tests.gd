@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_wall_line",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -2124,3 +2124,45 @@ func _test_no_jitter() -> void:
 				if walked > 2.0 and (h[-1] as Vector2).distance_to(h[0]) < walked * 0.25:
 					bad += 1
 	eq(bad, 0, "im dichten Dorf zappelt niemand")
+
+
+## Mauer ziehen (Mattis 25.12.2026): Eine Linie von A nach B besteht aus bündigen 4-m-Abschnitten in einer der acht
+## Richtungen; an Enden, Ecken, T und Kreuzungen steht ein Pfeiler, in der geraden Linie und am Tor nicht.
+func _test_wall_line() -> void:
+	var g := _new()
+	var a := Vector2(300, 300)
+	var line := g.wall_line("palisade", a, a + Vector2(16, 0))
+	eq(line.size(), 4, "16 m: vier Abschnitte")
+	for k in line.size():
+		eq(int(line[k].rot), 0, "Richtung Osten")
+		var e := g.wall_ends("palisade", float(line[k].x), float(line[k].z), 0)
+		if k == 0:
+			check((e[0] as Vector2).distance_to(a) < 0.01, "beginnt am Anfang")
+		else:
+			var prev := g.wall_ends("palisade", float(line[k - 1].x), float(line[k - 1].z), 0)
+			check((e[0] as Vector2).distance_to(prev[1]) < 0.01, "Abschnitt %d schließt bündig an" % k)
+	var diag := g.wall_line("palisade", a, a + Vector2(11, 11))
+	check(int(diag[0].rot) in [1, 7] or int(diag[0].rot) in [3, 5], "schräg: eine Achtelrichtung (%d)" % int(diag[0].rot))
+	eq(g.wall_line("palisade", a, a + Vector2(400, 0)).size(), DGame.WALL_LINE_MAX, "höchstens %d auf einmal" % DGame.WALL_LINE_MAX)
+	eq(g.wall_line("palisade", a, a + Vector2(0.5, 0)).size(), 1, "kurz: ein Abschnitt")
+	# Verbindungen: gerade Linie, dann Ecke, T, Tor.
+	for sg in line:
+		g._add_building("palisade", 0, float(sg.x), float(sg.z), int(sg.rot), true)
+	var j := g.wall_joints()
+	eq(j.size(), 2, "gerade Linie: Pfeiler nur an den beiden Enden")
+	var end_b := a + Vector2(16, 0)
+	var up := g.wall_line("palisade", end_b, end_b + Vector2(0, -8))
+	for sg in up:
+		g._add_building("palisade", 0, float(sg.x), float(sg.z), int(sg.rot), true)
+	var corner := g.wall_joints().filter(func(q): return Vector2(q.x, q.z).distance_to(end_b) < 0.1)
+	check(corner.size() == 1 and int(corner[0].n) == 2, "Ecke: ein Pfeiler")
+	var mid := a + Vector2(8, 0)
+	var t := g.wall_line("palisade", mid, mid + Vector2(0, 8))
+	g._add_building("palisade", 0, float(t[0].x), float(t[0].z), int(t[0].rot), true)
+	var tee := g.wall_joints().filter(func(q): return Vector2(q.x, q.z).distance_to(mid) < 0.1)
+	check(tee.size() == 1 and int(tee[0].n) == 3, "T: ein Pfeiler")
+	var h := _new()
+	var gl := h.wall_line("palisade", a, a + Vector2(8, 0))
+	h._add_building("palisade", 0, float(gl[0].x), float(gl[0].z), 0, true)
+	h._add_building("palisadentor", 0, float(gl[1].x), float(gl[1].z), 0, true)
+	check(h.wall_joints().filter(func(q): return Vector2(q.x, q.z).distance_to(a + Vector2(4, 0)) < 0.1).is_empty(), "am Tor kein Pfeiler")
