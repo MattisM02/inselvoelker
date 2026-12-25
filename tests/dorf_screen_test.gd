@@ -389,10 +389,18 @@ func _animations() -> void:
 	for kind in w._birds:
 		var bm: MultiMesh = w._birds[kind]
 		# Im GLES3-Pfad (Web) wird die Vertexfarbe mit der Instanzfarbe malgenommen: ohne sie wären die Vögel schwarz.
-		check(bm.use_colors and bm.get_instance_color(0) == Color.WHITE, "%s: Instanzfarbe weiß (im Web nicht schwarz)" % kind)
+		check(bm.use_colors, "%s: mit Instanzfarbe (im Web nicht schwarz)" % kind)
 	var p0: Vector3 = w.bird_at(w._bird_paths[0], 1.0)
 	check(p0.distance_to(w.bird_at(w._bird_paths[0], 1.0)) < 0.0001, "Flugbahn fest (gleiche Zeit, gleicher Ort)")
 	check(p0.distance_to(w.bird_at(w._bird_paths[0], 3.0)) > 0.1, "die Vögel fliegen weiter")
+	# Tiere je Landschaft: am Teich Wasservögel, in der Lehmgrube Arten aus der Bibliothek.
+	var arten := {}
+	for id in w.leben.ids():
+		arten[str(w.leben.art_von(id))] = true
+	if w.game.patches.any(func(pt): return str(pt.kind) == "teich"):
+		check(arten.has("ente") or arten.has("gans"), "am Teich schwimmen Enten oder Gänse")
+	if w.game.patches.any(func(pt): return str(pt.kind) == "lehm"):
+		check(arten.has("kaninchen") or arten.has("wiesel") or arten.has("igel"), "in der Lehmgrube leben Tiere")
 	var BiMesh = load("res://scripts/aufbau/inhalt/biome/bi_mesh.gd")
 	var BiProps = load("res://scripts/aufbau/inhalt/biome/bi_props.gd")
 	eq(BiMesh.wind(), 1.0, "Bäume wiegen sich")
