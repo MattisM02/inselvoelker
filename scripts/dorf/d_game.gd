@@ -1006,6 +1006,13 @@ func snap_decor(type: String, x: float, z: float, rot: int) -> Vector2:
 	return Vector2(x, z) + best
 
 
+## Richtwerte fürs Setzen von Zierteilen (Mattis 25.12.2026: „zu grobes Raster“): Zwei Einzelteile dürfen sich bis auf
+## DECOR_GAP x (Radius + Radius) nähern (vorher 0,5), ein Einzelteil belegt DECOR_BODY x Radius (vorher 0,7) – so
+## stehen Bänke, Laternen und Blumen dicht beieinander und nah an Haus und Weg. Gedreht wird in 45°-Schritten.
+const DECOR_GAP := 0.3
+const DECOR_BODY := 0.5
+
+
 ## Warum Schmuck hier nicht stehen kann: "" = geht, sonst "args", "edge", "blocked", "tree", "steep", "cost".
 func why_not_decor(p: int, type: String, x: float, z: float, rot: int, check_cost := true) -> String:
 	var spec := decor_spec(type)
@@ -1016,7 +1023,7 @@ func why_not_decor(p: int, type: String, x: float, z: float, rot: int, check_cos
 	var ln := decor_len(type)
 	var probe := {"type": type, "x": x, "z": z, "rot": rot}
 	var pts := decor_points(probe)
-	var body := 0.3 if ln > 0.0 else r * 0.7
+	var body := 0.3 if ln > 0.0 else r * DECOR_BODY
 	for pt in pts:
 		if (pt as Vector2).length() > play_r - 2.0:
 			return "edge"
@@ -1038,7 +1045,7 @@ func why_not_decor(p: int, type: String, x: float, z: float, rot: int, check_cos
 			if posmod(int(d.rot) - rot, 4) == 0 and at.distance_to(other) < minf(ln, oln) * 0.6:
 				return "blocked"
 		elif ln <= 0.0 and oln <= 0.0:
-			if at.distance_to(other) < (r + float(decor_spec(str(d.type)).get("r", 1.0))) * 0.5:
+			if at.distance_to(other) < (r + float(decor_spec(str(d.type)).get("r", 1.0))) * DECOR_GAP:
 				return "blocked"
 	if ln > 0.0:
 		var ends := line_ends(type, x, z, rot)

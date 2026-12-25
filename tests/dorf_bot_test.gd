@@ -212,17 +212,17 @@ func _test_feierabend() -> void:
 		check(_decor(g, p) >= 6 + int(_cfg.bot.ausbau[lv]), "%s: weiter ausgebaut (%d Teile)" % [lv, _decor(g, p)])
 		var idle := g.idle_count(p)
 		check(idle > 0, "%s: es gibt Freie" % lv)
-	# Wer gerade wohin schlendert, wechselt mit dem Takt: gemittelt über fünf Augenblicke im Abstand von 20 s.
+	# Wer gerade wohin schlendert, wechselt mit dem Takt: gemittelt über zehn Augenblicke im Abstand von 20 s.
 	var at_hall := [0, 0]
 	var idles := [0, 0]
-	for k in 5:
+	for k in 10:
 		for p in 2:
 			at_hall[p] += _at_hall(g, p)
 			idles[p] += g.idle_count(p)
 		_run(g, bots, 20.0 / 60.0)
 	for p in 2:
 		var lv := str(["hard", "medium"][p])
-		check(int(at_hall[p]) * 2 < int(idles[p]), "%s: die Freien stehen nicht am Dorfplatz herum (%d von %d, über 5 Augenblicke)" % [lv, at_hall[p], idles[p]])
+		check(int(at_hall[p]) * 2 < int(idles[p]), "%s: die Freien stehen nicht am Dorfplatz herum (%d von %d, über 10 Augenblicke)" % [lv, at_hall[p], idles[p]])
 	# Vorrat steht still, wenn nichts mehr zu bauen ist.
 	var stock: Array = (g.players[0].res as Array).duplicate()
 	var where := {}

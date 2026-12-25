@@ -15,19 +15,20 @@ const DIST_START := 62.0
 ## Senkrechter Öffnungswinkel der Camera3D (für die Rechnung „Bodenpunkt unter dem Zeiger“).
 const FOV := 36.0
 ## So schnell folgt das Bild dem Ziel (je Sekunde); GRIP gilt, solange die Maus den Boden greift.
-const FOLLOW := 12.0
+const FOLLOW := 18.0
 const GRIP := 45.0
 ## Anfahren und Ausgleiten von Tasten und Sticks (je Sekunde).
-const ACCEL := 9.0
+const ACCEL := 12.0
 const BRAKE := 6.5
-## Schwenken: Welteinheiten je Sekunde und je Einheit Abstand (weit weg schwenkt schneller).
-const PAN_RATE := 0.74
+## Schwenken: Welteinheiten je Sekunde und je Einheit Abstand (weit weg schwenkt schneller). Mattis 25.12.2026: „Das
+## Bewegen mit der Kamera muss schneller gehen“ – 0,74 → 1,1 (Tasten, Stick, Bildrand).
+const PAN_RATE := 1.1
 ## Drehen (Bogenmaß), Neigen (Grad) und Zoomen (e-fach) je Sekunde bei vollem Ausschlag.
 const TURN_RATE := 1.9
 const TILT_RATE := 34.0
 const ZOOM_RATE := 1.15
 ## Die letzten Einheiten vor dem Rand bremsen die Fahrt nach außen weich ab.
-const SOFT_EDGE := 12.0
+const SOFT_EDGE := 20.0
 ## Ebenso die letzten Grad der Neigung und das letzte Stück des Zooms (als Logarithmus des Abstands).
 const SOFT_PITCH := 5.0
 const SOFT_ZOOM := 0.22
