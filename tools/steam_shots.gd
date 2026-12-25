@@ -44,8 +44,8 @@ func _run() -> void:
 	await _frames(30)
 	await _shot("optionen")
 	var o = menu._widget
-	o._index = o.rows.find("display")
-	_press(&"accept")
+	o._index = o.rows.find("language")
+	o._render()
 	await _frames(20)
 	await _shot("anzeige")
 	_press(&"back")
