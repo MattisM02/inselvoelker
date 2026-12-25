@@ -263,7 +263,9 @@ func _free_spot(at: Vector2, keep: float) -> bool:
 
 
 func _add_node(kind: String, at: Vector2, rng: RandomNumberGenerator) -> void:
-	nodes.append({"id": nodes.size(), "kind": kind, "x": at.x, "z": at.y, "left": int(cfg.nodes[kind].amount), "var": rng.randi() % 1000})
+	# Auf 1 mm gerundet: so übersteht die Stelle den Spielstand (JSON) Ziffer für Ziffer.
+	nodes.append({"id": nodes.size(), "kind": kind, "x": snappedf(at.x, 0.001), "z": snappedf(at.y, 0.001), "left": int(cfg.nodes[kind].amount),
+		"var": rng.randi() % 1000})
 
 
 ## Legt die Landschaften: Jeder Dorfplatz bekommt Felsland, Lehmhügel, Kornaue und Heide in Laufweite rings um
