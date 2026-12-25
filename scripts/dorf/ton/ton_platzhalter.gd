@@ -32,17 +32,18 @@ static func erzeuge(plan: Dictionary) -> AudioStreamWAV:
 		var hz := lerpf(f, bis, gesamt) * float(folge[k])
 		phase += TAU * hz / RATE
 		# Weicher Einsatz (kein Knacken), dann Ausklang je Tonschritt.
-		var huelle := minf(1.0, lokal * teil / (0.004 * RATE)) * exp(-4.5 * lokal)
+		var huelle := minf(1.0, lokal * teil / (0.006 * RATE)) * exp(-4.5 * lokal)
 		var s := 0.0
 		match form:
 			"klopf":
-				tief = lerpf(tief, zufall.randf_range(-1.0, 1.0), 0.25)
-				s = sin(phase) * 0.75 + tief * 0.5 * exp(-30.0 * lokal)
+				tief = lerpf(tief, zufall.randf_range(-1.0, 1.0), 0.2)
+				s = sin(phase) * 0.8 + sin(phase * 2.3) * 0.12 * exp(-20.0 * lokal) + tief * 0.35 * exp(-40.0 * lokal)
 			"rausch":
 				tief = lerpf(tief, zufall.randf_range(-1.0, 1.0), clampf(hz / 6000.0, 0.02, 0.9))
 				s = tief
 			_:
-				s = sin(phase) * 0.85 + sin(phase * 2.0) * 0.15
+				# Weich wie ein kleines Holzspiel: Grundton und ein schnell verklingender vierter Teilton.
+				s = sin(phase) * 0.86 + sin(phase * 2.0) * 0.08 + sin(phase * 4.0) * 0.1 * exp(-18.0 * lokal)
 		# Am Ende sicher auf null.
 		huelle *= minf(1.0, (1.0 - gesamt) * n / (0.006 * RATE))
 		bytes.encode_s16(i * 2, int(clampf(s * huelle * SPITZE, -1.0, 1.0) * 32767.0))

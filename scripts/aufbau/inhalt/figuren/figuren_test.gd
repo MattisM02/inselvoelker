@@ -319,11 +319,11 @@ func _test_werkzeug() -> void:
 func _test_netze() -> void:
 	var netze := {}
 	for form in FigNetz.FORMEN:
-		netze["insulaner_" + form] = [FigNetz.insulaner(Color("#E07A2E"), form), P.GELENKE.size(), 1500]
-		netze["kleid_" + form] = [FigNetz.insulaner(Color("#76132F"), form, "kleid"), P.GELENKE.size(), 1500]
-		netze["waechter_" + form] = [FigNetz.waechter(Color("#2F62AE"), form), P.GELENKE.size(), 1500]
+		netze["insulaner_" + form] = [FigNetz.insulaner(Color("#E07A2E"), form), P.GELENKE.size(), 2100]
+		netze["kleid_" + form] = [FigNetz.insulaner(Color("#76132F"), form, "kleid"), P.GELENKE.size(), 2100]
+		netze["waechter_" + form] = [FigNetz.waechter(Color("#2F62AE"), form), P.GELENKE.size(), 2100]
 		for key in FigNetz.TRUPPEN:
-			netze["%s_%s" % [key, form]] = [FigNetz.truppe(key, Color("#76132F"), form), P.GELENKE.size(), 1900]
+			netze["%s_%s" % [key, form]] = [FigNetz.truppe(key, Color("#76132F"), form), P.GELENKE.size(), 2300]
 	for r in 5:
 		netze["last_%d" % r] = [FigNetz.last(r), P.GELENKE.size(), 300]
 	netze["schaf"] = [FigNetz.schaf(), T.SCHAF_GELENKE.size(), 700]
