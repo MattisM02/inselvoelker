@@ -223,16 +223,31 @@ func _menu(title: String, items: Array, cancel := true):
 func show_main(select := "") -> void:
 	page = "main"
 	var title := "Pause" + ((" – " + owner_name) if owner_name != "" else "")
-	var m = _menu(title, [
+	# Vier Gruppen (25.12.2026): Weiter | Nachschlagen und Einstellen | diese Partie | Verlassen. Reihenfolge und
+	# Einträge wie bisher; neu ist nur der Abstand mit feiner Linie zwischen den Gruppen.
+	var party: Array = ([{"id": "save", "text": "Speichern", "hint": _saved_text}] if can_save else []) + (
+		[{"id": "resign", "text": "Spieler verlässt" if leave_choice else "Aufgeben"}] if not resign_seats.is_empty() else []) + (
+		[{"id": "restart", "text": "Neu starten"}] if can_restart else [])
+	var items: Array = [
 		{"id": "resume", "text": "Weiter"},
-		{"id": "rules", "text": "Regeln kurz"},
+		{"id": "rules", "text": "Regeln kurz", "group": true},
 	] + ([{"id": "history", "text": "Verlauf"}] if show_history else []) + [
 		{"id": "options", "text": "Optionen"},
-	] + ([{"id": "save", "text": "Speichern", "hint": _saved_text}] if can_save else []) + (
-		[{"id": "resign", "text": "Spieler verlässt" if leave_choice else "Aufgeben"}] if not resign_seats.is_empty() else []) + (
-		[{"id": "restart", "text": "Neu starten"}] if can_restart else []) + [
-		{"id": "quit", "text": "Zurück zum Hauptmenü"},
-	] + ([] if WebEnv.is_web() else [{"id": "exit", "text": "Spiel beenden"}]))  # im Browser schließt man den Tab
+	] + party + [
+		{"id": "quit", "text": "Zurück zum Hauptmenü", "group": true},
+	] + ([] if WebEnv.is_web() else [{"id": "exit", "text": "Spiel beenden"}])  # im Browser schließt man den Tab
+	if not party.is_empty():
+		party[0]["group"] = true
+	# Handy quer mit Finger: Die Liste füllt das Bild schon ohne Abstände; dort bleibt sie dicht, damit die Zeilen
+	# so groß wie möglich bleiben.
+	var view_h := get_viewport().get_visible_rect().size.y if is_inside_tree() else 720.0
+	if load("res://scripts/ui/touch_scale.gd").finger() and view_h < 640.0:
+		for it in items:
+			it.erase("group")
+	var m = MenuList.dialog(kind)
+	m.row_h = MenuList.ROW_H_TEXT
+	m.setup(title, items, true)
+	_set_widget(m)
 	m.fit_title()
 	_fit_margins()
 	if select != "":

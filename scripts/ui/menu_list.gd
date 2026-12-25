@@ -3,7 +3,8 @@ extends PanelContainer
 ## Einträge: {id, text, enabled := true, hint := "", keys := "" (Tastenhinweis in Grundschreibweise, als
 ## Tastenbilder nach kind), icon := "" (Symbol), people := "" (Volks-ID: Medaillon),
 ## color := Volksfarbe, cards := -1 (Kartenrücken mit Zahl), vp := -1 (Siegpunkt-Plakette),
-## role := "neutral" | "nein" (gefährliche Wahl, Siegellack) | "ja" (Bestätigen, Moos)}
+## role := "neutral" | "nein" (gefährliche Wahl, Siegellack) | "ja" (Bestätigen, Moos),
+## group := false (true: mit dieser Zeile beginnt eine neue Gruppe – etwas Abstand und eine feine Linie davor)}
 ## Aussehen wie die Optionen im Hauptmenü: Titel mittig in Titelschrift, Zeilen in 22 pt.
 
 signal confirmed(id)
@@ -25,6 +26,12 @@ var _keys: HBoxContainer
 ## Text der Zeilen mittig wie auf den Knöpfen des Hauptmenüs (reine Textlisten, etwa die Pause).
 var centered := false
 var cancellable := true
+## Zeilenhöhe am PC (mit Finger nie unter 44 Punkten). Lange Textlisten mit Gruppen (Pause) nehmen ROW_H_TEXT,
+## damit die Tafel durch die Abstände nicht höher wird.
+var row_h := UITheme.ROW_H_ICON
+const ROW_H_TEXT := 46.0
+## Abstand vor einer neuen Gruppe (zusätzlich zum Zeilenabstand).
+const GROUP_GAP := 10
 var _items: Array = []
 var _index := 0
 var _title: Label
@@ -122,7 +129,7 @@ func _render() -> void:
 		var row := PanelContainer.new()
 		# Mit Finger auf kleinem Bild trifft jede Zeile mindestens 44 Punkte (am PC ROW_H_ICON).
 		var touch_px: float = TouchScale.pitch_px((Engine.get_main_loop() as SceneTree).root)
-		row.custom_minimum_size.y = maxf(UITheme.ROW_H_ICON, touch_px - float(_list.get_theme_constant("separation")))
+		row.custom_minimum_size.y = maxf(row_h, touch_px - float(_list.get_theme_constant("separation")))
 		var enabled: bool = it.get("enabled", true)
 		# role "nein" (Gefahr, Siegellack) bzw. "ja" (Bestätigen, Moos): Zeile wie ein Knopf dieser Rolle.
 		var role := str(it.get("role", "neutral"))
@@ -175,7 +182,17 @@ func _render() -> void:
 			cb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			h.add_child(cb)
 		row.add_child(h)
-		_list.add_child(row)
+		if i > 0 and bool(it.get("group", false)):
+			# Neue Gruppe: Die Zeile sitzt in einer Hülle mit Abstand oben; darin eine feine Linie. Die Hülle zählt als
+			# die Zeile (Zeiger, Druck-Aufblitzen), der Abstand gehört also zum Treffer der Zeile darunter.
+			var wrap := MarginContainer.new()
+			wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			wrap.add_theme_constant_override("margin_top", GROUP_GAP)
+			wrap.add_child(row)
+			wrap.draw.connect(_draw_group_rule.bind(wrap))
+			_list.add_child(wrap)
+		else:
+			_list.add_child(row)
 	var cur := current()
 	# Feste Höhe für Hinweis und Tastenzeile (Platz für den längsten Eintrag): die Tafel wächst nicht beim Wechseln.
 	UITheme.reserve_lines(_hint, _items.map(func(it): return str(it.get("hint", ""))), custom_minimum_size.x - 40.0)
@@ -230,6 +247,17 @@ func hover(pos: Vector2) -> StringName:
 	if not _items[i].get("enabled", true):
 		return &""
 	return &"accept"
+
+
+## Feine Linie mit kleiner Raute mittig im Abstand vor einer Gruppe (wie der Trenner unter dem Kopf, nur leiser).
+func _draw_group_rule(wrap: Control) -> void:
+	var y := (GROUP_GAP - float(_list.get_theme_constant("separation"))) * 0.5
+	var w := wrap.size.x
+	var col := Color(UITheme.GOLD_SHADE, 0.8)
+	wrap.draw_line(Vector2(w * 0.3, y), Vector2(w * 0.5 - 7.0, y), col, 1.0)
+	wrap.draw_line(Vector2(w * 0.5 + 7.0, y), Vector2(w * 0.7, y), col, 1.0)
+	var c := Vector2(w * 0.5, y)
+	wrap.draw_colored_polygon(PackedVector2Array([c + Vector2(-3, 0), c + Vector2(0, -3), c + Vector2(3, 0), c + Vector2(0, 3)]), col)
 
 
 func _move(d: int) -> void:
