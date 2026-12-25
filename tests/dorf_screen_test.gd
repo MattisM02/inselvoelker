@@ -333,6 +333,7 @@ func _run() -> void:
 	await _military()
 	await _profile()
 	await _units()
+	await _right_drop()
 	await _walls()
 	await _living_world()
 	await _decor()
@@ -1352,6 +1353,44 @@ func _empty_spot(center: Vector2) -> Vector2:
 				continue
 			return p
 	return Vector2.INF
+## Rechtsklick wie die Maus: erst die Markierung unter dem Zeiger, dann gilt „Zurück“ oder der Ersatz dort.
+func rclick(pos: Vector2) -> void:
+	InputRouter.mouse_active = true
+	InputRouter.mouse_pos = pos
+	InputRouter.claim_pointer(&"")
+	InputRouter.pointer_moved.emit(pos)
+	var alt: StringName = InputRouter._pointer_alt if InputRouter._pointer_alt != &"" else &"back"
+	press(alt)
+	InputRouter.mouse_active = false
+
+
+## Rechtsklick mit einem Gebäude am Zeiger bricht das Bauen ab und öffnet das Bau-Panel nicht wieder (Mattis
+## 25.12.2026); Esc führt weiter ins Panel zurück.
+func _right_drop() -> void:
+	await open(7)
+	var hud = scr.hud
+	scr._mouse = true
+	scr._choose(hud.slots.find("bauen"))
+	check(hud.bm_open, "Bau-Panel offen")
+	scr._choose_bm(0)
+	check(hud.ghost != "", "Gebäude am Zeiger")
+	check(not hud.bm_open, "das Panel gibt den Blick frei")
+	var mid: Vector2 = hud.size * 0.5
+	rclick(mid)
+	eq(hud.ghost, "", "Rechtsklick: Bauen abgebrochen")
+	check(not hud.bm_open, "Rechtsklick öffnet das Bau-Panel nicht")
+	# Über der Leiste genauso.
+	scr._choose(hud.slots.find("bauen"))
+	scr._choose_bm(0)
+	rclick(hud.bar_rect(0).get_center())
+	eq(hud.ghost, "", "Rechtsklick über der Leiste: abgebrochen")
+	check(not hud.bm_open, "und kein Panel")
+	# Ohne Bauteil bleibt Rechtsklick „Zurück“.
+	scr._choose(hud.slots.find("bauen"))
+	check(hud.bm_open, "Panel wieder offen")
+	rclick(hud.bar_rect(0).get_center())
+	check(not hud.bm_open, "ohne Bauteil: Rechtsklick schließt das Panel wie Zurück")
+	scr._mouse = false
 
 
 func _tap(pos: Vector2) -> void:
