@@ -176,7 +176,7 @@ func entry():
 
 ## Angezeigter Code: nur Dreiergruppen, nie zwei Striche hintereinander.
 func shown_ok(e, want: String, msg: String) -> void:
-	var t: String = e._text_l.text.replace("▏", "")
+	var t: String = e._text_l.text
 	eq(t, NetCode.pretty(want), msg + ": Anzeige")
 	check(not t.contains("--") and not t.begins_with("-") and not t.ends_with("-"), msg + ": keine doppelten Striche")
 

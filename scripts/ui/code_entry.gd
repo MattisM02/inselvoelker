@@ -205,7 +205,8 @@ func _render() -> void:
 		return
 	# Kurzer Code: sechs Felder. Der lange Ersatzcode (ab dem siebten Zeichen) steht in einer Zeile an derselben Stelle.
 	var long_code := text.length() > NetCode.SHORT_LENGTH
-	_text_l.text = NetCode.pretty(text) + ("▏" if long_code and text.length() < NetCode.LONG_LENGTH else "")
+	_text_l.text = NetCode.pretty(text)
+	UITheme.set_caret(_text_l, long_code and text.length() < NetCode.LONG_LENGTH)
 	_long.visible = long_code
 	_slot_row.visible = not long_code
 	for i in _slots.size():
