@@ -13,7 +13,8 @@ extends RefCounted
 ## Ecken: COLOR = Farbe, UV.x = Gelenk, UV.y = Maske (0 fest, 1 Haut, 2 Haar, 3 Stoff/Wolle/Gefieder),
 ## UV2.y = Gruppe: 1 Bauch, 2 Brust (Körperbau aus dem Keim), 10..13 Frisur, 20..23 Bart (eine Variante je Keim).
 ## CUSTOM0 = dieselbe Farbe roh (RGBA8, a = 1); der Shader nimmt sie vor COLOR, damit Web/iPad (GLES3) nicht schwarz wird.
-## UV2.x = Werkzeug-Nummer (0 = immer sichtbar, sonst nur, wenn die Tätigkeit dieses Werkzeug zeigt).
+## UV2.x = Werkzeug-Nummer (0 = immer sichtbar, sonst nur, wenn die Tätigkeit dieses Werkzeug zeigt;
+## 32 + n = immer sichtbar, außer die Tätigkeit zeigt Werkzeug n).
 
 ## Stützstellen je Durchlauf; dazwischen mischt der Shader linear. Ein Gerüst kann mehr verlangen (neu(..., proben)):
 ## Die Menschen nehmen 64, damit ein Aufprall hart bleibt.
@@ -64,7 +65,8 @@ void vertex() {
 	int zeig = int(UV2.x + 0.5);
 	if (zeig > 0) {
 		int wz = int(texelFetch(posen, ivec2(a * (gelenke + 1) + gelenke, anim), 0).w + 0.5);
-		if (wz != zeig) {
+		// Ab 32 umgekehrt: immer sichtbar, außer das Werkzeug zeig - 32 ist gezeigt (ruhende Sehne, Horn am Gürtel).
+		if (zeig >= 32 ? wz == zeig - 32 : wz != zeig) {
 			v = texelFetch(rig, ivec2(j, 0), 0).xyz;
 		}
 	}

@@ -15,6 +15,7 @@ const NAMEN: Array = [
 	"saeen", "jubeln", "umsehen", "strecken", "stirn", "sitzen", "laufen",
 	"waffe_tragen", "angriff", "block", "winken",
 	"reden", "feierabend",
+	"bogen", "spaehen", "horn",
 ]
 
 const WARTEN := 0
@@ -42,6 +43,10 @@ const BLOCK := 21
 const WINKEN := 22
 const REDEN := 23
 const FEIERABEND := 24
+## Truppen (Fassung 3): Bogenschuss, Spähen auf einem Knie, Hornsignal.
+const BOGEN := 25
+const SPAEHEN := 26
+const HORN := 27
 
 ## Empfohlener Takt in Bogenmaß je Sekunde (INSTANCE_CUSTOM.x += TEMPO * delta). Gehen und Laufen besser nach
 ## dem Weg takten: x += Strecke / SCHRITT[...] * TAU, dann rutschen die Füße nicht.
@@ -51,6 +56,7 @@ const TEMPO: Array = [
 	4.2, 7.0, 1.3, 1.5, 1.7, 1.0, 12.0,
 	7.6, 5.0, 2.4, 2.1,
 	2.0, 1.4,
+	2.4, 1.1, 1.8,
 ]
 ## Weg je Durchlauf (zwei Schritte) bei Figurgröße 1.
 const SCHRITT := {GEHEN: 1.26, TRAGEN: 0.74, MARSCH: 1.2, SAEEN: 0.86, LAUFEN: 2.1, WAFFE_TRAGEN: 1.2}
@@ -83,7 +89,13 @@ const MEHR_AUGENBLICKE := {
 	ANGRIFF: [[0.5, "stoss"]],
 	BLOCK: [[0.4375, "parade"]],
 	UEBEN: [[0.25, "stoss"], [0.40625, "stoss"]],
+	BOGEN: [[BOGEN_SCHUSS, "schuss"]],
+	HORN: [[HORN_TON, "horn"]],
 }
+## Bogen: In dieser Phase löst sich der Pfeil (die Sehne schnellt vor, die Zughand zurück).
+const BOGEN_SCHUSS := 0.6875
+## Horn: Ab hier bläst der Späher (bis etwa 0,72).
+const HORN_TON := 0.25
 static var _augenblicke := {}
 ## Die Phase des Aufpralls, auf die es ankommt (der erste Eintrag aus EREIGNISSE).
 const AUFPRALL := {AXT: 0.5625, HACKE: 0.53125, SPATEN: 0.171875, SICHEL: 0.40625, SCHERE: 0.0625, HAMMER: 0.25}
@@ -115,6 +127,28 @@ const WZ_SCHERE := 5
 const WZ_HAMMER := 6
 const WZ_SAAT := 7
 const WZ_KIEPE := 8
+## Truppen: Pfeil in der Zughand (aufgelegt), voller Auszug (Pfeil und gespannte Sehne), Horn am Mund.
+const WZ_PFEIL := 9
+const WZ_ZUG := 10
+const WZ_HORN := 11
+## Umgekehrt: Ein Teil mit UV2.x = WZ_NICHT + n ist immer sichtbar, AUSSER die Tätigkeit zeigt Werkzeug n
+## (die ruhende Sehne verschwindet im vollen Auszug, das Horn am Gürtel, solange es geblasen wird).
+const WZ_NICHT := 32
+const WZ_MAX := WZ_NICHT + WZ_HORN
+
+## Bogen in der linken Hand, Maße im Raum der Hand (Ruhepose): Griff, halbe Länge, Abstand der ruhenden Sehne
+## vom Griff, Abstand der Pfeilnocke im vollen Auszug. Die Sehne liegt in Richtung bogen_sehne() vom Griff:
+## schräg nach oben außen, damit sie am hängenden Arm vorbeiläuft.
+const BOGEN_GRIFF := Vector3(SCHULTER, 0.535, 0.0)
+const BOGEN_HALB := 0.56
+const BOGEN_SEHNE := 0.15
+const BOGEN_AUSZUG := 0.54
+const BOGEN_KANT := 0.9
+## Pfeilnocke im Raum der rechten Hand (zwischen den Fingern); der Schaft zeigt in der Ruhepose nach +Z.
+const PFEIL_NOCKE := Vector3(-SCHULTER, 0.52, 0.0)
+const PFEIL_LANG := 0.66
+## Mundstück des Horns im Raum der rechten Hand; der Schalltrichter zeigt nach +Z und biegt nach -Y.
+const HORN_MUND := Vector3(-SCHULTER, 0.535, -0.05)
 
 # Gelenke
 const W := 0
@@ -202,6 +236,11 @@ static func alle_augenblicke(nr: int) -> Array:
 	return alle
 
 
+## Richtung vom Bogengriff zur Sehne im Raum der linken Hand (Ruhepose).
+static func bogen_sehne() -> Vector3:
+	return Vector3(sin(BOGEN_KANT), cos(BOGEN_KANT), 0.0)
+
+
 ## Nummer einer Tätigkeit zu ihrem Namen (-1, wenn unbekannt).
 static func nummer(name: String) -> int:
 	return NAMEN.find(name)
@@ -226,7 +265,7 @@ const ARBEIT: Array = [AXT, TRAGEN, HACKE, SPATEN, SICHEL, SCHERE, HAMMER]
 ## Tätigkeiten, die fig_gang.gd mit festen Füßen rechnet (Gang, Ruhe, Feiern, Kampf). Nur Sitzen bleibt in _roh.
 const LOESER: Array = [
 	WARTEN, GEHEN, WACHE, MARSCH, UEBEN, SAEEN, JUBELN, UMSEHEN, STRECKEN, STIRN, LAUFEN, WAFFE_TRAGEN, ANGRIFF,
-	BLOCK, WINKEN, REDEN, FEIERABEND,
+	BLOCK, WINKEN, REDEN, FEIERABEND, BOGEN, SPAEHEN, HORN,
 ]
 
 static var _arbeit: GDScript = null

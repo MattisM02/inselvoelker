@@ -55,6 +55,11 @@ func waechter(farbe: Color, form: String) -> int:
 	return _neu("mensch", FigNetz.waechter(farbe, form), 0.04)
 
 
+## Truppe nach Schlüssel: "bogenschuetze", "speertraeger" oder "spaeher" (FigNetz.TRUPPEN).
+func truppe(key: String, farbe: Color, form: String) -> int:
+	return _neu("mensch", FigNetz.truppe(key, farbe, form), 0.05)
+
+
 ## groesse 1 = Mutterschaf, etwa 0,55 = Lamm.
 func schaf(groesse := 1.0) -> int:
 	var id := _neu("schaf", FigNetz.schaf(), 0.08)

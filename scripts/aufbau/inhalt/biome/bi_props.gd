@@ -29,9 +29,9 @@ const STUFEN := 3
 ## Rohstoff-Arten und ihre Zahl an Varianten.
 const ROHSTOFFE := {"tree": 8, "rock": 2, "clay": 2, "grain": 2, "schaf": 2}
 ## Deko-Arten und ihre Zahl an Varianten. "saat" ist wachsendes Korn (Variante = Wuchsphase 0..2).
-const DEKO := {"busch": 5, "blume": 6, "stein": 4, "heidekraut": 4, "gras": 4, "farn": 2, "stumpf": 1,
-	"stamm": 1, "garbe": 1, "holzstapel": 1, "schlot": 1, "saat": 3, "pilz": 2, "findling": 2, "totholz": 1,
-	"jungbaum": 2}
+const DEKO := {"busch": 6, "blume": 6, "stein": 6, "heidekraut": 4, "gras": 5, "farn": 3, "stumpf": 1,
+	"stamm": 1, "garbe": 1, "holzstapel": 1, "schlot": 1, "saat": 3, "pilz": 3, "findling": 3, "totholz": 2,
+	"jungbaum": 3}
 
 const RINDE := Color("#6a4a33")
 const RINDE_HELL := Color("#735238")
@@ -169,7 +169,7 @@ static func mesh(art: String, stufe := VOLL, variante := 0) -> ArrayMesh:
 		"findling":
 			_findling(st, variante)
 		"totholz":
-			_totholz(st)
+			_totholz(st, variante)
 		"jungbaum":
 			_jungbaum(st, variante)
 	var m := M.end(st)
@@ -781,8 +781,19 @@ static func _rock(st: SurfaceTool, v: int, stufe: int) -> void:
 			_geroell(st, 9, 1.45, s + 3, 4, erz_a)
 
 
-## Lesestein: 0 einzeln, 1 zwei, 2 drei, 3 bemooster Findling.
+## Lesestein: 0 einzeln, 1 zwei, 2 drei, 3 bemooster Findling, 4 geschichtete Platten, 5 Stein im Gras.
 static func _stein(st: SurfaceTool, v: int) -> void:
+	if v == 4:
+		_fels(st, 0.44, Vector3(0, 0.07, 0), Vector3(0.0, 0.3, 0.04), Vector3(1.25, 0.3, 1.0), STEIN[1], 75, 3, 6, 3)
+		_fels(st, 0.36, Vector3(0.05, 0.2, 0.03), Vector3(0.05, 1.1, 0.0), Vector3(1.2, 0.3, 0.95), STEIN[0], 76, 3, 6, 3)
+		_fels(st, 0.25, Vector3(-0.03, 0.31, -0.02), Vector3(0.0, 2.0, 0.06), Vector3(1.15, 0.32, 1.0), STEIN[2], 77, 3, 5, 3, {}, 0.5)
+		_fels(st, 0.13, Vector3(0.52, 0.06, 0.24), Vector3(0.4, 0.7, 0), Vector3(1.2, 0.6, 1.0), STEIN[0], 78, 2, 4, 2)
+		return
+	if v == 5:
+		_fels(st, 0.3, Vector3(0, 0.15, 0), Vector3(0.1, 0.9, 0.1), Vector3(1.2, 0.75, 1.0), STEIN[2], 79, 4, 6, 3, {}, 0.4)
+		_bueschel(st, 7, 0.1, 0.18, 0.36, Color("#7a965a"), Color("#93b066"), 84, 0.2, 0.028, Vector3(0.34, 0, 0.1))
+		_bueschel(st, 5, 0.08, 0.14, 0.26, Color("#7c9858"), Color("#9ab46a"), 85, 0.2, 0.026, Vector3(-0.3, 0, -0.16))
+		return
 	if v == 3:
 		_fels(st, 0.42, Vector3(0, 0.24, 0), Vector3(0.2, 0.7, 0), Vector3(1.2, 0.8, 1.0), STEIN[0], 69, 3, 6, 3, {}, 0.7)
 		_fels(st, 0.15, Vector3(0.48, 0.08, 0.2), Vector3(1, 0.4, 0), Vector3(1.1, 0.75, 1.0), STEIN[2], 70, 2, 4, 2)
@@ -954,7 +965,8 @@ static func _bueschel(st: SurfaceTool, n: int, radius: float, h0: float, h1: flo
 		_spitz(st, fuss, spitze, r, _mal(c_fuss, f), _mal(c_spitze, f), sway, p.y * 6.0)
 
 
-## Busch: 0 runder Laubbusch, 1 dunkler Wacholder, 2 heller kleiner, 3 Beerenbusch, 4 dürrer Busch (Lehmland).
+## Busch: 0 runder Laubbusch, 1 dunkler Wacholder, 2 heller kleiner, 3 Beerenbusch, 4 dürrer Busch (Lehmland),
+## 5 blühender Busch.
 static func _busch(st: SurfaceTool, v: int) -> void:
 	var sway := 0.03
 	match v:
@@ -964,7 +976,7 @@ static func _busch(st: SurfaceTool, v: int) -> void:
 				[0.47, 0.32, 0.2, 0.4, 0.85, 5, 3],
 				[-0.44, 0.28, -0.15, 0.36, 0.85, 5, 3],
 				[0.05, 0.26, -0.42, 0.3, 0.85, 5, 2],
-			], KRONE_LAUB, sway, 11)
+			], KRONE_LAUB, sway, 11, 3)
 		1:
 			for k in 3:
 				var a := k * TAU / 3.0 + 0.3
@@ -976,7 +988,7 @@ static func _busch(st: SurfaceTool, v: int) -> void:
 				[0.0, 0.3, 0.0, 0.4, 0.85, 6, 3],
 				[0.32, 0.22, 0.14, 0.28, 0.85, 5, 2],
 				[-0.3, 0.2, -0.1, 0.24, 0.85, 5, 2],
-			], KRONE_BIRKE, sway, 12)
+			], KRONE_BIRKE, sway, 12, 2)
 		3:
 			var ballen: Array = [
 				[0.0, 0.4, 0.0, 0.5, 0.85, 6, 3],
@@ -989,6 +1001,19 @@ static func _busch(st: SurfaceTool, v: int) -> void:
 				var hb := 0.25 + 0.45 * M.rausch(Vector3(k, 3, 1), 71)
 				var rb := 0.5 * sqrt(maxf(0.05, 1.0 - pow((hb - 0.4) / 0.5, 2.0))) + 0.12
 				M.add(st, M.ball(0.05, 4, 2), M.at(cos(a2) * rb, hb, sin(a2) * rb * 0.85), BEERE, sway, 0.0, 0.06, k)
+		5:
+			var rund: Array = [
+				[0.0, 0.44, 0.0, 0.52, 0.85, 7, 4],
+				[0.44, 0.3, 0.18, 0.36, 0.85, 6, 3],
+				[-0.4, 0.3, -0.12, 0.38, 0.85, 6, 3],
+			]
+			_krone(st, Transform3D.IDENTITY, rund, KRONE_LAUB, sway, 15, 2)
+			for k in 11:
+				var a5 := k * 2.39996 + 0.3
+				var hy := 0.25 + 0.7 * M.rausch(Vector3(k, 5, 1), 73)
+				var e: Array = rund[k % 3]
+				var d := Vector3(cos(a5) * sqrt(1.0 - hy * hy), hy * 0.85, sin(a5) * sqrt(1.0 - hy * hy)) * (float(e[3]) + 0.015)
+				_kopf(st, "stern", Vector3(float(e[0]) + d.x, float(e[1]) + d.y, float(e[2]) + d.z), 0.07, BLUETE[0] if k % 3 != 0 else BLUETE[2], Color("#e0b653"), sway, k * 1.7)
 		4:
 			for k in 7:
 				var a3 := k * TAU / 7.0 + 0.2
@@ -1003,7 +1028,18 @@ static func _busch(st: SurfaceTool, v: int) -> void:
 static func _kopf(st: SurfaceTool, typ: String, p: Vector3, r: float, c: Color, c_mitte: Color, sway: float, salz: float) -> void:
 	match typ:
 		"stern":
-			_scheibe(st, M.at(p.x, p.y, p.z, Vector3(sin(salz) * 0.35, salz, cos(salz) * 0.35)), r, 5, c_mitte, c, salz, sway)
+			# Fünf einzelne Blütenblätter mit Lücken um eine leicht erhabene Mitte.
+			var xs := M.at(p.x, p.y, p.z, Vector3(sin(salz) * 0.35, salz, cos(salz) * 0.35))
+			var mitte := xs * Vector3(0, 0.014, 0)
+			var innen := xs * Vector3(0, -1, 0)
+			for k in 5:
+				var a := salz + k * TAU / 5.0
+				var f := 1.0 + ((k % 2) * 2 - 1) * 0.04
+				var spitze := xs * Vector3(cos(a) * r, -0.008, sin(a) * r)
+				var li := xs * Vector3(cos(a - 0.44) * r * 0.66, 0.0, sin(a - 0.44) * r * 0.66)
+				var re := xs * Vector3(cos(a + 0.44) * r * 0.66, 0.0, sin(a + 0.44) * r * 0.66)
+				_tri(st, mitte, li, spitze, c_mitte, _mal(c, f), _mal(c, f * 1.05), innen, sway)
+				_tri(st, mitte, spitze, re, c_mitte, _mal(c, f * 1.05), _mal(c, f * 0.95), innen, sway)
 		"dolde":
 			_scheibe(st, M.at(p.x, p.y, p.z, Vector3(sin(salz) * 0.2, salz, cos(salz) * 0.2)), r, 6, c, _mal(c, 0.9), salz, sway)
 		"kelch":
@@ -1072,7 +1108,8 @@ static func _heidekraut(st: SurfaceTool, v: int) -> void:
 		_spitz(st, fuss, fuss + Vector3((p.y - 0.5) * 0.14, h, (0.5 - p.y) * 0.14), 0.05, _mal(c, 0.86), _mal(c, 1.1), 0.1, p.y * 6.0)
 
 
-## Gras: 0 kurzes frisches Büschel, 1 trockenes hohes, 2 üppiger Horst mit Rispen, 3 breiter niedriger Teppich.
+## Gras: 0 kurzes frisches Büschel, 1 trockenes hohes, 2 üppiger Horst mit Rispen, 3 breiter niedriger Teppich,
+## 4 Horst mit Wiesenblumen.
 static func _gras(st: SurfaceTool, v: int) -> void:
 	match v:
 		0:
@@ -1089,6 +1126,13 @@ static func _gras(st: SurfaceTool, v: int) -> void:
 				_spitz(st, kopf - Vector3(0, 0.02, 0), kopf + Vector3(cos(a) * 0.05, 0.17, sin(a) * 0.05), 0.035, Color("#c9b780"), Color("#d8c690"), 0.22, k)
 		3:
 			_bueschel(st, 22, 0.4, 0.12, 0.26, Color("#7c9858"), Color("#9ab46a"), 83, 0.2, 0.034)
+		4:
+			_bueschel(st, 13, 0.2, 0.2, 0.42, Color("#76935a"), Color("#94b166"), 86)
+			for k in 3:
+				var a4 := k * 2.3 + 0.9
+				var kopf4 := Vector3(cos(a4) * 0.17, 0.44 + k * 0.05, sin(a4) * 0.17)
+				_spitz(st, Vector3(cos(a4) * 0.05, 0, sin(a4) * 0.05), kopf4, 0.013, Color("#7f9a58"), Color("#8fae5c"), 0.2, k)
+				_kopf(st, "stern", kopf4, 0.06, [BLUETE[0], BLUETE[1], BLAUBLUETE][k], Color("#e0b653"), 0.2, k * 2.1)
 
 
 ## Farnwedel: gebogenes, spitz zulaufendes Blatt vom Ursprung nach außen (Oberseite sichtbar).
@@ -1111,9 +1155,14 @@ static func _wedel(st: SurfaceTool, a: float, l: float, breite: float, hub: floa
 			_tri(st, li[k], re[k + 1], li[k + 1], _mal(farbe[k], 0.94), farbe[k + 1], _mal(farbe[k + 1], 0.94), innen, sway)
 
 
-## Farn: 0 ausgewachsene Rosette, 1 junger heller Farn mit eingerollten Trieben.
+## Farn: 0 ausgewachsene Rosette, 1 junger heller Farn mit eingerollten Trieben, 2 großer Farn in zwei Lagen.
 static func _farn(st: SurfaceTool, v := 0) -> void:
-	if v == 0:
+	if v == 2:
+		for k in 7:
+			_wedel(st, k * TAU / 7.0 + 0.2, 0.74 + 0.12 * (k % 3), 0.15, 0.26 + 0.05 * (k % 2), FICHTE[1], TANNE[2 + k % 2], 0.12)
+		for k in 5:
+			_wedel(st, k * TAU / 5.0 + 0.7, 0.42 + 0.06 * (k % 2), 0.11, 0.46, TANNE[1], TANNE[3], 0.14)
+	elif v == 0:
 		for k in 8:
 			_wedel(st, k * TAU / 8.0 + (k % 2) * 0.15, 0.62 + 0.14 * (k % 3), 0.13, 0.3 + 0.06 * (k % 2), TANNE[0], TANNE[2 + k % 2], 0.12)
 	else:
@@ -1125,8 +1174,27 @@ static func _farn(st: SurfaceTool, v := 0) -> void:
 			M.add(st, M.ball(0.04, 4, 2), M.at(x * 1.6, 0.32 + k * 0.06, 0.05), BIRKENLAUB[1], 0.12, 0.0, 0.05, k)
 
 
-## Pilze: 0 braune Röhrlinge, 1 helle Schirmlinge.
+## Pilze: 0 braune Röhrlinge, 1 helle Schirmlinge, 2 rote Kappen mit hellen Tupfen.
 static func _pilz(st: SurfaceTool, v: int) -> void:
+	if v == 2:
+		var rot_u := Color("#9c4a40")
+		var rot_o := Color("#c4685a")
+		var orte: Array = [[0.0, 0.0, 1.0], [0.22, 0.1, 0.66], [-0.12, 0.2, 0.46]]
+		for k in orte.size():
+			var e2: Array = orte[k]
+			var g2: float = e2[2]
+			var h2 := 0.3 * g2
+			var r2 := 0.17 * g2
+			_teil(st, _rohr(r2 * 0.26, r2 * 0.36, h2, 5), M.at(e2[0], h2 / 2.0, e2[1], Vector3(0.0, k, (k - 1) * 0.1)), Color("#d8ccb0"), Color("#efe6d0"), 0.0, 0.0, 0.04, k, 0.0)
+			var hut := M.at(e2[0], h2 + r2 * 0.1, e2[1], Vector3((k - 1) * 0.12, k, 0), Vector3(1.0, 0.6, 1.0))
+			_teil(st, M.ball(r2, 7, 3), hut, rot_u, rot_o, 0.0, 0.0, 0.04, 95 + k, 0.14)
+			for j in 5:
+				var a2 := j * 2.39996 + k
+				var hy := 0.35 + 0.5 * M.rausch(Vector3(j, k, 2), 74)
+				var d2 := Vector3(cos(a2) * sqrt(1.0 - hy * hy), hy, sin(a2) * sqrt(1.0 - hy * hy))
+				var tupf := Transform3D(Basis(Quaternion(Vector3.UP, d2)), d2 * (r2 + 0.004))
+				_scheibe(st, hut * tupf, r2 * 0.16, 4, Color("#f4eedc"), Color("#efe6d0"), j)
+		return
 	var hut_u := Color("#7d5238") if v == 0 else Color("#c9b48c")
 	var hut_o := Color("#a8754a") if v == 0 else Color("#e6d8b4")
 	var stiel := Color("#e4d8bc")
@@ -1140,8 +1208,14 @@ static func _pilz(st: SurfaceTool, v: int) -> void:
 		_teil(st, M.ball(r, 6, 2), M.at(e[0], h + r * 0.12, e[1], Vector3((k - 1.5) * 0.1, k, 0), Vector3(1.0, 0.55 if v == 0 else 0.34, 1.0)), hut_u, hut_o, 0.0, r * 0.08, 0.05, 90 + k, 0.14)
 
 
-## Findling: 0 breiter, bemooster Block mit Begleiter, 1 aufrechter Stein.
+## Findling: 0 breiter, bemooster Block mit Begleiter, 1 aufrechter Stein, 2 gespaltener Block mit Gras im Spalt.
 static func _findling(st: SurfaceTool, v: int) -> void:
+	if v == 2:
+		_fels(st, 0.85, Vector3(-0.5, 0.55, 0), Vector3(0.05, 0.3, 0.16), Vector3(0.7, 1.05, 1.0), STEIN[1], 107, 6, 9, 5, {}, 0.35)
+		_fels(st, 0.78, Vector3(0.52, 0.46, 0.08), Vector3(0.0, 1.9, -0.2), Vector3(0.72, 0.95, 1.05), STEIN[0], 108, 6, 8, 4, {}, 0.45)
+		_fels(st, 0.26, Vector3(0.1, 0.12, 0.85), Vector3(0.3, 0.6, 0.1), Vector3(1.2, 0.75, 1.0), STEIN[2], 109, 3, 5, 3)
+		_bueschel(st, 8, 0.12, 0.22, 0.44, Color("#7a965a"), Color("#93b066"), 87, 0.2, 0.03, Vector3(0.02, 0, 0.1))
+		return
 	if v == 0:
 		_fels(st, 1.0, Vector3(0, 0.55, 0), Vector3(0.1, 0.5, 0.05), Vector3(1.3, 0.85, 1.05), STEIN[0], 101, 6, 9, 5, {}, 0.55)
 		_fels(st, 0.5, Vector3(1.1, 0.25, 0.5), Vector3(0.2, 1.1, 0.1), Vector3(1.1, 0.8, 1.0), STEIN[1], 102, 3, 6, 3, {}, 0.3)
@@ -1152,8 +1226,22 @@ static func _findling(st: SurfaceTool, v: int) -> void:
 		_fels(st, 0.25, Vector3(-0.55, 0.12, 0.4), Vector3(0.1, 1.3, 0.1), Vector3(1.1, 0.8, 1.0), STEIN[1], 106, 2, 5, 2)
 
 
-## Totholz: alter, bemooster Stamm mit Bruchende, einem Aststumpf und zwei Pilzen.
-static func _totholz(st: SurfaceTool) -> void:
+## Totholz: 0 alter, bemooster Stamm mit Bruchende, einem Aststumpf und zwei Pilzen, 1 abgebrochener, stehender
+## Stamm mit Wurzelanlauf, Splitterkrone und Baumpilzen.
+static func _totholz(st: SurfaceTool, v := 0) -> void:
+	if v == 1:
+		var grau := Color("#6b5a4a")
+		_schlauch(st, [Vector3(0, -0.05, 0), Vector3(0.02, 0.4, 0.0), Vector3(-0.04, 1.0, 0.03), Vector3(0.03, 1.55, 0.0)],
+			[0.34, 0.24, 0.21, 0.19], 7, MOOS.lerp(grau, 0.5), grau, 0.0, 113, 0.7)
+		for k in 5:
+			var a1 := k * TAU / 5.0 + 0.4
+			var fuss := Vector3(0.03 + cos(a1) * 0.12, 1.5, sin(a1) * 0.12)
+			_spitz(st, fuss, fuss + Vector3(cos(a1) * 0.05, 0.3 + 0.25 * M.rausch(Vector3(k, 1, 1), 75), sin(a1) * 0.05), 0.09, grau, SCHNITT_KERN, 0.0, k)
+		_ast(st, Vector3(0.0, 1.0, 0.0), Vector3(0.5, 1.3, 0.2), 0.07, 0.03, grau, _mal(grau, 1.1))
+		for k in 3:
+			var a6 := k * 1.9 + 0.5
+			_teil(st, M.ball(0.14 - k * 0.025, 6, 2), M.at(cos(a6) * 0.24, 0.5 + k * 0.28, sin(a6) * 0.24, Vector3(0, -a6, 0), Vector3(1.0, 0.3, 1.0)), Color("#c9b48c"), Color("#e6d8b4"), 0.0, 0.01, 0.05, 114 + k, 0.12)
+		return
 	var quer := Vector3(0, 0, -PI / 2)
 	var alt := Color("#5e4a3a")
 	_teil(st, _rohr(0.2, 0.27, 2.4, 6), M.at(0, 0.24, 0, quer), _mal(alt, 0.82), MOOS.lerp(alt, 0.35), 0.0, 0.03, 0.07, 110, 0.12)
@@ -1166,8 +1254,20 @@ static func _totholz(st: SurfaceTool) -> void:
 		_teil(st, M.ball(0.11 - k * 0.03, 5, 2), M.at(-0.5 + k * 0.25, 0.5, 0.12 - k * 0.2, Vector3.ZERO, Vector3(1.0, 0.35, 1.0)), Color("#c9b48c"), Color("#e6d8b4"), 0.0, 0.01, 0.05, 111 + k, 0.12)
 
 
-## Jungbaum: 0 junger Laubbaum am Stützpfahl-losen Stämmchen, 1 kleine Tanne.
+## Jungbaum: 0 junger Laubbaum am Stützpfahl-losen Stämmchen, 1 kleine Tanne, 2 junge Birke.
 static func _jungbaum(st: SurfaceTool, v: int) -> void:
+	if v == 2:
+		var Bb := M.at(0, 0, 0, Vector3(-0.05, 0, 0.04))
+		_teil(st, _rohr(0.025, 0.05, 1.7, 5), Bb * M.at(0, 0.85, 0), BIRKE, _mal(BIRKE, 1.05), 0.04, 0.0, 0.03, 123, 0.03)
+		for k in 3:
+			M.add(st, _rohr(0.05 - k * 0.006, 0.05 - k * 0.006, 0.04, 5), Bb * M.at(0, 0.3 + k * 0.4, 0, Vector3(0, k, 0.05)), BIRKE_BAND, 0.04, 0.0, 0.0)
+		_krone(st, Bb, [
+			[0.0, 1.75, 0.0, 0.34, 1.25, 6, 3],
+			[0.2, 1.35, 0.1, 0.24, 1.2, 5, 3],
+			[-0.18, 1.5, -0.12, 0.22, 1.2, 5, 2],
+			[0.05, 2.1, -0.05, 0.2, 1.2, 5, 2],
+		], KRONE_BIRKE, 0.04, 124)
+		return
 	if v == 0:
 		var B := M.at(0, 0, 0, Vector3(0.04, 0, -0.05))
 		_teil(st, _rohr(0.03, 0.06, 1.3, 4), B * M.at(0, 0.65, 0), _mal(RINDE_HELL, 0.88), RINDE_HELL, 0.04, 0.0, 0.05, 120, 0.04)
