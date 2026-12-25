@@ -24,6 +24,7 @@ func _ready() -> void:
 		"nah_baeume_b": [_baeume_nah.bind(4), "Nah: Kiefer, Eiche, Fichte, Ahorn"],
 		"nah_felsen": [_felsen_nah, "Nah: Erzfels in zwei Formen (voll, angebrochen) – vorn Findlinge und Lesesteine"],
 		"nah_decker": [_decker_nah, "Nah: Büsche, Blumen, Gräser, Farne, Heidekraut, Pilze, Totholz, Jungbäume"],
+		"nah_dekor": [_dekor_nah, "Neues Beiwerk: Hackklotz, Schubkarre, Bienenstand, Steinmann, Futterraufe, Kürbisbeet – vorn Beiwerk je Landschaft"],
 	}
 	for name in saetze:
 		if not nur.is_empty() and not nur.has(name):
@@ -33,6 +34,22 @@ func _ready() -> void:
 		await _warte(0.4)
 		await _speichere(await _foto(), saetze[name][1], ordner.path_join("%s.png" % name))
 	get_tree().quit()
+
+
+func _dekor_nah() -> void:
+	var Dekor = load("res://scripts/aufbau/inhalt/dekor/dekor.gd")
+	_boden(F.BODEN["wiese"])
+	var farbe := Color("#b9684d")
+	var typen: Array = ["hackklotz", "schubkarre", "bienenstand", "steinmann", "futterraufe", "kuerbisbeet"]
+	for k in typen.size():
+		_stelle(Dekor.dekor_mesh(typen[k], farbe), Vector3((k - 2.5) * 3.1, 0, -1.6), 0.35)
+	var biome: Array = ["wiese", "wald", "fels", "lehm", "korn", "heide"]
+	for k in biome.size():
+		_stelle(Dekor.dekor_mesh("deko_" + biome[k], farbe), Vector3((k - 2.5) * 2.5, 0, 2.2), 0.3)
+	for n in _buehne.get_children():
+		if n is MeshInstance3D and n.mesh != null and n.mesh.resource_name == "":
+			(n as MeshInstance3D).material_override = Dekor.material()
+	_blick(Vector3(0, 0.5, 0.4), 15.0, 34.0)
 
 
 func _baeume_nah(ab: int) -> void:
@@ -57,13 +74,13 @@ func _felsen_nah() -> void:
 func _decker_nah() -> void:
 	_boden(F.BODEN["wiese"])
 	var reihen: Array = ["busch", "blume", "gras", "farn", "heidekraut", "pilz", "totholz", "jungbaum"]
-	var x := -6.4
-	var z := -1.6
+	var x := -7.0
+	var z := -4.6
 	for art in reihen:
 		for v in P.varianten(art):
 			_stelle(P.mesh(art, 0, v), Vector3(x, 0, z), 0.4)
-			x += 1.55 if art != "totholz" else 2.6
-			if x > 6.6:
-				x = -6.4
-				z += 2.0
-	_blick(Vector3(0, 0.4, 1.0), 13.0, 36.0)
+			x += 2.0 if art != "totholz" else 3.0
+			if x > 7.2:
+				x = -7.0
+				z += 2.9
+	_blick(Vector3(0, 0.4, 0.8), 21.0, 40.0)
