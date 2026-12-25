@@ -80,6 +80,13 @@ ist. `Gebaeude.rathausstufe(typ)` liest sie (Arten ohne Angabe: 1). Gruppen: `do
 | `raeucherhaus` | Räucherhaus: schmaler Bretterturm mit Dachreiter, Schinkengestell (Stufe 2) | 2,0 |
 | `gerberei` | Gerberei mit Lohgruben und Spannrahmen (Stufe 3) | 2,7 |
 | `brauerei` | Brauerei: Sudhaus mit Kupferkessel, Fassstapel, Hopfenstangen (Stufe 3) | 2,8 |
+| `uebungsplatz` | Übungsplatz: Sandplatz mit Strohpuppen, Zielscheibe, Fahne (Stufe 1) | 2,6 |
+| `bogenturm` | Bogenschützenturm: Balkengerüst mit Wehrkammer und Zeltdach (Stufe 2) | 1,8 |
+| `schildmacherei` | Schildmacherei mit bemalten Schilden an der Wand (Stufe 2) | 2,4 |
+| `waffenkammer` | Waffenkammer: gedrungener Steinbau, Eisentor, Speergestell (Stufe 3) | 2,4 |
+| `signalturm` | Signalturm: schlanker Steinturm mit Feuerkorb (Stufe 3) | 1,7 |
+| `reiterstall` | Reiterstall mit Halbtüren, Pferden, Tränke (Stufe 4) | 3,1 |
+| `zeughaus` | Zeughaus: Arsenal mit Treppengiebeln, Ecktürmchen, Balliste (Stufe 5) | 3,3 |
 | `wahrzeichen` | Wahrzeichen des Volks, dem die Farbe gehört | 4,0 |
 | `wahrzeichen_handelsliga` … `_seefahrerbund` | Kontor, Bergfried, Hüterbaum, Leuchtfeuer | 4,0 |
 
@@ -89,7 +96,8 @@ ist. `Gebaeude.rathausstufe(typ)` liest sie (Arten ohne Angabe: 1). Gruppen: `do
 - `g_kit.gd` – Baukasten (Kasten, Walze, Kugel, Keil, Haus mit Satteldach, Bau-Zustände; einzeln nutzbar:
   `satteldach`, `kegeldach`, `tuer`, `fenster`, `kaminkopf`; `giebelhaus` = Haus mit dem Giebel nach vorn,
   `fenster_um` = Fenster an runder oder seitlicher Wand).
-- `g_zivil.gd`, `g_militaer.gd`, `g_wahrzeichen.gd`, `g_neu.gd`, `g_runde3.gd`, `g_runde4.gd`, `g_runde5.gd` – die Gebäude.
+- `g_zivil.gd`, `g_militaer.gd`, `g_wahrzeichen.gd`, `g_neu.gd`, `g_runde3.gd`, `g_runde4.gd`, `g_runde5.gd`,
+  `g_runde6.gd` – die Gebäude.
 - `demo_gebaeude.gd` + `scenes/aufbau/demo_gebaeude.tscn` – Demo, Tasten 1–9 wechseln die Ansicht, Pfeil
   links/rechts blättert durch alle.
 - Test: `godot --headless --audio-driver Dummy --path . res://tests/aufbau_gebaeude_test.tscn`
