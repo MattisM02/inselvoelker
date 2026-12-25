@@ -1504,7 +1504,13 @@ func _marquee() -> void:
 	InputRouter.set_touch_mode(false)
 	scr._mouse = true
 	await frames(2)
+	# Start auf freiem Boden oben links (auf einem Ziel würde der Druck das Ziel meinen, nicht den Rahmen).
 	var a := Vector2(40, 90)
+	for k in 40:
+		var cand := Vector2(40 + (k % 8) * 24, 80 + (k / 8) * 24)
+		if not scr._no_ground_click(cand):
+			a = cand
+			break
 	var b: Vector2 = hud.size - Vector2(40, 170)
 	var at0: Vector2 = kam.at
 	_mouse_ev(a)
