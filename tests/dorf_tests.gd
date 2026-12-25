@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_raid_intercept", "_test_build_fog", "_test_decor_close", "_test_sheep_spread", "_test_regrow", "_test_bad_save",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_raid_intercept", "_test_build_fog", "_test_decor_close", "_test_sheep_spread", "_test_chimney_smoke", "_test_bad_save", "_test_regrow",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -2124,6 +2124,28 @@ func _test_no_jitter() -> void:
 				if walked > 2.0 and (h[-1] as Vector2).distance_to(h[0]) < walked * 0.25:
 					bad += 1
 	eq(bad, 0, "im dichten Dorf zappelt niemand")
+
+
+## Rauch steigt aus dem Kaminkopf, nicht aus dem Dach (Mattis 25.12.2026): Der Rauchpunkt jedes Hauses mit Kamin
+## liegt dicht über den Tonrohren seines Modells (ein Eckpunkt keine 0,55 m entfernt; die Esse der Schmiede ist breit) und oben am Haus.
+func _test_chimney_smoke() -> void:
+	var _GB = load("res://scripts/aufbau/inhalt/gebaeude/gebaeude.gd")
+	for typ in ["huette", "wohnhaus_mittel", "wohnhaus_gross", "schmiede", "bergwerk", "werkstatt", "jaegerhuette", "heilerhaus", "ziegelei"]:
+		var at: Vector3 = _GB.rauch(typ)
+		if not check(at != Vector3.ZERO, "%s hat einen Rauchpunkt" % typ):
+			continue
+		var mesh: Mesh = _GB.mesh(typ, Color.WHITE)
+		var best := INF
+		for si in mesh.get_surface_count():
+			for v in mesh.surface_get_arrays(si)[Mesh.ARRAY_VERTEX]:
+				best = minf(best, (v as Vector3).distance_to(at))
+		check(best < 0.55, "%s: Rauch am Kaminkopf (%.2f m)" % [typ, best])
+		check(at.y > mesh.get_aabb().end.y * 0.6, "%s: Rauch oben am Haus" % typ)
+	eq(_GB.rauch("ziegelei"), Vector3(-1.15, 4.9, -0.5), "Ziegelei unverändert")
+	eq(_GB.rauch("lager"), Vector3.ZERO, "ohne Kamin kein Rauch")
+	# Der alte Punkt der Hütte lag im Dach.
+	var old := Vector3(0.8, 3.0, -0.5)
+	check(_GB.rauch("huette").distance_to(old) > 1.0, "Hütte: nicht mehr mitten im Dach")
 
 
 ## Quellen kommen nach (Mattis 25.12.2026: nach 20 Minuten war rund ums Dorf alles leer): Eine leere Quelle wächst
