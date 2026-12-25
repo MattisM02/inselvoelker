@@ -1,6 +1,6 @@
 # Bildprüfung: Golden-Bilder und Layout-Matrix
 
-Beide nutzen denselben festen Rundgang `tools/bilder_tour.gd` (28 Bildschirme): Hauptmenü, Neues Spiel, Online,
+Beide nutzen denselben festen Rundgang `tools/bilder_tour.gd` (28 Bildschirme): Hauptmenü, Modus-Karten, Neues Spiel, Online,
 Testpartie, Optionen (Anzeige, Tasten), Erfolge, Anleitung, Lobby, klassische Partie (Spiel, Kosten, Pause, Handel,
 Gegenvorschlag, Abwurf, Sturm versetzen, Zugwechsel, Angebot, Sieg), Hauptmenü mit Spielstand, Laden, Archipel
 (Start, Händler, Handel, Werkbank, Pause, Siegtafel). Feste Seeds (7), feste Völker, feste Bildrate.
