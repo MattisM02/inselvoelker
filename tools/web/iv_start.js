@@ -6,6 +6,39 @@
 const IV_GODOT = JSON.parse(document.getElementById('iv-godot').textContent);
 const GODOT_CONFIG = IV_GODOT.config;
 const GODOT_THREADS_ENABLED = IV_GODOT.threads;
+
+// Safe-Area (Notch, Dynamic Island, Home-Indicator auf iPhone/iPad): Das Spielbild soll nicht darunter liegen.
+// Godots Größenregel bleibt „Adaptive“ (Vorgabe des Exports): Godot setzt die Leinwand jedes Bild selbst auf
+// innerWidth × innerHeight. Darum melden innerWidth/innerHeight hier das Fenster OHNE die Ränder der Safe-Area;
+// iv_seite.css rückt die Leinwand um den oberen und linken Rand ein. Die Ränder misst ein unsichtbares Element
+// (#iv-rand, padding: env(safe-area-inset-*)). Ohne Safe-Area (Desktop) sind alle Ränder 0 und die Werte genau
+// die des Browsers. Kann der Browser die Werte nicht umlenken, bleibt alles wie bisher (ganzes Fenster).
+(function () {
+	const messer = document.createElement('div');
+	messer.id = 'iv-rand';
+	document.body.appendChild(messer);
+	function rand(a, b) {
+		const s = getComputedStyle(messer);
+		return (parseFloat(s[a]) || 0) + (parseFloat(s[b]) || 0);
+	}
+	function umlenken(name, a, b) {
+		const d = Object.getOwnPropertyDescriptor(window, name) || Object.getOwnPropertyDescriptor(Window.prototype, name);
+		if (!d || typeof d.get !== 'function' || d.configurable === false) {
+			return;
+		}
+		// Ganze Zahl wie beim Browser: Godot vergleicht die Größe jedes Bild und zöge sonst die Leinwand ständig neu.
+		Object.defineProperty(window, name, {
+			configurable: true,
+			enumerable: true,
+			get: function () {
+				return Math.max(1, Math.floor(d.get.call(window) - rand(a, b)));
+			},
+		});
+	}
+	umlenken('innerWidth', 'paddingLeft', 'paddingRight');
+	umlenken('innerHeight', 'paddingTop', 'paddingBottom');
+}());
+
 const engine = new Engine(GODOT_CONFIG);
 
 (function () {
