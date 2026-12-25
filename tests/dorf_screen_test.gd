@@ -416,6 +416,21 @@ func _animations() -> void:
 	var BiMesh = load("res://scripts/aufbau/inhalt/biome/bi_mesh.gd")
 	var BiProps = load("res://scripts/aufbau/inhalt/biome/bi_props.gd")
 	eq(BiMesh.wind(), 1.0, "Bäume wiegen sich")
+	# Beiwerk je Landschaft aus der Dekor-Bibliothek, passend zur Landschaft, abseits der Dorfplätze.
+	var Dekor = load("res://scripts/aufbau/inhalt/dekor/dekor.gd")
+	check(w.props.size() >= 8, "Beiwerk in der Landschaft (%d)" % w.props.size())
+	var prop_types := {}
+	var fits := true
+	for p in w.props:
+		prop_types[p.typ] = true
+		if not str(p.typ) in Dekor.fuer_biom(w.game.biome_at(p.at.x, p.at.y)):
+			fits = false
+		for pl in w.game.players:
+			if p.at.distance_to(pl.start) < 14.0:
+				fits = false
+	check(fits, "jedes Teil passt zu seiner Landschaft und steht abseits der Dörfer")
+	check(["hackklotz", "schubkarre", "bienenstand", "steinmann", "futterraufe", "kuerbisbeet"].any(func(t): return prop_types.has(t)),
+		"die neuen Teile kommen vor (%s)" % str(prop_types.keys()))
 	w.reduced = true
 	w.update(1.0, 0.05, true)
 	check(w._shaken.is_empty(), "Bewegung reduzieren: der Baum steht still")
@@ -590,6 +605,16 @@ func _living_world() -> void:
 	for id in w.leben.ids():
 		kinds[w.leben.art_von(id)] = true
 	check(kinds.has("huhn") and kinds.has("hahn"), "am fertigen Acker picken Hühner")
+	# Ein Gebäude über Beiwerk: das Teil verschwindet.
+	if not w.props.is_empty():
+		var pr: Dictionary = w.props[0]
+		var fake := {"id": 99999, "type": "huette", "x": pr.at.x, "z": pr.at.y, "p": 0, "done": false}
+		g.buildings.append(fake)
+		w._sync_props()
+		check(not (pr.node as MeshInstance3D).visible, "Beiwerk unter einem Gebäude ist fort")
+		g.buildings.erase(fake)
+		w._sync_props()
+		check((pr.node as MeshInstance3D).visible, "und kommt wieder, wenn es fort ist")
 	w.reduced = true
 	w.update(1.0, 0.05, true)
 	check(w.leben.ruhig and w.wetter.blitz_hell == 0.0, "Bewegung reduzieren: ruhige Tiere, kein Aufblitzen")
