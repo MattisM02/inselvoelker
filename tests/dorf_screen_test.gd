@@ -502,6 +502,51 @@ func _military() -> void:
 	scr.world.update(1.0, 0.05, true)
 	check(scr.world._banners[0].visible, "Banner steht in der Welt")
 	eq(bar_rects(), rects, "Plätze der Leiste unverändert")
+	await _troop_looks()
+
+
+## Neue Truppen tragen ihre eigene Figur aus der Bibliothek, nicht das Wächter-Mesh; der Bogenschütze schießt
+## einen fliegenden Pfeil, der Späher bläst im Kampf das Horn.
+func _troop_looks() -> void:
+	var DMesh = load("res://scripts/dorf/d_mesh.gd")
+	var P = load("res://scripts/aufbau/inhalt/figuren/fig_posen.gd")
+	var g: DGame = scr.game
+	var w = scr.world
+	var seen := {}
+	var added: Array = []
+	for kind in ["bogenschuetze", "speertraeger", "spaeher"]:
+		var tm: MultiMesh = w._troops[0][kind]
+		check(tm.mesh != (w._gear[0] as MultiMesh).mesh, "%s: eigene Figur statt Wächter" % kind)
+		check(not seen.has(tm.mesh), "%s: anders als die übrigen Truppen" % kind)
+		seen[tm.mesh] = true
+		var isl: Dictionary = g._add_islander(0, g._hall(0))
+		isl.task = "guard"
+		isl.kind = kind
+		isl.hp = g.max_hp(isl)
+		isl.x = float(g.players[0].start.x) + 4.0 + added.size() * 1.5
+		isl.z = float(g.players[0].start.y) + 6.0
+		added.append(isl)
+	w.remember()
+	w.update(1.0, 0.05, true)
+	for kind in ["bogenschuetze", "speertraeger", "spaeher"]:
+		eq((w._troops[0][kind] as MultiMesh).visible_instance_count, 1, "%s steht in der Welt" % kind)
+	eq(int(w._fig[int(added[1].id)].nr), P.WACHE, "Speerträger hält Wache")
+	check(int(w._fig[int(added[2].id)].nr) in [P.UMSEHEN, P.SPAEHEN, P.WARTEN], "Späher sieht sich um")
+	eq(w.troop_pose("bogenschuetze", DMesh.MODE_GUARD, true), P.BOGEN, "Bogenschütze schießt im Kampf")
+	eq(w.troop_pose("speertraeger", DMesh.MODE_GUARD, true), P.ANGRIFF, "Speerträger sticht zu")
+	eq(w.troop_pose("spaeher", DMesh.MODE_GUARD, true), P.HORN, "Späher greift nicht an, er bläst das Horn")
+	eq(w.troop_pose("spaeher", DMesh.MODE_MARCH, false), P.GEHEN, "Späher geht leichtfüßig")
+	# Pfeil: fliegt vom Bogen zum Ziel und ist danach fort.
+	var from := Vector2(added[0].x, added[0].z)
+	w._shoot(Transform3D(Basis.IDENTITY, Vector3(from.x, w.ground(from.x, from.y), from.y)), from + Vector2(0, 12))
+	w.update(1.0, 0.05, true)
+	eq(w._arrow_mm.visible_instance_count, 1, "ein Pfeil in der Luft")
+	for k in 40:
+		w.update(1.0, 0.05, true)
+	eq(w._arrow_mm.visible_instance_count, 0, "der Pfeil ist angekommen")
+	for isl in added:
+		g.islanders.erase(isl)
+	w.update(1.0, 0.05, true)
 
 
 ## Wetter, Vorräte, Pfade und Tiere aus den Bibliotheken: je eine Lichtstimmung, sichtbare Stapel, Pfade folgen dem
