@@ -1693,6 +1693,19 @@ func _minimap() -> void:
 	check(r.size.x >= 44.0 and r.size.y >= 44.0, "groß genug für den Finger")
 	check(hud.layout_findings().is_empty(), "Flächen sauber %s" % str(hud.layout_findings()))
 	check(hud.covers(r.get_center()), "ein Klick auf die Karte gilt nicht der Welt")
+	# Ganz oben rechts in der Ecke (Mattis 25.12.2026); die Nachbarn stehen darunter, auf 720p, iPad und schmal.
+	var keep: Vector2 = hud.size
+	for sz in [Vector2(1280, 720), Vector2(1366, 1024), Vector2(1152, 648)]:
+		hud.size = sz
+		var m: Rect2 = hud.map_rect()
+		check(is_equal_approx(m.end.x, sz.x - 14.0) and is_equal_approx(m.position.y, 12.0), "Minikarte in der Ecke oben rechts (%s)" % str(sz))
+		for k in 3:
+			var n: Rect2 = hud.neighbour_rect(k)
+			check(not n.intersects(m.grow(5.0)) and Rect2(Vector2.ZERO, sz).encloses(n), "Nachbar %d unter der Karte im Bild (%s)" % [k, str(sz)])
+			for j in hud.slots.size():
+				check(not n.intersects(hud.bar_rect(j)), "Nachbar %d nicht über der Leiste" % k)
+		check(not m.intersects(hud.WAPPEN) and not m.intersects(hud.WEHR), "Karte frei von der Kopfleiste (%s)" % str(sz))
+	hud.size = keep
 	var want: Vector2 = scr.game.players[0].start + Vector2(20, 12)
 	var px: Vector2 = hud.world_to_map(want)
 	check(hud.map_to_world(px).distance_to(want) < 0.01, "Karte und Welt rechnen gleich")
