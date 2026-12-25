@@ -1015,9 +1015,16 @@ static func cards(n: int) -> String:
 const HEAD_BAND_H := 38.0
 const FOOT_BAND_H := 34.0
 const BAND_ALPHA := 0.9
+## Zweite, leise Linie im Band (Abstand zur Haarlinie, Deckkraft) und weicher Schatten vom Band aufs Spielbild
+## (Höhe, Deckkraft): Das Band liegt wie eine Leiste über dem Brett, statt hart abzuschneiden.
+const BAND_INNER_GAP := 3.0
+const BAND_INNER_ALPHA := 0.45
+const BAND_SHADE_H := 7.0
+const BAND_SHADE_ALPHA := 0.34
 
 
-## Kopf- (top) oder Fußband: Tinte mit 90 % Deckkraft und goldener Haarlinie zur Bildmitte hin, über die ganze Breite.
+## Kopf- (top) oder Fußband: Tinte mit 90 % Deckkraft, zur Bildmitte hin eine goldene Haarlinie, davor eine leise
+## zweite Linie (Doppellinie wie an den Tafeln) und ein weicher Schatten aufs Spielbild; über die ganze Breite.
 static func band(top: bool, height: float) -> Panel:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(INK_BAND, BAND_ALPHA)
@@ -1034,7 +1041,36 @@ static func band(top: bool, height: float) -> Panel:
 		p.offset_bottom = height
 	else:
 		p.offset_top = -height
+	p.draw.connect(func(): _draw_band(p, top))
 	return p
+
+
+## Zierde des Bands: leise zweite Linie innen, weicher Schatten außen (zeichnet außerhalb der Fläche, ohne Layout).
+static func _draw_band(p: Panel, top: bool) -> void:
+	var w := p.size.x
+	var edge := p.size.y if top else 0.0
+	var inward := -1.0 if top else 1.0
+	var y := edge + inward * (BAND_INNER_GAP + 0.5)
+	p.draw_line(Vector2(0, y), Vector2(w, y), Color(GOLD_SHADE, BAND_INNER_ALPHA), 1.0)
+	# Negative Höhe spiegelt den Verlauf: unter dem Kopfband nach unten, über dem Fußband nach oben auslaufend.
+	p.draw_texture_rect(_band_shade_texture(), Rect2(0, edge, w, -inward * BAND_SHADE_H), false, Color(1, 1, 1, BAND_SHADE_ALPHA))
+
+
+## Senkrechter Verlauf in Tinte: oben deckend, nach unten weich auslaufend.
+static func _band_shade_texture() -> Texture2D:
+	if not _textures.has("band_shade"):
+		var g := Gradient.new()
+		g.set_color(0, Color(INK_BAND, 1.0))
+		g.set_color(1, Color(INK_BAND, 0.0))
+		g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.width = 4
+		t.height = 16
+		t.fill_from = Vector2(0, 0)
+		t.fill_to = Vector2(0, 1)
+		_textures["band_shade"] = t
+	return _textures["band_shade"]
 
 
 ## Deckkraft des Kartenrands in den Bildecken (Kartentisch: Spielwelt leicht gedämpft).
