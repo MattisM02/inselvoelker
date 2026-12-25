@@ -61,7 +61,7 @@ Das Werkzeug steckt im Mesh und erscheint von selbst mit der passenden Tätigkei
 
 ### Tracht je Volk
 
-Jedes Volk hat eigene Kleidung, nicht nur eine andere Hutfarbe (Fassung 2, höchstens 1500 Dreiecke je Mesh):
+Jedes Volk hat eigene Kleidung, nicht nur eine andere Hutfarbe (Fassung 2; seit Fassung 3 feiner, höchstens 2100 Dreiecke je Mesh, Truppen höchstens 2300):
 
 | Form | Volk | Insulaner | Wächter |
 | --- | --- | --- | --- |
@@ -175,6 +175,20 @@ damit `P.EREIGNISSE` und damit die Ton-Zuordnung im Kern unverändert bleiben. `
 | 25 | bogen | 0,6875 (`P.BOGEN_SCHUSS`) | `schuss` |
 | 27 | horn | 0,25 (`P.HORN_TON`) | `horn` |
 
+### Feinere Körper (Fassung 3)
+
+Die gemeinsamen Bausteine in `fig_netz.gd` (`_beine2`, `_arme2`, `_kopf2`, `_rumpf`, Haare) sind feiner geworden;
+alle Figuren, die darauf bauen (Insulaner, Wächter, Truppen, Helden), bekommen das von selbst:
+
+- Beine und Arme mit 8 statt 6 Kanten, Wade und Fessel statt eines Kegels, Knie und Ellbogen als Kugel, die die Beuge schließt.
+- Stiefel mit Schaftrand und Riemen über dem Rist.
+- Hände mit zwei Fingergruppen und einem Daumen in zwei Gliedern.
+- Kopf runder (10 Kanten), Kinn, Nasenflügel, Ohrmuschel; Haare als Kappe um den Hinterkopf statt als Kästen.
+- Rumpf mit 10 Kanten und einem Halsausschnitt mit zwei Kragenecken.
+
+Dreiecke: Insulaner etwa 1970 bis 2030 (vorher 1430 bis 1490), Wächter etwa 1740 bis 1820 (vorher 1290 bis 1370),
+Helden 2145 bis 2695 (Grenze 3000, mindestens 1,1-mal Wächter). Gelenke, Masken, Gruppen und Maße sind unverändert.
+
 ### Truppen (Fassung 3)
 
 Drei Erscheinungen auf demselben Gerüst, mit demselben Material und denselben `INSTANCE_CUSTOM`-Werten. Aufruf wie
@@ -188,9 +202,9 @@ var id := schar.truppe("spaeher", farbe, form)            # in der Schar
 
 | Schlüssel | Aussehen | Dreiecke | stehen | gehen / laufen | Angriff | eigenes |
 | --- | --- | --- | --- | --- | --- | --- |
-| `bogenschuetze` | schlank: Leinenkittel, Wams in Volksfarbe, Jagdhut mit Feder, Armschutz, Köcher, Langbogen links | etwa 1650 | `warten` | `gehen` / `laufen` | `bogen` | `bogen` |
-| `speertraeger` | breit: gestepptes Wams, Schulterpolster, Wickelgamaschen, Hirnhaube, kleiner Rundschild mit Volkszeichen, langer Speer mit Wimpel | etwa 1700 | `wache` | `marsch` / `waffe_tragen` | `angriff` | `block`, `ueben` |
-| `spaeher` | leicht: kurzer Kittel, Umhang, Kapuze auf, Signalhorn an der Hüfte, Dolch, Tasche | etwa 1330 | `umsehen` | `gehen` / `laufen` | `horn` (Signal statt Kampf) | `spaehen`, `horn` |
+| `bogenschuetze` | schlank: Leinenkittel, Wams in Volksfarbe, Jagdhut mit Feder, Armschutz, Köcher, Langbogen links | etwa 2180 | `warten` | `gehen` / `laufen` | `bogen` | `bogen` |
+| `speertraeger` | breit: gestepptes Wams, Schulterpolster, Wickelgamaschen, Hirnhaube, kleiner Rundschild mit Volkszeichen, langer Speer mit Wimpel | etwa 2150 | `wache` | `marsch` / `waffe_tragen` | `angriff` | `block`, `ueben` |
+| `spaeher` | leicht: kurzer Kittel, Umhang, Kapuze auf, Signalhorn an der Hüfte, Dolch, Tasche | etwa 1760 | `umsehen` | `gehen` / `laufen` | `horn` (Signal statt Kampf) | `spaehen`, `horn` |
 
 `FigTruppen.TAETIGKEIT[schluessel]` (`fig_truppen.gd`) gibt diese Zuordnung als Nummern: `stehen`, `ruhe` (Folge
 zum Abwechseln), `gehen`, `laufen`, `angriff`, `jubel`, `sonder`. Der Speerträger passt auf alle Bewegungen des
