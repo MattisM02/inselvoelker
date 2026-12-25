@@ -565,7 +565,7 @@ func _aim() -> void:
 	if not hud.units.is_empty():
 		hud.units = hud.units.filter(func(u): return not game.islander(int(u)).is_empty())
 	world.show_units(hud.units, blick)
-	var target: Dictionary = {} if at == null or not game.explored(me, at.x, at.y) else world.target_at(at, (TOUCH_REACH if InputRouter.touch_mode else 1.6) if _mouse else 2.2)
+	var target: Dictionary = {} if at == null or not game.explored(me, at.x, at.y) else world.target_at(at, (_touch_reach(at) if InputRouter.touch_mode else 1.6) if _mouse else 2.2)
 	if not target.is_empty() and str(target.tk) == "b":
 		var b := game.building(int(target.t))
 		# Eigene Gebäude sind Ziele (Schicken oder Auswählen); der fertige Dorfplatz nicht.
@@ -676,13 +676,13 @@ func _on_pointer(pos: Vector2) -> void:
 				return
 			if not hud.units.is_empty():
 				# Mit Auswahl: Tippen auf ein Ziel befiehlt, Tippen auf leeren Boden wählt ab (nie ein Lauf-Befehl).
-				if _order_target(at, TOUCH_REACH):
+				if _order_target(at, _touch_reach(at)):
 					_go_at = at
 					InputRouter.claim_pointer(&"d_go")
 				else:
 					InputRouter.claim_pointer(&"d_unsel")
 				return
-			var hit: Dictionary = world.target_at(at, TOUCH_REACH)
+			var hit: Dictionary = world.target_at(at, _touch_reach(at))
 			if not hit.is_empty():
 				key = "dorf_ziel:%s:%d" % [str(hit.tk), int(hit.t)]  # i18n: aus
 			if not InputRouter.touch_probe:
@@ -730,6 +730,18 @@ func _on_pointer(pos: Vector2) -> void:
 const TOUCH_CELL := 1.5
 ## Finger: so weit (Meter) um den Finger sucht das Tippen ein Ziel (Maus: 1,6).
 const TOUCH_REACH := 2.6
+## Finger: mindestens so weit (Bildpunkte) um den Finger, damit jedes Ziel – auch ein Schaf von weit oben – eine
+## Trefferfläche von 44 pt hat (Mattis 25.12.2026: Schafe auf dem iPad antippbar).
+const TOUCH_PX := 22.0
+
+
+## Reichweite fürs Tippen an dieser Stelle: TOUCH_REACH, weiter herausgezoomt so viel, wie TOUCH_PX am Boden sind.
+func _touch_reach(at: Vector2) -> float:
+	var sp: Vector2 = world.screen_of(at, 0.0, blick)
+	var side = world.ground_at(sp + Vector2(TOUCH_PX, 0.0), blick)
+	if side == null:
+		return TOUCH_REACH
+	return maxf(TOUCH_REACH, at.distance_to(side))
 
 
 func _on_wheel(step: int, pos: Vector2) -> void:
@@ -1208,7 +1220,7 @@ func _command(at: Vector2) -> void:
 			if _cmd("order", [ids, "c", int(c.id)]):
 				ton.melde("befehl_bestaetigt", {"p": me})
 				return
-	var hit: Dictionary = world.target_at(at, TOUCH_REACH if InputRouter.touch_mode else 1.6)
+	var hit: Dictionary = world.target_at(at, _touch_reach(at) if InputRouter.touch_mode else 1.6)
 	if not hit.is_empty() and game.why_not(me, "order", [ids, str(hit.tk), int(hit.t)]) == "":
 		_cmd("order", [ids, str(hit.tk), int(hit.t)])
 		return

@@ -230,8 +230,8 @@
     },
     "heide": {
       "node": "schaf",
-      "count": 5,
-      "keep": 2.0
+      "count": 9,
+      "keep": 1.7
     }
   },
   "bot": {
