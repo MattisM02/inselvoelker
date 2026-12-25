@@ -1572,7 +1572,8 @@ func _on_game_event(kind: String, data: Dictionary) -> void:
 		"raided":
 			if _mine_p(int(data.p)):
 				ton.melde("rueckzug", {"p": int(data.p)})
-		"raid_repelled":
+		"raid_repelled", "raid_broken":
+			# Abgewehrt am Dorf oder unterwegs gestellt und zerschlagen.
 			if _mine_p(int(data.p)):
 				ton.melde("sieg", {"p": int(data.p)})
 		"won":

@@ -394,6 +394,8 @@ func _animations() -> void:
 		if chopping:
 			break
 	check(chopping, "er arbeitet am Baum")
+	# Knappe Bäume (node_scale): voll aufgefüllt, damit er sichtbar „voll“ steht und zittert.
+	tree.left = int(g.cfg.nodes.tree.amount)
 	w.reduced = false
 	w.update(1.0, 0.05, true)
 	check(w.modes.values().has(DMesh.MODE_CHOP), "die Ansicht zeigt die Axt-Bewegung")
@@ -470,6 +472,8 @@ func _animations() -> void:
 	eq(w.bird_count(), 0, "Bewegung reduzieren: keine Vögel")
 	eq(BiMesh.wind(), 0.0, "Bewegung reduzieren: kein Wind")
 	# Abbau-Stufen aus der Biom-Bibliothek: voll, ab der Hälfte halb (der Baum liegt), am Ende leer (Stumpf).
+	tree.left = int(g.cfg.nodes.tree.amount)
+	w.sync()
 	eq(w.node_stage(tree), BiProps.VOLL, "frischer Baum: voll")
 	eq(int(w._stage[int(tree.id)]), BiProps.VOLL, "so wird er gezeigt")
 	tree.left = int(g.cfg.nodes.tree.amount) / 2
@@ -2091,6 +2095,7 @@ func _profile() -> void:
 	eq(hud.sel, -1, "✕ wählt ab")
 	# Tippen mit dem Finger wählt sofort; Tippen ins Leere wählt ab.
 	var at3 := free_spot("acker")
+	g.players[0].res = [40, 40, 40, 40, 40]
 	check(g.cmd(0, "build", ["acker", at3.x, at3.y, 0]), "Acker gesetzt")
 	var farm: Dictionary = g.buildings[-1]
 	farm.done = true
