@@ -116,6 +116,25 @@ static func load_config() -> Dictionary:
 			var spec: Dictionary = doc.buildings[type]
 			if int(spec.get("work", 0)) > 0:
 				spec.work = maxi(1, roundi(float(spec.work) * slow))
+	# Wirtschaft (Mattis 25.12.2026: teurer bauen, knappere Rohstoffe): „cost_scale“ hebt alle Baukosten (aufgerundet),
+	# „node_scale“ kürzt je Quellenart, was eine Quelle hergibt. Die Werte je Gebäude/Quelle bleiben das Verhältnis.
+	var dear := float(doc.get("cost_scale", 1.0))
+	if dear != 1.0 and doc.get("buildings") is Dictionary:
+		for type in doc.buildings:
+			var cost = (doc.buildings[type] as Dictionary).get("cost")
+			if cost is Dictionary:
+				for k in cost:
+					cost[k] = ceili(float(cost[k]) * dear - 0.001)
+		# Der Computer spart entsprechend mehr an, bevor er den Überschuss verbaut.
+		var bot = doc.get("bot", {})
+		if bot is Dictionary and bot.get("stock_max") is Dictionary:
+			for lv in bot.stock_max:
+				bot.stock_max[lv] = ceili(float(bot.stock_max[lv]) * dear - 0.001)
+	var lean = doc.get("node_scale", {})
+	if lean is Dictionary and doc.get("nodes") is Dictionary:
+		for kind in lean:
+			if (doc.nodes as Dictionary).has(kind):
+				doc.nodes[kind].amount = maxi(1, roundi(float(doc.nodes[kind].amount) * float(lean[kind])))
 	return doc
 
 
@@ -2318,7 +2337,7 @@ func camp_fighters(c: Dictionary) -> int:
 
 ## Gegenschlag des Lagers: trifft den angeschlagensten Wächter der Gruppe (nie den Anführer). Panzerung des Anführers
 ## mildert den Schlag; fällt die Lebenskraft auf null, gibt der Wächter auf und die Waffe ist verloren.
-func _strike_back(c: Dictionary, p: int, squad: Array) -> void:
+func _strike_back(c: Dictionary, p: int, squad: Array, fighters := -1) -> void:
 	var target := {}
 	# Zuerst trifft es die Nahkämpfer; Schützen auf Abstand erst, wenn niemand mehr vor ihnen steht.
 	var melee := squad.any(func(i): return not bool(i.get("hero", false)) and float(unit_of(i).range) <= 0.0)
@@ -2333,7 +2352,7 @@ func _strike_back(c: Dictionary, p: int, squad: Array) -> void:
 	var base := float(cb.get("guard", 10))
 	var armor := float(_power([target], "panzerung")) / base
 	# Schwache Panzerung (Bogenschütze, Späher) heißt: Der Schlag trifft härter.
-	var dmg := maxi(1, roundi(camp_fighters(c) * float(cb.get("bandit_hit", 12)) / maxf(0.25, armor)))
+	var dmg := maxi(1, roundi((camp_fighters(c) if fighters < 0 else fighters) * float(cb.get("bandit_hit", 12)) / maxf(0.25, armor)))
 	target.hp = int(target.hp) - dmg
 	event.emit("guard_hit", {"p": p, "isl": int(target.id), "n": dmg})
 	if int(target.hp) <= 0:
@@ -2464,7 +2483,7 @@ func _place_camps() -> void:
 		var men := int(lv.men)
 		camps.append({"id": camps.size(), "x": at.x, "z": at.y, "men": men, "hp": men * int(b.hp_per_man), "born": tick,
 			"next": tick + int(lv.first) + camps.size() * 150, "raids": 0, "gone": false, "by": -1, "loot": Res.empty(),
-			"pt": -1, "px": at.x, "pz": at.y, "pb": false, "pr": -1, "pn": 0})
+			"pt": -1, "px": at.x, "pz": at.y, "pb": false, "pr": -1, "pn": 0, "pm": 0, "php": 0})
 
 
 func camp(id: int) -> Dictionary:
@@ -2482,8 +2501,73 @@ func in_camp(x: float, z: float, pad := 0.0) -> bool:
 
 
 ## Wie viele Räuber im Trupp gehen (einer bleibt immer am Feuer).
+## Räuber im Trupp: je Raubzug verschieden groß (PARTY_VARY), sonst einer weniger, als das Lager hat.
 func party_men(c: Dictionary) -> int:
+	if int(c.get("pm", 0)) > 0:
+		return int(c.pm)
 	return maxi(1, int(c.men) - 1)
+
+
+## Mattis 25.12.2026 (Räuber abwechslungsreicher): Abweichung der Truppgröße je Raubzug, der Reihe nach.
+const PARTY_VARY := [0, 1, -1, 1, 0, -1]
+## So nah (Meter, dazu die Schussweite) müssen Wächter oder Anführer an einen Trupp, um ihn unterwegs zu stellen.
+const INTERCEPT_R := 3.5
+const INTERCEPT_HOME := 16.0
+
+
+## Wer einen Trupp unterwegs stellt: der Anführer und hingeschickte Wächter (mit Posten), alle Völker, nach Nummer.
+## Am Dorf selbst (bis INTERCEPT_HOME) gilt weiter die Abwehr der Wächter zu Hause.
+func _interceptors(c: Dictionary) -> Array:
+	var at := Vector2(float(c.px), float(c.pz))
+	var out: Array = []
+	if int(c.pt) >= 0 and at.distance_to(players[int(c.pt)].start) <= INTERCEPT_HOME:
+		return out
+	for isl in islanders:
+		if not bool(isl.get("hero", false)) and not (str(isl.task) == "guard" and bool(isl.get("post", false))):
+			continue
+		if Vector2(isl.x, isl.z).distance_to(at) <= INTERCEPT_R + float(unit_of(isl).range):
+			out.append(isl)
+	return out
+
+
+## Ein Trupp unterwegs wird gestellt: Er bleibt stehen und kämpft; Wächter und Anführer zehren an ihm, er schlägt zurück.
+## Fällt er, verliert das Lager die Männer, und die Beute geht an das Volk mit den meisten Kämpfern dort. true = gestellt.
+func _intercept(c: Dictionary) -> bool:
+	var squad := _interceptors(c)
+	if squad.is_empty():
+		return false
+	var per := maxi(1, int(cfg.bandits.hp_per_man))
+	if int(c.get("php", 0)) <= 0:
+		c.php = party_men(c) * per
+	var by_p := {}
+	for isl in squad:
+		by_p[int(isl.p)] = int(by_p.get(int(isl.p), 0)) + 1
+	c.php = int(c.php) - maxi(1, _power(squad, "ansturm") / int(_combat().get("guard", 10)))
+	if int(c.php) <= 0:
+		var win := -1
+		for q in by_p:
+			if win < 0 or int(by_p[q]) > int(by_p[win]) or (int(by_p[q]) == int(by_p[win]) and int(q) < win):
+				win = int(q)
+		if int(c.pr) >= 0 and int(c.pn) > 0:
+			players[win].res[int(c.pr)] = int(players[win].res[int(c.pr)]) + int(c.pn)
+		var lost := party_men(c)
+		c.men = maxi(1, int(c.men) - lost)
+		c.hp = clampi(int(c.hp) - lost * per, per, int(c.men) * per)
+		event.emit("raid_broken", {"camp": int(c.id), "p": win, "res": int(c.pr), "n": int(c.pn)})
+		c.pt = -1
+		c.pr = -1
+		c.pn = 0
+		c.pm = 0
+		c.php = 0
+		c.pb = false
+		c.px = float(c.x)
+		c.pz = float(c.z)
+		return true
+	if tick % int(_combat().get("strike_every", 40)) == 0:
+		for q in by_p:
+			var mine: Array = squad.filter(func(i): return int(i.p) == int(q))
+			_strike_back(c, int(q), mine, clampi(ceili(float(c.php) / per), 1, party_men(c)))
+	return true
 
 
 ## Wächter eines Spielers, die ein Lager belagern: Ihr Banner steht nah am Lager, und sie sind schon dort.
@@ -2552,9 +2636,16 @@ func _step_camp(c: Dictionary) -> void:
 				c.pr = -1
 				c.pn = 0
 				c.raids = int(c.raids) + 1
+				var base := maxi(1, int(c.men) - 1)
+				# Der erste Raubzug eines Lagers kommt in Grundgröße, danach wechselt es.
+				var vary := 0 if int(c.raids) <= 1 else int(PARTY_VARY[(int(c.raids) + int(c.id)) % PARTY_VARY.size()])
+				c.pm = clampi(base + vary, 1, int(c.men))
+				c.php = int(c.pm) * maxi(1, int(cfg.bandits.hp_per_man))
 				event.emit("raid_out", {"camp": int(c.id), "p": p})
 		return
 	var tp := int(c.pt)
+	if _intercept(c):
+		return
 	var mover := {"x": float(c.px), "z": float(c.pz)}
 	if bool(c.pb):
 		var left := _move(mover, Vector2(c.x, c.z), -1)
@@ -2566,6 +2657,8 @@ func _step_camp(c: Dictionary) -> void:
 			c.pt = -1
 			c.pr = -1
 			c.pn = 0
+			c.pm = 0
+			c.php = 0
 		return
 	var hall := _hall(tp)
 	var skip := int(hall.id) if not hall.is_empty() else -1
@@ -2656,7 +2749,7 @@ func checksum() -> int:
 	a.append_array([fight.hash(), wild.hash(), goal.hash(), goal_n, winner, roundi(sky0 * 1000.0), roundi(wx0 * 1000.0)])
 	for c in camps:
 		a.append_array([int(c.men), int(c.hp), int(c.next), int(c.raids), int(c.gone), int(c.pt), roundi(float(c.px) * 1000.0),
-			roundi(float(c.pz) * 1000.0), int(c.pb), int(c.pr), int(c.pn)])
+			roundi(float(c.pz) * 1000.0), int(c.pb), int(c.pr), int(c.pn), int(c.get("pm", 0)), int(c.get("php", 0))])
 		a.append_array(c.loot)
 	for i in islanders:
 		a.append_array([int(i.id), int(i.p), str(i.task).hash(), str(i.tk).hash(), int(i.t), str(i.st).hash(), int(i.res), int(i.n),
@@ -2791,7 +2884,7 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 			loot.append(maxi(0, int(c.loot[r])))
 		camps.append({"id": camps.size(), "x": float(c.x), "z": float(c.z), "men": maxi(1, int(c.men)), "hp": int(c.hp), "born": int(c.born),
 			"next": int(c.next), "raids": maxi(0, int(c.raids)), "gone": bool(c.gone), "by": clampi(int(c.get("by", -1)), -1, players.size() - 1), "loot": loot, "pt": pt, "px": float(c.px),
-			"pz": float(c.pz), "pb": bool(c.pb), "pr": pr, "pn": maxi(0, int(c.pn))})
+			"pz": float(c.pz), "pb": bool(c.pb), "pr": pr, "pn": maxi(0, int(c.pn)), "pm": maxi(0, int(c.get("pm", 0))), "php": int(c.get("php", 0))})
 	decor_rev += 1
 	# Siegziel (fehlt in älteren Ständen: frei).
 	goal = str(d.get("goal", "frei"))

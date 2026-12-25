@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_raid_intercept",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -305,6 +305,7 @@ func _test_build() -> void:
 	eq(g.idle_count(0), 4, "der Erbauer ist wieder frei")
 	# Abbrechen gibt die Rohstoffe zurück.
 	var at2 := _spot(g, 0, "lager")
+	g.players[0].res = [40, 40, 40, 40, 40]
 	var res2: Array = (g.players[0].res as Array).duplicate()
 	g.cmd(0, "build", ["lager", at2.x, at2.y, 0])
 	var site2: Dictionary = g.buildings[g.buildings.size() - 1]
@@ -374,7 +375,7 @@ func _test_train() -> void:
 ## Baut ein Gebäude sofort fertig (für Prüfungen, die erst danach beginnen).
 func _built(g: DGame, p: int, type: String) -> Dictionary:
 	var at := _spot(g, p, type)
-	g.players[p].res = [40, 40, 40, 40, 40]
+	g.players[p].res = [99, 99, 99, 99, 99]
 	check(g.cmd(p, "build", [type, at.x, at.y, 0]), "%s gesetzt" % type)
 	var b: Dictionary = g.buildings[g.buildings.size() - 1]
 	# Bis fertig (die Bauzeit hängt an build_time in dorf.json), höchstens drei Minuten.
@@ -1767,7 +1768,9 @@ func _test_new_buildings() -> void:
 		var total := 0
 		for v in Res.from_dict(_cfg.buildings[t].cost):
 			total += int(v)
-		check(total >= 5 and total <= 14, "%s kostet fair (%d)" % [t, total])
+		# Rahmen mit dem Kostenfaktor (cost_scale) mitgehoben.
+		var dear := float(_cfg.get("cost_scale", 1.0))
+		check(total >= 5 and total <= ceili(14 * dear), "%s kostet fair (%d)" % [t, total])
 	# Kornspeicher: Getreide geht dorthin, Holz nicht.
 	var g := _new()
 	var ks := _built(g, 0, "kornspeicher")
@@ -1911,6 +1914,62 @@ func _test_training_bar() -> void:
 
 ## Kein Zappeln an Häusern (Mattis 25.12.2026): Liegt der Ruheplatz in einem Haus, steht die Figur still davor; im
 ## dichten Dorf läuft niemand auf der Stelle hin und her.
+## Mattis 25.12.2026 (Räuber): Ein Trupp ist unterwegs angreifbar (Wächter, Anführer), fällt er, verliert das Lager die
+## Männer und die Beute geht ans Dorf; die Trupps sind verschieden groß.
+func _test_raid_intercept() -> void:
+	var g := _wild(1, "mittel")
+	var c: Dictionary = g.camps[0]
+	c.men = 4
+	c.hp = 4 * int(g.cfg.bandits.hp_per_man)
+	# Raubzüge der Reihe nach: verschieden große Trupps.
+	var sizes := {}
+	for k in 6:
+		c.pt = -1
+		c.next = g.tick
+		g._step_camp(c)
+		if int(c.pt) >= 0:
+			sizes[g.party_men(c)] = true
+	check(sizes.size() >= 2, "verschieden große Trupps (%s)" % str(sizes.keys()))
+	check(int(c.pt) == 0, "ein Trupp ist unterwegs")
+	# Mit Beute auf dem Heimweg stellen ihn sechs Wächter (zwei verlören gegen vier Räuber).
+	c.pb = true
+	c.pr = 0
+	c.pn = 3
+	c.px = float(c.x) + 12.0
+	c.pz = float(c.z)
+	var men0 := int(c.men)
+	var party := g.party_men(c)
+	var wood0 := int(g.players[0].res[0])
+	var gs := _make_guards(g, 0, 6)
+	for isl in gs:
+		isl.x = float(c.px) + 1.0
+		isl.z = float(c.pz)
+		# Hingeschickt (Posten): nur sie stellen einen Trupp unterwegs, Wächter zu Hause wehren am Dorf ab.
+		isl.post = true
+		isl.px = isl.x
+		isl.pz = isl.z
+	var at0 := Vector2(c.px, c.pz)
+	g._step_camp(c)
+	eq(Vector2(c.px, c.pz), at0, "gestellt: der Trupp bleibt stehen")
+	var broken := false
+	for k in 4000:
+		for isl in gs:
+			isl.x = float(c.px) + 1.0
+			isl.z = float(c.pz)
+		g.tick += 1
+		g._step_camp(c)
+		if int(c.pt) < 0:
+			broken = true
+			break
+	check(broken, "der Trupp fällt")
+	eq(int(c.men), maxi(1, men0 - party), "das Lager verliert die Männer")
+	eq(int(g.players[0].res[0]), wood0 + 3, "die Beute geht ans Dorf")
+	# Spielstand kennt den Trupp.
+	var h := DGame.new()
+	check(h.from_dict(_cfg, JSON.parse_string(JSON.stringify(g.to_dict()))), "Stand lädt")
+	eq(h.checksum(), g.checksum(), "gleiche Prüfsumme")
+
+
 func _test_no_jitter() -> void:
 	var g := _new()
 	g.players[0].res = [999, 999, 999, 999, 999]
