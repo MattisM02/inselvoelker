@@ -2533,7 +2533,8 @@ func _place_camps() -> void:
 		var men := int(lv.men)
 		camps.append({"id": camps.size(), "x": at.x, "z": at.y, "men": men, "hp": men * int(b.hp_per_man), "born": tick,
 			"next": tick + int(lv.first) + camps.size() * 150, "raids": 0, "gone": false, "by": -1, "loot": Res.empty(),
-			"pt": -1, "px": at.x, "pz": at.y, "pb": false, "pr": -1, "pn": 0, "pm": 0, "php": 0})
+			"pt": -1, "px": at.x, "pz": at.y, "pb": false, "pr": -1, "pn": 0, "pm": 0, "php": 0,
+			"ro": 0, "wx": at.x, "wz": at.y, "wp": 0, "rn": tick + ROAM_GAP / 2 + camps.size() * 37, "rs": 0, "fl": false})
 
 
 func camp(id: int) -> Dictionary:
@@ -2612,6 +2613,9 @@ func _intercept(c: Dictionary) -> bool:
 		c.pb = false
 		c.px = float(c.x)
 		c.pz = float(c.z)
+		c.ro = 0
+		c.fl = false
+		c.rn = tick + ROAM_GAP
 		return true
 	if tick % int(_combat().get("strike_every", 40)) == 0:
 		for q in by_p:
@@ -2680,8 +2684,13 @@ func _step_camp(c: Dictionary) -> void:
 			c.next = tick + int(lv.every)
 			if p >= 0:
 				c.pt = p
-				c.px = float(c.x)
-				c.pz = float(c.z)
+				# Wer gerade herumstreift, zieht von dort los; sonst vom Lager.
+				if int(c.ro) <= 0:
+					c.px = float(c.x)
+					c.pz = float(c.z)
+				c.ro = 0
+				c.wp = 0
+				_flank(c, p)
 				c.pb = false
 				c.pr = -1
 				c.pn = 0
@@ -2692,6 +2701,8 @@ func _step_camp(c: Dictionary) -> void:
 				c.pm = clampi(base + vary, 1, int(c.men))
 				c.php = int(c.pm) * maxi(1, int(cfg.bandits.hp_per_man))
 				event.emit("raid_out", {"camp": int(c.id), "p": p})
+		if int(c.pt) < 0 and total == 0:
+			_roam(c)
 		return
 	var tp := int(c.pt)
 	if _intercept(c):
@@ -2713,6 +2724,14 @@ func _step_camp(c: Dictionary) -> void:
 	var hall := _hall(tp)
 	var skip := int(hall.id) if not hall.is_empty() else -1
 	var reach := float(btype(hall).radius) if not hall.is_empty() else 2.0
+	# Erst über die Flanke, dann aufs Dorf: Der Trupp kommt nicht immer auf geradem Weg.
+	if bool(c.fl):
+		var to_flank := _move(mover, Vector2(float(c.wx), float(c.wz)), -1)
+		c.px = mover.x
+		c.pz = mover.z
+		if to_flank <= 1.5:
+			c.fl = false
+		return
 	var far := _move(mover, players[tp].start, skip)
 	c.px = mover.x
 	c.pz = mover.z
@@ -2733,6 +2752,89 @@ func _step_camp(c: Dictionary) -> void:
 		c.pr = best
 		c.pn = got
 	event.emit("raided", {"camp": int(c.id), "p": tp, "res": best, "n": got})
+
+
+## Mattis 25.12.2026 (Räuber lungern wie Barbaren): Zwischen den Raubzügen streift ein kleiner Trupp ums Lager –
+## ein paar Wegpunkte mit Pausen, mal weiter weg, jedes dritte Mal ein Stück aufs nächste Dorf zu – und kehrt heim.
+## Alles der Reihe nach aus festen Listen, ohne Zufall: online und im Test gleich.
+const ROAM_GAP := 260
+const ROAM_LEGS := 3
+const ROAM_PAUSE := [40, 70, 25, 55, 35]
+const ROAM_ANG := [0.0, 2.2, 4.4, 1.1, 3.3, 5.5, 0.5]
+const ROAM_DIST := [7.0, 11.0, 15.0, 9.0, 18.0, 6.0]
+## Anteil des Wegs zum nächsten Dorf, den ein „neugieriger“ Streifzug geht.
+const ROAM_PEEK := 0.45
+## Seitlicher Versatz (m) des Anflugs eines Raubzugs, der Reihe nach; 0 = geradewegs.
+const FLANK := [0.0, 12.0, -12.0, 7.0, -7.0]
+
+
+func _roam(c: Dictionary) -> void:
+	if int(c.ro) <= 0:
+		if tick < int(c.rn) or int(c.men) < 1:
+			return
+		c.rs = int(c.rs) + 1
+		c.ro = ROAM_LEGS
+		c.pm = mini(int(c.men), 1 + int(c.rs) % 2)
+		c.php = int(c.pm) * maxi(1, int(cfg.bandits.hp_per_man))
+		c.px = float(c.x)
+		c.pz = float(c.z)
+		c.wp = 0
+		_roam_point(c)
+		event.emit("roam_out", {"camp": int(c.id)})
+		return
+	if _intercept(c):
+		return
+	if int(c.wp) > 0:
+		c.wp = int(c.wp) - 1
+		return
+	var mover := {"x": float(c.px), "z": float(c.pz)}
+	var left := _move(mover, Vector2(float(c.wx), float(c.wz)), -1)
+	c.px = mover.x
+	c.pz = mover.z
+	if left > 1.0:
+		return
+	c.ro = int(c.ro) - 1
+	if int(c.ro) <= 0:
+		c.pm = 0
+		c.php = 0
+		c.px = float(c.x)
+		c.pz = float(c.z)
+		c.rn = tick + ROAM_GAP + int(ROAM_PAUSE[(int(c.rs) + int(c.id)) % ROAM_PAUSE.size()]) * 2
+		return
+	c.wp = int(ROAM_PAUSE[(int(c.rs) * 3 + int(c.ro) + int(c.id)) % ROAM_PAUSE.size()])
+	_roam_point(c)
+
+
+## Nächster Wegpunkt eines Streifzugs; der letzte führt heim ans Lager.
+func _roam_point(c: Dictionary) -> void:
+	var home := Vector2(float(c.x), float(c.z))
+	if int(c.ro) == 1:
+		c.wx = home.x
+		c.wz = home.y
+		return
+	var k := int(c.rs) * 2 + int(c.ro) + int(c.id)
+	var to := home + Vector2.from_angle(float(ROAM_ANG[k % ROAM_ANG.size()]) + float(c.id)) * float(ROAM_DIST[k % ROAM_DIST.size()])
+	if int(c.rs) % 3 == 0 and int(c.ro) == ROAM_LEGS:
+		var p := -1
+		for q in players.size():
+			if p < 0 or home.distance_to(players[q].start) < home.distance_to(players[p].start):
+				p = q
+		if p >= 0:
+			to = home.lerp(players[p].start, ROAM_PEEK)
+	c.wx = to.x
+	c.wz = to.y
+
+
+## Flankenpunkt eines Raubzugs: halber Weg, seitlich versetzt; bei 0 geht es geradewegs aufs Dorf.
+func _flank(c: Dictionary, p: int) -> void:
+	var off := float(FLANK[(int(c.raids) + int(c.id)) % FLANK.size()])
+	var from := Vector2(float(c.px), float(c.pz))
+	var to: Vector2 = players[p].start
+	c.fl = off != 0.0 and from.distance_to(to) > 20.0
+	if bool(c.fl):
+		var mid := from.lerp(to, 0.5) + (to - from).normalized().orthogonal() * off
+		c.wx = mid.x
+		c.wz = mid.y
 
 
 ## Der Trupp nimmt sich ein Dorf in Reichweite vor, der Reihe nach (nächstes zuerst).
@@ -2799,7 +2901,8 @@ func checksum() -> int:
 	a.append_array([fight.hash(), wild.hash(), goal.hash(), goal_n, winner, roundi(sky0 * 1000.0), roundi(wx0 * 1000.0)])
 	for c in camps:
 		a.append_array([int(c.men), int(c.hp), int(c.next), int(c.raids), int(c.gone), int(c.pt), roundi(float(c.px) * 1000.0),
-			roundi(float(c.pz) * 1000.0), int(c.pb), int(c.pr), int(c.pn), int(c.get("pm", 0)), int(c.get("php", 0))])
+			roundi(float(c.pz) * 1000.0), int(c.pb), int(c.pr), int(c.pn), int(c.get("pm", 0)), int(c.get("php", 0)),
+			int(c.get("ro", 0)), int(c.get("wp", 0)), int(c.get("rn", 0)), int(c.get("rs", 0)), int(c.get("fl", false))])
 		a.append_array(c.loot)
 	for i in islanders:
 		a.append_array([int(i.id), int(i.p), str(i.task).hash(), str(i.tk).hash(), int(i.t), str(i.st).hash(), int(i.res), int(i.n),
@@ -2946,7 +3049,9 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 			loot.append(maxi(0, int(c.loot[r])))
 		camps.append({"id": camps.size(), "x": float(c.x), "z": float(c.z), "men": maxi(1, int(c.men)), "hp": int(c.hp), "born": int(c.born),
 			"next": int(c.next), "raids": maxi(0, int(c.raids)), "gone": bool(c.gone), "by": clampi(int(c.get("by", -1)), -1, players.size() - 1), "loot": loot, "pt": pt, "px": float(c.px),
-			"pz": float(c.pz), "pb": bool(c.pb), "pr": pr, "pn": maxi(0, int(c.pn)), "pm": maxi(0, int(c.get("pm", 0))), "php": int(c.get("php", 0))})
+			"pz": float(c.pz), "pb": bool(c.pb), "pr": pr, "pn": maxi(0, int(c.pn)), "pm": maxi(0, int(c.get("pm", 0))), "php": int(c.get("php", 0)),
+			"ro": maxi(0, int(c.get("ro", 0))), "wx": float(c.get("wx", c.x)), "wz": float(c.get("wz", c.z)), "wp": maxi(0, int(c.get("wp", 0))),
+			"rn": int(c.get("rn", 0)), "rs": maxi(0, int(c.get("rs", 0))), "fl": bool(c.get("fl", false))})
 	decor_rev += 1
 	# Siegziel (fehlt in älteren Ständen: frei).
 	goal = str(d.get("goal", "frei"))
