@@ -4986,7 +4986,23 @@ func test_apple_keyboard() -> void:
 	eq(g_win._label(), "Strg+V", "Windows: Einfügen-Hinweis")
 	ControllerType.apple_override = true
 	eq(ControllerType.key_label(&"accept"), "⏎", "Apple: Return als ⏎")
-	eq(ControllerType.key_label(&"back"), "⎋", "Apple: Esc als ⎋")
+	eq(ControllerType.key_label(&"back"), "⌘.", "Apple: Zurück als ⌘. (iPad-Tastaturen ohne Esc)")
+	# ⌘. und ⌘⌫ sind auf Apple Zurück; die Rücktaste allein und ⌘ mit anderen Tasten nicht.
+	var ev := InputEventKey.new()
+	ev.meta_pressed = true
+	ev.physical_keycode = KEY_PERIOD
+	eq(InputRouterScript.is_apple_back(ev), true, "Apple: ⌘. ist Zurück")
+	ev.physical_keycode = KEY_BACKSPACE
+	eq(InputRouterScript.is_apple_back(ev), true, "Apple: ⌘⌫ ist Zurück")
+	ev.meta_pressed = false
+	eq(InputRouterScript.is_apple_back(ev), false, "Apple: Rücktaste allein bleibt Löschen")
+	ev.meta_pressed = true
+	ev.physical_keycode = KEY_V
+	eq(InputRouterScript.is_apple_back(ev), false, "Apple: ⌘V ist kein Zurück")
+	ev.physical_keycode = KEY_PERIOD
+	ControllerType.apple_override = false
+	eq(InputRouterScript.is_apple_back(ev), false, "Windows: Win+. ist kein Zurück")
+	ControllerType.apple_override = true
 	eq(ControllerType.keycode_label(KEY_ENTER), "⏎", "Apple: Keycode Return")
 	eq(ControllerType.keycode_label(KEY_KP_ENTER), "⏎", "Apple: Enter (Ziffernblock)")
 	eq(ControllerType.keycode_label(KEY_ESCAPE), "⎋", "Apple: Keycode Esc")
@@ -6816,6 +6832,15 @@ func test_dev_cards_view() -> void:
 	eq(gone[0], 1, "B schließt")
 	v.setup(cards, 5, ["guard"], "diesen Zug schon eine Karte ausgespielt")
 	check(not v.can_play(v.index()), "schon gespielt: keine Karte spielbar")
+	# Tippen/Klicken neben die Ansicht schließt sie (Apple-Tastatur ohne Esc, Touch): man steckt nie fest.
+	root.add_child(v)
+	v.position = Vector2(100, 100)
+	v.size = v.get_combined_minimum_size()
+	var vx: Transform2D = v.get_global_transform_with_canvas()
+	var outside: Vector2 = vx * Vector2(-30, -30)
+	eq(v.hover(outside), &"back", "Klick neben die Kartenansicht: zurück")
+	v.cancellable = false
+	eq(v.hover(outside), &"", "nicht abbrechbar: Klick daneben tut nichts")
 	v.free()
 
 

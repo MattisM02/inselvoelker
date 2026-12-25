@@ -12,6 +12,7 @@ const Res = preload("res://scripts/core/res.gd")
 const GameCard = preload("res://scripts/ui/game_card.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const SymbolIcon = preload("res://scripts/ui/symbol_icon.gd")
+const Pointer = preload("res://scripts/ui/pointer.gd")
 
 const STAGE := Vector2(600, 330)
 const BIG := Vector2(226, 312)
@@ -176,6 +177,13 @@ func handle(cmd: StringName) -> void:
 
 ## Maus: Pfeile blättern, ein Klick auf die große Karte spielt sie aus (wenn spielbar), auf eine Nachbarkarte blättert dorthin.
 func hover(pos: Vector2) -> StringName:
+	# Tastenzeile anklickbar (am Touch der Knopf „zurück“); Tippen neben die Ansicht schließt sie,
+	# damit man auf jedem Gerät auch ohne Esc wieder herauskommt.
+	var key: StringName = KeyHints.hover(_keys, pos)
+	if key != &"":
+		return key
+	if cancellable and not Pointer.over(self, pos):
+		return &"back"
 	var local := pos - _stage.global_position
 	if _left_rect().has_point(local) or (_side_rect(-1).has_point(local) and _index > 0):
 		return &"left" if _index > 0 else &""
