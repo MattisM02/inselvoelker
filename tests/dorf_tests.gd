@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_decor_close",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1911,6 +1911,27 @@ func _test_training_bar() -> void:
 
 ## Kein Zappeln an Häusern (Mattis 25.12.2026): Liegt der Ruheplatz in einem Haus, steht die Figur still davor; im
 ## dichten Dorf läuft niemand auf der Stelle hin und her.
+## Mattis 25.12.2026 („Deko-Raster zu grob“): Zwei Bänke dürfen dicht beieinander stehen, nur nicht ineinander.
+func _test_decor_close() -> void:
+	var g := _new()
+	g.players[0].res = [999, 999, 999, 999, 999]
+	var s: Vector2 = g.players[0].start
+	var at := Vector2(999, 999)
+	for ring in range(7, 30):
+		for k in 16:
+			var p: Vector2 = s + Vector2.from_angle(TAU * k / 16.0) * ring
+			if at.x > 900 and g.why_not(0, "decor", ["bank", p.x, p.y, 0]) == "" and g.why_not(0, "decor", ["bank", p.x + 0.65, p.y, 0]) == "" \
+					and g.why_not(0, "decor", ["bank", p.x + 0.4, p.y, 0]) == "":
+				at = p
+	check(at.x < 900, "Platz für zwei Bänke")
+	check(g.cmd(0, "decor", ["bank", at.x, at.y, 0]), "erste Bank")
+	# Zwei Bänke (r 0,9): Mindestabstand (0,9 + 0,9) x DECOR_GAP = 0,54 m (vorher 0,9 m).
+	eq(g.why_not(0, "decor", ["bank", at.x + 0.65, at.y, 0]), "", "0,65 m daneben geht")
+	eq(g.why_not(0, "decor", ["bank", at.x + 0.4, at.y, 0]), "blocked", "0,4 m: ineinander")
+	check(g.cmd(0, "decor", ["bank", at.x + 0.65, at.y, 3]), "zweite Bank, um 135° gedreht")
+	eq(int(g.decor[g.decor.size() - 1].rot), 3, "Drehung in 45°-Schritten")
+
+
 func _test_no_jitter() -> void:
 	var g := _new()
 	g.players[0].res = [999, 999, 999, 999, 999]
