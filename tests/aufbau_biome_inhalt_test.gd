@@ -88,6 +88,15 @@ func _props() -> void:
 			if stufen == 3 and art != "schaf":
 				check(groessen[2] < groessen[0], "%s/%d: leer ist niedriger als voll" % [art, v])
 	check(P.mesh("gibtsnicht") == null, "unbekannte Art liefert nichts")
+	# Fernformen der Bäume: deutlich sparsamer, gleicher Umriss, dasselbe Material.
+	for v in P.varianten("tree"):
+		var nah: ArrayMesh = P.mesh("tree", P.VOLL, v)
+		var weit: ArrayMesh = P.fern("tree", v)
+		check(weit != null and weit.surface_get_material(0) == M.material(), "Fernbaum %d: das gemeinsame Material" % v)
+		check(M.flaechen(weit) <= 120 and M.flaechen(weit) * 2 <= M.flaechen(nah), "Fernbaum %d: %d statt %d Flächen" % [v, M.flaechen(weit), M.flaechen(nah)])
+		check(absf(weit.get_aabb().size.y - nah.get_aabb().size.y) < nah.get_aabb().size.y * 0.2, "Fernbaum %d: gleiche Höhe" % v)
+		check(P.fern("tree", v) == weit, "Fernbaum %d: aus dem Zwischenspeicher" % v)
+	check(P.fern("stein", 1) == P.mesh("stein", 0, 1), "Fernform anderer Arten ist das gewöhnliche Mesh")
 	check(P.mesh("tree", 9, 99) == P.mesh("tree", P.LEER, 99 % 4), "Stufe und Variante werden eingegrenzt")
 
 

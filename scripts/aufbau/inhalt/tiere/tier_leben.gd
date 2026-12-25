@@ -28,6 +28,8 @@ const FLUCHT := "flucht"
 var boden := Callable()
 ## Darf ein Tier dorthin? func(x, z) -> bool. Ohne Angabe überall.
 var begehbar := Callable()
+## Liegt dort Wasser? func(x, z) -> bool. Enten, Erpel und Gänse schwimmen dort, statt zu gehen.
+var wasser := Callable()
 ## Orte, vor denen das Wild scheut (Insulaner, Wächter, Baustellen): Array aus Vector3.
 var stoerer: Array = []
 ## Weniger Bewegung (Option im Spiel): kein Wandern von selbst, Fliehen bleibt.
@@ -102,7 +104,7 @@ func rudel(art: String, mitte: Vector3, radius: float, anzahl: int) -> Array:
 	return liste
 
 
-## Übliche Besetzung eines Lebensraums ("wald", "fels", "wiese", "korn", "heide", "hof").
+## Übliche Besetzung eines Lebensraums ("wald", "fels", "wiese", "korn", "heide", "hof", "teich").
 ## menge: Faktor auf die Anzahl (0,5 = halb so viele, mindestens eins je Art).
 func besiedle(lebensraum: String, mitte: Vector3, radius: float, menge := 1.0) -> Array:
 	var liste: Array = []
@@ -275,6 +277,8 @@ func schritt(delta: float) -> void:
 				_bewege(f, delta)
 				if f.luft == "vogel" and not f.fest:
 					_fliege(f, delta)
+				if wasser.is_valid() and f.a.get("schwimmt", false) and not f.fest:
+					_schwimme(f)
 		f.takt = fposmod(f.takt, TAU)
 		f.blende = maxf(0.0, f.blende - delta / BLENDE)
 		f.gier = lerp_angle(f.gier, f.gier_soll, minf(1.0, delta * (10.0 if f.zustand == FLUCHT else 5.0)))
@@ -461,6 +465,16 @@ func _wechsle(f: Dictionary, nr: int) -> void:
 	f.alt = f.anim
 	f.anim = nr
 	f.blende = 0.99
+
+
+## Schwimmvögel: auf dem Wasser paddeln statt gehen, an Land wieder zu Fuß.
+func _schwimme(f: Dictionary) -> void:
+	var m: GDScript = f.m
+	var nass: bool = float(f.hoch) < 0.05 and bool(wasser.call(f.ort.x, f.ort.z))
+	if nass and int(f.anim) in [m.STEHEN, m.PICKEN, m.GEHEN, m.FLATTERN]:
+		_wechsle(f, m.SCHWIMMEN)
+	elif not nass and int(f.anim) == m.SCHWIMMEN:
+		_wechsle(f, m.GANG if f.ziel != null else m.STEHEN)
 
 
 func _platz(mitte: Vector3, radius: float) -> Vector3:

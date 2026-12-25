@@ -49,6 +49,9 @@ func _init(stil: Dictionary, stufe_: int) -> void:
 	stufe = stufe_
 	_st = SurfaceTool.new()
 	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Dieselbe Farbe zusätzlich roh in CUSTOM0 (wie bei den Figuren, #486): Wer die Gebäude als MultiMesh zeichnet,
+	# liest sie im Web/iPad (GLES3) von dort, weil COLOR mit der Instanzfarbe malgenommen wird.
+	_st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA8_UNORM)
 
 
 static func at(x: float, y: float, z: float, rot := Vector3.ZERO, gr := Vector3.ONE) -> Transform3D:
@@ -107,7 +110,9 @@ func _put(key: String, xf: Transform3D, col: Color) -> void:
 	for v in verts:
 		var p := t * v
 		var f := ton * lerpf(FUSS, 1.0, clampf(p.y / FUSS_HOEHE, 0.0, 1.0))
-		_st.set_color(Color(clampf(col.r * f, 0.0, 1.0), clampf(col.g * f, 0.0, 1.0), clampf(col.b * f, 0.0, 1.0), col.a))
+		var c := Color(clampf(col.r * f, 0.0, 1.0), clampf(col.g * f, 0.0, 1.0), clampf(col.b * f, 0.0, 1.0), col.a)
+		_st.set_color(c)
+		_st.set_custom(0, Color(c.r, c.g, c.b, 1.0))
 		_st.add_vertex(p)
 	dreiecke += verts.size() / 3
 
@@ -133,11 +138,50 @@ func kasten(gr: Vector3, x: float, y: float, z: float, col: Color, rot := Vector
 ## Walze oder Kegel (oben/unten Radius), Mitte bei (x, y, z).
 func walze(oben: float, unten: float, h: float, x: float, y: float, z: float, col: Color, seg := 6, rot := Vector3.ZERO) -> void:
 	var r := maxf(oben, unten)
+	seg = _rund(seg, r)
 	_put("c|%.3f|%.3f|%d" % [oben / r, unten / r, seg], at(x, y, z, rot, Vector3(r, h, r)), col)
 
 
 func kugel(r: float, x: float, y: float, z: float, col: Color, gr := Vector3.ONE, seg := 6, ringe := 3, rot := Vector3.ZERO) -> void:
+	var welt := r * maxf(gr.x, gr.z) * _xf[-1].basis.get_scale().x
+	if welt >= 0.9:
+		seg += 5
+		ringe += 2
+	elif welt >= 0.28:
+		seg += 3
+		ringe += 1
 	_put("s|%d|%d" % [seg, ringe], at(x, y, z, rot, gr * r), col)
+
+
+## Mehr Ecken für alles, was im Dorf groß genug ist, um als rund gelesen zu werden (Türme, Öfen, Fässer);
+## Kleinteile und gewollt kantige Formen (Zeltdach mit vier Seiten) bleiben, wie sie sind.
+func _rund(seg: int, r: float) -> int:
+	if seg < 5:
+		return seg
+	var welt := r * _xf[-1].basis.get_scale().x
+	if welt >= 0.9:
+		return mini(seg * 2, 16)
+	if welt >= 0.28:
+		return seg + seg / 2
+	return seg
+
+
+## Kegel- oder Zeltdach in drei Lagen, die wie Schindelreihen übereinander greifen; Maße und Lage wie
+## walze(0, r, h, …), also Mitte bei (x, y, z). seg = 4 mit rot (0, PI/4, 0) ergibt ein Zeltdach.
+func kegeldach(r: float, h: float, x: float, y: float, z: float, col: Color, seg := 8, rot := Vector3.ZERO) -> void:
+	if not _frei:
+		if stufe == 0 or (stufe == 1 and (deko or (_xf[-1] * Vector3(x, y, z)).y > _cut)):
+			return
+	var war_frei := _frei
+	_frei = true
+	var lagen := 3
+	for k in lagen:
+		var unten := r * (1.0 - float(k) / lagen) + (0.0 if k == 0 else r * 0.07)
+		var oben := r * (1.0 - float(k + 1) / lagen)
+		walze(oben, unten, h / lagen, x, y - h * 0.5 + h * (k + 0.5) / lagen, z, col.darkened(0.05 * (k % 2)), seg, rot)
+	# Traufkante: ein schmaler, dunklerer Ring unter dem Rand.
+	walze(r * 1.0, r * 1.03, h * 0.05, x, y - h * 0.5 - h * 0.02, z, col.darkened(0.2), seg, rot)
+	_frei = war_frei
 
 
 ## Keil (Dreieck in X/Y mit der Spitze oben, Tiefe Z), Mitte bei (x, y, z).
@@ -155,7 +199,9 @@ func stamm(r: float, l: float, x: float, y: float, z: float, col: Color, laengs_
 func fass(x: float, z: float, r := 0.32, h := 0.8) -> void:
 	walze(r * 0.9, r * 0.9, h, x, h * 0.5, z, STAMM, 7)
 	walze(r, r, h * 0.5, x, h * 0.5, z, STAMM.lightened(0.08), 7)
-	walze(r * 1.03, r * 1.03, 0.07, x, h * 0.5, z, EISEN, 7)
+	for t in [0.22, 0.78]:
+		walze(r * 0.97, r * 0.97, 0.06, x, h * t, z, EISEN, 7)
+	walze(r * 0.8, r * 0.8, 0.03, x, h + 0.005, z, STAMM.lightened(0.2), 7)
 
 
 func kiste(x: float, z: float, g := 0.65, y := 0.0, dreh := 0.0) -> void:
@@ -173,6 +219,7 @@ func fahne(x: float, y: float, z: float, h := 1.4) -> void:
 	kasten(Vector3(0.07, h, 0.07), x, y + h * 0.5, z, s.holz)
 	kasten(Vector3(0.8, 0.45, 0.04), x + 0.43, y + h - 0.26, z, s.akzent)
 	keil(Vector3(0.45, 0.3, 0.04), x + 0.96, y + h - 0.26, z, s.akzent, Vector3(0, 0, -PI * 0.5))
+	kugel(0.07, x, y + h + 0.05, z, GOLD, Vector3.ONE, 5, 2)
 
 
 func schaf(x: float, z: float, dreh: float) -> void:
@@ -270,9 +317,27 @@ func satteldach(w: float, d: float, y: float, hr: float, col: Color, ueber := 0.
 	var steig := hr / (d * 0.5)
 	var ang := atan(steig)
 	var lang := halb / cos(ang)
+	var breit := w + ueber * 2.0
+	# Feste Maße (Brettstärken, Reihenabstand) in Metern der Welt, auch in einem verkleinerten Bezug (Wahrzeichen).
+	var m := 1.0 / _xf[-1].basis.get_scale().x
+	# Je Seite eine Unterlage und darauf Schindelreihen: jede Reihe etwas flacher als das Dach, so greift ihr unterer
+	# Rand über die nächste (Stufen, die das Licht fangen, statt einer glatten Platte).
+	var n := clampi(int(round(lang / m / 0.42)), 3, 7)
 	for sz in [-1.0, 1.0]:
-		kasten(Vector3(w + ueber * 2.0, dicke, lang), 0, y + hr - steig * halb * 0.5 + dicke * 0.5, sz * halb * 0.5, col if sz > 0.0 else col.darkened(0.06), Vector3(sz * ang, 0, 0))
-	kasten(Vector3(w + ueber * 2.0 + 0.06, 0.12, 0.26), 0, y + hr + dicke * 0.75, 0, col.darkened(0.16))
+		var c: Color = col if sz > 0.0 else col.darkened(0.06)
+		kasten(Vector3(breit - 0.06, dicke * 0.6, lang - 0.04), 0, y + hr - steig * halb * 0.5 + dicke * 0.3, sz * halb * 0.5, c.darkened(0.14), Vector3(sz * ang, 0, 0))
+		for k in n:
+			var t := (k + 0.5) / n
+			kasten(Vector3(breit, dicke * 0.55, lang / n * 1.1), 0, y + hr - steig * halb * t + dicke * 0.66, sz * halb * t, c.darkened(0.05 * (k % 2)), Vector3(sz * (ang - 0.13), 0, 0))
+		# Windbretter an beiden Giebeln und Sparrenköpfe unter der Traufe.
+		for sx in [-1.0, 1.0]:
+			kasten(Vector3(0.07 * m, 0.2 * m, lang + 0.06 * m), sx * (breit * 0.5 + 0.02 * m), y + hr - steig * halb * 0.5 + 0.02 * m, sz * halb * 0.5, s.holz, Vector3(sz * ang, 0, 0))
+		var koepfe := maxi(2, int(round(w / m / 0.75)) + 1)
+		for k in koepfe:
+			var x := -w * 0.5 + 0.12 * m + (w - 0.24 * m) * k / (koepfe - 1.0)
+			kasten(Vector3(0.09, 0.09, 0.34) * m, x, y + hr - steig * (halb - 0.14 * m) - 0.06 * m, sz * (halb - 0.14 * m), s.holz, Vector3(sz * ang, 0, 0))
+	# First: eine liegende Walze statt einer Kante.
+	walze(0.13 * m, 0.13 * m, breit + 0.1 * m, 0, y + hr + dicke * 0.72, 0, col.darkened(0.16), 6, Vector3(0, 0, PI * 0.5))
 
 
 ## Sparren des halbfertigen Dachs (gleiche Maße wie satteldach).
@@ -300,12 +365,15 @@ func haus(w: float, d: float, h: float, hr: float, o := {}) -> void:
 	var wand: Color = o.get("wand", s.putz)
 	var dach: Color = o.get("dach", s.dach)
 	var holz: Color = s.holz
-	kasten(Vector3(w + 0.3, sk, d + 0.3), 0, sk * 0.5, 0, o.get("stein", s.stein))
+	var stein: Color = o.get("stein", s.stein)
+	kasten(Vector3(w + 0.3, sk, d + 0.3), 0, sk * 0.5, 0, stein)
+	kasten(Vector3(w + 0.44, sk * 0.45, d + 0.44), 0, sk * 0.225, 0, stein.darkened(0.1))
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			kasten(Vector3(0.18, h, 0.18), sx * (w * 0.5 - 0.03), sk + h * 0.5, sz * (d * 0.5 - 0.03), holz)
 	for sz in [-1.0, 1.0]:
 		kasten(Vector3(w + 0.14, 0.16, 0.18), 0, sk + h - 0.08, sz * (d * 0.5 - 0.03), holz)
+		kasten(Vector3(w + 0.14, 0.14, 0.18), 0, sk + 0.07, sz * (d * 0.5 - 0.03), holz)
 	if stufe == 1:
 		for sx in [-1.0, 1.0]:
 			kasten(Vector3(0.18, 0.16, d), sx * (w * 0.5 - 0.03), sk + h - 0.08, 0, holz)
@@ -326,24 +394,71 @@ func haus(w: float, d: float, h: float, hr: float, o := {}) -> void:
 		for sx in [-1.0, 1.0]:
 			kasten(Vector3(0.1, 0.12, d), sx * (w * 0.5 + 0.01), sk + h * 0.5, 0, holz)
 			kasten(Vector3(0.1, hr * 0.9, 0.13), sx * (w * 0.5 + 0.01), sk + h + hr * 0.45, 0, holz)
+			# Kopfbänder: kurze Streben in den oberen Ecken der Vorderwand.
+			kasten(Vector3(0.1, 0.62, 0.1), sx * (w * 0.5 - 0.3), sk + h - 0.3, vorn - 0.03, holz, Vector3(0, 0, sx * 0.78))
 	if o.get("tuer") != null:
-		var tb: float = o.get("tor", 0.85)
-		var th := minf(1.75, h - 0.15)
-		kasten(Vector3(tb + 0.2, th + 0.1, 0.1), o.tuer, sk + (th + 0.1) * 0.5, vorn, holz)
-		kasten(Vector3(tb, th, 0.14), o.tuer, sk + th * 0.5, vorn, holz.darkened(0.28))
-		kasten(Vector3(tb + 0.5, 0.12, 0.5), o.tuer, sk * 0.5, vorn + 0.3, STEIN.darkened(0.08))
+		tuer(o.tuer, sk, vorn, o.get("tor", 0.85), minf(1.75, h - 0.15), sk + h)
+	var laeden: bool = o.get("laeden", wand == s.putz)
+	var fy: float = o.get("fenster_y", sk + h * 0.62)
+	var erstes := true
 	for fx in o.get("fenster", []):
-		var fy: float = o.get("fenster_y", sk + h * 0.62)
-		kasten(Vector3(0.66, 0.7, 0.08), fx, fy, vorn, holz)
-		kasten(Vector3(0.5, 0.54, 0.1), fx, fy, vorn, FENSTER)
-		kasten(Vector3(0.05, 0.54, 0.12), fx, fy, vorn, holz)
+		fenster(fx, fy, vorn, 1.0, laeden)
+		if erstes:
+			# Ein Fenster auch an der Rückwand, damit das Haus von hinten nicht blind ist.
+			fenster(-fx, fy, -vorn, -1.0, false)
+			erstes = false
 	if o.get("kamin") != null:
 		var kp: Vector2 = o.kamin
 		var oben := sk + h + hr + 0.45
 		var unten := sk + h
 		kasten(Vector3(0.48, oben - unten, 0.48), kp.x, (oben + unten) * 0.5, kp.y, s.stein.darkened(0.14))
-		kasten(Vector3(0.58, 0.12, 0.58), kp.x, oben, kp.y, s.stein.darkened(0.24))
+		kaminkopf(kp.x, oben, kp.y)
 	_frei = war_frei
+
+
+## Tür an einer Wand mit Blick nach +Z: Rahmen, Blatt mit Bretterfugen, Eisenbändern und Knauf, Sturz, zwei Stufen.
+## sk = Unterkante (Sockelhöhe), traufe = Höhe, unter der der Sturz bleiben muss. Breite Tore haben zwei Flügel.
+func tuer(tx: float, sk: float, vorn: float, tb: float, th: float, traufe: float) -> void:
+	var holz: Color = s.holz
+	kasten(Vector3(tb + 0.2, th + 0.1, 0.1), tx, sk + (th + 0.1) * 0.5, vorn, holz)
+	kasten(Vector3(tb, th, 0.14), tx, sk + th * 0.5, vorn, holz.darkened(0.28))
+	var fugen := 2 if tb < 1.1 else 3
+	for k in range(1, fugen + 1):
+		var mitte := tb >= 1.1 and k == 2
+		kasten(Vector3(0.05 if mitte else 0.03, th - 0.06, 0.15), tx - tb * 0.5 + tb * k / (fugen + 1.0), sk + th * 0.5, vorn, holz.darkened(0.44))
+	for t in [0.24, 0.74]:
+		kasten(Vector3(tb * 0.94, 0.07, 0.16), tx, sk + th * t, vorn, EISEN.darkened(0.12))
+	kugel(0.05, tx + (tb * 0.32 if tb < 1.1 else 0.1), sk + th * 0.5, vorn + 0.09, GOLD, Vector3.ONE, 5, 2)
+	# Der Sturz bleibt unter der Dachschräge, auch wenn die Tür bis fast unter die Traufe reicht.
+	kasten(Vector3(tb + 0.42, 0.13, 0.15), tx, minf(sk + th + 0.11, traufe - 0.24), vorn, holz.lightened(0.08))
+	kasten(Vector3(tb + 0.5, 0.12, 0.5), tx, sk * 0.5, vorn + 0.3, STEIN.darkened(0.08))
+	kasten(Vector3(tb + 0.86, 0.06, 0.8), tx, 0.03, vorn + 0.42, STEIN.darkened(0.16))
+
+
+## Kopf eines Kamins bei (x, oben, z): abgesetzter Kragen, Deckplatte und zwei Tonrohre.
+func kaminkopf(x: float, oben: float, z: float) -> void:
+	kasten(Vector3(0.56, 0.1, 0.56), x, oben - 0.16, z, s.stein.darkened(0.22))
+	kasten(Vector3(0.62, 0.12, 0.62), x, oben, z, s.stein.darkened(0.24))
+	for sx in [-1.0, 1.0]:
+		walze(0.07, 0.09, 0.24, x + sx * 0.13, oben + 0.18, z, ZIEGEL.darkened(0.08), 6)
+		walze(0.05, 0.05, 0.02, x + sx * 0.13, oben + 0.3, z, DUNKEL, 6)
+
+
+## Fenster an der Vorderwand (seite = 1) oder Rückwand (seite = -1): Rahmen, Scheibe, Kreuz, Sims und Sturz, auf
+## Wunsch Läden in Volksfarbe.
+func fenster(fx: float, fy: float, z: float, seite: float, laeden: bool) -> void:
+	var holz: Color = s.holz
+	kasten(Vector3(0.66, 0.7, 0.08), fx, fy, z, holz)
+	kasten(Vector3(0.5, 0.54, 0.1), fx, fy, z, FENSTER)
+	kasten(Vector3(0.05, 0.54, 0.12), fx, fy, z, holz)
+	kasten(Vector3(0.5, 0.05, 0.12), fx, fy + 0.04, z, holz)
+	kasten(Vector3(0.8, 0.07, 0.2), fx, fy - 0.385, z + seite * 0.03, holz.lightened(0.14))
+	kasten(Vector3(0.76, 0.07, 0.13), fx, fy + 0.385, z, holz.lightened(0.06))
+	if laeden:
+		for sx in [-1.0, 1.0]:
+			kasten(Vector3(0.2, 0.68, 0.06), fx + sx * 0.44, fy, z + seite * 0.01, s.akzent.darkened(0.06))
+			kasten(Vector3(0.2, 0.04, 0.07), fx + sx * 0.44, fy + 0.2, z + seite * 0.01, s.akzent.darkened(0.3))
+			kasten(Vector3(0.2, 0.04, 0.07), fx + sx * 0.44, fy - 0.2, z + seite * 0.01, s.akzent.darkened(0.3))
 
 
 ## Fertiges Modell: eine Fläche, Farben an den Ecken.
