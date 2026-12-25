@@ -557,13 +557,35 @@ func _living_world() -> void:
 		if g.buildings.any(func(b): return str(b.type) == "acker" and bool(b.done)):
 			break
 	w.sync()
-	check(w.path_tiles() > 0, "ein Pfad führt zum Acker (%d Kacheln)" % w.path_tiles())
+	check(w.trail_count() > 0, "ein Trampelpfad führt zum Acker (%d)" % w.trail_count())
+	eq(w.path_tiles(), 0, "Trampelpfade sind keine gelegten Kacheln")
 	var flat := true
-	for tile in w._paths.get_children():
-		var t := tile as Node3D
-		if absf(t.position.y - w.ground(t.position.x, t.position.z)) > 0.4:
+	var faces: PackedVector3Array = w._trail_node.mesh.get_faces()
+	for v in faces:
+		if absf(v.y - w.ground(v.x, v.z)) > 0.3:
 			flat = false
-	check(flat, "Pfade liegen auf dem Boden")
+	check(flat and faces.size() > 0, "Pfade liegen auf dem Boden")
+	# Natürlich: der Pfad schwingt (nicht schnurgerade, kein Winkel aus zwei Geraden) und meidet Bäume.
+	var line: PackedVector2Array = w.trail_lines[0]
+	var off := 0.0
+	for q in line:
+		off = maxf(off, Geometry2D.get_closest_point_to_segment(q, line[0], line[-1]).distance_to(q))
+	check(off > 0.15 and off < 4.0, "der Pfad schwingt leicht (%.2f m)" % off)
+	var turn := 0.0
+	for k in range(1, line.size() - 1):
+		turn = maxf(turn, absf((line[k] - line[k - 1]).angle_to(line[k + 1] - line[k])))
+	check(turn < 0.9, "keine scharfen Knicke (%.2f)" % turn)
+	var near_tree := false
+	for q in line:
+		for nd in g.nodes:
+			if int(nd.left) > 0 and q.distance_to(Vector2(nd.x, nd.z)) < 0.8:
+				near_tree = true
+	check(not near_tree, "der Pfad führt um Bäume und Felsen herum")
+	# Mehrere Gebäude: ein Netz (je Gebäude ein Pfad), deterministisch.
+	var lines0: Array = w.trail_lines.duplicate()
+	w._path_key = ""
+	w._sync_paths()
+	eq(w.trail_lines, lines0, "gleiche Lage, gleiche Pfade")
 	kinds.clear()
 	for id in w.leben.ids():
 		kinds[w.leben.art_von(id)] = true
