@@ -97,7 +97,8 @@ func _test_levels() -> void:
 		var early: Array = [g.pop(0), g.pop(1), g.pop(2)]
 		check(early[0] > 4, "Welt %d: Leicht wächst schon in 6 Minuten (%d)" % [seed_value, early[0]])
 		check(early[2] > early[1] and early[1] > early[0], "Welt %d: nach 6 Minuten Schwer > Mittel > Leicht (%s)" % [seed_value, str(early)])
-		_run(g, bots, 12.0)
+		# Bis zum fertigen Dorf: 22 Minuten (Bauzeit 2,5, Kosten x1,5 – vorher 18).
+		_run(g, bots, 16.0)
 		for p in 3:
 			var lv := str(LEVELS[p])
 			eq(int(bots[p].refused), 0, "Welt %d %s: kein abgelehnter Befehl" % [seed_value, lv])

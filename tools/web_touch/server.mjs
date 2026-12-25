@@ -6,7 +6,7 @@ import { readFile, stat } from "node:fs/promises";
 import { join, extname, normalize } from "node:path";
 const port = +(process.argv[2] || 8377);
 const root = process.argv[3] || "builds/web";
-const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".wasm": "application/wasm", ".pck": "application/octet-stream", ".png": "image/png", ".json": "application/json" };
+const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".wasm": "application/wasm", ".pck": "application/octet-stream", ".png": "image/png", ".css": "text/css; charset=utf-8", ".json": "application/json" };
 createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://x");
