@@ -71,6 +71,27 @@ func _ready() -> void:
 		check(Gebaeude.mesh("wahrzeichen", col) == Gebaeude.mesh("wahrzeichen", col), "mesh() ist je Typ und Farbe nur einmal gebaut")
 		check((Gebaeude.mesh("wahrzeichen", col) as ArrayMesh).surface_get_array_len(0) == (Gebaeude.mesh("wahrzeichen_" + volk, col) as ArrayMesh).surface_get_array_len(0), "wahrzeichen folgt der Volksfarbe: %s" % volk)
 
+	# Feinheit: Häuser tragen Schindelreihen, Beschläge und Läden, bleiben aber leicht genug für iPad/WebGL2.
+	var summe := 0
+	for typ in Gebaeude.ARTEN:
+		summe += (Gebaeude.mesh(typ, Gebaeude.VOELKER.handelsliga) as ArrayMesh).surface_get_array_len(0) / 3
+	check(summe / Gebaeude.ARTEN.size() < 2200, "im Schnitt unter 2.200 Dreiecken je Gebäude (ist %d)" % (summe / Gebaeude.ARTEN.size()))
+	for typ in ["huette", "wohnhaus_mittel", "lager", "wachturm", "dorfplatz"]:
+		var n: int = (Gebaeude.mesh(typ, Gebaeude.VOELKER.handelsliga) as ArrayMesh).surface_get_array_len(0) / 3
+		check(n >= 900, "%s: fein modelliert (mindestens 900 Dreiecke, ist %d)" % [typ, n])
+	# MultiMesh im Web/iPad (GLES3): Die Farbe steht zusätzlich roh in CUSTOM0 (wie bei den Figuren, #486).
+	var arrays := (Gebaeude.mesh("huette", Gebaeude.VOELKER.bergvolk) as ArrayMesh).surface_get_arrays(0)
+	var roh = arrays[Mesh.ARRAY_CUSTOM0]
+	var farben: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	check(roh is PackedByteArray and (roh as PackedByteArray).size() == farben.size() * 4, "CUSTOM0 trägt je Ecke eine Farbe")
+	if roh is PackedByteArray and (roh as PackedByteArray).size() == farben.size() * 4:
+		var gleich := true
+		for i in range(0, farben.size(), 97):
+			var c := farben[i]
+			if absi(int(roh[i * 4]) - int(round(c.r * 255.0))) > 1 or absi(int(roh[i * 4 + 2]) - int(round(c.b * 255.0))) > 1 or int(roh[i * 4 + 3]) != 255:
+				gleich = false
+		check(gleich, "CUSTOM0 ist dieselbe Farbe wie COLOR, a = 1")
+
 	var mat := Gebaeude.material_schnitt(1.5)
 	check(is_equal_approx(float(mat.get_shader_parameter("cut")), 1.5), "Schnitt-Material trägt die Uniform cut")
 	check(Gebaeude.material() == Gebaeude.material(), "ein gemeinsames Material")
