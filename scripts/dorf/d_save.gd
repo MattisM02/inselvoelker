@@ -8,11 +8,15 @@ const DGame = preload("res://scripts/dorf/d_game.gd")
 const SafeFile = preload("res://scripts/core/safe_file.gd")
 
 const FORMAT := "inselvoelker-dorf"  # i18n: aus
-const VERSION := 1
+## Fassung der Datei. Ältere Dateien laden weiter (DGame._migrate hebt den Stand an), neuere auch, soweit ihre Inhalte
+## bekannt sind (DGame.from_dict überspringt Unbekanntes). Nur fremde oder kaputte Dateien laden nicht.
+const VERSION := 2
 const FILE := "dorf.json"  # i18n: aus
 
 ## Ordner der Datei; "" schaltet das Speichern ab (Tests, Bildschirmfotos).
 static var dir := ""
+## Warum die Datei zuletzt nicht geladen wurde ("" = geladen oder keine da); für eine Meldung statt eines Absturzes.
+static var problem := ""
 
 
 static func enabled() -> bool:
@@ -50,8 +54,13 @@ static func write(g: DGame, seats: Array, options: Dictionary, view: Dictionary)
 static func read() -> Dictionary:
 	if not enabled():
 		return {}
+	problem = ""
 	var text := SafeFile.read_text(path(), func(t: String): return not _parse(t).is_empty())
-	return _parse(text) if text != "" else {}
+	if text == "":
+		if exists():
+			problem = "Spielstand ließ sich nicht laden"
+		return {}
+	return _parse(text)
 
 
 ## Dorf aus einem gelesenen Spielstand: die Partie oder null, wenn der Stand nicht passt.
@@ -77,7 +86,7 @@ static func _parse(text: String) -> Dictionary:
 	if json.parse(text) != OK or not (json.data is Dictionary):
 		return {}
 	var doc: Dictionary = json.data
-	if str(doc.get("format", "")) != FORMAT or int(doc.get("version", 0)) != VERSION:
+	if str(doc.get("format", "")) != FORMAT or int(doc.get("version", 0)) < 1:
 		return {}
 	if not (doc.get("seats") is Array) or not (doc.get("options", {}) is Dictionary) or not (doc.get("view", {}) is Dictionary):
 		return {}

@@ -2909,7 +2909,7 @@ func to_dict() -> Dictionary:
 	var ways: Array = []
 	for c in paths:
 		ways.append([c.x, c.y, str(paths[c].art), int(paths[c].p)])
-	return {"v": 1, "seed": seed_value, "tick": tick, "phase": phase, "players": ps, "patches": patches.duplicate(true), "nodes": nodes.duplicate(true),
+	return {"v": 1, "sv": SAVE_VERSION, "seed": seed_value, "tick": tick, "phase": phase, "players": ps, "patches": patches.duplicate(true), "nodes": nodes.duplicate(true),
 		"buildings": buildings.duplicate(true), "islanders": islanders.duplicate(true), "next_b": _next_b, "next_i": _next_i,
 		"decor": decor.duplicate(true), "paths": ways, "next_d": _next_d, "wild": wild, "fight": fight, "goal": goal, "goal_n": goal_n, "winner": winner, "sky0": sky0, "wx0": wx0, "camps": camps.duplicate(true), "seen": _fog_out()}
 
@@ -2922,9 +2922,34 @@ func _fog_out() -> Array:
 	return out
 
 
+## Fassung des Stands (Mattis 26.12.2026: Spielstände halten über Versionen). Sie steigt, wenn sich die Bedeutung eines
+## Felds ändert; _migrate hebt ältere Stände Schritt für Schritt an. Neue Felder brauchen keine neue Fassung: Sie werden
+## beim Laden mit get(…, Standard) gelesen. Unbekannte Inhalte aus neueren Fassungen (Gebäude, Schmuck, Wege, Quellen,
+## Truppen, Landschaften, Schalterwerte) werden übersprungen oder fallen auf den Standard zurück, statt den Stand
+## abzulehnen. Abgelehnt wird nur, was kaputt ist (falsche Typen, fehlende Pflichtfelder, Spieler außerhalb).
+const SAVE_VERSION := 2
+## Was beim letzten from_dict übersprungen wurde (für Meldungen und Tests): {"buildings": n, "decor": n, …}.
+var load_skipped: Dictionary = {}
+
+
+## Hebt einen Stand auf SAVE_VERSION an (jede Stufe klein und rein additiv, ohne Zufall).
+static func _migrate(d: Dictionary) -> Dictionary:
+	var sv := int(d.get("sv", 1))
+	if sv < 2:
+		# 1 → 2: Die Fassung steht ab jetzt im Stand; sonst ändert sich nichts.
+		d["sv"] = 2
+	return d
+
+
+func _skip(what: String) -> void:
+	load_skipped[what] = int(load_skipped.get(what, 0)) + 1
+
+
 func from_dict(config: Dictionary, d: Dictionary) -> bool:
 	if int(d.get("v", 0)) != 1 or not (d.get("players") is Array) or (d.players as Array).is_empty():
 		return false
+	d = _migrate(d.duplicate())
+	load_skipped = {}
 	for key in ["patches", "nodes", "buildings", "islanders"]:
 		if not (d.get(key) is Array):
 			return false
@@ -2963,36 +2988,68 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 	patches = []
 	for pt in d.patches:
 		if not cfg.biomes.has(str(pt.kind)) and str(pt.kind) != "wiese" and not str(pt.kind) in RELIEF:
-			return false
+			_skip("patches")
+			continue
 		patches.append({"kind": str(pt.kind), "x": float(pt.x), "z": float(pt.z), "r": float(pt.r)})
 	nodes = []
+	# Quellen tragen ihre Stelle als Nummer: Fällt eine unbekannte heraus, rücken die übrigen nach (node_map alt → neu).
+	var node_map := {}
+	var n_old := 0
 	for nd in d.nodes:
+		n_old += 1
 		if not cfg.nodes.has(str(nd.kind)):
-			return false
+			_skip("nodes")
+			continue
+		node_map[n_old - 1] = nodes.size()
 		nodes.append({"id": nodes.size(), "kind": str(nd.kind), "x": float(nd.x), "z": float(nd.z), "left": int(nd.left), "var": int(nd["var"]),
 			"dry": int(nd.get("dry", -1))})
 	buildings = []
+	var gone_b := {}
 	for b in d.buildings:
-		if not cfg.buildings.has(str(b.type)) or int(b.p) < 0 or int(b.p) >= players.size():
+		if int(b.p) < 0 or int(b.p) >= players.size():
 			return false
+		if not cfg.buildings.has(str(b.type)):
+			_skip("buildings")
+			gone_b[int(b.id)] = true
+			continue
 		buildings.append({"id": int(b.id), "type": str(b.type), "p": int(b.p), "x": float(b.x), "z": float(b.z), "rot": int(b.rot),
 			"done": bool(b.done), "work": int(b.work), "queue": int(b.queue), "train": int(b.train),
 			"lvl": clampi(int(b.get("lvl", 1)), 1, max_level(str(b.type))),
 			"hp": clampi(int(b.get("hp", (cfg.buildings[str(b.type)] as Dictionary).get("hp", 0))), 0, int((cfg.buildings[str(b.type)] as Dictionary).get("hp", 0)))})
 	islanders = []
 	for i in d.islanders:
-		if int(i.p) < 0 or int(i.p) >= players.size() or not (str(i.task) in ["idle", "gather", "build", "craft", "drill", "guard"]):
+		if int(i.p) < 0 or int(i.p) >= players.size():
 			return false
+		var task := str(i.task)
+		var tk := str(i.tk)
 		var t := int(i.t)
-		if str(i.tk) == "n" and (t < -1 or t >= nodes.size()):
+		var st := str(i.st)
+		if tk == "n" and (t < -1 or t >= n_old):
 			return false
-		islanders.append({"id": int(i.id), "p": int(i.p), "x": float(i.x), "z": float(i.z), "task": str(i.task), "tk": str(i.tk),
-			"t": t, "st": str(i.st), "res": clampi(int(i.res), -1, Res.COUNT - 1), "n": int(i.n), "w": int(i.w),
+		# Ziel weggefallen (unbekannte Quelle oder Gebäude) oder unbekannte Aufgabe: Der Insulaner steht frei.
+		var lost := not (task in ["idle", "gather", "build", "craft", "drill", "guard"])
+		if tk == "n" and t >= 0:
+			if node_map.has(t):
+				t = int(node_map[t])
+			else:
+				lost = true
+		if tk == "b" and gone_b.has(t):
+			lost = true
+		if lost:
+			_skip("tasks")
+			task = "idle"
+			tk = ""
+			t = -1
+			st = "idle"
+		islanders.append({"id": int(i.id), "p": int(i.p), "x": float(i.x), "z": float(i.z), "task": task, "tk": tk,
+			"t": t, "st": st, "res": clampi(int(i.res), -1, Res.COUNT - 1), "n": int(i.n), "w": int(i.w),
 			"quit": bool(i.quit), "hx": float(i.hx), "hz": float(i.hz), "hero": bool(i.get("hero", false)),
 			"post": bool(i.get("post", false)), "px": float(i.get("px", 0.0)), "pz": float(i.get("pz", 0.0))})
 		var kind := str(i.get("kind", ""))
 		if kind != "" and not troop_kinds().has(kind):
-			return false
+			# Unbekannte Truppe: ein Wächter.
+			_skip("troops")
+			kind = "wache" if troop_kinds().has("wache") else ""
 		islanders[-1].kind = kind if str(i.task) in ["guard", "drill"] else ""
 		islanders[-1].hp = clampi(int(i.get("hp", max_hp(islanders[-1]))), 1, max_hp(islanders[-1]))
 	_next_b = int(d.get("next_b", buildings.size()))
@@ -3003,8 +3060,11 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 	var top_d := 0
 	if d.get("decor", []) is Array:
 		for piece in d.get("decor", []):
-			if not (piece is Dictionary) or decor_spec(str(piece.get("type", ""))).is_empty() or bool(decor_spec(str(piece.type)).get("path", false)):
+			if not (piece is Dictionary):
 				return false
+			if decor_spec(str(piece.get("type", ""))).is_empty() or bool(decor_spec(str(piece.type)).get("path", false)):
+				_skip("decor")
+				continue
 			if int(piece.get("p", -1)) < 0 or int(piece.p) >= players.size():
 				return false
 			decor.append({"id": int(piece.id), "type": str(piece.type), "p": int(piece.p), "x": float(piece.x), "z": float(piece.z), "rot": posmod(int(piece.rot), 8),
@@ -3012,8 +3072,11 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 			top_d = maxi(top_d, int(piece.id) + 1)
 	if d.get("paths", []) is Array:
 		for w in d.get("paths", []):
-			if not (w is Array) or (w as Array).size() != 4 or not bool(decor_spec(str(w[2])).get("path", false)):
+			if not (w is Array) or (w as Array).size() != 4:
 				return false
+			if not bool(decor_spec(str(w[2])).get("path", false)):
+				_skip("paths")
+				continue
 			if int(w[3]) < 0 or int(w[3]) >= players.size():
 				return false
 			paths[Vector2i(int(w[0]), int(w[1]))] = {"art": str(w[2]), "p": int(w[3])}
@@ -3021,10 +3084,12 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 	# Räuberlager (fehlen in älteren Ständen: dann ohne Räuber).
 	fight = str(d.get("fight", "raeuber"))
 	if not fight in FIGHTS:
-		return false
+		_skip("switches")
+		fight = "raeuber"
 	wild = str(d.get("wild", "aus"))
 	if wild != "aus" and bandit_level(wild).is_empty():
-		return false
+		_skip("switches")
+		wild = "mittel" if not bandit_level("mittel").is_empty() else "aus"
 	camps = []
 	if not (d.get("camps", []) is Array):
 		return false
@@ -3044,11 +3109,14 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 	decor_rev += 1
 	# Siegziel (fehlt in älteren Ständen: frei).
 	goal = str(d.get("goal", "frei"))
-	if not goal in GOALS:
-		return false
 	goal_n = int(d.get("goal_n", 0))
+	if not goal in GOALS:
+		_skip("switches")
+		goal = "frei"
+		goal_n = 0
 	if not goal_choices(goal).is_empty() and not goal_n in goal_choices(goal):
-		return false
+		_skip("switches")
+		goal_n = int(goal_choices(goal)[0])
 	sky0 = float(d.get("sky0", _sky_seconds_of(float(_sky().get("start_hour", 9.0)))))
 	wx0 = float(d.get("wx0", 0.0))
 	if is_nan(sky0) or is_inf(sky0) or is_nan(wx0) or is_inf(wx0):
