@@ -6,34 +6,6 @@
 const IV_GODOT = JSON.parse(document.getElementById('iv-godot').textContent);
 const GODOT_CONFIG = IV_GODOT.config;
 const GODOT_THREADS_ENABLED = IV_GODOT.threads;
-
-// Leinwand nur innerhalb der Safe-Area (iv_seite.css, #canvas). Mit der Vorgabe des Exports („Adaptive“) würde Godot
-// die Leinwand selbst auf das ganze Fenster ziehen, auch unter Notch und Home-Indicator. Darum „None“ (0): Godot
-// übernimmt, was hier steht, und rechnet bei jeder Änderung neu. Gleiche Rechnung wie Godot (CSS-Größe mal
-// devicePixelRatio, abgerundet): Ohne Safe-Area ist das Bild Pixel für Pixel wie vorher.
-GODOT_CONFIG.canvasResizePolicy = 0;
-(function () {
-	const canvas = document.getElementById('canvas');
-	function groesse() {
-		const r = canvas.getBoundingClientRect();
-		const dpr = window.devicePixelRatio || 1;
-		const w = Math.max(1, Math.floor(r.width * dpr));
-		const h = Math.max(1, Math.floor(r.height * dpr));
-		if (canvas.width !== w || canvas.height !== h) {
-			canvas.width = w;
-			canvas.height = h;
-		}
-	}
-	groesse();
-	if (typeof ResizeObserver !== 'undefined') {
-		new ResizeObserver(groesse).observe(canvas);
-	}
-	// Drehen, Browser-Zoom (devicePixelRatio ändert sich, die CSS-Größe nicht immer) und Vollbild.
-	window.addEventListener('resize', groesse);
-	window.addEventListener('orientationchange', groesse);
-	document.addEventListener('fullscreenchange', groesse);
-}());
-
 const engine = new Engine(GODOT_CONFIG);
 
 (function () {

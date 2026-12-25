@@ -269,6 +269,7 @@ func _listen() -> void:
 	InputRouter.pressed.connect(_on_pressed)
 	InputRouter.released.connect(_on_released)
 	InputRouter.pointer_moved.connect(_on_pointer)
+	InputRouter.pointer_click.connect(_on_click)
 	InputRouter.wheel.connect(_on_wheel)
 	InputRouter.pointer_drag.connect(_on_drag)
 	InputRouter.camera_home.connect(_on_camera_home)
@@ -393,7 +394,7 @@ func _exit_tree() -> void:
 			net_client.inbox_changed.disconnect(_drain_inbox)
 		if net_client.rejected.is_connected(_on_rejected):
 			net_client.rejected.disconnect(_on_rejected)
-	for pair in [[InputRouter.pressed, _on_pressed], [InputRouter.released, _on_released], [InputRouter.pointer_moved, _on_pointer], [InputRouter.wheel, _on_wheel],
+	for pair in [[InputRouter.pressed, _on_pressed], [InputRouter.released, _on_released], [InputRouter.pointer_moved, _on_pointer], [InputRouter.pointer_click, _on_click], [InputRouter.wheel, _on_wheel],
 			[InputRouter.pointer_drag, _on_drag], [InputRouter.camera_home, _on_camera_home], [InputRouter.touch_gesture, _on_touch_gesture]]:
 		if pair[0].is_connected(pair[1]):
 			pair[0].disconnect(pair[1])
@@ -589,6 +590,7 @@ func _aim() -> void:
 func _on_pointer(pos: Vector2) -> void:
 	if hud == null or game == null:
 		return
+	_ground_click = &""
 	if pause_menu != null:
 		var pc: StringName = pause_menu.hover(pos)
 		if pc != &"":
@@ -714,13 +716,14 @@ func _on_pointer(pos: Vector2) -> void:
 			_go_at = at
 			InputRouter.claim_pointer(&"d_go", &"back")
 		else:
-			InputRouter.claim_pointer(&"d_unsel")
+			# Leerer Boden: erst beim Loslassen ohne Ziehen abwählen, Ziehen zieht den Auswahlrahmen auf.
+			_ground_click = &"d_unsel"
 		return
 	if at != null and not world.target_at(at, 1.6).is_empty():
 		InputRouter.claim_pointer(&"accept", &"x")
 	elif at != null and hud.sel >= 0:
-		# Klick ins Leere wählt das Gebäude ab.
-		InputRouter.claim_pointer(&"d_unsel")
+		# Klick ins Leere wählt das Gebäude ab (beim Loslassen, s. o.).
+		_ground_click = &"d_unsel"
 
 
 ## Finger: Bauplätze zählen als dieselbe Stelle, wenn sie in derselben Zelle dieser Größe liegen (Meter).
@@ -734,7 +737,8 @@ func _on_wheel(step: int, pos: Vector2) -> void:
 		steuerung.on_wheel(step, _local(pos))
 
 
-## Linksziehen greift den Boden unter dem Zeiger, Rechts- oder Mittelziehen dreht und neigt die Kamera.
+## Maus: Linksziehen zieht den Auswahlrahmen auf, Mittelziehen greift den Boden, Rechtsziehen dreht und neigt.
+## Finger: Wischen greift den Boden.
 func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
 	if world != null and not is_paused() and _inside(pos):
 		var sc := 1.0 if _half.is_empty() else float(_half.scale)
@@ -755,10 +759,13 @@ func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
 				if to != null:
 					_finger_at = to
 				return
-		if button == MOUSE_BUTTON_LEFT and hud.ghost == "" and (hud.lasso or (Input.is_key_pressed(KEY_SHIFT) and not InputRouter.touch_mode)):
-			# Auswahlrahmen statt Kamerafahrt.
+		if button == MOUSE_BUTTON_LEFT and hud.ghost == "" and (hud.lasso or not InputRouter.touch_mode):
+			# Auswahlrahmen (Mattis 25.12.2026, „wie Windows“): Linksziehen mit der Maus zieht ihn auf, die Kamera fährt
+			# mit Mittelziehen, Tasten und Bildrand. Am Finger nur nach dem Knopf „Rahmen“, sonst fährt Wischen die Kamera.
 			var here2 := _local(pos)
 			if hud.box.size == Vector2.ZERO and hud.box.position == Vector2.ZERO:
+				if hud.covers(here2 - rel / sc):
+					return
 				hud.box = Rect2(here2 - rel / sc, Vector2.ZERO)
 			hud.box.size = here2 - hud.box.position
 			if hud.box.size == Vector2.ZERO:
@@ -780,6 +787,18 @@ func _on_camera_home(device: int) -> void:
 	if hud.ghost != "" and steuerung._is_held(device, &"lb"):
 		return
 	steuerung.go_home()
+
+
+## Maus: Linksklick auf leeren Boden ohne Ziehen (der Router meldet ihn beim Loslassen).
+var _ground_click := &""
+
+
+func _on_click(pos: Vector2) -> void:
+	if hud == null or game == null or InputRouter.touch_mode or is_paused():
+		return
+	_on_pointer(pos)
+	if _ground_click != &"":
+		_on_pressed(InputRouter.KEYBOARD, _ground_click)
 
 
 ## Zuletzt auf der Minikarte gezeigte Stelle (Bildpunkt).
@@ -1197,8 +1216,8 @@ func _command(at: Vector2) -> void:
 		Audio.play("not_allowed")
 
 
-## Auswahlrahmen: Linksziehen mit Umschalt (Maus) oder nach dem Fingerknopf „Rahmen“ zieht ihn auf; beim Loslassen
-## sind die Figuren darin gewählt.
+## Auswahlrahmen: Linksziehen (Maus; mit Umschalt kommt dazu) oder nach dem Fingerknopf „Rahmen“ zieht ihn auf; beim
+## Loslassen sind die Figuren darin gewählt.
 func _box_tick() -> void:
 	if hud == null or (hud.box.size.x == 0.0 and hud.box.size.y == 0.0):
 		return

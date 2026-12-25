@@ -78,6 +78,8 @@ var _farm := {}
 ## Quelle (Schaf) -> Tier im Leben; solange sie geschoren ist, steht dort das Schaf der Biom-Bibliothek.
 var _sheep_life := {}
 var _sheep_held := {}
+## Halbe Körperlänge eines Schafs zum Anklicken (Meter).
+const SHEEP_BODY := 0.8
 var _stock := {}
 var _paths: Node3D
 var _decor := {}
@@ -2481,6 +2483,11 @@ func target_at(at: Vector2, reach := 1.2) -> Dictionary:
 		if int(nd.left) <= 0:
 			continue
 		var d2 := at.distance_to(Vector2(nd.x, nd.z)) - float(game.cfg.nodes[nd.kind].radius)
+		# Ein lebendes Schaf grast um seine Stelle: Es zählt auch dort, wo es gerade steht, mit dem ganzen Körper.
+		var lid := int(_sheep_life.get(int(nd.id), -1))
+		if lid >= 0 and leben != null and leben.gibt(lid):
+			var o: Vector3 = leben.ort(lid)
+			d2 = minf(d2, at.distance_to(Vector2(o.x, o.z)) - SHEEP_BODY)
 		if d2 < reach and d2 < best_d:
 			best_d = d2
 			best = {"tk": "n", "t": int(nd.id)}

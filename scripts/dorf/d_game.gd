@@ -868,6 +868,25 @@ func source_spec(tk: String, t: int) -> Dictionary:
 	return cfg.nodes[nodes[t].kind] if tk == "n" else btype(building(t))
 
 
+## Nächste Quelle derselben Art wie t mit freiem Platz (bis SPILL_R entfernt, erkundet), sonst -1.
+const SPILL_R := 14.0
+
+
+func _free_node_near(p: int, t: int) -> int:
+	var nd0: Dictionary = nodes[t]
+	var at := Vector2(nd0.x, nd0.z)
+	var best := -1
+	var best_d := SPILL_R * SPILL_R
+	for nd in nodes:
+		if str(nd.kind) != str(nd0.kind) or int(nd.id) == t or not source_alive("n", int(nd.id)):
+			continue
+		var d := at.distance_squared_to(Vector2(nd.x, nd.z))
+		if d < best_d and workers_at("n", int(nd.id)) < slots_at("n", int(nd.id)) and explored(p, float(nd.x), float(nd.z)):
+			best_d = d
+			best = int(nd.id)
+	return best
+
+
 func workers_at(tk: String, t: int, p := -1) -> int:
 	var n := 0
 	for isl in islanders:
@@ -1189,7 +1208,7 @@ func why_not(p: int, name: String, args: Array) -> String:
 				return "args"
 			if not units.any(func(i): return _worker(i)):
 				return "nothing"
-			if workers_at(tk2, t2) >= slots_at(tk2, t2):
+			if workers_at(tk2, t2) >= slots_at(tk2, t2) and (tk2 != "n" or _free_node_near(p, t2) < 0):
 				return "full"
 		"move":
 			# [Nummern, x, z]: gewählte Einheiten gehen dorthin (Insulaner warten dort, Wächter stehen dort Wache).
@@ -1351,17 +1370,24 @@ func cmd(p: int, name: String, args: Array) -> bool:
 			units.sort_custom(func(a, b): return at.distance_squared_to(Vector2(a.x, a.z)) < at.distance_squared_to(Vector2(b.x, b.z)))
 			var sent := 0
 			for isl in units:
-				if not _worker(isl) or workers_at(tk2, t2) >= slots_at(tk2, t2):
+				if not _worker(isl):
 					continue
 				if str(isl.tk) == tk2 and int(isl.t) == t2 and str(isl.task) != "idle":
 					continue
+				# Ist die Quelle voll (ein Schaf nimmt einen Scherer), geht der Nächste an die nächste freie Quelle
+				# derselben Art in der Nähe: viele gewählt, ein Schaf angeklickt = jeder an ein eigenes Schaf.
+				var t3 := t2
+				if workers_at(tk2, t3) >= slots_at(tk2, t3):
+					t3 = _free_node_near(p, t2) if tk2 == "n" else -1
+					if t3 < 0:
+						continue
 				var carrying := int(isl.n) > 0
-				isl.task = "gather" if source_alive(tk2, t2) else ("craft" if tk2 == "b" and crafts(building(t2)) else "build")
+				isl.task = "gather" if source_alive(tk2, t3) else ("craft" if tk2 == "b" and crafts(building(t3)) else "build")
 				if carrying and str(isl.task) != "gather":
 					# Wer etwas trägt, bringt es erst heim und geht dann an die neue Arbeit nur, wenn es eine Quelle ist.
 					continue
 				isl.tk = tk2
-				isl.t = t2
+				isl.t = t3
 				isl.st = "back" if carrying else "go"
 				isl.w = 0
 				isl.quit = false
