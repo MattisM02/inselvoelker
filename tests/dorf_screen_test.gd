@@ -1513,10 +1513,31 @@ func _profile() -> void:
 	scr.world.sync()
 	scr._select(int(kas.id))
 	eq(hud.prof_act(1), "enlist", "Kaserne: Einsatz bildet aus")
-	eq(hud.prof_act(0), "", "Kaserne: kein Ausbau")
+	eq(hud.prof_act(0), "troop", "Kaserne: Knopf 0 wählt die Truppe")
+	eq(hud.troop, "wache", "zuerst der Wächter")
+	var r0: Rect2 = hud.prof_rect(0)
+	var r1: Rect2 = hud.prof_rect(1)
+	click(r0.get_center())
+	eq(hud.troop, "bogenschuetze", "ein Klick: Bogenschütze")
+	eq(hud.prof_rect(0), r0, "der Knopf bleibt, wo er ist")
+	eq(hud.prof_rect(1), r1, "der Einsatz-Knopf auch")
+	g.players[0].res[Res.WOOD] = 0
+	await frames(1)
+	check(hud.prof_locked(1), "ohne Holz kein Bogenschütze")
+	for k in g.troop_kinds().size() - 1:
+		click(r0.get_center())
+	eq(hud.troop, "wache", "einmal rundum: wieder der Wächter")
 	click(hud.prof_rect(1).get_center())
 	eq(g.arms(0), 0, "die Waffe ist ausgegeben")
-	check(g.islanders.any(func(i): return str(i.task) == "drill"), "einer rückt ein")
+	check(g.islanders.any(func(i): return str(i.task) == "drill" and str(i.kind) == "wache"), "einer rückt ein")
+	# Gewählter Späher: Einsatz bildet einen Späher aus (ohne Waffe, mit Wolle und Getreide).
+	while hud.troop != "spaeher":
+		click(r0.get_center())
+	g.players[0].res = [5, 5, 5, 5, 5]
+	await frames(1)
+	click(r1.get_center())
+	check(g.islanders.any(func(i): return str(i.task) == "drill" and str(i.kind) == "spaeher"), "ein Späher rückt ein")
+	await frames(2)
 	click(hud.prof_rect(DHud.PROF_CLOSE).get_center())
 	eq(hud.sel, -1, "✕ wählt ab")
 	# Tippen mit dem Finger wählt sofort; Tippen ins Leere wählt ab.
