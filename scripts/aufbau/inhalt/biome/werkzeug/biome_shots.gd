@@ -53,7 +53,7 @@ func _run() -> void:
 	var scr = DScreen.new()
 	scr.settings = {"bot_speed": "normal", "reduce_motion": false}
 	add_child(scr)
-	scr.start([{"device": -1, "people": "waldlaeufer", "bot": false, "name": "Eins"},
+	scr.start([{"device": -1, "people": "waldlaeufer", "bot": false},
 		{"device": -10, "people": "bergvolk", "bot": true, "level": "medium"}], {"test": true, "fresh": true}, 7)
 	await _frames(20)
 	var s: Vector2 = scr.game.players[0].start
