@@ -368,7 +368,9 @@ func _pad() -> void:
 	run(1)
 	var slow := kam.at.distance_to(p)
 	axis(0, JOY_AXIS_LEFT_X, 1.0)
-	run(120)
+	# Wieder zur Mitte, damit die volle Fahrt nicht schon in die Randbremse läuft.
+	kam.at = at0
+	run(90)
 	p = kam.at
 	run(1)
 	var fast := kam.at.distance_to(p)

@@ -335,6 +335,7 @@ func _run() -> void:
 	await _units()
 	await _marquee()
 	await _sheep_target()
+	await _idle_button()
 	await _ghost_over_fog()
 	await _stones_under_paths()
 	await _building_info()
@@ -1469,6 +1470,43 @@ func _marquee() -> void:
 	eq(hud.box, Rect2(), "kurzes Zittern ist kein Rahmen")
 	eq(hud.units.size(), 0, "Klick ins Leere wählt ab")
 	scr._clear_units()
+
+
+## Freie Insulaner in der Kopfleiste (Mattis 25.12.2026): Antippen wählt reihum einen, der nichts zu tun hat, und fährt
+## die Kamera zu ihm; Maus, Finger und Controller (Stick drücken) gleich.
+func _idle_button() -> void:
+	await open(7)
+	var hud = scr.hud
+	var g: DGame = scr.game
+	var r: Rect2 = hud.idle_rect()
+	check(r.size.x >= 44.0 and r.size.y >= 44.0, "Knopf groß genug (%s)" % str(r.size))
+	var free: Array = g.islanders.filter(func(i): return int(i.p) == 0 and str(i.task) == "idle" and not bool(i.get("hero", false)))
+	check(free.size() >= 2, "zwei frei (%d)" % free.size())
+	var seen := {}
+	for k in free.size():
+		click(r.get_center())
+		eq(hud.units.size(), 1, "ein Freier gewählt")
+		if hud.units.size() == 1:
+			var isl := g.islander(int(hud.units[0]))
+			eq(str(isl.task), "idle", "er hat nichts zu tun")
+			seen[int(hud.units[0])] = true
+	eq(seen.size(), free.size(), "reihum alle Freien")
+	click(r.get_center())
+	check(seen.has(int(hud.units[0])), "dann wieder von vorn")
+	eq(hud.idle_rect(), r, "der Knopf steht fest")
+	# Controller: Stick drücken.
+	scr._clear_units()
+	press(&"volk", 0)
+	eq(hud.units.size(), 1, "Controller wählt einen Freien")
+	scr._clear_units()
+	# Finger: Antippen.
+	InputRouter.set_touch_mode(true)
+	await get_tree().create_timer(0.45).timeout
+	await _tap(r.get_center())
+	eq(hud.units.size(), 1, "Finger wählt einen Freien")
+	scr._clear_units()
+	InputRouter.set_touch_mode(false)
+	await get_tree().create_timer(0.45).timeout
 
 
 ## Der Bau-Geist liegt nie unter dem Nebel (Mattis 25.12.2026): nach dem Nebelnetz gezeichnet, ohne Tiefentest.
