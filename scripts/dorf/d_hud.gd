@@ -37,6 +37,15 @@ var bm_open := false
 var bm_sel := -1
 var bm_hover := -1
 var _deny_bm := -1
+## Tooltip im Bau-Panel (Name und Wirkung des Gebäudes): Maus beim Überfahren, Controller auf der Wahl, Finger bei
+## langem Drücken – jeweils erst nach kurzer Ruhe. bm_tip ist der Platz, der gerade erklärt wird (-1 = keiner);
+## bm_press der Platz, auf dem ein Finger liegt (Bauen erst beim Heben, nach langem Drücken gar nicht).
+const BM_TIP_DELAY := 0.45
+const BM_TIP_LONG := 0.5
+var bm_tip := -1
+var bm_press := -1
+var _tip_at := -1
+var _tip_t := 0.0
 ## Profil des gewählten eigenen Gebäudes (links über der Leiste): Wappen, Name, Stufe, Zustand; darunter feste
 ## Knöpfe Ausbauen, Einsatz (Kaserne: Wächter ausbilden; mit Arbeitsplätzen: Insulaner schicken), Abreißen, und
 ## oben rechts Schließen. Ein Knopf, der hier nichts tut, bleibt grau an seinem Platz.
@@ -210,6 +219,18 @@ func _process(delta: float) -> void:
 			_flash[r] = 1.0
 		_flash[r] = maxf(0.0, float(_flash[r]) - delta * 2.5)
 	_deny = maxf(0.0, _deny - delta * 2.0)
+	var want := -1
+	if bm_open and ghost == "":
+		if bm_press >= 0:
+			want = bm_press
+		elif not finger:
+			want = bm_hover if bm_hover >= 0 else bm_sel
+	if want != _tip_at:
+		_tip_at = want
+		_tip_t = 0.0
+	else:
+		_tip_t += delta
+	bm_tip = _tip_at if _tip_at >= 0 and bm_kind(_tip_at) != "" and _tip_t >= (BM_TIP_LONG if bm_press >= 0 else BM_TIP_DELAY) else -1
 	queue_redraw()
 
 
@@ -1170,6 +1191,66 @@ func _menu() -> void:
 			_small_costs(rect, game.cost_of(type), _deny if i == _deny_bm else 0.0)
 
 
+## Tooltip über einem Platz des Bau-Panels: Name, darunter, was das Gebäude bringt (Ware, Schlafplätze, Abwehr,
+## Waffen, Lagern) – nur mit Zeichen, ohne Erklärtext. Liegt über dem Platz (der Finger verdeckt ihn nicht).
+func bm_tip_rect(i: int) -> Rect2:
+	var slot := bm_rect(i)
+	var w := 200.0
+	var r := Rect2(slot.get_center().x - w * 0.5, slot.position.y - 74.0 - 6.0, w, 74.0)
+	r.position.x = clampf(r.position.x, 8.0, size.x - w - 8.0)
+	r.position.y = maxf(r.position.y, 8.0)
+	return r
+
+
+func _bm_tip() -> void:
+	var type := bm_kind(bm_tip)
+	var bt: Dictionary = game.cfg.buildings.get(type, {})
+	var r := bm_tip_rect(bm_tip)
+	_box("plakette", r)
+	var fb := UITheme.font_bold()
+	var name := tr(Gebaeude.name_von(type)) if Gebaeude.ARTEN.has(type) else type
+	_txt(fb, Vector2(r.position.x, r.position.y + 26), name, 16, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	var light := Color(str(KtArt.PEOPLE_LIGHT.get(str(game.players[me].people), "#ecd08f")))
+	# Wirkung als Zeichen nebeneinander, mittig.
+	var marks: Array = []
+	var res := Res.KEYS.find(str(bt.get("res", "")))
+	if res >= 0:
+		marks.append(["res", res])
+	if int(bt.get("beds", 0)) > 0:
+		marks.append(["beds", int(bt.beds)])
+	if bt.has("craft"):
+		marks.append(["arm", 0])
+	if int(bt.get("defend", 0)) > 0:
+		marks.append(["shield", int(bt.defend) / 10])
+	if type == "kaserne":
+		marks.append(["shield", 0])
+	if bool(bt.get("store", false)):
+		for k in (bt.get("store_only", Res.KEYS) as Array):
+			var rk := Res.KEYS.find(str(k))
+			if rk >= 0 and marks.size() < 5:
+				marks.append(["res", rk])
+	for k in (bt.get("boost", {}) as Dictionary):
+		var rk := Res.KEYS.find(str(k))
+		if rk >= 0 and marks.size() < 5:
+			marks.append(["res", rk])
+	var y := r.position.y + 52.0
+	var x := r.get_center().x - marks.size() * 22.0
+	for m in marks:
+		match str(m[0]):
+			"res":
+				draw_texture_rect(Res.icon(int(m[1])), Rect2(x + 10, y - 10, 20, 20), false)
+			"beds":
+				_person(Vector2(x + 14, y + 1), 20.0, light)
+				_txt(fb, Vector2(x + 24, y + 7), str(m[1]), 15, UITheme.GOLD_LIGHT)
+			"arm":
+				_arm(Vector2(x + 18, y), 16.0, UITheme.GOLD_LIGHT)
+			"shield":
+				_shield(Vector2(x + 16, y), 8.0, light)
+				if int(m[1]) > 0:
+					_txt(fb, Vector2(x + 26, y + 7), str(m[1]), 15, UITheme.GOLD_LIGHT)
+		x += 44.0
+
+
 ## Preis klein unten in einem Platz des Bau-Panels; fehlt etwas, steht die Zahl rot.
 func _small_costs(rect: Rect2, cost: Array, alarm: float) -> void:
 	var fb := UITheme.font_bold()
@@ -1481,6 +1562,8 @@ func _draw() -> void:
 		_finger_buttons()
 	elif not paused:
 		_hints()
+	if bm_open and bm_tip >= 0:
+		_bm_tip()
 	if won >= 0:
 		_won_panel()
 

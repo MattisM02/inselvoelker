@@ -246,7 +246,7 @@
     "lot": 5,
     "offer_seconds": 45
   },
-  "fog": {"islander": 10.0, "guard": 14.0, "hero": 18.0, "building": 8.0},
+  "fog": {"islander": 10.0, "guard": 14.0, "hero": 18.0, "building": 14.0, "hall": 32.0},
   "goals": {"dorf": {"choices": [20, 30, 40], "default": 30}, "reich": {"choices": [100, 150, 200], "default": 150}},
   "traits": {
     "waldlaeufer": {"work": {"wood": 0.8}},

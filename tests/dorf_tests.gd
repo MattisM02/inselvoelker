@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_training_bar",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1837,6 +1837,40 @@ func _test_new_buildings() -> void:
 	var copy := DGame.new()
 	check(copy.from_dict(_cfg, JSON.parse_string(JSON.stringify(z.to_dict()))), "Stand mit Ziegelei lädt")
 	eq(copy.checksum(), z.checksum(), "gleiche Prüfsumme")
+
+
+## Das eigene Dorf liegt nie im Nebel (Mattis 25.12.2026): Um jedes eigene Gebäude ist alles erkundet und in Sicht,
+## auch wenn gerade niemand dort steht; der Dorfplatz hält die Lichtung offen.
+func _test_village_clear() -> void:
+	var g := _new()
+	var spots_at := func(at: Vector2) -> bool:
+		for sp in g.sight_spots(0):
+			if (sp[0] as Vector2).distance_to(at) <= float(sp[1]):
+				return true
+		return false
+	var hall: Dictionary = g._hall(0)
+	for k in 16:
+		var at: Vector2 = Vector2(hall.x, hall.z) + Vector2.from_angle(TAU * k / 16.0) * (float(_cfg.map.clearing) + 4.0)
+		check(spots_at.call(at), "Lichtung um den Dorfplatz in Sicht (%s)" % str(at))
+	# Ein Gebäude weit draußen: auch ohne Bewohner bleibt sein Umkreis offen und erkundet.
+	var far: Vector2 = Vector2(hall.x, hall.z) + Vector2(50, 0)
+	var b := g._add_building("lager", 0, far.x, far.y, 0, true)
+	for isl in g.islanders:
+		isl.x = float(hall.x)
+		isl.z = float(hall.z)
+	for k in DGame.FOG_EVERY + 1:
+		g.step()
+	var keep := float(_cfg.buildings.lager.radius) + 10.0
+	for k in 12:
+		var at: Vector2 = far + Vector2.from_angle(TAU * k / 12.0) * keep
+		check(spots_at.call(at), "um das Lager in Sicht (%.0f m)" % keep)
+		check(g.explored(0, at.x, at.y), "um das Lager erkundet")
+	# Zwischen zwei Häusern im üblichen Abstand liegt kein Nebel.
+	var h2 := g._add_building("huette", 0, far.x + 18.0, far.y, 0, true)
+	check(spots_at.call(far + Vector2(9, 0)), "zwischen zwei Häusern in Sicht")
+	check(spots_at.call(far + Vector2(9, 7)), "auch etwas daneben")
+	eq(int(h2.p), 0, "eigenes Haus")
+	eq(int(b.p), 0, "eigenes Lager")
 
 
 ## Ausbildung sichtbar: training() steigt am Dorfplatz und an der Kaserne von 0 bis fast 1.

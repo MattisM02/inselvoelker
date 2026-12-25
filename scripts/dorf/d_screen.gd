@@ -60,11 +60,9 @@ var _ghost_rot := 0
 ## der Oberfläche ändern ihn nicht). null = noch nichts angetippt.
 var _finger_at = null
 var _finger_key := ""
-## Finger mit Bauteil in der Hand: 0 = Kontakt noch nicht entschieden, 1 = greift das Bauteil, -1 = fährt die Kamera.
+## Finger mit Bauteil in der Hand: 0 = Kontakt noch nicht entschieden, 1 = schiebt das Bauteil, -1 = fährt die Kamera.
 var _grab := 0
 var _grab_off := Vector2.ZERO
-## Greifradius (Bildpunkte) um das Bauteil: Wer hier aufsetzt und zieht, nimmt es mit.
-const GRAB_PX := 120.0
 var _ghost_at := Vector2.ZERO
 var _ghost_valid := false
 ## Abriss: das Teil unter dem Zeiger ({} = nichts).
@@ -720,13 +718,15 @@ func _on_drag(button: int, rel: Vector2, pos: Vector2) -> void:
 	if world != null and not is_paused() and _inside(pos):
 		var sc := 1.0 if _half.is_empty() else float(_half.scale)
 		if button == MOUSE_BUTTON_LEFT and InputRouter.touch_mode and hud.finger and hud.ghost != "":
-			# Finger mit Bauteil: Wer auf dem Bauteil aufsetzt, zieht es mit (der Abstand bleibt); sonst fährt die Kamera.
+			# Finger mit Bauteil (wie bei Tower-Defense-Spielen): Ziehen irgendwo schiebt das Bauteil um denselben Weg
+			# mit, der Abstand zum Finger bleibt – so verdeckt der Finger nie den Platz. Die Kamera fährt dann mit
+			# zwei Fingern; Loslassen baut nie, das tut nur das Häkchen.
 			var here := _local(pos)
 			if _grab == 0:
 				var start := here - rel / sc
 				var from = _finger_at
 				var sp = world.screen_of(from, 0.0, blick) if from != null else null
-				_grab = 1 if sp != null and (sp as Vector2).distance_to(start) <= GRAB_PX else -1
+				_grab = 1 if sp != null else -1
 				if _grab == 1:
 					_grab_off = (sp as Vector2) - start
 			if _grab == 1:
@@ -800,7 +800,11 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		&"d_tr":
 			_choose_tr(hud.tr_hover)
 		&"d_bm":
-			_choose_bm(hud.bm_hover)
+			if InputRouter.touch_mode:
+				# Finger: erst beim Heben wählen; langes Drücken zeigt nur den Tooltip.
+				hud.bm_press = hud.bm_hover
+			else:
+				_choose_bm(hud.bm_hover)
 		&"d_prof":
 			_choose_prof(hud.prof_hover)
 		&"d_unsel":
@@ -1270,6 +1274,12 @@ func _paintable(type: String) -> bool:
 func _on_released(device: int, cmd: StringName) -> void:
 	if not _mine(device):
 		return
+	if cmd == &"d_bm" and hud.bm_press >= 0:
+		var i: int = hud.bm_press
+		var long: bool = hud.bm_tip == i
+		hud.bm_press = -1
+		if not long and hud.bm_hover == i:
+			_choose_bm(i)
 	if cmd == &"accept":
 		_painting = false
 	if steuerung != null and steuerung.on_released(device, cmd, hud.ghost == "" and not is_paused()):

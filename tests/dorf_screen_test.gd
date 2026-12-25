@@ -150,6 +150,10 @@ func _run() -> void:
 	check(scr.hud.bm_open, "A auf Bauen öffnet das Bau-Panel")
 	eq(scr.hud.bm_sel, 0, "die Wahl steht vorn im Panel")
 	eq(scr.hud.bm_kind(0), "huette", "vorn: die Hütte")
+	eq(scr.hud.bm_tip, -1, "Tooltip erst nach kurzer Ruhe")
+	await get_tree().create_timer(DHud.BM_TIP_DELAY + 0.2).timeout
+	eq(scr.hud.bm_tip, 0, "Controller: Tooltip zur Wahl")
+	check(not scr.hud.bm_tip_rect(0).intersects(scr.hud.bm_rect(0)), "der Tooltip verdeckt den Platz nicht")
 	var panel: Rect2 = scr.hud.bm_panel()
 	press(&"right")
 	eq(scr.hud.bm_sel, 1, "rechts: nächstes Gebäude")
@@ -245,6 +249,14 @@ func _run() -> void:
 	check(scr.hud.bm_open, "Klick auf Bauen öffnet das Panel")
 	eq(scr.hud.bm_sel, -1, "mit der Maus steht keine Tastenwahl")
 	check(scr.hud.covers(scr.hud.bm_panel().get_center()), "das Panel verdeckt die Welt")
+	# Überfahren mit der Maus: nach kurzer Ruhe der Tooltip, Knöpfe bleiben stehen.
+	var r1: Rect2 = scr.hud.bm_rect(1)
+	InputRouter.mouse_active = true
+	InputRouter.pointer_moved.emit(r1.get_center())
+	InputRouter.mouse_active = false
+	await get_tree().create_timer(DHud.BM_TIP_DELAY + 0.2).timeout
+	eq(scr.hud.bm_tip, 1, "Maus: Tooltip beim Überfahren")
+	eq(scr.hud.bm_rect(1), r1, "der Platz bleibt, wo er ist")
 	click(scr.hud.bm_rect(0).get_center())
 	eq(scr.hud.ghost, "huette", "Klick wählt die Hütte")
 	check(not scr.hud.bm_open, "das Panel schließt")
@@ -1261,6 +1273,16 @@ func _touch_play() -> void:
 	var bi := DHud.FINGER_CMDS.find(&"back")
 	check(scr.hud.finger_shown(bi), "Zurück-Knopf schließt das Panel")
 	check(not scr.hud.finger_rect(bi).intersects(scr.hud.bm_panel()), "das Panel lässt die Fingerknöpfe frei")
+	# Langes Drücken: Tooltip, aber nichts in die Hand; kurzes Tippen danach wählt wie gewohnt.
+	var lp: Vector2 = scr.hud.bm_rect(scr.hud.bm_index("lager")).get_center()
+	_finger(lp, true)
+	await get_tree().create_timer(DHud.BM_TIP_LONG + 0.25).timeout
+	eq(scr.hud.bm_tip, scr.hud.bm_index("lager"), "langes Drücken zeigt den Tooltip")
+	_finger(lp, false)
+	eq(scr.hud.ghost, "", "nach langem Drücken nichts in der Hand")
+	check(scr.hud.bm_open, "das Panel bleibt offen")
+	await get_tree().create_timer(0.45).timeout
+	eq(scr.hud.bm_tip, -1, "Finger weg: Tooltip weg")
 	await _tap(scr.hud.bm_rect(scr.hud.bm_index("huette")).get_center())
 	eq(scr.hud.ghost, "huette", "Tippen auf den Platz der Hütte nimmt sie in die Hand")
 	check(not scr.hud.bm_open, "das Panel gibt den Blick frei")
@@ -1302,6 +1324,23 @@ func _touch_play() -> void:
 	scr._aim()
 	check(scr._ghost_at.distance_to(moved) > 0.05, "erneut greifen und verschieben geht beliebig oft")
 	eq(g.buildings.size(), before, "wieder nichts gebaut")
+	# Ziehen weit weg vom Bauteil (unten im Bild): Das Bauteil wandert um denselben Weg, die Kamera steht.
+	await get_tree().create_timer(0.45).timeout
+	var cam0: Vector2 = scr.world.view_kam(0).at
+	var g0: Vector2 = scr.world.screen_of(scr._ghost_at, 0.0)
+	var far := Vector2(scr.hud.size.x * 0.8, scr.hud.size.y * 0.75)
+	if far.distance_to(g0) < 200.0:
+		far = Vector2(scr.hud.size.x * 0.2, scr.hud.size.y * 0.75)
+	var d := Vector2(-60, -30)
+	_finger(far, true)
+	for k in 6:
+		_finger_drag(far + d * (k / 6.0), far + d * ((k + 1) / 6.0))
+	_finger(far + d, false)
+	scr._aim()
+	var g1: Vector2 = scr.world.screen_of(scr._ghost_at, 0.0)
+	check(g1.distance_to(g0 + d) < 12.0, "Ziehen irgendwo schiebt das Bauteil um denselben Weg (%s → %s)" % [str(g0), str(g1)])
+	check(scr.world.view_kam(0).at.distance_to(cam0) < 0.05, "die Kamera bleibt dabei stehen")
+	eq(g.buildings.size(), before, "Loslassen baut nicht")
 	# Ungültiger Platz (Baum): Häkchen gesperrt.
 	var bad := Vector2(tree.x, tree.z)
 	look_at(bad)
