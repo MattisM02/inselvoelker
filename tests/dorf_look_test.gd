@@ -56,6 +56,20 @@ func _run() -> void:
 			if mm != null and mm.mesh != null and mm.mesh == BiProps.mesh(art, BiProps.VOLL, 0):
 				rare[art] = true
 	check(rare.size() >= 3, "seltene Fundstücke liegen in der Welt %s" % str(rare.keys()))
+	# Nebel in drei Stufen: unerkundet (R 0), erkundet und gesehen (R und G), erkundet, aber gerade nicht in Sicht.
+	var g = scr.game
+	var home: Vector2 = g.players[0].start
+	var far := home + Vector2(40, 0)
+	g._reveal(0, far, 6.0)
+	g.tick += 3
+	world._update_fog()
+	var px := func(at: Vector2) -> Color:
+		var c: Vector2i = g.fog_cell(at.x, at.y)
+		return world._fog_img.get_pixel(c.x, c.y)
+	check((px.call(home) as Color).r > 0.9 and (px.call(home) as Color).g > 0.9, "am Dorf: erkundet und in Sicht")
+	check((px.call(far) as Color).r > 0.9 and (px.call(far) as Color).g < 0.1, "weit weg erkundet: gedämpft, nicht in Sicht")
+	check((px.call(home + Vector2(0, -90)) as Color).r < 0.1, "ganz weg: unerkundet")
+	check(world.in_sight(0, home.x, home.y) and not world.in_sight(0, far.x, far.y), "in_sight stimmt mit dem Bild")
 	var t0 := Time.get_ticks_usec()
 	var look = Look.setup(world, "high")
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0

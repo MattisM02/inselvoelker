@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1546,3 +1546,28 @@ func _test_walls() -> void:
 	check(mk.cmd(1, "accept", [0]), "angenommen")
 	eq(int(mk.players[1].res[0]), mk.trade_lot() + 1, "der Markt legt eins drauf")
 	eq(int(mk.players[0].res[4]), mk.trade_lot(), "ohne Markt nichts extra")
+
+
+## Sicht im Nebel: der Anführer sieht weiter als Bewohner und Wächter, mit „Tempo und Sicht“ (Waldläufer) am weitesten;
+## Erkunden und „in Sicht“ nehmen dieselben Quellen; gleiche Partie, gleicher Nebel (online gleich).
+func _test_sight() -> void:
+	var g := DGame.new()
+	g.setup(_cfg, ["bergvolk", "handelsliga", "waldlaeufer", "seefahrerbund"], 7, "aus", "frei", 0, "raeuber", true)
+	var plain: Dictionary = g.islanders.filter(func(i): return int(i.p) == 0 and not bool(i.hero))[0]
+	var heroes: Dictionary = {}
+	for isl in g.islanders:
+		if bool(isl.hero):
+			heroes[str(g.players[int(isl.p)].people)] = isl
+	check(heroes.size() >= 2, "Anführer da (%s)" % str(heroes.keys()))
+	for id in heroes:
+		check(g.sight_of(heroes[id]) > g.sight_of(plain), "%s: der Anführer sieht weiter" % id)
+	if heroes.has("waldlaeufer") and heroes.has("bergvolk"):
+		check(g.sight_of(heroes.waldlaeufer) > g.sight_of(heroes.bergvolk), "Waldläufer (Tempo und Sicht) am weitesten")
+	var spots := g.sight_spots(0)
+	check(spots.size() == g.islanders.filter(func(i): return int(i.p) == 0).size() + g.buildings.filter(func(b): return int(b.p) == 0).size(), "eine Sichtquelle je Bewohner und Gebäude")
+	var a := _wild(4, "aus")
+	var b := _wild(4, "aus")
+	for k in 400:
+		a.step()
+		b.step()
+	eq(a.seen, b.seen, "gleicher Nebel bei gleicher Partie")

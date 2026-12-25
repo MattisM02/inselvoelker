@@ -2051,6 +2051,9 @@ func explored(p: int, x: float, z: float) -> bool:
 func sight_of(isl: Dictionary) -> float:
 	var f: Dictionary = cfg.get("fog", {})
 	var r := float(f.get("guard", 14.0)) if str(isl.task) == "guard" else float(f.get("islander", 10.0))
+	# Der Anführer erkundet weiter als alle anderen (mit „Tempo und Sicht“ noch weiter, siehe unten).
+	if bool(isl.get("hero", false)):
+		r = maxf(r, float(f.get("hero", r)))
 	if weather_art() == "nebel":
 		r *= float(_sky().get("fog_sight", 1.0))
 	if bool(isl.get("hero", false)) and hero_power(int(isl.p)).has("sicht"):
@@ -2078,16 +2081,25 @@ func _reveal(p: int, at: Vector2, r: float) -> void:
 
 
 func _scout(p: int) -> void:
+	for spot in sight_spots(p):
+		_reveal(p, spot[0], float(spot[1]))
+
+
+## Was das Volk gerade sieht: [Ort, Reichweite] je Bewohner und Gebäude (Türme weiter). Erkunden und die Anzeige
+## „in Sicht“ benutzen dieselbe Liste.
+func sight_spots(p: int) -> Array:
+	var out: Array = []
 	for isl in islanders:
 		if int(isl.p) == p:
-			_reveal(p, Vector2(isl.x, isl.z), sight_of(isl))
+			out.append([Vector2(isl.x, isl.z), sight_of(isl)])
 	var extra := float((cfg.get("fog", {}) as Dictionary).get("building", 8.0))
 	for b in buildings:
 		if int(b.p) == p:
 			var rr := float(btype(b).radius) + extra
 			if bool(b.done):
 				rr = maxf(rr, float(btype(b).get("sight", 0.0)))
-			_reveal(p, Vector2(b.x, b.z), rr)
+			out.append([Vector2(b.x, b.z), rr])
+	return out
 
 
 # --- Kampf ------------------------------------------------------------------------
