@@ -3228,6 +3228,13 @@ func test_pause_menu() -> void:
 	pm.resumed.connect(func(): resumed[0] += 1)
 	pm.quit_confirmed.connect(func(): quit[0] += 1)
 	eq(pm.page, "main", "Startseite")
+	# Gruppen (25.12.2026): Weiter | Regeln … Optionen | diese Partie | Verlassen – jede Gruppe beginnt mit Abstand.
+	var grouped: Array = pm._widget._items.filter(func(it): return it.get("group", false)).map(func(it): return it.id)
+	eq(grouped[0], "rules", "Pause: nach „Weiter“ beginnt die Gruppe zum Nachschlagen")
+	eq(grouped[-1], "quit", "Pause: die letzte Gruppe beginnt mit „Zurück zum Hauptmenü“")
+	var live: Array = pm._widget._list.get_children().filter(func(c): return not c.is_queued_for_deletion())
+	eq(live.size(), pm._widget._items.size(), "Pause: je Eintrag genau eine Zeile (der Abstand ist keine eigene Zeile)")
+	eq(live.filter(func(c): return c is MarginContainer).size(), grouped.size(), "Pause: Abstand nur vor den Gruppen")
 	pm.handle(&"down")
 	pm.handle(&"accept")
 	eq(pm.page, "rules", "Regeln")
