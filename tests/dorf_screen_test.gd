@@ -228,8 +228,8 @@ func _run() -> void:
 	var rows: Array = []
 	for kind in DHud.BM_KINDS:
 		rows.append(g.cfg.build_menu[kind])
-	eq(scr.hud.menu, rows, "Bau-Panel: zivil, Militär, Befestigung, Wahrzeichen")
-	check((scr.hud.menu[2] as Array).has("steinmauer") and (scr.hud.menu[2] as Array).has("palisadentor"), "Mauern und Tore in der Befestigung")
+	eq(scr.hud.menu, rows, "Bau-Panel: zivil, Arbeit, Militär, Befestigung, Wahrzeichen")
+	check((scr.hud.menu[DHud.BM_KINDS.find("befestigung")] as Array).has("steinmauer") and (scr.hud.menu[DHud.BM_KINDS.find("befestigung")] as Array).has("palisadentor"), "Mauern und Tore in der Befestigung")
 	g.players[0].res = [9, 9, 0, 0, 0]
 	check(scr.hud.slot_locked(last), "ohne Getreide und Wolle gesperrt")
 	var pop := g.pop(0)
@@ -417,7 +417,7 @@ func _military() -> void:
 	var i_guard: int = hud.slots.find("waechter")
 	var i_flag: int = hud.slots.find("banner")
 	check(hud.bm_index("schmiede") >= 0 and hud.bm_index("kaserne") >= 0, "Schmiede und Kaserne im Bau-Panel")
-	eq(hud.bm_index("schmiede") / hud.BM_COLS, 1, "in der Reihe Militär")
+	eq(hud.bm_index("schmiede") / hud.BM_COLS, DHud.BM_KINDS.find("militaer"), "in der Reihe Militär")
 	check(hud.slot_locked(i_guard), "ohne Kaserne gesperrt")
 	check(not hud.slot_locked(i_flag), "das Banner geht schon mit dem Anführer")
 	check(hud.layout_findings().is_empty(), "Flächen sauber: %s" % str(hud.layout_findings()))
@@ -1325,7 +1325,9 @@ func _pad_play() -> void:
 	press(&"accept", 0)
 	check(scr.hud.bm_open, "A auf Bauen öffnet das Bau-Panel")
 	press(&"down", 0)
-	eq(scr.hud.bm_kind(scr.hud.bm_sel), "schmiede", "runter: nächste Reihe (Militär)")
+	eq(scr.hud.bm_kind(scr.hud.bm_sel), "acker", "runter: nächste Reihe (Arbeit)")
+	press(&"down", 0)
+	eq(scr.hud.bm_kind(scr.hud.bm_sel), "schmiede", "runter: Militär")
 	press(&"down", 0)
 	eq(scr.hud.bm_kind(scr.hud.bm_sel), "palisade", "runter: Befestigung")
 	press(&"down", 0)
@@ -1333,15 +1335,15 @@ func _pad_play() -> void:
 	press(&"down", 0)
 	eq(scr.hud.bm_kind(scr.hud.bm_sel), "huette", "und wieder oben")
 	# Eine leere Reihe überspringt die Auswahl.
-	var fest: Array = scr.hud.menu[2]
-	scr.hud.menu[2] = []
+	var fi := DHud.BM_KINDS.find("befestigung")
+	var fest: Array = scr.hud.menu[fi]
+	scr.hud.menu[fi] = []
 	press(&"up", 0)
 	press(&"up", 0)
 	eq(scr.hud.bm_kind(scr.hud.bm_sel), "schmiede", "leere Reihen werden übersprungen")
-	scr.hud.menu[2] = fest
-	press(&"down", 0)
-	press(&"down", 0)
-	press(&"down", 0)
+	scr.hud.menu[fi] = fest
+	for k in DHud.BM_KINDS.size() - DHud.BM_KINDS.find("militaer"):
+		press(&"down", 0)
 	eq(scr.hud.bm_kind(scr.hud.bm_sel), "huette", "zurück oben")
 	press(&"accept", 0)
 	eq(scr.hud.ghost, "huette", "A nimmt die Hütte in die Hand")
@@ -1661,8 +1663,8 @@ func _walls() -> void:
 	# Mit dem Controller: Y, A (Bau-Panel), zweimal runter (Befestigung), zweimal rechts (Steinmauer), A.
 	press(&"y", 0)
 	press(&"accept", 0)
-	press(&"down", 0)
-	press(&"down", 0)
+	for k in DHud.BM_KINDS.find("befestigung"):
+		press(&"down", 0)
 	press(&"right", 0)
 	press(&"right", 0)
 	eq(hud.bm_kind(hud.bm_sel), "steinmauer", "Steinmauer im Panel")
