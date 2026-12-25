@@ -1,5 +1,5 @@
 // Lädt den Web-Build, misst die Zeit bis zum ersten Menübild und schreibt Konsole + Bild.
-// Aufruf: node tools/web_touch/start_probe.mjs <ausgabeordner> [breite hoehe] [sekunden]
+// Aufruf: node tools/web_touch/start_probe.mjs <ausgabeordner> [breite hoehe] [sekunden]  (Server-Port: IV_PORT, Vorgabe 8377)
 import { launch, sleep } from "./cdp.mjs";
 import { mkdirSync } from "node:fs";
 const out = process.argv[2] || "entwuerfe/web_touch/web";
@@ -8,7 +8,7 @@ mkdirSync(out, { recursive: true });
 const c = await launch({ width: w, height: h, log: `${out}/konsole_start.txt` });
 try {
   const t0 = Date.now();
-  await c.goto("http://127.0.0.1:8377/index.html");
+  await c.goto(`http://127.0.0.1:${process.env.IV_PORT || 8377}/index.html`);
   for (let s = 0; s < secs; s += 5) {
     await sleep(5000);
     let info = "?";
