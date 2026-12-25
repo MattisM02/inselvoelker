@@ -1679,6 +1679,23 @@ func puff(at: Vector3, col: Color, amount := 8) -> void:
 	ps.finished.connect(ps.queue_free)
 
 
+## Rauch genau aus dem Kaminkopf des Modells (Gebaeude.rauch, im Gebäudebezug), so verkleinert wie das Modell; ohne
+## Kamin keiner. Beim Ausbau rückt er an den Kamin des neuen Hauses.
+func _place_smoke(e: Dictionary, look: String) -> void:
+	var at: Vector3 = Gebaeude.rauch(look) * float(e.get("k", 1.0)) if Gebaeude.ARTEN.has(look) else Vector3.ZERO
+	var old: Node3D = e.get("smoke")
+	if at == Vector3.ZERO:
+		if old != null:
+			old.queue_free()
+		e.erase("smoke")
+		return
+	if old == null:
+		_smoke(e.root, at)
+		e.smoke = (e.root as Node3D).get_child((e.root as Node3D).get_child_count() - 1)
+	else:
+		old.position = at
+
+
 func _smoke(root: Node3D, at: Vector3) -> void:
 	var ps := _particles(Color("#efe9dc"), 7, 3.6)
 	ps.direction = Vector3(0.25, 1, 0.1)
@@ -2232,6 +2249,7 @@ func _sync_buildings() -> void:
 			var look := level_look(b)
 			(e.body as MeshInstance3D).mesh = building_mesh(look, _colors[int(b.p)])
 			e.k = minf(1.0, Gebaeude.radius(str(b.type)) / Gebaeude.radius(look)) if look != str(b.type) and Gebaeude.ARTEN.has(look) else 1.0
+			_place_smoke(e, look)
 			if not fresh:
 				e.pop = 0.0
 				puff((e.root as Node3D).position + Vector3(0, 0.6, 0), Color("#d8c9a6"), 14)
@@ -2246,6 +2264,7 @@ func _sync_buildings() -> void:
 				puff((e.root as Node3D).position + Vector3(0, 0.6, 0), Color("#d8c9a6"), 14)
 			body_mi.material_override = _plain
 			wetter.belege(body_mi)
+			_place_smoke(e, level_look(b))
 			# Fackeln am Dorfplatz und an den großen Häusern: Sie brennen von selbst, wenn es dunkel wird.
 			if _torches < TORCHES and str(b.type) in ["dorfplatz", "kaserne", "lager", "schmiede"]:
 				_torches += 1
@@ -2253,10 +2272,6 @@ func _sync_buildings() -> void:
 				var fp2 := footprint(str(b.type))
 				torch.position = Vector3(fp2.x * 0.5 + 0.3, 0.0, fp2.y * 0.5 + 0.3)
 				(e.root as Node3D).add_child(torch)
-			if str(b.type) == "huette":
-				_smoke(e.root, Vector3(0.8, 3.0, -0.5))
-			elif str(b.type) == "schmiede":
-				_smoke(e.root, Vector3(0.95, 3.7, -0.75))
 		elif not done:
 			var top := body_mi.mesh.get_aabb().end.y
 			(body_mi.material_override as ShaderMaterial).set_shader_parameter("cut", 0.25 + (top - 0.2) * grown)
