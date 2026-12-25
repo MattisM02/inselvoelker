@@ -71,6 +71,15 @@ var goal := "frei"
 ## alle dasselbe und die leichten Wirkungen (Nacht, Regen, Nebel) sind für alle gleich.
 var sky0 := 0.0
 var wx0 := 0.0
+## Wetter je Partie (Mattis 26.12.2026: „das Wetter ist jedes Mal gleich“): Die Folge aus dorf.json (sky.weather) wird
+## aus dem Seed der Partie gemischt, ihre Längen und Stärken leicht verändert. Alle Rechner leiten dieselbe Folge ab
+## (nur aus dem Seed, ohne eigenen Zufall). Ältere Stände ohne „wxs“ behalten die feste Folge.
+var wx_seeded := true
+## Spielraum der Änderung je Abschnitt (Richtwerte): Länge ×(1 ± WX_LEN_JITTER), Stärke ± WX_STRENGTH_JITTER.
+const WX_LEN_JITTER := 0.3
+const WX_STRENGTH_JITTER := 0.15
+var _wx_plan: Array = []
+var _wx_key := ""
 var goal_n := 0
 var winner := -1
 ## Nebel: je Spieler ein Raster (FOG_CELL Meter) mit 1 = erkundet. Was einmal gesehen ist, bleibt offen.
@@ -177,7 +186,8 @@ func setup(config: Dictionary, people_ids: Array, world_seed: int, wild_level :=
 	_place_camps()
 	_set_goal(goal_name, goal_value)
 	sky0 = _sky_seconds_of(float(cfg.get("sky", {}).get("start_hour", 9.0)))
-	wx0 = 0.0
+	wx_seeded = true
+	wx0 = _wx_start()
 	_reset_fog()
 	for p in n:
 		var s: Vector2 = players[p].start
@@ -2173,9 +2183,46 @@ func is_night() -> bool:
 	return h < float(_sky().get("dawn", 6.0)) or h >= float(_sky().get("dusk", 21.0))
 
 
+## Wetterfolge dieser Partie: [[Art, Stärke, Sekunden], …]. Der erste Abschnitt bleibt der aus dorf.json (die Partie
+## beginnt bei gutem Wetter); die übrigen werden gemischt.
+func weather_plan() -> Array:
+	var base: Array = _sky().get("weather", [])
+	var key := "%d:%s:%d" % [seed_value, wx_seeded, base.size()]
+	if key == _wx_key:
+		return _wx_plan
+	_wx_key = key
+	_wx_plan = []
+	for w in base:
+		_wx_plan.append([str(w[0]), float(w[1]), float(w[2])])
+	if not wx_seeded or _wx_plan.size() < 2:
+		return _wx_plan
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("wetter:%d" % seed_value)
+	for i in range(_wx_plan.size() - 1, 1, -1):
+		var j := rng.randi_range(1, i)
+		var tmp = _wx_plan[i]
+		_wx_plan[i] = _wx_plan[j]
+		_wx_plan[j] = tmp
+	for w in _wx_plan:
+		w[2] = roundf(float(w[2]) * rng.randf_range(1.0 - WX_LEN_JITTER, 1.0 + WX_LEN_JITTER))
+		if str(w[0]) != "klar":
+			w[1] = snappedf(clampf(float(w[1]) + rng.randf_range(-WX_STRENGTH_JITTER, WX_STRENGTH_JITTER), 0.2, 1.0), 0.01)
+	return _wx_plan
+
+
+## Wo die Partie in der Folge beginnt: irgendwo in der ersten Hälfte des ersten (klaren) Abschnitts.
+func _wx_start() -> float:
+	var plan := weather_plan()
+	if plan.is_empty() or not wx_seeded:
+		return 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("wetterstart:%d" % seed_value)
+	return roundf(rng.randf_range(0.0, float(plan[0][2]) * 0.5))
+
+
 ## Wetter jetzt: [Art, Stärke, Sekunden bis zum Wechsel, Nummer in der Folge].
 func weather_now() -> Array:
-	var list: Array = _sky().get("weather", [])
+	var list: Array = weather_plan()
 	if list.is_empty():
 		return ["klar", 1.0, 1e9, 0]
 	var total := 0.0
@@ -2191,14 +2238,14 @@ func weather_now() -> Array:
 
 
 func weather_art() -> String:
-	if _sky().get("weather", []).is_empty():
+	if weather_plan().is_empty():
 		return "klar"
 	return str(weather_now()[0])
 
 
 ## Wetter stellen: Abschnitt k der Folge, noch left Sekunden.
 func set_weather(k: int, left: float) -> void:
-	var list: Array = _sky().get("weather", [])
+	var list: Array = weather_plan()
 	if list.is_empty():
 		return
 	k = posmod(k, list.size())
@@ -2980,7 +3027,7 @@ func checksum() -> int:
 	for b in buildings:
 		a.append_array([int(b.id), str(b.type).hash(), int(b.p), roundi(float(b.x) * 1000.0), roundi(float(b.z) * 1000.0),
 			int(b.done), int(b.work), int(b.queue), int(b.train), level(b), int(b.get("hp", 0))])
-	a.append_array([fight.hash(), wild.hash(), goal.hash(), goal_n, winner, roundi(sky0 * 1000.0), roundi(wx0 * 1000.0)])
+	a.append_array([fight.hash(), wild.hash(), goal.hash(), goal_n, winner, roundi(sky0 * 1000.0), roundi(wx0 * 1000.0), int(wx_seeded)])
 	for c in camps:
 		a.append_array([int(c.men), int(c.hp), int(c.next), int(c.raids), int(c.gone), int(c.pt), roundi(float(c.px) * 1000.0),
 			roundi(float(c.pz) * 1000.0), int(c.pb), int(c.pr), int(c.pn), int(c.get("pm", 0)), int(c.get("php", 0))])
@@ -3002,7 +3049,7 @@ func to_dict() -> Dictionary:
 		ways.append([c.x, c.y, str(paths[c].art), int(paths[c].p)])
 	return {"v": 1, "seed": seed_value, "tick": tick, "phase": phase, "players": ps, "patches": patches.duplicate(true), "nodes": nodes.duplicate(true),
 		"buildings": buildings.duplicate(true), "islanders": islanders.duplicate(true), "next_b": _next_b, "next_i": _next_i,
-		"decor": decor.duplicate(true), "paths": ways, "next_d": _next_d, "wild": wild, "fight": fight, "goal": goal, "goal_n": goal_n, "winner": winner, "sky0": sky0, "wx0": wx0, "camps": camps.duplicate(true), "seen": _fog_out()}
+		"decor": decor.duplicate(true), "paths": ways, "next_d": _next_d, "wild": wild, "fight": fight, "goal": goal, "goal_n": goal_n, "winner": winner, "sky0": sky0, "wx0": wx0, "wxs": wx_seeded, "camps": camps.duplicate(true), "seen": _fog_out()}
 
 
 ## Baut eine Partie aus einem Stand (Spielstand, Anfangsstand für Gäste). false, wenn der Stand nicht passt.
@@ -3142,6 +3189,7 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 		return false
 	sky0 = float(d.get("sky0", _sky_seconds_of(float(_sky().get("start_hour", 9.0)))))
 	wx0 = float(d.get("wx0", 0.0))
+	wx_seeded = bool(d.get("wxs", false))
 	if is_nan(sky0) or is_inf(sky0) or is_nan(wx0) or is_inf(wx0):
 		return false
 	winner = int(d.get("winner", -1))

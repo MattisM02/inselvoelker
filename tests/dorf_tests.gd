@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_weather_seed", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1156,15 +1156,16 @@ func _test_sky() -> void:
 	check(float(g.work_ticks(0, tree)) <= day_ticks * 1.3, "aber nur ein wenig")
 	_run(g, float(_cfg.sky.night_seconds) + 1.0)
 	check(not g.is_night(), "nach der Nacht kommt der Morgen")
-	# Wetter: feste Folge, Regen bremst, Nebel kürzt die Sicht.
+	# Wetter: Folge der Partie, Regen bremst, Nebel kürzt die Sicht.
 	var w0: Array = g.weather_now()
 	eq(w0.size(), 4, "Art, Stärke, Rest, Nummer")
 	var rain := -1
 	var mist := -1
-	for k in (_cfg.sky.weather as Array).size():
-		if str(_cfg.sky.weather[k][0]) == "regen":
+	var plan: Array = g.weather_plan()
+	for k in plan.size():
+		if str(plan[k][0]) == "regen":
 			rain = k
-		if str(_cfg.sky.weather[k][0]) == "nebel":
+		if str(plan[k][0]) == "nebel":
 			mist = k
 	g.set_weather(0, 50.0)
 	eq(int(g.weather_now()[3]), 0, "Wetter stellen")
@@ -2308,3 +2309,58 @@ func _test_regrow() -> void:
 	eq(int(g.cfg.nodes.tree.amount), 7, "Baum: 7 Holz")
 	eq(int(g.cfg.nodes.schaf.amount), 16, "Schaf: 16 Wolle")
 	eq(g.cfg.buildings.huette.cost, {"wood": 9, "brick": 5}, "Hütte kostet weiter 9 Holz, 5 Lehm")
+
+
+## Wetter je Partie (Mattis 26.12.2026): Die Folge kommt aus dem Seed: anderer Seed, anderes Wetter; gleicher Seed, gleiches
+## Wetter; im Stand und in der Prüfsumme; ältere Stände ohne „wxs“ behalten die feste Folge.
+func _test_weather_seed() -> void:
+	var a := _wild(1, "aus", 3)
+	var b := _wild(1, "aus", 3)
+	var c := _wild(1, "aus", 4)
+	eq(a.weather_plan(), b.weather_plan(), "gleicher Seed: gleiche Folge")
+	eq(a.wx0, b.wx0, "gleicher Beginn")
+	eq(a.checksum(), b.checksum(), "gleiche Prüfsumme")
+	var differ := 0
+	for sd in [4, 5, 6, 7, 8, 9]:
+		var o := _wild(1, "aus", sd)
+		if JSON.stringify(o.weather_plan()) != JSON.stringify(a.weather_plan()):
+			differ += 1
+	check(differ >= 5, "andere Seeds: anderes Wetter (%d von 6)" % differ)
+	eq(str(a.weather_plan()[0][0]), "klar", "jede Partie beginnt bei klarem Himmel")
+	eq(a.weather_now()[0], "klar", "beim Start klar")
+	var base: Array = _cfg.sky.weather
+	eq(a.weather_plan().size(), base.size(), "alle Abschnitte bleiben")
+	var arts_a: Array = a.weather_plan().map(func(w): return str(w[0]))
+	var arts_b: Array = base.map(func(w): return str(w[0]))
+	arts_a.sort()
+	arts_b.sort()
+	eq(arts_a, arts_b, "dieselben Wetterarten, nur gemischt")
+	for w in a.weather_plan():
+		check(float(w[2]) >= float(base.map(func(x): return float(x[2])).min()) * (1.0 - DGame.WX_LEN_JITTER) - 1.0, "Länge im Rahmen")
+		check(float(w[1]) >= 0.2 and float(w[1]) <= 1.0, "Stärke im Rahmen")
+	# Über eine ganze Folge: beide gleich, Schritt für Schritt.
+	var seq_a: Array = []
+	var seq_b: Array = []
+	for k in 40:
+		for t in 300:
+			a.step()
+			b.step()
+		seq_a.append(a.weather_now()[0])
+		seq_b.append(b.weather_now()[0])
+	eq(seq_a, seq_b, "gleicher Seed: Wetter Schritt für Schritt gleich")
+	eq(a.checksum(), b.checksum(), "und gleiche Prüfsumme")
+	check(seq_a.has("regen") or seq_a.has("nebel") or seq_a.has("wolkig"), "das Wetter wechselt")
+	# Stand.
+	var back := DGame.new()
+	check(back.from_dict(_cfg, JSON.parse_string(JSON.stringify(a.to_dict()))), "Stand lädt")
+	eq(back.weather_now(), a.weather_now(), "gleiches Wetter nach dem Laden")
+	eq(back.checksum(), a.checksum(), "gleiche Prüfsumme nach dem Laden")
+	var old := a.to_dict()
+	old.erase("wxs")
+	var ob := DGame.new()
+	check(ob.from_dict(_cfg, JSON.parse_string(JSON.stringify(old))), "älterer Stand lädt")
+	eq(ob.weather_plan(), base.map(func(w): return [str(w[0]), float(w[1]), float(w[2])]), "älterer Stand: feste Folge wie bisher")
+	# set_weather wirkt auf die Folge der Partie.
+	c.set_weather(2, 10.0)
+	eq(c.weather_now()[3], 2, "Wetter stellen trifft den Abschnitt")
+	eq(c.weather_now()[0], c.weather_plan()[2][0], "mit der Art dieser Partie")
