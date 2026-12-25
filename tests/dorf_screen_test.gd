@@ -1302,6 +1302,23 @@ func _touch_play() -> void:
 	scr._aim()
 	check(scr._ghost_at.distance_to(moved) > 0.05, "erneut greifen und verschieben geht beliebig oft")
 	eq(g.buildings.size(), before, "wieder nichts gebaut")
+	# Ziehen weit weg vom Bauteil (unten im Bild): Das Bauteil wandert um denselben Weg, die Kamera steht.
+	await get_tree().create_timer(0.45).timeout
+	var cam0: Vector2 = scr.world.view_kam(0).at
+	var g0: Vector2 = scr.world.screen_of(scr._ghost_at, 0.0)
+	var far := Vector2(scr.hud.size.x * 0.8, scr.hud.size.y * 0.75)
+	if far.distance_to(g0) < 200.0:
+		far = Vector2(scr.hud.size.x * 0.2, scr.hud.size.y * 0.75)
+	var d := Vector2(-60, -30)
+	_finger(far, true)
+	for k in 6:
+		_finger_drag(far + d * (k / 6.0), far + d * ((k + 1) / 6.0))
+	_finger(far + d, false)
+	scr._aim()
+	var g1: Vector2 = scr.world.screen_of(scr._ghost_at, 0.0)
+	check(g1.distance_to(g0 + d) < 12.0, "Ziehen irgendwo schiebt das Bauteil um denselben Weg (%s → %s)" % [str(g0), str(g1)])
+	check(scr.world.view_kam(0).at.distance_to(cam0) < 0.05, "die Kamera bleibt dabei stehen")
+	eq(g.buildings.size(), before, "Loslassen baut nicht")
 	# Ungültiger Platz (Baum): Häkchen gesperrt.
 	var bad := Vector2(tree.x, tree.z)
 	look_at(bad)
