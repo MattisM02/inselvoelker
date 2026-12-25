@@ -1,6 +1,7 @@
 extends Control
 ## Hintergrund für Hauptmenü und Lobby: die echte Insel (BoardView) mit Siedlungen im Wasser, langsam
-## umkreist, davor ein Kartenrahmen aus zwei Goldlinien. Bleibt zwischen Menü und Lobby bestehen (kein Neuaufbau).
+## umkreist (die Kamera atmet dabei kaum merklich), davor ein Kartenrahmen aus zwei Goldlinien. Beim Start blendet
+## das Bild aus der Tinte auf. Bleibt zwischen Menü und Lobby bestehen (kein Neuaufbau).
 ## Zwei Ansichten (set_soft): im Hauptmenü scharf und rechts neben dem Menü, hinter großen Tafeln und der
 ## Lobby unscharf, abgedunkelt und mittig.
 ##
@@ -24,12 +25,22 @@ const SOFT_SHADE := 0.35
 const SHARP_SIDE_SHADE := 1.0
 ## Wechsel zwischen scharf und weich (Sekunden).
 const FOCUS_TIME := UITheme.T_SLOW
-## So weit rechts der Bildmitte steht die Insel neben dem Menü (Anteil der halben Bildbreite).
-const SHARP_SHIFT := 0.4
+## So breit ist die Menüspalte samt Luft (Pixel bei 720 Zeilen): rechts davon steht die Insel, mittig im freien Teil.
+## Bei 16:9 liegt sie damit 0,4 der halben Bildbreite rechts der Mitte; auf schmalen Bildern (4:3, iPad) rückt sie
+## weniger weit und die Kamera geht zurück, bis die ganze Insel neben das Menü passt.
+const MENU_SPAN := 512.0
+## Anteil des freien Teils, den die Insel in der Breite höchstens füllt.
+const SHARP_FILL := 1.3
 ## Scharf etwas weiter weg, damit die ganze Insel neben das Menü passt.
 const SHARP_DIST := 1.1
 ## Eine Umrundung in so vielen Sekunden.
 const ORBIT_SECONDS := 120.0
+## Die Kamera atmet: Sie rückt in dieser Zeit (Sekunden) um diesen Anteil näher und wieder weg. So ruhig, dass
+## man es nicht als Fahrt liest – das Bild steht nur nie ganz still.
+const BREATH_SECONDS := 46.0
+const BREATH_DEPTH := 0.02
+## Beim Start blendet die Insel aus der Tinte auf (Sekunden); mit „Bewegung reduzieren“ steht sie sofort da.
+const OPEN_TIME := UITheme.T_SLOW
 ## Neigung der Menükamera über dem Horizont (Grad).
 const TILT_DEG := 38.0
 const FOV := 40.0
@@ -51,6 +62,10 @@ var _view: Node3D
 var _camera: Camera3D
 var _image: TextureRect
 var _frame: Control
+## Schleier in Tinte über dem Bild, der beim Start aufzieht (unter dem Kartenrahmen).
+var _veil: ColorRect
+var _open := 0.0
+var _breath := 0.0
 var _angle := 0.6
 var _center := Vector3.ZERO
 var _radius := 6.0
@@ -88,6 +103,11 @@ func _ready() -> void:
 	mat.set_shader_parameter("side_color", UITheme.HOLLOW)
 	_image.material = mat
 	add_child(_image)
+	_veil = ColorRect.new()
+	_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_veil.color = UITheme.INK_BAND
+	add_child(_veil)
 	_frame = Control.new()
 	_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -200,22 +220,31 @@ func _process(delta: float) -> void:
 	if _soft != _soft_goal:
 		_soft = move_toward(_soft, _soft_goal, delta / FOCUS_TIME)
 		_apply_soft()
+	if _open < 1.0:
+		_open = 1.0 if still else minf(1.0, _open + delta / OPEN_TIME)
+		_veil.color.a = 1.0 - smoothstep(0.0, 1.0, _open)
+		_veil.visible = _open < 1.0
 	if _camera == null or still:
 		return
 	_angle = fmod(_angle + TAU * delta / ORBIT_SECONDS, TAU)
+	_breath = fmod(_breath + TAU * delta / BREATH_SECONDS, TAU)
 	_place_camera()
 
 
 func _place_camera() -> void:
 	var k := smoothstep(0.0, 1.0, _soft)
-	var dist := _radius / tan(deg_to_rad(FOV) * 0.5) * 0.78 * lerpf(SHARP_DIST, 1.0, k)
+	var aspect := size.x / size.y if size.x > 0 and size.y > 0 else 16.0 / 9.0
+	var half := tan(deg_to_rad(FOV) * 0.5)
+	# Freier Teil rechts der Menüspalte (Anteil der Bildbreite) und der Abstand, bei dem die Insel hineinpasst.
+	var free := clampf(1.0 - MENU_SPAN / (720.0 * aspect), 0.3, 1.0)
+	var sharp := maxf(_radius / half * 0.78 * SHARP_DIST, _radius / (half * aspect * free * SHARP_FILL))
+	var dist := lerpf(sharp, _radius / half * 0.78, k) * (1.0 + BREATH_DEPTH * sin(_breath))
 	var tilt := deg_to_rad(TILT_DEG)
 	var off := Vector3(sin(_angle) * cos(tilt), sin(tilt), cos(_angle) * cos(tilt)) * dist
 	_camera.position = _center + off
 	_camera.look_at(_center + Vector3(0, -_radius * 0.12, 0), Vector3.UP)
 	# Scharf: Insel nach rechts neben das Menü rücken.
-	var aspect := size.x / size.y if size.x > 0 and size.y > 0 else 16.0 / 9.0
-	_camera.h_offset = -SHARP_SHIFT * (1.0 - k) * dist * tan(deg_to_rad(FOV) * 0.5) * aspect
+	_camera.h_offset = -(1.0 - free) * (1.0 - k) * dist * half * aspect
 
 
 ## Kartenrahmen ums Bild (Kartentisch): zwei feine Goldlinien, außen Goldschatten, innen Altgold, an den

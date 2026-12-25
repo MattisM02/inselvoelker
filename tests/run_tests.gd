@@ -7947,7 +7947,7 @@ func test_menu_release() -> void:
 	var rel: Array = ids.call()
 	for gone in ["continue", "quick", "duo", "credits", "play"]:
 		check(not (gone in rel), "Hauptmenü ohne „%s“" % gone)
-	eq(rel.filter(func(i): return i != "load"), ["new", "online", "tutorial", "aufbau", "options", "quit"], "Hauptmenü: Neues Spiel, Online spielen, (Spiel laden,) Anleitung, Aufbau (Vorschau), Optionen | Spiel beenden")
+	eq(rel.filter(func(i): return i != "load"), ["new", "online", "tutorial", "options", "quit"], "Hauptmenü: Neues Spiel, Online spielen, (Spiel laden,) Anleitung, Optionen | Spiel beenden (Aufbau ist die dritte Modus-Karte)")
 
 
 ## Browser (Web-Export): kein „Spiel beenden“, Optionen ohne Auflösung/VSync, Fenster/Vollbild, Hochformat.

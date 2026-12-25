@@ -2117,22 +2117,33 @@ func test_new_game_flow() -> void:
 	if not check(await wait_screen("menu"), "Hauptmenü erreicht (Neues Spiel)"):
 		return
 	var menu = _main.get("_menu_layer").get_child(0)
-	eq(menu._items.map(func(it): return it.id), ["new", "tutorial", "aufbau", "test", "options", "quit"], "Einträge ohne Spielstände (mit --dev)")
+	eq(menu._items.map(func(it): return it.id), ["new", "tutorial", "test", "options", "quit"], "Einträge ohne Spielstände (mit --dev)")
 	eq(menu._buttons[menu._index].id, "new", "Fokus auf Neues Spiel")
 	# Esc in einer Tafel = Zurück.
+	# Neues Spiel öffnet zuerst die Modus-Karten (Klassisch, Archipel, Aufbau), dann die Tafel.
 	press(&"accept")
-	eq(menu.page, "new", "Neues Spiel öffnet die Tafel")
+	eq(menu.page, "mode", "Neues Spiel öffnet die Modus-Karten")
+	eq(menu._widget.current(), "classic", "vorgewählt: Klassisch")
+	press(&"right")
+	press(&"right")
+	eq(menu._widget.current(), "aufbau", "dritte Karte: Aufbau, auch ohne --dev")
+	press(&"right")
+	eq(menu._widget.current(), "classic", "Rechts im Kreis: Klassisch")
+	press(&"accept")
+	eq(menu.page, "new", "die Karte öffnet die Tafel")
 	InputRouter.last_key = KEY_ESCAPE
 	press(&"back")
+	eq(menu.page, "mode", "Esc in der Tafel: zurück zu den Karten")
+	press(&"back")
 	InputRouter.last_key = KEY_NONE
-	eq(menu.page, "main", "Esc schließt die Tafel")
+	eq(menu.page, "main", "Esc schließt die Karten")
 	eq(menu._buttons[menu._index].id, "new", "zurück auf Neues Spiel")
 	# Untere Zeile: Optionen | Spiel beenden, Links/Rechts wechselt.
 	press(&"up")
 	eq(menu._buttons[menu._index].id, "options", "Hoch von oben: untere Zeile (Optionen)")
 	press(&"right")
 	eq(menu._buttons[menu._index].id, "quit", "Rechts: Spiel beenden")
-	check(menu._buttons[4].get_parent() == menu._buttons[5].get_parent(), "Optionen und Spiel beenden in einer Zeile")
+	check(menu._buttons[3].get_parent() == menu._buttons[4].get_parent(), "Optionen und Spiel beenden in einer Zeile")
 	press(&"right")
 	eq(menu._buttons[menu._index].id, "options", "Rechts im Kreis: Optionen")
 	press(&"left")
@@ -2184,6 +2195,7 @@ func test_new_game_flow() -> void:
 	# Neues Spiel: 1 Controller, 2 Spieler.
 	press(&"down")
 	eq(menu._buttons[menu._index].id, "new", "Runter aus der unteren Zeile im Kreis: Neues Spiel")
+	press(&"accept")
 	press(&"accept")
 	var t = menu._widget
 	eq(t.values, {"controllers": 1, "players": 1, "board": "standard", "win": 10}, "Vorbelegung ohne Controller: 1 Gerät, 1 Spieler, Brett Normal, 10 Siegpunkte")
@@ -2366,7 +2378,7 @@ func test_first_start() -> void:
 			press(&"down")
 		press(&"back" if answer == "back" else &"accept")
 		eq(asked.size(), 1 if answer == "tutorial" else 0, "Anleitung startet nur auf Wunsch")
-		eq(menu.page, "new" if answer == "new" else "main", "Seite nach der Antwort (%s)" % answer)
+		eq(menu.page, "mode" if answer == "new" else "main", "Seite nach der Antwort (%s)" % answer)
 		menu.queue_free()
 		await frames(2)
 		check(Settings.load_settings(path).welcomed, "Antwort gespeichert (%s)" % answer)

@@ -48,9 +48,13 @@ func _run() -> void:
 	await _shot("02_willkommen")
 	_menu()._show_main()
 	await _frames(10)
-	for p in [["new", "03_neues_spiel"], ["online", "04_online"], ["options", "06_optionen"], ["quit", "07_beenden"]]:
-		_menu()._on_main_choice(p[0])
-		await _frames(20)
+	# „Neues Spiel“ öffnet die Modus-Karten; die Tafel dahinter eigens.
+	for p in [["new", "03_modus"], ["setup", "03_neues_spiel"], ["online", "04_online"], ["options", "06_optionen"], ["quit", "07_beenden"]]:
+		if p[0] == "setup":
+			_menu()._show_new()
+		else:
+			_menu()._on_main_choice(p[0])
+		await _frames(40 if p[0] in ["new", "setup"] else 20)
 		await _shot(p[1])
 		_menu()._show_main()
 		await _frames(10)

@@ -285,6 +285,9 @@ func _menu_new_game(devices: Array, mode: String) -> bool:
 				press(dev, &"accept")
 			else:
 				press(dev, &"down")
+		elif menu.page == "mode":
+			# Modus-Karten: jede außer „Aufbau“ führt zur Tafel (den Modus stellt die Tafel unten ein).
+			press(dev, &"left" if str(menu._widget.current()) == "aufbau" else &"accept")
 		elif menu.page == "main":
 			if str(menu._items[menu._index].id) == "new":
 				press(dev, &"accept")

@@ -739,15 +739,20 @@ func _menu_start(main) -> Node:
 	eq(main.screen(), "menu", "Hauptmenü erreicht")
 	var menu = main.get("_menu_layer").get_child(0)
 	for i in 8:
-		if menu._buttons[menu._index].id == "aufbau":
+		if menu._buttons[menu._index].id == "new":
 			break
 		press(&"down")
-	eq(menu._buttons[menu._index].id, "aufbau", "Eintrag erreichbar")
+	eq(menu._buttons[menu._index].id, "new", "Neues Spiel erreichbar")
 	var before = main.get("_game")
+	# Neues Spiel → Modus-Karten → dritte Karte „Aufbau (Vorschau)“.
+	press(&"accept")
+	await frames(2)
+	eq(menu.page, "mode", "Neues Spiel öffnet die Modus-Karten")
+	menu._widget.select("aufbau")
 	press(&"accept")
 	await frames(2)
 	# Die Tafel „Aufbau“: vorgewählt ist „Dorf fortsetzen“ (wenn eines da ist), sonst „Neues Dorf gründen“.
-	eq(menu.page, "dorf", "der Eintrag öffnet die Aufbau-Tafel")
+	eq(menu.page, "dorf", "die Karte öffnet die Aufbau-Tafel")
 	var panel = menu._widget
 	eq(panel.current_row(), "resume" if panel.can_resume else "start", "vorgewählt: fortsetzen oder gründen")
 	press(&"accept")
@@ -759,12 +764,12 @@ func _menu_start(main) -> Node:
 	return main.get("_game")
 
 
-## Hauptmenü: „Aufbau (Vorschau)“ steht immer da; der Eintrag startet das Dorf, die Pause führt zurück.
+## Hauptmenü: „Aufbau (Vorschau)“ steht immer als Karte hinter „Neues Spiel“; der Eintrag startet das Dorf, die Pause führt zurück.
 func _menu() -> void:
 	var MainMenu = load("res://scripts/ui/main_menu.gd")
 	MainMenu.force_dev = false
 	MainMenu.force_release = true
-	check(MainMenu.items().any(func(it): return it.id == "aufbau"), "auch ohne --dev steht „Aufbau (Vorschau)“ im Menü")
+	check(load("res://scripts/ui/mode_cards.gd").CARDS.any(func(c): return c.id == "aufbau"), "auch ohne --dev steht „Aufbau (Vorschau)“ als Karte hinter „Neues Spiel“")
 	MainMenu.force_release = false
 	MainMenu.force_dev = true
 	var main = load("res://scenes/main.tscn").instantiate()

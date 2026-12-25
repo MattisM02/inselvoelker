@@ -57,6 +57,10 @@ func _run() -> void:
 	await click(center(menu._buttons[ids.find("new")]))
 	await frames(40)
 	_mark("new")
+	if menu.page == "mode":
+		# Modus-Karten: die erste Karte (Klassisch) anklicken.
+		await click(center(menu._widget._cards[0]))
+		await frames(40)
 	if menu.page == "new":
 		var page = menu._widget
 		await click(center(page._list.get_child(page.rows.find("start"))))

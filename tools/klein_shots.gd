@@ -28,7 +28,7 @@ func _run() -> void:
 	load("res://tools/shot_size.gd").apply(get_window(), size)
 	await _frames(45)
 	var menu = _main.get("_menu_layer").get_child(0)
-	menu._on_main_choice("new")
+	menu._show_new()
 	await _frames(30)
 	var t = menu._widget
 	while t.current_row() != "board":

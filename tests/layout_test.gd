@@ -148,9 +148,19 @@ func test_main_menu() -> void:
 	menu._index = MainMenu.items().map(func(it): return it.id).find("new")
 	press(&"accept")
 	await frames(10)
+	# Modus-Karten: Fokus und Maus ändern nur Rahmen und Helligkeit, keine Karte rückt.
+	if check(menu.page == "mode", "Modus-Karten offen"):
+		await cycle(menu, [&"right", &"right", &"left", &"right", &"right"], "Modus-Karten")
+		await hover_all(menu, menu._widget._cards, "Modus-Karten")
+		menu._widget.select("classic")
+		press(&"accept")
+		await frames(10)
 	if check(menu.page == "new", "Neues-Spiel-Tafel offen"):
 		await cycle(menu, [&"up", &"right", &"right", &"right", &"up", &"right", &"right", &"left", &"down", &"right", &"down"], "Neues Spiel")
 		await hover_all(menu, menu._widget._list.get_children(), "Neues Spiel")
+		press(&"back")
+		await frames(10)
+	if menu.page == "mode":
 		press(&"back")
 		await frames(10)
 	# Optionen: Werte ändern (Text wechselt) und Zeilen wechseln.
