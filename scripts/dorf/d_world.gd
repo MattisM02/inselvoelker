@@ -41,7 +41,9 @@ const Held = preload("res://scripts/aufbau/inhalt/helden/held.gd")
 const FigNetz = preload("res://scripts/aufbau/inhalt/figuren/fig_netz.gd")
 const FigPosen = preload("res://scripts/aufbau/inhalt/figuren/fig_posen.gd")
 const CHIPS := {"tree": Color("#c9a877"), "rock": Color("#b9b6ae"), "clay": Color("#c58a70"), "grain": Color("#e3c87a"), "schaf": Color("#f1ead6")}
-const BIRDS := 7
+## Vögel über dem Dorf je Art: hoch kreisende Milane, ein Krähentrupp in Achten, flinke Schwalben über den Wiesen.
+const BIRD_FLOCKS := {"milan": 2, "kraehe": 6, "schwalbe": 8}
+const BIRD_SCALE := {"milan": 1.7, "kraehe": 0.95, "schwalbe": 0.7}
 const Wetter = preload("res://scripts/aufbau/inhalt/wetter/wetter.gd")
 const Look = preload("res://scripts/dorf/look.gd")
 var look: Node
@@ -56,6 +58,7 @@ const PATH_CELL := 4.0
 ## Wild in Wald und Fels, Kleintiere auf Wiese, Korn und Heide, Hoftiere am Acker: Tier-Bibliothek
 ## (scripts/aufbau/inhalt/tiere). Die Tiere leben von selbst und weichen den Insulanern.
 const TierLeben = preload("res://scripts/aufbau/inhalt/tiere/tier_leben.gd")
+const TierArt = preload("res://scripts/aufbau/inhalt/tiere/tier_art.gd")
 const WILD_SPOTS := 9
 var leben
 var _farm := {}
@@ -98,7 +101,8 @@ var _banners: Array = []
 var _stage := {}
 var _shaken := {}
 var _sheep: Array = []
-var _birds: MultiMesh
+## Art → MultiMesh; je Vogel eine Bahn {kind, k, …}.
+var _birds := {}
 var _bird_paths: Array = []
 var _puff_mat: StandardMaterial3D
 var _puff_mesh: SphereMesh
@@ -1186,36 +1190,102 @@ func _graze() -> void:
 		_node_set(int(nd.id), int(_stage[int(nd.id)]), xf)
 
 
-## Vögel kreisen über dem Land (nur Ansicht).
+## Vögel über dem Land (nur Ansicht, fester Zufall aus dem Startwert): Milane kreisen hoch und gleiten, Krähen fliegen
+## als Trupp Achten, Schwalben jagen tief und flink in Schleifen über den Wiesen. Je Art Größe, Flügelschlag und Bahn.
 func _build_birds() -> void:
 	var sh := Shader.new()
 	sh.code = DMesh.BIRD_SHADER
 	var mat := ShaderMaterial.new()
 	mat.shader = sh
-	_birds = _mm(DMesh.bird(), BIRDS, false, true, mat)
-	(_birds.get_meta("node") as MultiMeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var rng := RandomNumberGenerator.new()
 	rng.seed = game.seed_value + 911
-	for k in BIRDS:
-		# Zwei kleine Schwärme: je ein Kreis, die Vögel darin leicht versetzt.
-		var flock := k % 2
-		var c := Vector2.from_angle(flock * 2.4 + 0.8) * game.play_r * 0.45
-		_bird_paths.append({"c": c, "r": 14.0 + rng.randf() * 9.0, "h": 15.0 + rng.randf() * 5.0,
-			"w": (0.16 + rng.randf() * 0.05) * (1.0 if flock == 0 else -1.0), "o": rng.randf() * 1.3 + flock * 2.0})
-		_birds.set_instance_custom_data(k, Color(rng.randf() * TAU, 0, 0, 0))
+	for kind in BIRD_FLOCKS:
+		var n := int(BIRD_FLOCKS[kind])
+		# Mit Instanzfarbe (weiß): Im GLES3-Pfad (Web, iPad) wird die Vertexfarbe damit malgenommen, ohne sie wäre sie 0.
+		var mm := _mm(DMesh.bird(str(kind)), n, true, true, mat)
+		for k in n:
+			mm.set_instance_color(k, Color.WHITE)
+		(mm.get_meta("node") as MultiMeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_birds[kind] = mm
+		for k in n:
+			var path := {"kind": kind, "k": k}
+			match str(kind):
+				"milan":
+					# Zwei Milane, jeder auf seinem großen, langsam atmenden Kreis.
+					path.c = Vector2.from_angle(k * 2.7 + 0.5) * game.play_r * 0.35
+					path.r = 26.0 + rng.randf() * 10.0
+					path.h = 22.0 + rng.randf() * 5.0
+					path.w = (0.05 + rng.randf() * 0.02) * (1.0 if k == 0 else -1.0)
+					path.o = rng.randf() * TAU
+					mm.set_instance_custom_data(k, Color(rng.randf() * TAU, 0.35, 5.0, 0.85))
+				"kraehe":
+					# Ein Trupp: gemeinsame Acht, jeder Vogel leicht versetzt hinter dem vorigen.
+					path.c = Vector2.from_angle(1.9) * game.play_r * 0.3
+					path.r = 24.0
+					path.h = 13.0 + rng.randf() * 2.5
+					path.w = 0.1
+					path.o = -k * 0.07 + rng.randf() * 0.03
+					path.side = (rng.randf() - 0.5) * 3.0
+					mm.set_instance_custom_data(k, Color(rng.randf() * TAU, 0.8, 7.0 + rng.randf(), 0.15))
+				_:
+					# Schwalben: kleine Gruppen über den Dörfern (dort schaut man hin), tief und flink in Schleifen.
+					var home: Vector2 = game.players[(k / 4) % game.players.size()].start
+					path.c = home + Vector2.from_angle(k * 1.3) * 6.0
+					path.r = 9.0 + rng.randf() * 5.0
+					path.h = 5.0 + rng.randf() * 3.0
+					path.w = (0.45 + rng.randf() * 0.25) * (1.0 if k % 2 == 0 else -1.0)
+					path.o = rng.randf() * TAU
+					mm.set_instance_custom_data(k, Color(rng.randf() * TAU, 0.9, 13.0 + rng.randf() * 3.0, 0.4))
+			_bird_paths.append(path)
+
+
+## Ort eines Vogels zur Zeit t (Sekunden) auf seiner Bahn.
+func bird_at(path: Dictionary, t: float) -> Vector3:
+	var a := t * float(path.w) + float(path.o)
+	var c: Vector2 = path.c
+	match str(path.kind):
+		"milan":
+			var r := float(path.r) * (1.0 + 0.15 * sin(a * 0.5))
+			var p := c + Vector2(cos(a), sin(a)) * r
+			return Vector3(p.x, float(path.h) + sin(a * 0.7) * 1.5, p.y)
+		"kraehe":
+			var p := c + Vector2(sin(a), sin(a * 2.0) * 0.5) * float(path.r)
+			var d := Vector2(cos(a), cos(a * 2.0)).normalized()
+			p += Vector2(-d.y, d.x) * float(path.side)
+			return Vector3(p.x, float(path.h) + sin(a * 3.0) * 0.8, p.y)
+	var r2 := float(path.r)
+	var q := c + Vector2(cos(a) + 0.35 * cos(a * 3.0), sin(a) + 0.35 * sin(a * 2.0)) * r2
+	return Vector3(q.x, float(path.h) + sin(a * 1.7) * 1.4, q.y)
+
+
+## Alle sichtbaren Vögel (für Prüfungen).
+func bird_count() -> int:
+	var n := 0
+	for kind in _birds:
+		n += (_birds[kind] as MultiMesh).visible_instance_count
+	return n
 
 
 func _fly() -> void:
-	_birds.visible_instance_count = 0 if reduced else BIRDS
+	for kind in _birds:
+		(_birds[kind] as MultiMesh).visible_instance_count = 0 if reduced else int(BIRD_FLOCKS[kind])
 	if reduced:
 		return
-	for k in BIRDS:
-		var path: Dictionary = _bird_paths[k]
-		var a := _clock * float(path.w) + float(path.o)
-		var at: Vector2 = path.c + Vector2(cos(a), sin(a)) * float(path.r)
-		var dir := Vector2(-sin(a), cos(a)) * signf(float(path.w))
-		var basis := Basis.from_euler(Vector3(0, atan2(dir.x, dir.y), 0)) * Basis(Vector3.FORWARD, 0.25 * signf(float(path.w)))
-		_birds.set_instance_transform(k, Transform3D(basis, Vector3(at.x, float(path.h) + sin(a * 3.0) * 0.8, at.y)))
+	for path in _bird_paths:
+		var at := bird_at(path, _clock)
+		var ahead := bird_at(path, _clock + 0.25)
+		var behind := bird_at(path, _clock - 0.25)
+		var dir := Vector2(ahead.x - at.x, ahead.z - at.z)
+		var back := Vector2(at.x - behind.x, at.z - behind.z)
+		# In die Kurve legen: je enger die Kurve, desto schräger (Schwalben stark, Milane sanft).
+		var turn := 0.0
+		if dir.length() > 0.001 and back.length() > 0.001:
+			turn = back.normalized().angle_to(dir.normalized())
+		var yaw := atan2(dir.x, dir.y)
+		var pitch := clampf((ahead.y - at.y) * 0.6, -0.3, 0.3)
+		var basis := Basis.from_euler(Vector3(0, yaw, 0)) * Basis(Vector3.RIGHT, -pitch) * Basis(Vector3.FORWARD, clampf(turn * 3.0, -0.7, 0.7))
+		basis = basis.scaled(Vector3.ONE * float(BIRD_SCALE[path.kind]))
+		(_birds[path.kind] as MultiMesh).set_instance_transform(int(path.k), Transform3D(basis, at))
 
 
 ## Staubwolke (Bau fertig, Baum fällt) oder Rauchfahne (Schornstein): wenige weiche Low-Poly-Ballen.
@@ -1598,11 +1668,23 @@ func _build_animals() -> void:
 	leben.keim = absi(int(game.seed_value)) % 9973 + 1
 	leben.boden = func(x, z): return ground(x, z)
 	leben.begehbar = func(x, z): return _walkable(x, z)
+	# Auf dem Teich schwimmen Ente, Erpel und Gans.
+	leben.wasser = func(x, z): return game.in_pond(x, z, -0.6)
 	add_child(leben)
+	var lehm := 0
 	for pt in game.patches:
 		var kind := str(pt.kind)
+		var mid := Vector3(pt.x, 0.0, pt.z)
 		if kind in ["fels", "korn", "heide", "wiese"]:
-			leben.besiedle(kind, Vector3(pt.x, 0.0, pt.z), float(pt.r) * 0.8, 0.7)
+			leben.besiedle(kind, mid, float(pt.r) * 0.8, 0.7)
+		elif kind == "teich":
+			leben.besiedle("teich", mid, float(pt.r) + 2.5, 0.8)
+		elif kind == "lehm":
+			# Lehmgrube: je Grube zwei Arten der Bibliothek im Wechsel (Kaninchen, Wiesel, Krähe, Igel).
+			var arten: Array = TierArt.BIOM.get("lehm", [])
+			for j in mini(2, arten.size()):
+				leben.tier(str(arten[(lehm + j) % arten.size()]), mid + Vector3(j * 2.0 - 1.0, 0.0, 1.0), float(pt.r) * 0.8)
+			lehm += 2
 	# Wild im Wald: feste Stellen rund um die Lichtung, dort wo wirklich Wald steht.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4711
