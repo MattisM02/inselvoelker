@@ -36,6 +36,12 @@ extends StyleBox
 @export var focus := false
 ## Nur der Schein (gewählte Karte).
 @export var glow := false
+## Deckkraft des Scheins: gewählt kräftig, Maus darüber nur ein Hauch.
+@export var glow_alpha := 0.34
+## Prägung (Knöpfe, Plaketten; 0: flach): Licht von oben auf der Fläche, dunklerer Fuß, dazu eine helle Haarlinie
+## unter der Oberkante und eine dunkle über der Unterkante. Gedrückt kehrt sie sich um (Licht an der Unterkante).
+## Ändert weder Lage noch Größe.
+@export var emboss := 0.0
 @export var focus_color := Color("#ecd08f")
 ## Gedrückt: Schatten von oben nach innen.
 @export var pressed := false
@@ -46,6 +52,10 @@ extends StyleBox
 @export var anti_aliasing := true
 
 const _FOCUS_OUT := 4.0
+## Prägung: Abstand der Haarlinien von der Außenlinie, Deckkraft von Licht und Schatten bei emboss = 1.
+const _EMBOSS_INSET := 1.0
+const _EMBOSS_LIGHT := 0.3
+const _EMBOSS_DARK := 0.42
 const _DIAMOND := Vector2(4.7, 6.0)
 
 static var _paths := {}
@@ -125,10 +135,12 @@ func _draw(to_canvas_item: RID, rect: Rect2) -> void:
 	if focus or glow:
 		rs.canvas_item_add_nine_patch(ci, rect.grow(9.0), Rect2(0, 0, 48, 48), _glow_tex().get_rid(), Vector2(18, 18),
 			Vector2(18, 18), RenderingServer.NINE_PATCH_STRETCH, RenderingServer.NINE_PATCH_STRETCH, true,
-			Color(focus_color, 0.34))
+			Color(focus_color, glow_alpha))
 	var line := at * path(rect.size, corner, step, o)
 	if draw_center:
 		_fill(ci, rect, line)
+		if emboss > 0.0:
+			_emboss_lines(ci, rect)
 	if border_width > 0.0 and border_color.a > 0.0:
 		rs.canvas_item_add_polyline(ci, line, PackedColorArray([border_color]), border_width, true)
 	if inner_gap > 0.0 and minf(rect.size.x, rect.size.y) > inner_gap * 2.0 + corner * 2.0 + 2.0:
@@ -177,9 +189,40 @@ func _fill(ci: RID, rect: Rect2, line: PackedVector2Array) -> void:
 	if grain > 0.0:
 		rs.canvas_item_add_triangle_array(ci, idx, pts, _colors(Color(1, 1, 1, grain * bg_color.a), n + 1), uv_grain,
 			none_b, none_w, _grain_tex().get_rid())
+	if emboss > 0.0 and not pressed:
+		rs.canvas_item_add_triangle_array(ci, idx, pts, _colors(Color(1, 1, 1, emboss * bg_color.a), n + 1), uv, none_b,
+			none_w, _emboss_tex().get_rid())
 	if pressed:
 		rs.canvas_item_add_triangle_array(ci, idx, pts, _colors(Color(0, 0, 0, 0.45), n + 1), uv, none_b, none_w,
 			_press_tex().get_rid())
+
+
+## Haarlinien der Prägung auf den geraden Kanten oben und unten, gleich hinter der Außenlinie: oben Licht, unten
+## Schatten; gedrückt nur ein leises Licht an der Unterkante (die Fläche liegt tiefer).
+func _emboss_lines(ci: RID, rect: Rect2) -> void:
+	var inset := border_width + _EMBOSS_INSET
+	if minf(rect.size.x, rect.size.y) < inset * 2.0 + 8.0:
+		return
+	var p := path(rect.size, maxf(corner - _EMBOSS_INSET, 0.0), step, inset)
+	var n := p.size() - 1
+	var half := n >> 1
+	# Der Umriss beginnt am rechten Ende der Oberkante und läuft im Uhrzeigersinn; die Unterkante liegt in der Mitte.
+	var top_a := rect.position + p[n - 1]
+	var top_b := rect.position + p[0]
+	var bot_a := rect.position + p[half - 1]
+	var bot_b := rect.position + p[half]
+	if n == 4:
+		# Ohne Ecke ist der Umriss ein Rechteck ab links oben.
+		top_a = rect.position + p[0]
+		top_b = rect.position + p[1]
+		bot_a = rect.position + p[2]
+		bot_b = rect.position + p[3]
+	var rs := RenderingServer
+	if pressed:
+		rs.canvas_item_add_line(ci, bot_a, bot_b, Color(1, 1, 1, _EMBOSS_LIGHT * 0.5 * emboss), 1.0, true)
+		return
+	rs.canvas_item_add_line(ci, top_a, top_b, Color(1, 1, 1, _EMBOSS_LIGHT * emboss), 1.0, true)
+	rs.canvas_item_add_line(ci, bot_a, bot_b, Color(0, 0, 0, _EMBOSS_DARK * emboss), 1.0, true)
 
 
 static func _colors(c: Color, n: int) -> PackedColorArray:
@@ -222,6 +265,24 @@ static func _press_tex() -> Texture2D:
 			img.set_pixel(1, y, Color(1, 1, 1, a))
 		_tex["press"] = ImageTexture.create_from_image(img)
 	return _tex["press"]
+
+
+## Prägung: oben Licht (weiß, bis 46 % der Höhe auslaufend), unten Schatten (schwarz, ab 58 %).
+static func _emboss_tex() -> Texture2D:
+	if not _tex.has("emboss"):
+		var n := 64
+		var img := Image.create(2, n, false, Image.FORMAT_RGBA8)
+		for y in n:
+			var v := (y + 0.5) / n
+			var c := Color(1, 1, 1, 0.0)
+			if v < 0.46:
+				c = Color(1, 1, 1, 0.2 * pow(1.0 - v / 0.46, 1.6))
+			elif v > 0.58:
+				c = Color(0, 0, 0, 0.3 * pow((v - 0.58) / 0.42, 1.4))
+			img.set_pixel(0, y, c)
+			img.set_pixel(1, y, c)
+		_tex["emboss"] = ImageTexture.create_from_image(img)
+	return _tex["emboss"]
 
 
 ## Papierkorn: feine dunkle Körner und wenige große Flecken, nahtlos kachelbar.
