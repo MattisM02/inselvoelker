@@ -2100,7 +2100,7 @@ func _won_play() -> void:
 
 
 ## Gebäude wählen: Klick oder A auf ein eigenes Haus zeigt sein Profil (Name, Stufe, Zustand) mit festen Knöpfen;
-## Ausbauen, Einsatz und Abreißen (zweimal) wirken; B, Klick ins Leere oder ✕ wählt ab. Nichts verschiebt sich.
+## Ausbauen, Einsatz und Abreißen (zweimal) wirken; B, Zurück oder ✕ wählt ab, ins Leere nicht. Nichts verschiebt sich.
 func _profile() -> void:
 	await open(7)
 	var g: DGame = scr.game
@@ -2240,11 +2240,22 @@ func _profile() -> void:
 	await _tap(hud.prof_rect(1).get_center())
 	eq(g.workers_at("b", int(farm.id)), busy + 1, "Einsatz schickt einen Insulaner")
 	check(hud.finger_shown(DHud.FINGER_CMDS.find(&"back")), "Zurück-Knopf ist da")
-	look_at(g.players[0].start)
-	await _tap(scr.world.screen_of(g.players[0].start, 0.0))
-	eq(hud.sel, -1, "Tippen anderswohin wählt ab")
+	# Tippen ins Leere lässt die Karte stehen (Mattis 26.12.2026: man tippt oft daneben); Zurück schließt sie.
+	var empty := _empty_spot(Vector2(farm.x, farm.z))
+	if check(empty.x < INF, "leerer Boden neben dem Acker"):
+		await _tap(scr.world.screen_of(empty, 0.0))
+		eq(hud.sel, int(farm.id), "Tippen ins Leere lässt die Karte offen")
+	await _tap(hud.finger_rect(DHud.FINGER_CMDS.find(&"back")).get_center())
+	eq(hud.sel, -1, "Zurück schließt die Karte")
 	InputRouter.set_touch_mode(false)
 	await get_tree().create_timer(0.45).timeout
+	# Maus genauso: Klick ins Leere lässt die Karte stehen, ✕ schließt sie.
+	scr._select(int(farm.id))
+	if empty.x < INF:
+		click(scr.world.screen_of(empty, 0.0))
+		eq(hud.sel, int(farm.id), "Klick ins Leere lässt die Karte offen")
+	click(hud.prof_rect(DHud.PROF_CLOSE).get_center())
+	eq(hud.sel, -1, "✕ schließt die Karte")
 	eq(bar_rects(), rects, "Plätze der Leiste unverändert")
 
 
