@@ -81,6 +81,7 @@
   },
   "buildings": {
     "dorfplatz": {
+      "info": "Herz des Dorfs: nimmt alle Waren an und gibt den ersten Insulanern ein Bett.",
       "radius": 3.4,
       "beds": 5,
       "store": true,
@@ -88,6 +89,7 @@
       "cost": {}
     },
     "huette": {
+      "info": "3 Betten, damit neue Insulaner einziehen; ausgebaut mehr.",
       "up": {"beds": 2, "look": ["wohnhaus_mittel", "wohnhaus_gross"]},
       "radius": 2.0,
       "beds": 3,
@@ -98,6 +100,7 @@
       }
     },
     "lager": {
+      "info": "Nimmt Waren nahe der Arbeit an: Sie müssen nicht bis zum Dorfplatz getragen werden.",
       "radius": 2.1,
       "store": true,
       "work": 55,
@@ -106,6 +109,7 @@
       }
     },
     "acker": {
+      "info": "Insulaner bauen hier ohne Ende Getreide an.",
       "up": {"slots": 1},
       "radius": 2.8,
       "work": 45,
@@ -117,6 +121,7 @@
       "ticks": 40
     },
     "pferch": {
+      "info": "Insulaner scheren hier ohne Ende Wolle.",
       "up": {"slots": 1},
       "radius": 2.8,
       "work": 45,
@@ -128,6 +133,7 @@
       "ticks": 44
     },
     "schmiede": {
+      "info": "Macht aus 1 Erz und 1 Holz Waffen für Wächter.",
       "up": {"slots": 1},
       "radius": 2.2,
       "work": 70,
@@ -145,6 +151,7 @@
       }
     },
     "kaserne": {
+      "info": "Bildet Insulaner zu Wächtern aus, die das Dorf schützen.",
       "radius": 2.6,
       "work": 90,
       "cost": {
@@ -155,6 +162,7 @@
       "guards": true
     },
     "wahrzeichen": {
+      "info": "Das große Bauwerk deines Volks; nur einmal baubar.",
       "radius": 4.0,
       "work": 260,
       "cost": {
@@ -164,21 +172,21 @@
       },
       "unique": true
     },
-    "palisade": {"radius": 2.0, "wall": true, "len": 4.0, "thick": 0.8, "hp": 400, "work": 20, "cost": {"wood": 2}},
-    "palisadentor": {"radius": 2.0, "wall": true, "gate": true, "len": 4.0, "thick": 0.8, "hp": 300, "work": 30, "cost": {"wood": 3}},
-    "steinmauer": {"radius": 2.0, "wall": true, "len": 4.0, "thick": 1.1, "hp": 1500, "work": 40, "cost": {"brick": 3}},
-    "steinmauertor": {"radius": 2.0, "wall": true, "gate": true, "len": 4.0, "thick": 1.3, "hp": 1100, "work": 55, "cost": {"brick": 3, "wood": 1}},
-    "wachturm": {"radius": 1.6, "joins": true, "work": 45, "cost": {"wood": 5}, "sight": 20.0, "defend": 10},
-    "steinturm": {"radius": 1.8, "joins": true, "work": 80, "cost": {"brick": 6, "wood": 2}, "sight": 26.0, "defend": 20},
-    "eckturm": {"radius": 2.2, "joins": true, "work": 110, "cost": {"brick": 8, "ore": 2}, "sight": 30.0, "defend": 30},
-    "markt": {"radius": 2.8, "unique": true, "work": 90, "cost": {"wood": 8, "brick": 4, "wool": 3}, "boost": {"trade": 1}},
-    "brunnen": {"radius": 1.6, "work": 35, "cost": {"brick": 4}, "near": 12.0, "boost": {"work": 0.85}},
-    "werkstatt": {"radius": 2.4, "work": 70, "cost": {"wood": 6, "brick": 4}, "boost": {"craft": 0.75}},
-    "kornspeicher": {"radius": 2.8, "work": 60, "cost": {"wood": 6, "brick": 2}, "store": true, "store_only": ["grain", "wool"], "safe": ["grain", "wool"]},
-    "jaegerhuette": {"radius": 2.3, "work": 50, "cost": {"wood": 5, "brick": 1}, "res": "grain", "slots": 1, "ticks": 60, "wild": {"r": 14.0, "trees": 8, "f": 0.7}},
-    "ziegelei": {"radius": 2.8, "work": 70, "cost": {"wood": 5, "brick": 3}, "near": 16.0, "boost": {"stone": 0.7, "brick": 0.8}},
-    "heilerhaus": {"radius": 2.6, "work": 70, "cost": {"wood": 5, "brick": 3, "wool": 2}, "near": 14.0, "boost": {"heal": 3.0}},
-    "taverne": {"radius": 2.6, "work": 80, "cost": {"wood": 8, "brick": 4, "grain": 3}, "boost": {"drill": 0.75, "moral": 0.2}}
+    "palisade": {"info": "Holzwand, die Räuber aufhält, bis sie sie zerschlagen.", "radius": 2.0, "wall": true, "len": 4.0, "thick": 0.8, "hp": 400, "work": 20, "cost": {"wood": 2}},
+    "palisadentor": {"info": "Eigene Leute gehen hindurch, Räuber nicht.", "radius": 2.0, "wall": true, "gate": true, "len": 4.0, "thick": 0.8, "hp": 300, "work": 30, "cost": {"wood": 3}},
+    "steinmauer": {"info": "Hält Räuber fast viermal so lange auf wie Holz.", "radius": 2.0, "wall": true, "len": 4.0, "thick": 1.1, "hp": 1500, "work": 40, "cost": {"brick": 3}},
+    "steinmauertor": {"info": "Eigene Leute gehen hindurch, Räuber nicht.", "radius": 2.0, "wall": true, "gate": true, "len": 4.0, "thick": 1.3, "hp": 1100, "work": 55, "cost": {"brick": 3, "wood": 1}},
+    "wachturm": {"info": "Sieht weit ins Land und stärkt die Abwehr.", "radius": 1.6, "joins": true, "work": 45, "cost": {"wood": 5}, "sight": 20.0, "defend": 10},
+    "steinturm": {"info": "Sieht weiter und wehrt doppelt so stark ab wie der Wachturm.", "radius": 1.8, "joins": true, "work": 80, "cost": {"brick": 6, "wood": 2}, "sight": 26.0, "defend": 20},
+    "eckturm": {"info": "Verbindet Mauern, sieht am weitesten und wehrt am stärksten ab.", "radius": 2.2, "joins": true, "work": 110, "cost": {"brick": 8, "ore": 2}, "sight": 30.0, "defend": 30},
+    "markt": {"info": "Jeder Handel mit den Nachbarn bringt dir 1 Ware mehr.", "radius": 2.8, "unique": true, "work": 90, "cost": {"wood": 8, "brick": 4, "wool": 3}, "boost": {"trade": 1}},
+    "brunnen": {"info": "Insulaner in der Nähe arbeiten schneller.", "radius": 1.6, "work": 35, "cost": {"brick": 4}, "near": 12.0, "boost": {"work": 0.85}},
+    "werkstatt": {"info": "Die Schmiede fertigt Waffen schneller.", "radius": 2.4, "work": 70, "cost": {"wood": 6, "brick": 4}, "boost": {"craft": 0.75}},
+    "kornspeicher": {"info": "Lagert Getreide und Wolle, sicher vor Räubern und Nachbarn.", "radius": 2.8, "work": 60, "cost": {"wood": 6, "brick": 2}, "store": true, "store_only": ["grain", "wool"], "safe": ["grain", "wool"]},
+    "jaegerhuette": {"info": "Ein Jäger holt Getreide aus dem Wald ringsum.", "radius": 2.3, "work": 50, "cost": {"wood": 5, "brick": 1}, "res": "grain", "slots": 1, "ticks": 60, "wild": {"r": 14.0, "trees": 8, "f": 0.7}},
+    "ziegelei": {"info": "Lehmabbau und Steinbauten in der Nähe gehen schneller.", "radius": 2.8, "work": 70, "cost": {"wood": 5, "brick": 3}, "near": 16.0, "boost": {"stone": 0.7, "brick": 0.8}},
+    "heilerhaus": {"info": "Verletzte Wächter in der Nähe heilen schneller.", "radius": 2.6, "work": 70, "cost": {"wood": 5, "brick": 3, "wool": 2}, "near": 14.0, "boost": {"heal": 3.0}},
+    "taverne": {"info": "Wächter lernen schneller und kämpfen mutiger.", "radius": 2.6, "work": 80, "cost": {"wood": 8, "brick": 4, "grain": 3}, "boost": {"drill": 0.75, "moral": 0.2}}
   },
   "start_decor": {
     "handelsliga": [["marktstand_tuch", -5.6, 3.4, 1], ["kisten", 5.0, 3.6, 0], ["faesser", 5.9, 2.0, 0]],
