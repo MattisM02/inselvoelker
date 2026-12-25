@@ -128,6 +128,16 @@ func is_escape(device: int, cmd: StringName) -> bool:
 	return device == KEYBOARD and cmd == &"back" and last_key == KEY_ESCAPE
 
 
+## Apple-Zurück: ⌘. (Befehl-Punkt, Abbrechen in macOS/iPadOS) oder ⌘⌫. Die Tastaturen fürs iPad haben kein Esc,
+## und Safari reicht Esc nicht immer durch. Nur auf Apple-Geräten (ControllerType.is_apple), Windows unverändert;
+## die Rücktaste allein bleibt Löschen in Namen und Code (Mattis 23.12.2026).
+static func is_apple_back(event: InputEventKey) -> bool:
+	if not event.meta_pressed or event.ctrl_pressed or event.alt_pressed or not ControllerType.is_apple():
+		return false
+	var code: int = event.physical_keycode if event.physical_keycode != KEY_NONE else event.keycode
+	return code in [KEY_PERIOD, KEY_BACKSPACE] or event.keycode == KEY_PERIOD
+
+
 func set_key_bindings(bind: Dictionary) -> void:
 	keys = keymap(bind)
 	var shown := {}
@@ -428,6 +438,13 @@ func _input(event: InputEvent) -> void:
 		if code == KEY_NONE:
 			code = event.keycode
 		if _capture.is_valid() and event.pressed and not event.echo:
+			if is_apple_back(event):
+				var cancel := _capture
+				_capture = Callable()
+				if is_inside_tree():
+					get_viewport().set_input_as_handled()
+				cancel.call(KEY_NONE)
+				return
 			if code in UNBINDABLE_KEYS:
 				if is_inside_tree():
 					get_viewport().set_input_as_handled()
@@ -444,6 +461,18 @@ func _input(event: InputEvent) -> void:
 			# Vollbild umschalten (F11 oder Alt+Enter): keine Aktion, kein Lobby-Beitritt, Wiederholung ignorieren.
 			if event.pressed and not event.echo:
 				window_mode_changed.emit(load("res://scripts/core/settings.gd").toggle_fullscreen())
+			if is_inside_tree():
+				get_viewport().set_input_as_handled()
+			return
+		if is_apple_back(event):
+			# Apple ⌘. / ⌘⌫ wirkt wie Esc (auch für die Pause auf dem Brett). Druck und Freigabe gleich hier:
+			# Browser auf dem Mac melden das Loslassen einer Taste bei gehaltenem ⌘ oft nicht.
+			if event.pressed and not event.echo:
+				mouse_active = false
+				set_touch_mode(false)
+				last_key = KEY_ESCAPE
+				pressed.emit(KEYBOARD, &"back")
+				released.emit(KEYBOARD, &"back")
 			if is_inside_tree():
 				get_viewport().set_input_as_handled()
 			return

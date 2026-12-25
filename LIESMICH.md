@@ -52,7 +52,7 @@ Ein Spiel mit Joy-Cons ist bisher nicht getestet, nur mit Tastatur. Bitte melde,
 | --- | --- |
 | Pfeiltasten oder W A S D | Stick / Steuerkreuz |
 | Enter oder Leertaste | A |
-| Esc | B (Zurück) |
+| Esc (Apple zusätzlich ⌘. oder ⌘⌫, iPad-Tastaturen haben kein Esc) | B (Zurück) |
 | X | X |
 | Y oder Z | Y |
 | Q / E | SL / SR (Zoom weg / heran; Q halten oder Pos1: ganze Insel) |
