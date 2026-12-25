@@ -632,6 +632,11 @@ func _on_pointer(pos: Vector2) -> void:
 		hud.bar_hover = -1
 		InputRouter.claim_pointer(&"d_pal")
 		return
+	hud.idle_hover = hud.idle_rect().has_point(pos)
+	if hud.idle_hover:
+		hud.bar_hover = -1
+		InputRouter.claim_pointer(&"d_idle")
+		return
 	hud.bar_hover = hud.hit(pos)
 	if hud.bar_hover >= 0:
 		hud.bar_sel = -1
@@ -790,7 +795,7 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	# Der Zeiger bleibt bei der Maus, solange sie klickt oder nur die Kamera geschwenkt wird; jede andere Taste und
 	# jeder Controller zeigt mit dem Fadenkreuz in der Bildmitte.
 	var by_mouse := device == InputRouter.KEYBOARD and (InputRouter.mouse_active or cmd in InputRouter.DIRECTIONS or cmd in [&"lb", &"rb", &"lt", &"rt"])
-	if not (cmd in [&"d_slot", &"d_none", &"d_pal", &"d_tr", &"d_bm", &"d_prof", &"d_unsel", &"d_unit", &"d_go", &"d_drop"]) and not by_mouse:
+	if not (cmd in [&"d_slot", &"d_none", &"d_pal", &"d_tr", &"d_bm", &"d_prof", &"d_unsel", &"d_unit", &"d_go", &"d_drop", &"d_idle"]) and not by_mouse:
 		_mouse = false
 		hud.bm_hover = -1
 		hud.prof_hover = -1
@@ -821,6 +826,9 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			_deselect()
 			_clear_units()
 			Audio.play("ui_back")
+		&"d_idle", &"volk":
+			# Freie Insulaner: reihum einen wählen und die Kamera zu ihm fahren (Maus, Finger; Controller: Stick drücken).
+			_next_idle()
 		&"d_drop":
 			# Rechtsklick im Bau-Modus: Bauteil weglegen, zurück zum normalen Spiel (kein Panel).
 			if hud.ghost != "":
@@ -1119,6 +1127,31 @@ func _toggle_unit(id: int) -> void:
 		hud.units.append(id)
 		ton.melde("bewohner_gewaehlt", {"p": me, "volk": str(game.players[me].people)})
 	world.show_units(hud.units, blick)
+
+
+## Wählt den nächsten freien Insulaner (ohne Arbeit), reihum nach Nummer, und fährt die Kamera zu ihm.
+var _idle_last := -1
+
+
+func _next_idle() -> void:
+	var free: Array = game.islanders.filter(func(i): return int(i.p) == me and str(i.task) == "idle" and not bool(i.get("hero", false)))
+	if free.is_empty():
+		Audio.play("not_allowed")
+		return
+	free.sort_custom(func(a, b): return int(a.id) < int(b.id))
+	var pick: Dictionary = free[0]
+	for i in free:
+		if int(i.id) > _idle_last:
+			pick = i
+			break
+	_idle_last = int(pick.id)
+	if hud.ghost != "":
+		_stop_ghost()
+	_close_menu()
+	_clear_units()
+	_toggle_unit(int(pick.id))
+	if steuerung.kam != null:
+		steuerung.kam.ride_to(Vector2(float(pick.x), float(pick.z)))
 
 
 func _clear_units() -> void:

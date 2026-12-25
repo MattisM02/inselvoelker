@@ -36,6 +36,8 @@ var menu: Array = []
 var bm_open := false
 ## Mit Tasten gewählter Platz (Reihe * BM_COLS + Spalte; -1 = keiner) und der unter dem Mauszeiger.
 var bm_sel := -1
+## Maus über den freien Insulanern der Kopfleiste.
+var idle_hover := false
 var bm_hover := -1
 var _deny_bm := -1
 ## Tooltip im Bau-Panel (Name und Wirkung des Gebäudes): Maus beim Überfahren, Controller auf der Wahl, Finger bei
@@ -1035,11 +1037,18 @@ func _folk() -> void:
 	var c := Vector2(FOLK.position.x + 24, FOLK.get_center().y + 2)
 	_person(c, 26.0, col)
 	_txt(fb, c + Vector2(14, 5), "%d/%d" % [game.pop(me), game.beds(me)], 19, UITheme.GOLD_LIGHT)
-	# Freie Insulaner (ohne Arbeit): hohle Figur.
+	# Freie Insulaner (ohne Arbeit): hohle Figur. Antippen wählt reihum einen davon.
 	var idle := game.idle_count(me)
+	if idle_hover and idle > 0:
+		_box("neutral", idle_rect(), "focus")
 	var c2 := Vector2(FOLK.position.x + 112, c.y)
 	_person(c2, 26.0, UITheme.PARCHMENT if idle > 0 else UITheme.ASH_TEXT, true)
 	_txt(fb, c2 + Vector2(14, 5), str(idle), 19, UITheme.GOLD_LIGHT if idle > 0 else UITheme.ASH_TEXT)
+
+
+## Die freien Insulaner in der Kopfleiste (rechter Teil der Volk-Tafel): ein Knopf, fest an seinem Platz.
+func idle_rect() -> Rect2:
+	return Rect2(FOLK.position.x + 88.0, FOLK.position.y, FOLK.size.x - 88.0, FOLK.size.y)
 
 
 func _bar() -> void:
