@@ -15,7 +15,7 @@ const SHADER := preload("res://scripts/aufbau/inhalt/wetter/we_himmel.gdshader")
 
 ## Stunde, zu der das Licht der Stilrichtlinie entspricht (später Nachmittag im Sommer).
 const STIL_STUNDE := 17.6
-const DUNST := 0.0016
+const DUNST := 0.0006
 
 var zeit := STIL_STUNDE
 ## 0 Frühling, 1 Sommer, 2 Herbst, 3 Winter (Zwischenwerte gleiten).
@@ -71,7 +71,7 @@ func _init() -> void:
 	env.fog_enabled = true
 	env.fog_density = DUNST
 	env.fog_sky_affect = 0.0
-	env.fog_aerial_perspective = 0.12
+	env.fog_aerial_perspective = 0.04
 	umgebung = WorldEnvironment.new()
 	umgebung.name = &"Umgebung"
 	umgebung.environment = env
@@ -274,4 +274,4 @@ func aktualisiere() -> void:
 	env.fog_light_color = _horizont.lerp(Color("#efdcc4"), 0.35 * tag * (1.0 - bedeckung))
 	env.fog_density = DUNST + nebel * nebel * 0.013 + bedeckung * 0.0005
 	env.fog_sky_affect = clampf(nebel * 0.95, 0.0, 1.0)
-	env.fog_aerial_perspective = lerpf(0.12, 0.55, nebel)
+	env.fog_aerial_perspective = lerpf(0.04, 0.55, nebel)

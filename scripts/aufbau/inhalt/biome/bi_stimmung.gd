@@ -38,9 +38,9 @@ func _init() -> void:
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	env.fog_enabled = true
 	env.fog_light_color = Color("#efdcc4")
-	env.fog_density = 0.0016
+	env.fog_density = 0.0006
 	env.fog_sky_affect = 0.0
-	env.fog_aerial_perspective = 0.12
+	env.fog_aerial_perspective = 0.04
 	umgebung = WorldEnvironment.new()
 	umgebung.name = &"Umgebung"
 	umgebung.environment = env

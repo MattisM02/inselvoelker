@@ -1828,9 +1828,31 @@ func _nearest_store(isl: Dictionary) -> Dictionary:
 	return best
 
 
+## Liegt ein Zielpunkt in einem Gebäude (außer dem Zielgebäude), gilt der nächste Punkt knapp vor dessen Rand. Sonst
+## liefe die Figur ewig um das Haus herum und zappelte am Rand hin und her (Mattis 25.12.2026).
+func _outside(to: Vector2, skip: int) -> Vector2:
+	for pass_no in 3:
+		var moved := false
+		for b in buildings:
+			if int(b.id) == skip or is_wall(str(b.type)):
+				continue
+			var c := Vector2(b.x, b.z)
+			var r := float(btype(b).radius) * 0.9 + 0.25
+			var off := to - c
+			var ln := off.length()
+			if ln < r:
+				# Mitten im Haus: deterministisch nach Süden hinaus.
+				to = c + (off / ln if ln > 0.001 else Vector2(0, 1)) * r
+				moved = true
+		if not moved:
+			break
+	return to
+
+
 ## Ein Schritt auf das Ziel zu, um Gebäude herum (außer dem Zielgebäude). Gibt den Abstand zum Ziel zurück.
 func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 	var at := Vector2(isl.x, isl.z)
+	to = _outside(to, skip)
 	var d := at.distance_to(to)
 	if d < 0.05:
 		return d

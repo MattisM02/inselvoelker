@@ -635,10 +635,10 @@ func _on_pointer(pos: Vector2) -> void:
 	hud.bar_hover = hud.hit(pos)
 	if hud.bar_hover >= 0:
 		hud.bar_sel = -1
-		InputRouter.claim_pointer(&"d_slot")
+		InputRouter.claim_pointer(&"d_slot", &"d_drop" if hud.ghost != "" else &"")
 		return
 	if hud.covers(pos):
-		InputRouter.claim_pointer(&"d_none")
+		InputRouter.claim_pointer(&"d_none", &"d_drop" if hud.ghost != "" else &"")
 		return
 	var at = world.ground_at(pos, blick)
 	if InputRouter.touch_pointer:
@@ -661,8 +661,12 @@ func _on_pointer(pos: Vector2) -> void:
 				InputRouter.claim_pointer(&"d_unit")
 				return
 			if not hud.units.is_empty():
-				_go_at = at
-				InputRouter.claim_pointer(&"d_go")
+				# Mit Auswahl: Tippen auf ein Ziel befiehlt, Tippen auf leeren Boden wählt ab (nie ein Lauf-Befehl).
+				if _order_target(at, TOUCH_REACH):
+					_go_at = at
+					InputRouter.claim_pointer(&"d_go")
+				else:
+					InputRouter.claim_pointer(&"d_unsel")
 				return
 			var hit: Dictionary = world.target_at(at, TOUCH_REACH)
 			if not hit.is_empty():
@@ -685,15 +689,20 @@ func _on_pointer(pos: Vector2) -> void:
 			_finger_key = key
 		return
 	if hud.ghost != "":
-		InputRouter.claim_pointer(&"accept")
+		# Rechtsklick mit einem Bauteil am Zeiger: Bauen abbrechen, ohne das Bau-Panel wieder zu öffnen.
+		InputRouter.claim_pointer(&"accept", &"d_drop")
 		return
 	if at != null and _unit_under(at, 1.1) >= 0:
 		_ptr_unit = _unit_under(at, 1.1)
 		InputRouter.claim_pointer(&"d_unit")
 		return
 	if at != null and not hud.units.is_empty():
-		_go_at = at
-		InputRouter.claim_pointer(&"d_go", &"back")
+		# Mit Auswahl: Klick auf ein Ziel befiehlt, Klick auf leeren Boden wählt ab (nie ein Lauf-Befehl).
+		if _order_target(at, 1.6):
+			_go_at = at
+			InputRouter.claim_pointer(&"d_go", &"back")
+		else:
+			InputRouter.claim_pointer(&"d_unsel")
 		return
 	if at != null and not world.target_at(at, 1.6).is_empty():
 		InputRouter.claim_pointer(&"accept", &"x")
@@ -781,7 +790,7 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	# Der Zeiger bleibt bei der Maus, solange sie klickt oder nur die Kamera geschwenkt wird; jede andere Taste und
 	# jeder Controller zeigt mit dem Fadenkreuz in der Bildmitte.
 	var by_mouse := device == InputRouter.KEYBOARD and (InputRouter.mouse_active or cmd in InputRouter.DIRECTIONS or cmd in [&"lb", &"rb", &"lt", &"rt"])
-	if not (cmd in [&"d_slot", &"d_none", &"d_pal", &"d_tr", &"d_bm", &"d_prof", &"d_unsel", &"d_unit", &"d_go"]) and not by_mouse:
+	if not (cmd in [&"d_slot", &"d_none", &"d_pal", &"d_tr", &"d_bm", &"d_prof", &"d_unsel", &"d_unit", &"d_go", &"d_drop"]) and not by_mouse:
 		_mouse = false
 		hud.bm_hover = -1
 		hud.prof_hover = -1
@@ -808,8 +817,15 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		&"d_prof":
 			_choose_prof(hud.prof_hover)
 		&"d_unsel":
+			# Klick oder Tippen ins Leere: Gebäude und Einheiten abwählen.
 			_deselect()
+			_clear_units()
 			Audio.play("ui_back")
+		&"d_drop":
+			# Rechtsklick im Bau-Modus: Bauteil weglegen, zurück zum normalen Spiel (kein Panel).
+			if hud.ghost != "":
+				_stop_ghost()
+				Audio.play("ui_back")
 		&"d_unit":
 			# Klick auf eine Figur: allein wählen; mit Umschalt dazunehmen oder herausnehmen.
 			if InputRouter.touch_mode or Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_CTRL):
@@ -1078,6 +1094,17 @@ func _unit_under(at: Vector2, reach: float) -> int:
 	if world.target_at(at, 1.6).is_empty():
 		return world.unit_at(at, me, reach)
 	return world.unit_at(at, me, minf(reach, 0.55))
+
+
+## Liegt am Bodenpunkt ein Ziel für die gewählten Einheiten (Quelle, Gebäude, Baustelle, Räuberlager)? Sonst ist es
+## leerer Boden: Klick oder Tippen dort wählt ab.
+func _order_target(at: Vector2, reach: float) -> bool:
+	if not world.target_at(at, reach).is_empty():
+		return true
+	for c in game.camps:
+		if at.distance_to(Vector2(c.x, c.z)) <= float(game.cfg.bandits.siege_r) * 0.7:
+			return true
+	return false
 
 
 func _toggle_unit(id: int) -> void:

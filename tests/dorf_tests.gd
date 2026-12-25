@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1908,3 +1908,64 @@ func _test_training_bar() -> void:
 		before = float(tk[0])
 	check(grew, "Kaserne: der Balken wächst beim Üben")
 	eq(g.training(kas).size(), 0, "nach der Ausbildung kein Balken mehr")
+
+## Kein Zappeln an Häusern (Mattis 25.12.2026): Liegt der Ruheplatz in einem Haus, steht die Figur still davor; im
+## dichten Dorf läuft niemand auf der Stelle hin und her.
+func _test_no_jitter() -> void:
+	var g := _new()
+	g.players[0].res = [999, 999, 999, 999, 999]
+	var at := _spot(g, 0, "huette")
+	g.cmd(0, "build", ["huette", at.x, at.y, 0])
+	var house: Dictionary = g.buildings[g.buildings.size() - 1]
+	house.done = true
+	var isl: Dictionary = {}
+	for i in g.islanders:
+		if int(i.p) == 0 and str(i.task) == "idle" and not bool(i.get("hero", false)):
+			isl = i
+			break
+	g.players[0].auto = false
+	isl.hx = at.x + 0.3
+	isl.hz = at.y
+	_run(g, 10.0)
+	var before := Vector2(isl.x, isl.z)
+	var path := 0.0
+	for k in 30:
+		var p0 := Vector2(isl.x, isl.z)
+		g.step()
+		path += p0.distance_to(Vector2(isl.x, isl.z))
+	check(path < 0.2, "Ruheplatz im Haus: die Figur steht still davor (Weg %.2f)" % path)
+	check(before.distance_to(at) >= float(_cfg.buildings.huette.radius) * 0.9, "und steht nicht im Haus")
+	# Dichtes Dorf: viele Häuser so eng wie erlaubt, alle Insulaner unterwegs oder in Ruhe.
+	var g2 := _new()
+	g2.players[0].res = [999, 999, 999, 999, 999]
+	var s: Vector2 = g2.players[0].start
+	for type in ["huette", "lager", "huette", "schmiede", "huette", "brunnen", "huette", "werkstatt", "huette", "huette"]:
+		var done := false
+		for ring in range(8, 40):
+			for k in 32:
+				var p := s + Vector2.from_angle(TAU * k / 32.0 + ring * 0.37) * (ring * 0.75)
+				if not done and g2.why_not_place(0, type, p.x, p.y, false, k % 8) == "":
+					g2.cmd(0, "build", [type, p.x, p.y, k % 8])
+					done = true
+	for b in g2.buildings:
+		b.done = true
+	for k in 12:
+		g2.cmd(0, "train", [])
+		_run(g2, 4.0)
+	var hist := {}
+	var bad := 0
+	for t in 600:
+		g2.step()
+		for i in g2.islanders:
+			var h: Array = hist.get(int(i.id), [])
+			h.append(Vector2(i.x, i.z))
+			if h.size() > 30:
+				h.pop_front()
+			hist[int(i.id)] = h
+			if h.size() == 30 and t % 10 == 0:
+				var walked := 0.0
+				for j in range(1, h.size()):
+					walked += (h[j] as Vector2).distance_to(h[j - 1])
+				if walked > 2.0 and (h[-1] as Vector2).distance_to(h[0]) < walked * 0.25:
+					bad += 1
+	eq(bad, 0, "im dichten Dorf zappelt niemand")

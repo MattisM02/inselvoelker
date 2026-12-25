@@ -333,6 +333,7 @@ func _run() -> void:
 	await _military()
 	await _profile()
 	await _units()
+	await _right_drop()
 	await _walls()
 	await _living_world()
 	await _decor()
@@ -1339,6 +1340,59 @@ func _finger_drag(from: Vector2, to: Vector2, index := 0) -> void:
 
 
 ## Tippen und so lange warten, dass das nächste Tippen kein Doppeltippen ist.
+## Leerer Boden nahe einem Ort, im Bild und frei von Zielen, Figuren und Tafeln (INF = keiner gefunden).
+func _empty_spot(center: Vector2) -> Vector2:
+	for r in [3.0, 4.5, 6.0, 7.5]:
+		for k in 12:
+			var p: Vector2 = center + Vector2.from_angle(k * TAU / 12.0) * r
+			var px: Vector2 = scr.world.screen_of(p, 0.0)
+			if not Rect2(Vector2(40, 90), scr.hud.size - Vector2(80, 260)).has_point(px) or scr.hud.covers(px):
+				continue
+			var at = scr.world.ground_at(px)
+			if at == null or scr._order_target(at, 2.6) or scr.world.unit_at(at, 0, 2.0) >= 0:
+				continue
+			return p
+	return Vector2.INF
+## Rechtsklick wie die Maus: erst die Markierung unter dem Zeiger, dann gilt „Zurück“ oder der Ersatz dort.
+func rclick(pos: Vector2) -> void:
+	InputRouter.mouse_active = true
+	InputRouter.mouse_pos = pos
+	InputRouter.claim_pointer(&"")
+	InputRouter.pointer_moved.emit(pos)
+	var alt: StringName = InputRouter._pointer_alt if InputRouter._pointer_alt != &"" else &"back"
+	press(alt)
+	InputRouter.mouse_active = false
+
+
+## Rechtsklick mit einem Gebäude am Zeiger bricht das Bauen ab und öffnet das Bau-Panel nicht wieder (Mattis
+## 25.12.2026); Esc führt weiter ins Panel zurück.
+func _right_drop() -> void:
+	await open(7)
+	var hud = scr.hud
+	scr._mouse = true
+	scr._choose(hud.slots.find("bauen"))
+	check(hud.bm_open, "Bau-Panel offen")
+	scr._choose_bm(0)
+	check(hud.ghost != "", "Gebäude am Zeiger")
+	check(not hud.bm_open, "das Panel gibt den Blick frei")
+	var mid: Vector2 = hud.size * 0.5
+	rclick(mid)
+	eq(hud.ghost, "", "Rechtsklick: Bauen abgebrochen")
+	check(not hud.bm_open, "Rechtsklick öffnet das Bau-Panel nicht")
+	# Über der Leiste genauso.
+	scr._choose(hud.slots.find("bauen"))
+	scr._choose_bm(0)
+	rclick(hud.bar_rect(0).get_center())
+	eq(hud.ghost, "", "Rechtsklick über der Leiste: abgebrochen")
+	check(not hud.bm_open, "und kein Panel")
+	# Ohne Bauteil bleibt Rechtsklick „Zurück“.
+	scr._choose(hud.slots.find("bauen"))
+	check(hud.bm_open, "Panel wieder offen")
+	rclick(hud.bar_rect(0).get_center())
+	check(not hud.bm_open, "ohne Bauteil: Rechtsklick schließt das Panel wie Zurück")
+	scr._mouse = false
+
+
 func _tap(pos: Vector2) -> void:
 	_finger(pos, true)
 	_finger(pos, false)
@@ -1796,6 +1850,19 @@ func _units() -> void:
 	press(&"back")
 	eq(hud.units, [], "B wählt ab")
 	check(scr.pause_menu == null, "und öffnet keine Pause")
+	# Maus: Klick auf leeren Boden wählt ab und schickt niemanden los.
+	look_at(Vector2(one.x, one.z))
+	w.update(1.0, 0.05, true)
+	pos = w.isl_pos(one, 1.0)
+	scr._mouse = true
+	click(w.screen_of(Vector2(pos.x, pos.z), 0.0))
+	check(hud.units.has(int(one.id)), "Klick wählt die Figur wieder")
+	var empty := _empty_spot(Vector2(one.x, one.z))
+	check(empty != Vector2.INF, "leerer Boden im Bild")
+	var task_before := str(g.islander(int(one.id)).task)
+	click(w.screen_of(empty, 0.0))
+	eq(hud.units, [], "Klick ins Leere wählt ab")
+	eq(str(g.islander(int(one.id)).task), task_before, "Klick ins Leere schickt niemanden los")
 	# Controller: X ohne Ziel wählt alle im Kreis ums Fadenkreuz.
 	look_at(spot + Vector2(0.5, 0.5))
 	if hud.hover.is_empty():
@@ -1829,6 +1896,15 @@ func _units() -> void:
 	eq(hud.units.size(), 2, "zwei angetippt, zwei gewählt (%s)" % str(hud.units))
 	await _tap(hud.finger_rect(DHud.FINGER_CMDS.find(&"back")).get_center())
 	eq(hud.units, [], "Zurück-Knopf wählt ab")
+	# Finger: Tippen auf leeren Boden wählt ab und schickt niemanden los.
+	await _tap(w.screen_of(Vector2(pa.x, pa.z), 0.0))
+	check(hud.units.has(int(a.id)), "Tippen wählt die Figur wieder")
+	var free := _empty_spot(Vector2(a.x, a.z))
+	check(free != Vector2.INF, "leerer Boden im Bild (Finger)")
+	var a_task := str(g.islander(int(a.id)).task)
+	await _tap(w.screen_of(free, 0.0))
+	eq(hud.units, [], "Tippen ins Leere wählt ab")
+	eq(str(g.islander(int(a.id)).task), a_task, "Tippen ins Leere schickt niemanden los")
 	InputRouter.set_touch_mode(false)
 	await get_tree().create_timer(0.45).timeout
 
