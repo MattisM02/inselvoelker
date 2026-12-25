@@ -11,6 +11,9 @@ extends RefCounted
 ##
 ## Aufruf: BiProps.mesh("tree", BiProps.VOLL, 1). Ein Material (BiMesh.material()), Vertexfarben,
 ## Ursprung unten in der Mitte, Blick nach +Z, 1 Einheit = etwa 1 m. Jedes Mesh höchstens 1.500 Flächen.
+## Die Flächen sitzen dort, wo man sie sieht: Laubkronen (gestaffelte Ballen mit Laubpolstern), gewachsene Stämme
+## und Felskanten. Was zu Tausenden steht (Tanne, Bodendecker), bleibt sparsam; für ferne Kulissen gibt es
+## BiProps.fern("tree", variante) mit etwa einem Drittel der Flächen. Messen: tools/aufbau_props_mass.gd.
 ##
 ## Gestaltung: Jedes Teil trägt einen Farbverlauf von unten (dunkler) nach oben (heller) und hellt Flächen
 ## auf, die zum Himmel zeigen. So wirken Kronen und Felsen auch im Schatten räumlich. Bäume neigen sich
@@ -175,6 +178,43 @@ static func mesh(art: String, stufe := VOLL, variante := 0) -> ArrayMesh:
 	return m
 
 
+## Schlichte Fernform eines Baums für Kulissen weit hinter dem Spielfeld, wo niemand Einzelheiten sieht: etwa ein
+## Drittel der Flächen bei gleichem Umriss und gleichen Farben. Andere Arten liefern ihr gewöhnliches Mesh.
+static func fern(art: String, variante := 0) -> ArrayMesh:
+	if art != "tree":
+		return mesh(art, VOLL, variante)
+	variante = posmod(variante, BAUM.size())
+	var key := "fern/tree/%d" % variante
+	if _cache.has(key):
+		return _cache[key]
+	var st := M.begin()
+	var b: Dictionary = BAUM[variante]
+	var th: float = b.stamm
+	var sway := 0.028
+	match variante:
+		0:
+			_nadelbaum(st, M.at(0, 0, 0, Vector3(0.025, 0, -0.03)), b, 3, 1.62, th * 0.72, TANNE, 5, 0)
+		3:
+			_nadelbaum(st, M.at(0, 0, 0, Vector3(-0.04, 0, 0.03)), b, 3, 0.8, th * 0.62, TANNE.slice(1), 4, 3)
+		6:
+			_nadelbaum(st, M.at(0, 0, 0, Vector3(0.02, 0, 0.035)), b, 4, 1.12, th * 0.9, FICHTE, 5, 6, 0.3)
+		_:
+			var farben: Array = {1: KRONE_LAUB, 2: KRONE_BIRKE, 4: KRONE_KIEFER, 5: KRONE_EICHE, 7: KRONE_AHORN}[variante]
+			var kh: float = float(b.hoch) - th
+			var flach := 0.55 if variante == 4 else (1.25 if variante == 2 else 0.9)
+			var kr := kh * (0.5 if variante != 2 else 0.36) / flach * (0.75 if variante == 4 else 1.0)
+			_teil(st, _rohr(float(b.r) * 0.6, float(b.r) * 1.2, th + kh * 0.3, 4), M.at(0, (th + kh * 0.3) / 2.0, 0), _mal(b.rinde, 0.86), b.rinde, sway, 0.0, 0.05, variante, 0.05)
+			_krone(st, Transform3D.IDENTITY, [
+				[0.0, th + kh * 0.5, 0.0, kr, flach, 6, 3],
+				[kr * 0.7, th + kh * 0.35, kr * 0.25, kr * 0.62, flach, 5, 2],
+				[-kr * 0.65, th + kh * 0.42, -kr * 0.3, kr * 0.6, flach, 5, 2],
+			], farben, sway, variante)
+	var m := M.end(st)
+	m.resource_name = key
+	_cache[key] = m
+	return m
+
+
 # --- Werkzeug -----------------------------------------------------------------------------------
 
 static func _mal(c: Color, f: float) -> Color:
@@ -291,6 +331,101 @@ static func _scheibe(st: SurfaceTool, xf: Transform3D, r: float, seg: int, c_mit
 		_tri(st, mitte, xf * Vector3(cos(a) * r, 0, sin(a) * r), xf * Vector3(cos(b) * r, 0, sin(b) * r), c_mitte, _mal(c_rand, f), _mal(c_rand, f), innen, sway)
 
 
+## Laubballen: Kugel mit weichen Buckeln (einzelne Laubpolster) und flacherer Unterseite. Die Täler zwischen den
+## Buckeln sind dunkler, die Kuppen heller: Die Krone wirkt belaubt statt wie ein glatter Ball. y0g/y1g: Höhen
+## der ganzen Krone (unten dunkel, oben hell über alle Ballen hinweg); ohne Angabe gilt der Verlauf je Ballen.
+static func _laub(st: SurfaceTool, xf: Transform3D, r: float, seg: int, rings: int, unten: Color, oben: Color, sway: float, salz: int, y0g := 0.0, y1g := 0.0, buckel := 0.24) -> void:
+	var arrays := M.ball(1.0, seg, rings).surface_get_arrays(0)
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var richt: Array = []
+	for k in 6:
+		var d := Vector3(M.rausch(Vector3(k, salz, 0), 91) - 0.5, M.rausch(Vector3(k, salz, 1), 92) - 0.3, M.rausch(Vector3(k, salz, 2), 93) - 0.5)
+		richt.append(d.normalized() if d.length() > 0.05 else Vector3.UP)
+	var pts := PackedVector3Array()
+	var hub := PackedFloat32Array()
+	pts.resize(verts.size())
+	hub.resize(verts.size())
+	var y0 := INF
+	var y1 := -INF
+	var mitte := Vector3.ZERO
+	for i in verts.size():
+		var d: Vector3 = verts[i].normalized()
+		var b := 0.0
+		for e: Vector3 in richt:
+			b = maxf(b, smoothstep(0.4, 0.95, d.dot(e)))
+		var v := d * (1.0 - buckel * 0.45 + buckel * b + (M.rausch(verts[i], salz + 17) - 0.5) * 0.1)
+		if v.y < -0.3:
+			v.y = -0.3 + (v.y + 0.3) * 0.62
+		hub[i] = b
+		v = xf * (v * r)
+		pts[i] = v
+		y0 = minf(y0, v.y)
+		y1 = maxf(y1, v.y)
+		mitte += v
+	mitte /= maxf(1.0, float(verts.size()))
+	var spanne := maxf(0.001, y1 - y0)
+	var ganz := y1g - y0g > 0.01
+	st.set_smooth_group(-1)
+	var i := 0
+	while i + 2 < idx.size():
+		var ia := idx[i]
+		var ib := idx[i + 1]
+		var ic := idx[i + 2]
+		i += 3
+		var a: Vector3 = pts[ia]
+		var b2: Vector3 = pts[ib]
+		var c: Vector3 = pts[ic]
+		var n := (b2 - a).cross(c - a)
+		if n.length_squared() < 1e-10:
+			continue
+		n = n.normalized()
+		var m := (a + b2 + c) / 3.0
+		if n.dot(m - mitte) < 0.0:
+			n = -n
+		var hoch := clampf((m.y - y0) / spanne, 0.0, 1.0)
+		if ganz:
+			hoch = lerpf(hoch, clampf((m.y - y0g) / (y1g - y0g), 0.0, 1.0), 0.6)
+		var kuppe := (hub[ia] + hub[ib] + hub[ic]) / 3.0
+		var f := 1.0 + n.y * 0.15 + (kuppe - 0.45) * 0.2 + (M.rausch(m, salz + 3) - 0.5) * 0.08
+		st.set_color(_mal(unten.lerp(oben, hoch), f))
+		st.set_uv(Vector2(maxf(0.0, a.y) * sway, 0.0))
+		st.add_vertex(a)
+		st.set_uv(Vector2(maxf(0.0, b2.y) * sway, 0.0))
+		st.add_vertex(b2)
+		st.set_uv(Vector2(maxf(0.0, c.y) * sway, 0.0))
+		st.add_vertex(c)
+
+
+## Gewachsener Stamm oder Ast: ein Schlauch durch die Punkte `pkt` mit den Radien `rad`. Die Ringe sind leicht
+## verdreht und ungleich (keine gedrechselte Säule), die Rinde trägt Längsstreifen. wurzel > 0 weitet den untersten
+## Ring zu drei Wurzelanläufen. Oben offen (die Krone sitzt darauf).
+static func _schlauch(st: SurfaceTool, pkt: Array, rad: Array, seg: int, c_unten: Color, c_oben: Color, sway := 0.0, salz := 0, wurzel := 0.0) -> void:
+	var letzter := pkt.size() - 1
+	var ringe: Array = []
+	for i in pkt.size():
+		var achse: Vector3 = ((pkt[mini(i + 1, letzter)] as Vector3) - (pkt[maxi(i - 1, 0)] as Vector3)).normalized()
+		var x := achse.cross(Vector3(0.31, 0.17, 0.93)).normalized()
+		var z := x.cross(achse)
+		var ring: Array = []
+		for k in seg:
+			var a := k * TAU / seg + i * 0.3 + salz
+			var rr: float = float(rad[i]) * (1.0 + (M.rausch(Vector3(i, k, salz), 95) - 0.5) * 0.16)
+			if i == 0 and wurzel > 0.0:
+				rr *= 1.0 + wurzel * (0.5 + 0.5 * cos(a * 3.0 + salz))
+			ring.append((pkt[i] as Vector3) + (x * cos(a) + z * sin(a)) * rr)
+		ringe.append(ring)
+	for i in letzter:
+		var innen: Vector3 = ((pkt[i] as Vector3) + (pkt[i + 1] as Vector3)) / 2.0
+		var c0 := c_unten.lerp(c_oben, float(i) / letzter)
+		var c1 := c_unten.lerp(c_oben, float(i + 1) / letzter)
+		for k in seg:
+			var n := (k + 1) % seg
+			var f := 1.0 + ((k % 2) * 2 - 1) * 0.045 + (M.rausch(Vector3(i, k, salz), 96) - 0.5) * 0.08
+			_tri(st, ringe[i][k], ringe[i][n], ringe[i + 1][k], _mal(c0, f), _mal(c0, f), _mal(c1, f), innen, sway)
+			_tri(st, ringe[i][n], ringe[i + 1][n], ringe[i + 1][k], _mal(c0, f * 0.97), _mal(c1, f * 0.97), _mal(c1, f * 0.97), innen, sway)
+
+
 # --- Bäume --------------------------------------------------------------------------------------
 
 ## Tannenschürze: Spitze, Schulterring und ein gezackter Saum, dessen lange Zweige leicht durchhängen.
@@ -345,13 +480,31 @@ static func _nadelbaum(st: SurfaceTool, B: Transform3D, b: Dictionary, stufen: i
 
 ## Laubkrone aus Ballen. Jeder Eintrag: [x, y, z, Radius, Höhenfaktor, Segmente, Ringe]. Jeder Ballen hat unten
 ## die dunkle, oben die helle Farbe und ist insgesamt leicht anders getönt.
-static func _krone(st: SurfaceTool, B: Transform3D, ballen: Array, farben: Array, sway: float, salz: int) -> void:
+## polster: so viele kleine Laubpolster sitzen zusätzlich außen auf den Ballen (gestaffelte, feinere Silhouette).
+static func _krone(st: SurfaceTool, B: Transform3D, ballen: Array, farben: Array, sway: float, salz: int, polster := 0) -> void:
+	var y0 := INF
+	var y1 := -INF
+	for e: Array in ballen:
+		y0 = minf(y0, float(e[1]) - float(e[3]) * float(e[4]) * 0.6)
+		y1 = maxf(y1, float(e[1]) + float(e[3]) * float(e[4]))
+	y0 += B.origin.y
+	y1 += B.origin.y
 	for k in ballen.size():
 		var e: Array = ballen[k]
-		var r: float = e[3]
-		var drift := 1.0 + (M.rausch(Vector3(k, salz, 5), 41) - 0.5) * 0.14
+		var drift := 1.0 + (M.rausch(Vector3(k, salz, 5), 41) - 0.5) * 0.12
 		var xf := B * M.at(e[0], e[1], e[2], Vector3(0, k * 1.3 + salz, 0), Vector3(1.0, e[4], 1.0))
-		_teil(st, M.ball(r, e[5], e[6]), xf, _mal(farben[0], drift), _mal(farben[1], drift), sway, r * 0.13, 0.05, salz * 7 + k, 0.15)
+		_laub(st, xf, e[3], e[5], e[6], _mal(farben[0], drift), _mal(farben[1], drift), sway, salz * 7 + k, y0, y1)
+	for k in polster:
+		var e: Array = ballen[k % ballen.size()]
+		var r: float = e[3]
+		# Richtungen im goldenen Winkel, eher oben und seitlich als unten.
+		var a := k * 2.39996 + salz * 0.7
+		var hy := lerpf(-0.05, 0.85, M.rausch(Vector3(k, salz, 6), 42))
+		var d := Vector3(cos(a) * sqrt(1.0 - hy * hy), hy * float(e[4]), sin(a) * sqrt(1.0 - hy * hy)) * r * 0.82
+		var pr := r * lerpf(0.4, 0.56, M.rausch(Vector3(k, salz, 7), 43))
+		var drift := 1.0 + (M.rausch(Vector3(k, salz, 8), 44) - 0.5) * 0.16 + 0.04
+		var xf := B * M.at(float(e[0]) + d.x, float(e[1]) + d.y, float(e[2]) + d.z, Vector3(0, k * 2.1 + salz, 0), Vector3(1.0, 0.85, 1.0))
+		_laub(st, xf, pr, 6, 3, _mal(farben[0], drift), _mal(farben[1], drift), sway, salz * 13 + k + 50, y0, y1, 0.18)
 
 
 static func _tree(st: SurfaceTool, v: int, stufe: int) -> void:
@@ -371,87 +524,102 @@ static func _tree(st: SurfaceTool, v: int, stufe: int) -> void:
 	var dunkel := _mal(rinde, 0.84)
 	match v:
 		0:
-			_nadelbaum(st, M.at(0, 0, 0, Vector3(0.025, 0, -0.03)), b, 5, 1.62, th * 0.78, TANNE, 6, 0)
+			_nadelbaum(st, M.at(0, 0, 0, Vector3(0.025, 0, -0.03)), b, 6, 1.62, th * 0.72, TANNE, 8, 0)
 		3:
-			_nadelbaum(st, M.at(0, 0, 0, Vector3(-0.04, 0, 0.03)), b, 4, 0.78, th * 0.7, TANNE.slice(1), 5, 3)
+			_nadelbaum(st, M.at(0, 0, 0, Vector3(-0.04, 0, 0.03)), b, 5, 0.8, th * 0.62, TANNE.slice(1), 6, 3)
 		6:
-			_nadelbaum(st, M.at(0, 0, 0, Vector3(0.02, 0, 0.035)), b, 7, 1.12, th, FICHTE, 5, 6, 0.3)
+			_nadelbaum(st, M.at(0, 0, 0, Vector3(0.02, 0, 0.035)), b, 9, 1.12, th * 0.9, FICHTE, 6, 6, 0.3)
 		1:
+			# Laubbaum: leicht geschwungener Stamm mit Wurzelanlauf, drei Äste, unregelmäßige Krone.
 			var B := M.at(0, 0, 0, Vector3(0.03, 0, 0.04))
-			_teil(st, _rohr(tr * 0.62, tr * 1.2, th + 0.7, 6), B * M.at(0, (th + 0.7) / 2.0, 0), dunkel, rinde, sway, 0.0, 0.05, 1, 0.05)
-			_ast(st, B * Vector3(0.05, th + 0.1, 0), B * Vector3(0.75, th + 1.2, 0.25), 0.12, 0.05, rinde, rinde, sway)
-			_ast(st, B * Vector3(-0.05, th - 0.05, 0), B * Vector3(-0.7, th + 1.0, -0.35), 0.11, 0.05, rinde, rinde, sway)
+			_schlauch(st, [B * Vector3(0, -0.05, 0), B * Vector3(0.02, 0.5, 0.01), B * Vector3(0.09, th * 0.62, -0.04), B * Vector3(0.02, th + 0.75, 0.02)],
+				[tr * 1.25, tr * 0.98, tr * 0.86, tr * 0.6], 7, dunkel, rinde, sway, 1, 0.5)
+			_ast(st, B * Vector3(0.05, th + 0.05, 0), B * Vector3(0.78, th + 1.2, 0.25), 0.12, 0.05, rinde, rinde, sway)
+			_ast(st, B * Vector3(-0.02, th - 0.15, 0), B * Vector3(-0.72, th + 1.0, -0.35), 0.11, 0.05, rinde, rinde, sway)
+			_ast(st, B * Vector3(0.03, th - 0.35, 0.03), B * Vector3(0.12, th + 0.55, 0.82), 0.09, 0.04, dunkel, rinde, sway)
 			_krone(st, B, [
-				[0.0, th + 1.45, 0.0, 1.4, 0.9, 7, 4],
-				[0.95, th + 1.9, 0.3, 0.95, 0.95, 6, 3],
-				[-0.9, th + 1.65, -0.45, 0.92, 0.9, 6, 3],
-				[0.15, th + 0.95, 0.98, 0.72, 0.9, 6, 3],
-				[-0.3, th + 2.5, 0.15, 0.8, 0.9, 6, 3],
-				[0.45, th + 0.9, -0.9, 0.62, 0.9, 5, 3],
-			], KRONE_LAUB, sway, 1)
+				[0.0, th + 1.5, 0.0, 1.32, 0.9, 8, 5],
+				[0.98, th + 1.85, 0.3, 0.9, 0.92, 6, 4],
+				[-0.92, th + 1.6, -0.45, 0.88, 0.9, 6, 4],
+				[0.15, th + 0.95, 1.0, 0.7, 0.9, 6, 4],
+				[-0.3, th + 2.55, 0.15, 0.76, 0.9, 6, 4],
+				[0.45, th + 0.9, -0.92, 0.6, 0.9, 6, 3],
+			], KRONE_LAUB, sway, 1, 5)
 		2:
+			# Birke: schlanker heller Stamm mit dunklen Bändern, hohe lockere Krone, unten hängende Zweige.
 			var B2 := M.at(0, 0, 0, Vector3(-0.03, 0, 0.04))
 			var l := th + 2.0
-			_teil(st, _rohr(tr * 0.4, tr * 1.05, l, 5), B2 * M.at(0, l / 2.0, 0), BIRKE, _mal(BIRKE, 1.05), sway, 0.0, 0.03, 2, 0.03)
-			M.add(st, _rohr(tr * 1.02, tr * 1.3, 0.34, 5), B2 * M.at(0, 0.17, 0), BIRKE_BAND, 0.0, 0.01, 0.06, 2)
+			_teil(st, _rohr(tr * 0.4, tr * 1.05, l, 6), B2 * M.at(0, l / 2.0, 0), BIRKE, _mal(BIRKE, 1.05), sway, 0.0, 0.03, 2, 0.03)
+			M.add(st, _rohr(tr * 1.02, tr * 1.45, 0.34, 6), B2 * M.at(0, 0.17, 0), BIRKE_BAND, 0.0, 0.01, 0.06, 2)
 			for k in 5:
 				var yb := 0.62 + k * 0.62 + (k % 2) * 0.12
 				var rb: float = lerpf(tr * 1.05, tr * 0.4, yb / l) + 0.006
 				M.add(st, _rohr(rb, rb, 0.05 + (k % 3) * 0.025, 5), B2 * M.at(0, yb, 0, Vector3(0.0, k * 0.9, (k % 2) * 0.08 - 0.04)), BIRKE_BAND, sway, 0.0, 0.0)
+			_ast(st, B2 * Vector3(0, th - 0.5, 0), B2 * Vector3(0.5, th + 0.1, -0.28), 0.05, 0.025, BIRKE, BIRKE_BAND, sway)
+			_ast(st, B2 * Vector3(0, th - 0.2, 0), B2 * Vector3(-0.48, th + 0.25, 0.42), 0.05, 0.025, BIRKE, BIRKE_BAND, sway)
 			_krone(st, B2, [
-				[0.1, th + 1.0, 0.0, 0.9, 1.2, 6, 3],
-				[-0.5, th + 1.9, 0.2, 0.68, 1.1, 5, 3],
-				[0.5, th + 0.25, -0.3, 0.58, 1.15, 5, 3],
-				[-0.5, th + 0.3, 0.45, 0.5, 1.2, 5, 3],
-				[0.35, th + 2.1, -0.15, 0.5, 1.1, 5, 3],
+				[0.1, th + 1.0, 0.0, 0.86, 1.2, 7, 4],
+				[-0.5, th + 1.9, 0.2, 0.64, 1.1, 6, 3],
+				[0.5, th + 0.25, -0.3, 0.56, 1.15, 6, 3],
+				[-0.5, th + 0.3, 0.45, 0.5, 1.2, 6, 3],
+				[0.35, th + 2.15, -0.15, 0.48, 1.15, 6, 3],
 				[0.6, th + 1.1, 0.5, 0.46, 1.2, 5, 3],
 				[-0.25, th - 0.35, -0.4, 0.36, 1.3, 5, 2],
-			], KRONE_BIRKE, sway, 2)
+			], KRONE_BIRKE, sway, 2, 3)
+			# Hängende Laubsträhnen unter der Krone.
+			for k in 3:
+				var a := k * 2.1 + 0.4
+				var rr := 0.6 + 0.25 * M.rausch(Vector3(k, 2, 1), 45)
+				_laub(st, B2 * M.at(cos(a) * rr, th + 0.1 + (k % 2) * 0.35, sin(a) * rr, Vector3(0, k, 0), Vector3(0.8, 1.9, 0.8)), 0.24, 5, 2,
+					_mal(KRONE_BIRKE[0], 0.96), KRONE_BIRKE[1], sway * 1.5, 60 + k, 0.0, 0.0, 0.15)
 		4:
 			# Kiefer: hoher, leicht geknickter Stamm, oben rostwarm, flache Schirme als Krone.
 			var B4 := M.at(0, 0, 0, Vector3(0.0, 0, 0.04))
-			_teil(st, _rohr(tr * 0.82, tr * 1.2, 2.3, 5), B4 * M.at(0, 1.15, 0), _mal(RINDE_DUNKEL, 0.9), RINDE_DUNKEL, sway, 0.0, 0.06, 4, 0.05)
-			_ast(st, B4 * Vector3(0, 2.25, 0), B4 * Vector3(0.36, 5.0, 0.05), tr * 0.82, tr * 0.42, RINDE_DUNKEL.lerp(RINDE_KIEFER, 0.6), RINDE_KIEFER, sway, 5, 4)
+			_schlauch(st, [B4 * Vector3(0, -0.05, 0), B4 * Vector3(-0.03, 1.2, 0.02), B4 * Vector3(0.0, 2.3, 0.0), B4 * Vector3(0.2, 3.7, 0.04), B4 * Vector3(0.36, 5.05, 0.05)],
+				[tr * 1.3, tr * 1.0, tr * 0.84, tr * 0.64, tr * 0.42], 6, _mal(RINDE_DUNKEL, 0.9), RINDE_KIEFER, sway, 4, 0.4)
 			_ast(st, B4 * Vector3(0.2, 3.45, 0.02), B4 * Vector3(1.15, 3.95, 0.35), 0.08, 0.04, RINDE_KIEFER, RINDE_KIEFER, sway)
 			_ast(st, B4 * Vector3(0.1, 2.9, 0), B4 * Vector3(-0.5, 3.15, -0.2), 0.05, 0.02, RINDE_DUNKEL, RINDE_DUNKEL, sway)
+			_ast(st, B4 * Vector3(0.28, 4.3, 0.04), B4 * Vector3(-0.5, 4.7, 0.42), 0.06, 0.03, RINDE_KIEFER, RINDE_KIEFER, sway)
 			_krone(st, B4, [
-				[0.4, 5.35, 0.0, 1.35, 0.5, 7, 3],
-				[-0.55, 4.8, 0.45, 0.95, 0.5, 6, 3],
-				[1.05, 4.7, -0.5, 0.85, 0.5, 6, 3],
+				[0.4, 5.35, 0.0, 1.32, 0.5, 8, 4],
+				[-0.55, 4.8, 0.45, 0.95, 0.5, 7, 3],
+				[1.05, 4.7, -0.5, 0.85, 0.5, 7, 3],
 				[0.3, 6.0, 0.1, 0.78, 0.62, 6, 3],
-				[1.3, 4.05, 0.4, 0.55, 0.55, 5, 2],
-			], KRONE_KIEFER, sway, 4)
+				[1.3, 4.05, 0.4, 0.55, 0.55, 6, 3],
+				[-0.3, 5.5, -0.75, 0.6, 0.5, 6, 3],
+			], KRONE_KIEFER, sway, 4, 4)
 		5:
-			# Eiche: dicker, kurzer Stamm mit Wurzelanlauf, drei Äste, breite Krone.
+			# Eiche: dicker, kurzer Stamm mit Wurzelanlauf, vier Äste, breite Krone.
 			var B5 := M.at(0, 0, 0, Vector3(-0.02, 0, -0.03))
-			_teil(st, _rohr(tr * 0.72, tr * 1.05, th + 0.5, 6), B5 * M.at(0, (th + 0.5) / 2.0, 0), dunkel, rinde, sway, 0.0, 0.06, 5, 0.05)
-			for k in 4:
-				var a := k * TAU / 4.0 + 0.6
-				_spitz(st, Vector3(cos(a) * tr * 0.62, 0.3, sin(a) * tr * 0.62), Vector3(cos(a) * tr * 1.8, 0.0, sin(a) * tr * 1.8), tr * 0.6, rinde, dunkel)
-			_ast(st, B5 * Vector3(0.1, th + 0.2, 0), B5 * Vector3(1.15, th + 1.15, 0.25), 0.16, 0.07, rinde, rinde, sway)
-			_ast(st, B5 * Vector3(-0.1, th + 0.1, 0), B5 * Vector3(-1.1, th + 1.2, -0.2), 0.15, 0.07, rinde, rinde, sway)
+			_schlauch(st, [B5 * Vector3(0, -0.05, 0), B5 * Vector3(0.0, 0.45, 0.0), B5 * Vector3(-0.05, th * 0.7, 0.04), B5 * Vector3(0.0, th + 0.5, 0.0)],
+				[tr * 1.3, tr * 1.0, tr * 0.9, tr * 0.72], 8, dunkel, rinde, sway, 5, 0.7)
+			_ast(st, B5 * Vector3(0.1, th + 0.2, 0), B5 * Vector3(1.15, th + 1.15, 0.25), 0.16, 0.07, rinde, rinde, sway, 5)
+			_ast(st, B5 * Vector3(-0.1, th + 0.1, 0), B5 * Vector3(-1.1, th + 1.2, -0.2), 0.15, 0.07, rinde, rinde, sway, 5)
 			_ast(st, B5 * Vector3(0, th + 0.2, 0.1), B5 * Vector3(0.15, th + 1.0, 1.0), 0.13, 0.06, rinde, rinde, sway)
+			_ast(st, B5 * Vector3(0, th + 0.1, -0.1), B5 * Vector3(-0.2, th + 0.95, -1.0), 0.12, 0.06, rinde, rinde, sway)
 			_krone(st, B5, [
-				[0.0, th + 1.55, 0.0, 1.5, 0.8, 7, 4],
-				[1.4, th + 1.25, 0.3, 1.0, 0.82, 6, 3],
-				[-1.35, th + 1.35, -0.2, 1.05, 0.82, 6, 3],
-				[0.2, th + 1.1, 1.25, 0.9, 0.82, 6, 3],
-				[-0.1, th + 1.2, -1.3, 0.92, 0.82, 6, 3],
-				[0.35, th + 2.5, -0.1, 0.98, 0.8, 6, 3],
-			], KRONE_EICHE, sway, 5)
+				[0.0, th + 1.55, 0.0, 1.45, 0.8, 8, 5],
+				[1.4, th + 1.25, 0.3, 0.98, 0.82, 7, 4],
+				[-1.35, th + 1.35, -0.2, 1.02, 0.82, 7, 4],
+				[0.2, th + 1.1, 1.25, 0.9, 0.82, 6, 4],
+				[-0.1, th + 1.2, -1.3, 0.92, 0.82, 6, 4],
+				[0.35, th + 2.5, -0.1, 0.95, 0.8, 6, 4],
+			], KRONE_EICHE, sway, 5, 6)
 		7:
 			# Ahorn: runde, goldgrüne Kuppel mit einem Kranz kleiner Ballen.
 			var B7 := M.at(0, 0, 0, Vector3(0.04, 0, -0.02))
-			_teil(st, _rohr(tr * 0.6, tr * 1.15, th + 0.6, 5), B7 * M.at(0, (th + 0.6) / 2.0, 0), dunkel, rinde, sway, 0.0, 0.05, 7, 0.05)
+			_schlauch(st, [B7 * Vector3(0, -0.05, 0), B7 * Vector3(0.03, 0.6, -0.02), B7 * Vector3(0.0, th + 0.6, 0.0)],
+				[tr * 1.25, tr * 0.95, tr * 0.6], 6, dunkel, rinde, sway, 7, 0.45)
 			_ast(st, B7 * Vector3(0, th, 0), B7 * Vector3(0.7, th + 0.9, -0.3), 0.1, 0.04, rinde, rinde, sway)
+			_ast(st, B7 * Vector3(0, th - 0.1, 0), B7 * Vector3(-0.62, th + 0.8, 0.3), 0.09, 0.04, rinde, rinde, sway)
 			_krone(st, B7, [
-				[0.0, th + 1.6, 0.0, 1.3, 1.0, 7, 4],
-				[0.95, th + 1.0, 0.25, 0.7, 0.9, 6, 3],
-				[-0.85, th + 1.05, 0.4, 0.72, 0.9, 6, 3],
-				[-0.3, th + 0.95, -0.9, 0.68, 0.9, 5, 3],
-				[0.55, th + 1.05, -0.8, 0.6, 0.9, 5, 3],
-				[0.1, th + 0.85, 0.95, 0.56, 0.9, 5, 3],
-			], KRONE_AHORN, sway, 7)
+				[0.0, th + 1.6, 0.0, 1.28, 1.0, 8, 5],
+				[0.95, th + 1.0, 0.25, 0.7, 0.9, 6, 4],
+				[-0.85, th + 1.05, 0.4, 0.72, 0.9, 6, 4],
+				[-0.3, th + 0.95, -0.9, 0.68, 0.9, 6, 3],
+				[0.55, th + 1.05, -0.8, 0.6, 0.9, 6, 3],
+				[0.1, th + 0.85, 0.95, 0.56, 0.9, 6, 3],
+			], KRONE_AHORN, sway, 7, 5)
 
 
 ## Baumstumpf: heller Schnitt mit dunklerem Kern, Wurzelansätze und ein paar Späne.
@@ -495,7 +663,8 @@ static func _fels(st: SurfaceTool, r: float, pos: Vector3, rot: Vector3, scale: 
 		var d := Vector3(M.rausch(Vector3(k, salz, 0), 51) - 0.5, M.rausch(Vector3(k, salz, 1), 52) * 0.9 - 0.2, M.rausch(Vector3(k, salz, 2), 53) - 0.5)
 		if d.length() < 0.05:
 			d = Vector3(0.6, 0.6, 0.3)
-		ebenen.append([d.normalized(), 0.52 + 0.3 * M.rausch(Vector3(k, salz, 3), 54)])
+		# Feine Blöcke werden tiefer angeschlagen: große ebene Bruchflächen mit klaren Kanten statt runder Kiesel.
+		ebenen.append([d.normalized(), (0.52 if seg < 8 else 0.44) + 0.3 * M.rausch(Vector3(k, salz, 3), 54)])
 	var xf := M.at(pos.x, pos.y, pos.z, rot, scale * r)
 	var lokal := PackedVector3Array()
 	var welt := PackedVector3Array()
@@ -506,7 +675,7 @@ static func _fels(st: SurfaceTool, r: float, pos: Vector3, rot: Vector3, scale: 
 	var mitte := Vector3.ZERO
 	for i in verts.size():
 		var v: Vector3 = verts[i]
-		v += (Vector3(M.rausch(v, salz), M.rausch(v, salz + 7), M.rausch(v, salz + 13)) - Vector3(0.5, 0.5, 0.5)) * (0.2 if seg > 4 else 0.1)
+		v += (Vector3(M.rausch(v, salz), M.rausch(v, salz + 7), M.rausch(v, salz + 13)) - Vector3(0.5, 0.5, 0.5)) * (0.1 if seg <= 4 else (0.2 if seg < 8 else 0.12))
 		for e in ebenen:
 			var ueber: float = v.dot(e[0]) - float(e[1])
 			if ueber > 0.0:
@@ -538,7 +707,11 @@ static func _fels(st: SurfaceTool, r: float, pos: Vector3, rot: Vector3, scale: 
 		var m := (a + b + c) / 3.0
 		if n.dot(m - mitte) < 0.0:
 			n = -n
-		var f := 1.0 + n.y * 0.08 + (M.rausch(m, salz + 3) - 0.5) * 0.08
+		var f := 1.0 + n.y * 0.1 + (M.rausch(m, salz + 3) - 0.5) * 0.08
+		# Gesteinsschichten: leicht schräge Bänder im Stein, jede zweite Lage eine Spur dunkler; Steilwände dunkler.
+		if seg > 5:
+			f -= 0.045 * float(int(floor((ml.y + ml.x * 0.22 + 2.0) * 4.3 + M.rausch(Vector3(salz, 0, 0), 55))) % 2)
+			f -= 0.05 * (1.0 - absf(n.y)) * float(M.rausch(m, salz + 11) < 0.35)
 		var farbe := unten.lerp(oben, clampf((m.y - y0) / spanne, 0.0, 1.0))
 		if hat_ader and absf(ml.dot(ader.n) - float(ader.d)) < float(ader.w):
 			farbe = ader.c
@@ -573,28 +746,34 @@ static func _rock(st: SurfaceTool, v: int, stufe: int) -> void:
 	match stufe:
 		VOLL:
 			if v == 0:
-				# Breite Gruppe: ein Hauptblock, drei Begleiter, ein Aufsatz.
-				_fels(st, 1.0, Vector3(0, 0.72, 0), Vector3(0.1, 0.4, 0.05), Vector3(1.18, 1.02, 1.0), STEIN[0], s + 1, 4, 7, 4, _ader(Vector3(0.45, 0.75, 0.5), 0.12, 0.17, erz_a), 0.25)
-				_fels(st, 0.8, Vector3(1.08, 0.5, 0.38), Vector3(0, 1.0, 0.3), Vector3(1.0, 0.92, 0.95), STEIN[1], s + 2, 3, 6, 3, _ader(Vector3(-0.3, 0.8, 0.5), -0.05, 0.14, erz_b))
-				_fels(st, 0.68, Vector3(-1.02, 0.4, 0.48), Vector3(0.3, 0.2, 0), Vector3(1.1, 0.85, 1.0), STEIN[2], s + 3, 3, 6, 3, _ader(Vector3(0.6, 0.5, -0.4), 0.2, 0.15, erz_a))
-				_fels(st, 0.6, Vector3(-0.28, 0.32, -0.95), Vector3(0.1, 0.8, 0.2), Vector3(1.2, 0.8, 1.0), STEIN[1], s + 4, 3, 5, 3, {}, 0.3)
-				_fels(st, 0.44, Vector3(0.28, 1.5, -0.12), Vector3(0.5, 0.3, 0.2), Vector3(1.05, 0.8, 0.95), STEIN[1], s + 5, 3, 5, 3)
+				# Breite Gruppe: ein Hauptblock, vier Begleiter, ein Aufsatz.
+				_fels(st, 1.0, Vector3(0, 0.72, 0), Vector3(0.1, 0.4, 0.05), Vector3(1.18, 1.02, 1.0), STEIN[0], s + 1, 6, 9, 5, _ader(Vector3(0.45, 0.75, 0.5), 0.12, 0.15, erz_a), 0.25)
+				_fels(st, 0.8, Vector3(1.08, 0.5, 0.38), Vector3(0, 1.0, 0.3), Vector3(1.0, 0.92, 0.95), STEIN[1], s + 2, 5, 8, 4, _ader(Vector3(-0.3, 0.8, 0.5), -0.05, 0.12, erz_b))
+				_fels(st, 0.68, Vector3(-1.02, 0.4, 0.48), Vector3(0.3, 0.2, 0), Vector3(1.1, 0.85, 1.0), STEIN[2], s + 3, 4, 7, 4, _ader(Vector3(0.6, 0.5, -0.4), 0.2, 0.13, erz_a))
+				_fels(st, 0.6, Vector3(-0.28, 0.32, -0.95), Vector3(0.1, 0.8, 0.2), Vector3(1.2, 0.8, 1.0), STEIN[1], s + 4, 4, 7, 3, {}, 0.3)
+				_fels(st, 0.44, Vector3(0.28, 1.5, -0.12), Vector3(0.5, 0.3, 0.2), Vector3(1.05, 0.8, 0.95), STEIN[1], s + 5, 4, 6, 3)
+				_fels(st, 0.4, Vector3(0.95, 0.24, -0.78), Vector3(0.2, 2.0, 0.1), Vector3(1.15, 0.8, 0.9), STEIN[2], s + 9, 3, 6, 3, {}, 0.35)
 			else:
 				# Aufragende Platten: zwei schräge Schollen lehnen aneinander.
-				_fels(st, 1.0, Vector3(-0.2, 0.85, 0), Vector3(0.0, 0.7, 0.22), Vector3(0.82, 1.25, 1.05), STEIN[2], s + 1, 4, 7, 4, _ader(Vector3(0.75, 0.45, 0.3), 0.1, 0.16, erz_a))
-				_fels(st, 0.85, Vector3(0.8, 0.62, 0.2), Vector3(0.0, 0.3, -0.3), Vector3(0.85, 1.1, 1.0), STEIN[0], s + 2, 4, 6, 3, _ader(Vector3(0.7, 0.55, -0.2), -0.1, 0.15, erz_a), 0.2)
-				_fels(st, 0.66, Vector3(-1.05, 0.38, 0.55), Vector3(0.2, 1.4, 0), Vector3(1.15, 0.8, 1.0), STEIN[1], s + 3, 3, 6, 3, _ader(Vector3(0.2, 0.8, 0.6), 0.15, 0.14, erz_b))
-				_fels(st, 0.58, Vector3(0.35, 0.3, -0.95), Vector3(0.1, 0.5, 0.2), Vector3(1.2, 0.8, 1.0), STEIN[1], s + 4, 3, 5, 3)
-				_fels(st, 0.5, Vector3(0.9, 0.28, 0.95), Vector3(0.4, 0.2, 0.1), Vector3(1.1, 0.75, 1.0), STEIN[2], s + 5, 3, 5, 3, {}, 0.3)
+				_fels(st, 1.0, Vector3(-0.2, 0.85, 0), Vector3(0.0, 0.7, 0.22), Vector3(0.82, 1.25, 1.05), STEIN[2], s + 1, 6, 9, 5, _ader(Vector3(0.75, 0.45, 0.3), 0.1, 0.14, erz_a))
+				_fels(st, 0.85, Vector3(0.8, 0.62, 0.2), Vector3(0.0, 0.3, -0.3), Vector3(0.85, 1.1, 1.0), STEIN[0], s + 2, 5, 8, 4, _ader(Vector3(0.7, 0.55, -0.2), -0.1, 0.13, erz_a), 0.2)
+				_fels(st, 0.66, Vector3(-1.05, 0.38, 0.55), Vector3(0.2, 1.4, 0), Vector3(1.15, 0.8, 1.0), STEIN[1], s + 3, 4, 7, 4, _ader(Vector3(0.2, 0.8, 0.6), 0.15, 0.12, erz_b))
+				_fels(st, 0.58, Vector3(0.35, 0.3, -0.95), Vector3(0.1, 0.5, 0.2), Vector3(1.2, 0.8, 1.0), STEIN[1], s + 4, 4, 7, 3)
+				_fels(st, 0.5, Vector3(0.9, 0.28, 0.95), Vector3(0.4, 0.2, 0.1), Vector3(1.1, 0.75, 1.0), STEIN[2], s + 5, 4, 6, 3, {}, 0.3)
+				_fels(st, 0.34, Vector3(-0.85, 0.2, -0.75), Vector3(0.3, 1.1, 0.2), Vector3(1.1, 0.85, 1.0), STEIN[0], s + 9, 3, 6, 3)
 			# Erzbrocken am Fuß zeigen die Farbe des Erzes klar.
-			_fels(st, 0.22, Vector3(0.38, 0.13, 1.18), Vector3(0.3, 0.2, 0), Vector3(1.2, 0.8, 1.0), erz_a, s + 6, 2, 4, 2)
-			_fels(st, 0.17, Vector3(-0.5, 0.1, 1.22), Vector3(0.1, 1.2, 0.3), Vector3(1.1, 0.8, 1.0), erz_a, s + 7, 2, 4, 2)
-			_fels(st, 0.19, Vector3(1.5, 0.11, 0.95), Vector3(0.2, 0.9, 0.3), Vector3(1.1, 0.8, 1.0), erz_b, s + 8, 2, 4, 2)
-			_geroell(st, 4, 1.95, s)
+			_fels(st, 0.22, Vector3(0.38, 0.13, 1.18), Vector3(0.3, 0.2, 0), Vector3(1.2, 0.8, 1.0), erz_a, s + 6, 2, 5, 2)
+			_fels(st, 0.17, Vector3(-0.5, 0.1, 1.22), Vector3(0.1, 1.2, 0.3), Vector3(1.1, 0.8, 1.0), erz_a, s + 7, 2, 5, 2)
+			_fels(st, 0.19, Vector3(1.5, 0.11, 0.95), Vector3(0.2, 0.9, 0.3), Vector3(1.1, 0.8, 1.0), erz_b, s + 8, 2, 5, 2)
+			_geroell(st, 6, 1.95, s)
+			# Karges Gras in den Fugen am Fuß.
+			for k in 3:
+				var a := k * 2.2 + 0.8 + v
+				_bueschel(st, 5, 0.1, 0.16, 0.3, Color("#8a9462"), Color("#a6ac72"), 140 + k + v * 3, 0.16, 0.026, Vector3(cos(a) * 1.55, 0.0, sin(a) * 1.4))
 		HALB:
 			# Angebrochen: der Hauptblock ist halb weg, das Erzband liegt offen, viel Geröll.
-			_fels(st, 0.82, Vector3(-0.15, 0.45, -0.1), Vector3(0.2, 0.4 + v, 0.1), Vector3(1.15, 0.9, 1.0), STEIN[0], s + 1, 5, 7, 4, _ader(Vector3(0.45, 0.75, 0.5), 0.1, 0.22, erz_a))
-			_fels(st, 0.55, Vector3(0.82, 0.3, 0.4), Vector3(0, 1.0, 0.3), Vector3(1.0, 0.85, 1.0), STEIN[1], s + 2, 3, 6, 3, _ader(Vector3(-0.3, 0.8, 0.5), 0.0, 0.16, erz_b))
+			_fels(st, 0.82, Vector3(-0.15, 0.45, -0.1), Vector3(0.2, 0.4 + v, 0.1), Vector3(1.15, 0.9, 1.0), STEIN[0], s + 1, 6, 9, 5, _ader(Vector3(0.45, 0.75, 0.5), 0.1, 0.22, erz_a))
+			_fels(st, 0.55, Vector3(0.82, 0.3, 0.4), Vector3(0, 1.0, 0.3), Vector3(1.0, 0.85, 1.0), STEIN[1], s + 2, 4, 7, 4, _ader(Vector3(-0.3, 0.8, 0.5), 0.0, 0.16, erz_b))
 			_fels(st, 0.45, Vector3(-0.92, 0.25, 0.5), Vector3(0.3, 0.2, 0), Vector3(1.1, 0.8, 1.0), STEIN[2], s + 3, 3, 5, 3)
 			_geroell(st, 9, 1.8, s, 3, erz_a)
 		LEER:
@@ -964,11 +1143,11 @@ static func _pilz(st: SurfaceTool, v: int) -> void:
 ## Findling: 0 breiter, bemooster Block mit Begleiter, 1 aufrechter Stein.
 static func _findling(st: SurfaceTool, v: int) -> void:
 	if v == 0:
-		_fels(st, 1.0, Vector3(0, 0.55, 0), Vector3(0.1, 0.5, 0.05), Vector3(1.3, 0.85, 1.05), STEIN[0], 101, 4, 7, 4, {}, 0.55)
+		_fels(st, 1.0, Vector3(0, 0.55, 0), Vector3(0.1, 0.5, 0.05), Vector3(1.3, 0.85, 1.05), STEIN[0], 101, 6, 9, 5, {}, 0.55)
 		_fels(st, 0.5, Vector3(1.1, 0.25, 0.5), Vector3(0.2, 1.1, 0.1), Vector3(1.1, 0.8, 1.0), STEIN[1], 102, 3, 6, 3, {}, 0.3)
 		_fels(st, 0.22, Vector3(-1.2, 0.1, 0.6), Vector3(0.4, 0.3, 0), Vector3(1.2, 0.75, 1.0), STEIN[2], 103, 2, 5, 2)
 	else:
-		_fels(st, 1.0, Vector3(0, 0.95, 0), Vector3(0.06, 0.8, -0.08), Vector3(0.62, 1.35, 0.5), STEIN[2], 104, 4, 7, 4, {}, 0.3)
+		_fels(st, 1.0, Vector3(0, 0.95, 0), Vector3(0.06, 0.8, -0.08), Vector3(0.62, 1.35, 0.5), STEIN[2], 104, 6, 9, 5, {}, 0.3)
 		_fels(st, 0.4, Vector3(0.6, 0.2, 0.3), Vector3(0.2, 0.4, 0.1), Vector3(1.2, 0.8, 1.0), STEIN[0], 105, 3, 5, 3, {}, 0.4)
 		_fels(st, 0.25, Vector3(-0.55, 0.12, 0.4), Vector3(0.1, 1.3, 0.1), Vector3(1.1, 0.8, 1.0), STEIN[1], 106, 2, 5, 2)
 
