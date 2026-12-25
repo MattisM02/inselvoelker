@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -358,7 +358,7 @@ func _test_farm() -> void:
 
 func _test_train() -> void:
 	var g := _new()
-	g.players[0].res = [0, 0, 3, 3, 0]
+	g.players[0].res = [0, 0, 3, 6, 0]
 	check(g.cmd(0, "train", []), "ein Insulaner mehr")
 	eq(g.pop(0), 5, "zählt sofort")
 	eq(g.why_not(0, "train", []), "beds", "kein Schlafplatz mehr frei")
@@ -366,7 +366,7 @@ func _test_train() -> void:
 	_run(g, float(_cfg.islander.train_ticks) / DGame.TICKS_PER_SECOND + 1.0)
 	eq(g.islanders.size(), 5, "da ist er")
 	eq(g.idle_count(0), 5, "und ist frei")
-	eq(int(g.players[0].res[Res.GRAIN]), 2, "1 Getreide bezahlt")
+	eq(int(g.players[0].res[Res.GRAIN]), 6 - int(_cfg.islander.cost.grain), "Getreide bezahlt")
 	g.players[0].res = Res.empty()
 	eq(g.why_not(0, "train", []), "cost", "ohne Nahrung kein Wachstum")
 
@@ -1253,7 +1253,13 @@ func _test_fight() -> void:
 	lone[0].z = float(c.z)
 	var lost := []
 	r.event.connect(func(kind, data): if kind == "guard_lost": lost.append(data))
-	for k in 60:
+	var hits := []
+	r.event.connect(func(kind, data): if kind == "guard_hit": hits.append(data))
+	for k in int(_cfg.combat.strike_every) + 1:
+		r.step()
+	eq(lost.size(), 0, "ein Schlag kostet Lebenskraft, nicht gleich den Wächter")
+	check(hits.size() == 1 and int(lone[0].hp) < r.max_hp(lone[0]), "der Gegenschlag trifft")
+	for k in int(_cfg.combat.strike_every) * 4:
 		r.step()
 	eq(lost.size(), 1, "ein einzelner Wächter fällt zurück")
 	eq(str(lone[0].task), "idle", "er ist wieder ein freier Bewohner")
@@ -1571,3 +1577,59 @@ func _test_sight() -> void:
 		a.step()
 		b.step()
 	eq(a.seen, b.seen, "gleicher Nebel bei gleicher Partie")
+
+
+## Ein Lager mit n Wächtern belagern (ohne Anführer, ohne Banner): [geräumt?, Sekunden, übrige Wächter].
+func _siege(n: int) -> Array:
+	var g := _wild(2, "mittel", 11)
+	var c: Dictionary = g.camps[0]
+	for k in n:
+		var isl := g._add_islander(0, g._hall(0))
+		isl.task = "guard"
+		isl.x = float(c.x) + 1.0
+		isl.z = float(c.z) + 1.0 + k * 0.3
+		g._post(isl, Vector2(c.x, c.z))
+	var t := 0
+	while t < 6000 and not bool(c.gone) and g.guards(0).size() > 0:
+		g.step()
+		t += 1
+	return [bool(c.gone), t / float(DGame.TICKS_PER_SECOND), g.guards(0).size()]
+
+
+## Balancing-Kern (Runde 3): Kämpfe dauern und kosten, Übermacht lohnt; der Start reicht für den ersten Bau,
+## aber nicht für alles; große Bauten kosten spürbar mehr als kleine.
+func _test_balance() -> void:
+	var one := _siege(1)
+	check(not bool(one[0]), "ein Wächter allein räumt kein Lager")
+	var even := _siege(int(_cfg.bandits.men))
+	check(bool(even[0]), "gleich viele Wächter wie Räuber gewinnen")
+	check(int(even[2]) < int(_cfg.bandits.men), "aber nicht ohne Verlust (%d übrig)" % int(even[2]))
+	check(float(even[1]) >= 15.0, "der Kampf dauert (%.1f s)" % float(even[1]))
+	var many := _siege(int(_cfg.bandits.men) * 2)
+	check(bool(many[0]) and int(many[2]) == int(_cfg.bandits.men) * 2, "Übermacht gewinnt ohne Verlust")
+	check(float(many[1]) >= 8.0 and float(many[1]) < float(even[1]), "auch mit Übermacht keine Sekundensache (%.1f s)" % float(many[1]))
+	# Wer überlebt, kommt wieder zu Kräften.
+	var g := _wild(1, "aus")
+	var w: Array = _make_guards(g, 0, 1)
+	w[0].hp = 10
+	_run(g, 30.0)
+	check(int(w[0].hp) > 10, "Wächter erholt sich (%d)" % int(w[0].hp))
+	# Start: genug für eine Hütte, nicht für Hütte, Kaserne und Schmiede zusammen.
+	var start := Res.from_dict(_cfg.start.res)
+	check(Res.covers(start, g.cost_of("huette")), "der Start reicht für eine Hütte")
+	var all := Res.empty()
+	for t in ["huette", "kaserne", "schmiede"]:
+		var c := g.cost_of(t)
+		for r in Res.COUNT:
+			all[r] = int(all[r]) + int(c[r])
+	check(not Res.covers(start, all), "aber nicht für alles auf einmal")
+	var total := func(t: String) -> int:
+		var n := 0
+		for v in g.cost_of(t):
+			n += int(v)
+		return n
+	check(total.call("wahrzeichen") >= 5 * total.call("huette"), "das Wahrzeichen ist ein großes Ziel")
+	check(total.call("kaserne") > total.call("huette"), "Militär kostet mehr als Wohnen")
+	# Ausbildung und Wachstum brauchen Zeit, aber keine Ewigkeit.
+	check(int(_cfg.guard.drill_ticks) >= 5 * DGame.TICKS_PER_SECOND and int(_cfg.guard.drill_ticks) <= 30 * DGame.TICKS_PER_SECOND, "Ausbildung 5–30 s")
+	check(int(_cfg.islander.train_ticks) >= 5 * DGame.TICKS_PER_SECOND and int(_cfg.islander.train_ticks) <= 30 * DGame.TICKS_PER_SECOND, "Nachwuchs 5–30 s")

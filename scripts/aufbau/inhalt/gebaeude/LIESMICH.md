@@ -25,6 +25,9 @@ Die Volksfarbe färbt Dach, Fahne, Band und Banner; Holz, Putz, Stein und Brette
 Zusätzlich gibt es gebaute Bau-Zustände: `Gebaeude.mesh_stufe(typ, volksfarbe, stufe)` mit 0 Grundriss (Steinreihe,
 Schnüre, Baustoff), 1 halbfertig (Gerüst, halbe Wände, Sparren), 2 fertig.
 
+`Gebaeude.rauch(typ)` nennt die Stelle, an der am fertigen Bau Rauch aufsteigt (bisher nur der Schlot der
+`ziegelei`), im Bezug des Gebäudes; `Vector3.ZERO` heißt kein Rauch. Den Rauch selbst zeichnet der Aufbau.
+
 ## Typen
 
 | Typ | Gebäude | Radius |
@@ -44,6 +47,13 @@ Schnüre, Baustoff), 1 halbfertig (Gerüst, halbe Wände, Sparren), 2 fertig.
 | `wachturm` | Wachturm | 1,6 |
 | `palisade` | Palisade, Abschnitt von 4 Einheiten entlang X | 2,0 |
 | `palisadentor` | Palisadentor, gleiche Länge | 2,0 |
+| `steinmauer`, `steinmauertor` | Steinmauer und Tor, Abschnitt von 4 Einheiten entlang X | 2,0 |
+| `steinturm`, `eckturm` | Steinwachturm, Eckbastion | 1,8 / 2,2 |
+| `markt`, `brunnen`, `werkstatt`, `taverne` | Markt, Brunnen, Werkstatt, Taverne | 2,8 / 1,6 / 2,4 / 2,6 |
+| `kornspeicher` | Kornspeicher auf Pilzsteinen, Strohdach, Tor im Giebel mit Rampe | 2,8 |
+| `jaegerhuette` | Jägerhütte: Blockhaus, Trockengestell mit Fellen, Feuerstelle | 2,3 |
+| `ziegelei` | Ziegelei: Brennofen mit Schlot, Trockenschuppen, Ziegelstapel | 2,8 |
+| `heilerhaus` | Heilerhaus mit Kräutergarten und Bienenkorb | 2,6 |
 | `wahrzeichen` | Wahrzeichen des Volks, dem die Farbe gehört | 4,0 |
 | `wahrzeichen_handelsliga` … `_seefahrerbund` | Kontor, Bergfried, Hüterbaum, Leuchtfeuer | 4,0 |
 
@@ -51,12 +61,12 @@ Schnüre, Baustoff), 1 halbfertig (Gerüst, halbe Wände, Sparren), 2 fertig.
 
 - `gebaeude.gd` – Schnittstelle, Typen, Stil je Volk, Materialien.
 - `g_kit.gd` – Baukasten (Kasten, Walze, Kugel, Keil, Haus mit Satteldach, Bau-Zustände).
-- `g_zivil.gd`, `g_militaer.gd`, `g_wahrzeichen.gd` – die Gebäude.
-- `demo_gebaeude.gd` + `scenes/aufbau/demo_gebaeude.tscn` – Demo, Tasten 1–6 wechseln die Ansicht.
+- `g_zivil.gd`, `g_militaer.gd`, `g_wahrzeichen.gd`, `g_neu.gd`, `g_runde3.gd` – die Gebäude.
+- `demo_gebaeude.gd` + `scenes/aufbau/demo_gebaeude.tscn` – Demo, Tasten 1–9 wechseln die Ansicht.
 - Test: `godot --headless --audio-driver Dummy --path . res://tests/aufbau_gebaeude_test.tscn`
-  (noch nicht in der CI-Reihe „aufbau“ – der Eintrag in `.github/workflows/tests.yml` fehlt absichtlich, weil diese
-  Bibliothek keine bestehende Datei ändert).
+  (läuft in der CI-Reihe „aufbau“).
 - Vorschaubilder: `… --screen 1 --resolution 1600x900 res://scenes/aufbau/demo_gebaeude.tscn -- --shots=<ordner>`
+  (je Ansicht ein Bild) oder `-- --einzeln=<ordner> [--typen=kornspeicher,ziegelei]` (je Gebäude ein Bild).
 
-Ein neues Gebäude: Funktion in `g_zivil.gd` oder `g_militaer.gd` (zuerst `b.platz(breite, tiefe, höhe)`), Zeile in
+Ein neues Gebäude: Funktion in einer der `g_*.gd` (zuerst `b.platz(breite, tiefe, höhe)`), Zeile in
 `ARTEN` und im `match` von `_bauen()`.

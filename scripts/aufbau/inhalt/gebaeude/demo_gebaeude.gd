@@ -1,9 +1,10 @@
 extends Node3D
 ## Aufbau-Inhalt, Gebäude: Demo. Alle Gebäude in einer Reihe, je Gebäude drei Bau-Zustände hintereinander
 ## (vorn Grundriss, Mitte halbfertig, hinten fertig), daneben die vier Völker im Vergleich und der Höhen-Schnitt.
-## Tasten 1–8 wechseln die Ansicht.
+## Tasten 1–9 wechseln die Ansicht.
 ## Aufruf: godot --path . --audio-driver Dummy --screen 1 res://scenes/aufbau/demo_gebaeude.tscn
 ## Vorschaubilder (Beschriftung als Streifen unter dem Bild): … --resolution 1600x900 -- --shots=<ordner>
+## Ein Bild je Gebäude (fertig, schräg von vorn): … -- --einzeln=<ordner> [--typen=kornspeicher,ziegelei]
 
 const Gebaeude = preload("res://scripts/aufbau/inhalt/gebaeude/gebaeude.gd")
 const Kit = preload("res://scripts/aufbau/inhalt/gebaeude/g_kit.gd")
@@ -15,6 +16,7 @@ const GRUPPEN: Array = [
 	["militaer", "Militär", ["schmiede", "kaserne", "wachturm", "palisade", "palisadentor"]],  # i18n: aus
 	["mauern", "Mauern und Türme", ["steinmauer", "steinmauertor", "steinturm", "eckturm"]],  # i18n: aus
 	["neudorf", "Markt und Dorf", ["markt", "brunnen", "werkstatt", "taverne"]],  # i18n: aus
+	["runde3", "Speicher, Jagd, Ziegel und Heilung", ["kornspeicher", "jaegerhuette", "ziegelei", "heilerhaus"]],  # i18n: aus
 	["wahrzeichen", "Wahrzeichen", ["wahrzeichen_handelsliga", "wahrzeichen_bergvolk", "wahrzeichen_waldlaeufer", "wahrzeichen_seefahrerbund"]],  # i18n: aus
 ]
 const DORF: Array[String] = ["huette", "wohnhaus_mittel", "lager", "schmiede", "wachturm"]
@@ -25,6 +27,8 @@ var ansichten: Array = []
 var gebaeude: Array[MeshInstance3D] = []
 var kamera: Camera3D
 var _schnitt_mats: Array = []
+## Typ -> x in der Reihe (für die Einzelbilder).
+var _orte := {}
 var _zeit := 0.0
 
 
@@ -42,6 +46,12 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--shots="):
 			_bilder.call_deferred(a.get_slice("=", 1))
+		elif a.begins_with("--einzeln="):
+			var typen: Array = []
+			for t in OS.get_cmdline_user_args():
+				if t.begins_with("--typen="):
+					typen = Array(t.get_slice("=", 1).split(","))
+			_einzelbilder.call_deferred(a.get_slice("=", 1), typen)
 
 
 func _process(delta: float) -> void:
@@ -165,6 +175,7 @@ func _reihe() -> void:
 		for typ in g[2]:
 			var r := Gebaeude.radius(typ)
 			x += r + 1.2
+			_orte[typ] = x
 			var col: Color = farbe(str(typ).trim_prefix("wahrzeichen_")) if str(typ).begins_with("wahrzeichen_") else Gebaeude.VOELKER.values()[volk_i % 4]
 			for stufe in 3:
 				_stelle(typ, col, stufe, Vector3(x, 0, (1 - stufe) * REIHE))
@@ -218,12 +229,18 @@ func _schnitt() -> void:
 
 func zeige(i: int) -> void:
 	var a: Dictionary = ansichten[i]
+	_blick(a.mitte, float(a.breite), float(a.tiefe))
+
+
+func _blick(mitte: Vector3, breite: float, tiefe: float, dreh := 0.0, hoch := 2.2, neigung := 38.0, abstand := 0.0) -> void:
 	var seite := float(get_viewport().get_visible_rect().size.x) / maxf(1.0, get_viewport().get_visible_rect().size.y)
 	var t := tan(deg_to_rad(kamera.fov * 0.5))
 	# Breite und Tiefe müssen ins Bild: Am Boden ist bei 38° Neigung etwa 2·t/sin(38°) mal der Abstand zu sehen.
-	var dist := maxf((float(a.breite) * 0.5 + 1.5) / (t * seite), float(a.tiefe) * 1.3 * sin(deg_to_rad(38.0)) / (2.0 * t))
-	var ziel: Vector3 = a.mitte + Vector3(0, 2.2, 0)
-	var richtung := Vector3(0, sin(deg_to_rad(38.0)), cos(deg_to_rad(38.0)))
+	var dist := maxf((breite * 0.5 + 1.5) / (t * seite), tiefe * 1.3 * sin(deg_to_rad(neigung)) / (2.0 * t))
+	if abstand > 0.0:
+		dist = abstand
+	var ziel: Vector3 = mitte + Vector3(0, hoch, 0)
+	var richtung := Vector3(0, sin(deg_to_rad(neigung)), cos(deg_to_rad(neigung))).rotated(Vector3.UP, dreh)
 	kamera.position = ziel + richtung * dist
 	kamera.look_at(ziel)
 
@@ -254,6 +271,20 @@ func _streifen(text: String, breite: int) -> Image:
 	return img
 
 
+## Das Bild im Fenster mit der Beschriftung als Streifen darunter speichern.
+func _speichern(pfad: String, text: String) -> void:
+	for f in 6:
+		await RenderingServer.frame_post_draw
+	var bild := get_viewport().get_texture().get_image()
+	var unten: Image = await _streifen(text, bild.get_width())
+	var out := Image.create(bild.get_width(), bild.get_height() + unten.get_height(), false, Image.FORMAT_RGBA8)
+	bild.convert(Image.FORMAT_RGBA8)
+	unten.convert(Image.FORMAT_RGBA8)
+	out.blit_rect(bild, Rect2i(Vector2i.ZERO, bild.get_size()), Vector2i.ZERO)
+	out.blit_rect(unten, Rect2i(Vector2i.ZERO, unten.get_size()), Vector2i(0, bild.get_height()))
+	out.save_png(pfad)
+
+
 func _bilder(ordner: String) -> void:
 	DirAccess.make_dir_recursive_absolute(ordner)
 	for e in _schnitt_mats:
@@ -262,14 +293,23 @@ func _bilder(ordner: String) -> void:
 			(e.mat as ShaderMaterial).set_shader_parameter("cut", e.hoehe * 0.6)
 	for i in ansichten.size():
 		zeige(i)
-		for f in 6:
-			await RenderingServer.frame_post_draw
-		var bild := get_viewport().get_texture().get_image()
-		var unten: Image = await _streifen(ansichten[i].text, bild.get_width())
-		var out := Image.create(bild.get_width(), bild.get_height() + unten.get_height(), false, Image.FORMAT_RGBA8)
-		bild.convert(Image.FORMAT_RGBA8)
-		unten.convert(Image.FORMAT_RGBA8)
-		out.blit_rect(bild, Rect2i(Vector2i.ZERO, bild.get_size()), Vector2i.ZERO)
-		out.blit_rect(unten, Rect2i(Vector2i.ZERO, unten.get_size()), Vector2i(0, bild.get_height()))
-		out.save_png("%s/gebaeude_%d_%s.png" % [ordner, i + 1, ansichten[i].id])
+		await _speichern("%s/gebaeude_%d_%s.png" % [ordner, i + 1, ansichten[i].id], ansichten[i].text)
+	get_tree().quit()
+
+
+## Ein Bild je Gebäude: der fertige Bau schräg von vorn, mit Maßfigur.
+func _einzelbilder(ordner: String, typen: Array) -> void:
+	DirAccess.make_dir_recursive_absolute(ordner)
+	if typen.is_empty():
+		typen = _orte.keys()
+	for typ in typen:
+		if not _orte.has(typ):
+			continue
+		var r := Gebaeude.radius(typ)
+		var mesh := Gebaeude.mesh_stufe(typ, Gebaeude.VOELKER.handelsliga, 2) as ArrayMesh
+		var hoch := Gebaeude.hoehe(typ, Gebaeude.VOELKER.handelsliga)
+		# Die ganze Kugel um den Bau muss ins Bild.
+		var kugel := Vector2(r + 0.6, hoch * 0.5).length()
+		_blick(Vector3(_orte[typ], 0, -REIHE), 0.0, 0.0, 0.55, hoch * 0.45, 24.0, kugel / sin(deg_to_rad(kamera.fov * 0.5)))
+		await _speichern("%s/%s.png" % [ordner, typ], "%s  ·  %d Dreiecke" % [Gebaeude.name_von(typ), mesh.surface_get_array_len(0) / 3])  # i18n: aus
 	get_tree().quit()

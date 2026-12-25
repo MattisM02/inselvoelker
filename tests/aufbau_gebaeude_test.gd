@@ -6,6 +6,8 @@ extends Node
 const Gebaeude = preload("res://scripts/aufbau/inhalt/gebaeude/gebaeude.gd")
 
 ## Typnamen und Radien, die der Aufbau erwartet (Schnittstelle des Lead-Workers).
+## Runde 3: Der Kern verdrahtet die Wirkung über genau diese Typnamen.
+const RUNDE3: Array[String] = ["kornspeicher", "jaegerhuette", "ziegelei", "heilerhaus"]
 const AUFBAU := {"dorfplatz": 3.4, "huette": 2.0, "lager": 2.1, "acker": 2.8, "pferch": 2.8, "schmiede": 2.2, "kaserne": 2.6, "wachturm": 1.6, "wahrzeichen": 4.0}
 
 var _fails := 0
@@ -24,7 +26,7 @@ func _ready() -> void:
 	add_child(demo)
 	for i in 4:
 		await get_tree().process_frame
-	check(demo.ansichten.size() == 8, "Demo hat 8 Ansichten (ist %d)" % demo.ansichten.size())
+	check(demo.ansichten.size() == 9, "Demo hat 9 Ansichten (ist %d)" % demo.ansichten.size())
 	for i in demo.ansichten.size():
 		demo.zeige(i)
 		await get_tree().process_frame
@@ -33,6 +35,13 @@ func _ready() -> void:
 	for typ in AUFBAU:
 		check(Gebaeude.ARTEN.has(typ), "Typname des Aufbaus fehlt: %s" % typ)
 		check(is_equal_approx(Gebaeude.radius(typ), AUFBAU[typ]), "Radius %s" % typ)
+
+	for typ in RUNDE3:
+		check(Gebaeude.ARTEN.has(typ), "Typname der Runde 3 fehlt: %s" % typ)
+		var art: Dictionary = Gebaeude.ARTEN.get(typ, {})
+		check(art.has("name") and art.has("r") and art.has("gruppe"), "%s: name, r und gruppe" % typ)
+		check((Gebaeude.mesh(typ, Gebaeude.VOELKER.bergvolk) as ArrayMesh).surface_get_array_len(0) > 600, "%s: eigenes Modell, nicht die Ersatzhütte" % typ)
+	check(Gebaeude.rauch("ziegelei").y > 4.0 and Gebaeude.rauch("huette") == Vector3.ZERO, "rauch(): Schlot der Ziegelei")
 
 	for volk in Gebaeude.VOELKER:
 		var col: Color = Gebaeude.VOELKER[volk]
