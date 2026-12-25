@@ -1744,7 +1744,7 @@ func mark(tk: String, t: int, v := 0) -> void:
 
 
 ## Grundriss und Vorschau beim Bauen: grünlich, wenn es geht, rötlich, wenn nicht ("" blendet aus).
-func ghost(type: String, at := Vector2.ZERO, rot := 0, ok := true, p := 0, v := 0) -> void:
+func ghost(type: String, at := Vector2.ZERO, rot := 0, ok := true, p := 0, v := 0, house := false) -> void:
 	var cur := _cursor(v)
 	var g_node: Node3D = cur.ghost
 	var g_mesh: MeshInstance3D = cur.mesh
@@ -1763,7 +1763,7 @@ func ghost(type: String, at := Vector2.ZERO, rot := 0, ok := true, p := 0, v := 
 		g_mesh.mesh = null
 		g_node.position = Vector3(at.x, ground(at.x, at.y) + 0.05, at.y)
 		r = 1.6
-	elif not game.decor_spec(type).is_empty():
+	elif not house and not game.decor_spec(type).is_empty():
 		var spec: Dictionary = game.decor_spec(type)
 		if bool(spec.get("path", false)):
 			g_mesh.mesh = Dekor.dekor_mesh(type + "_gerade" if Dekor.WEG_ARTEN.has(type) else type)

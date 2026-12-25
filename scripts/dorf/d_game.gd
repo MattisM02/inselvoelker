@@ -446,6 +446,161 @@ func btype(b: Dictionary) -> Dictionary:
 	return cfg.buildings[b.type]
 
 
+# --- Befestigung und Hilfsbauten -----------------------------------------------------
+# Mauern und Tore (wall) sind Abschnitte: Sie sperren als Kapsel entlang ihrer Mittellinie. Tore (gate) lassen das
+# eigene Volk durch, Fremde (Räuber, Wächter anderer Dörfer) nicht. Türme (joins) dürfen in Mauern stehen.
+
+func is_wall(type: String) -> bool:
+	return bool((cfg.buildings.get(type, {}) as Dictionary).get("wall", false))
+
+
+func is_gate(b: Dictionary) -> bool:
+	return bool(btype(b).get("gate", false))
+
+
+func wall_thick(type: String) -> float:
+	return float((cfg.buildings.get(type, {}) as Dictionary).get("thick", 0.8))
+
+
+## Enden einer Mauer (Mittellinie), rot in Achtelschritten wie beim Bauen.
+func wall_ends(type: String, x: float, z: float, rot: int) -> Array:
+	var half := float((cfg.buildings.get(type, {}) as Dictionary).get("len", 4.0)) * 0.5
+	var dir: Vector2 = DIRS[posmod(rot, 8)]
+	return [Vector2(x, z) - dir * half, Vector2(x, z) + dir * half]
+
+
+## Kern einer Mauer: ohne die Enden, damit Abschnitte bündig aneinanderstoßen und Ecken bilden dürfen.
+func _wall_core(type: String, x: float, z: float, rot: int) -> Array:
+	var e := wall_ends(type, x, z, rot)
+	var dir: Vector2 = DIRS[posmod(rot, 8)]
+	return [(e[0] as Vector2) + dir * 0.9, (e[1] as Vector2) - dir * 0.9]
+
+
+static func _seg_point(a: Vector2, b: Vector2, q: Vector2) -> float:
+	return q.distance_to(Geometry2D.get_closest_point_to_segment(q, a, b))
+
+
+static func _seg_seg(a1: Vector2, a2: Vector2, b1: Vector2, b2: Vector2) -> float:
+	if Geometry2D.segment_intersects_segment(a1, a2, b1, b2) != null:
+		return 0.0
+	return minf(minf(_seg_point(b1, b2, a1), _seg_point(b1, b2, a2)), minf(_seg_point(a1, a2, b1), _seg_point(a1, a2, b2)))
+
+
+## Abstand eines Punkts zum Grundriss (Mauer: zur Mittellinie, sonst zur Mitte).
+func _gap_to(type: String, x: float, z: float, rot: int, q: Vector2) -> float:
+	if is_wall(type):
+		var e := wall_ends(type, x, z, rot)
+		return _seg_point(e[0], e[1], q)
+	return q.distance_to(Vector2(x, z))
+
+
+## Passt der neue Bau neben das stehende Gebäude b?
+func _room_for(type: String, x: float, z: float, rot: int, b: Dictionary) -> bool:
+	var wall := is_wall(type)
+	var other := is_wall(str(b.type))
+	var joins := bool((cfg.buildings.get(type, {}) as Dictionary).get("joins", false))
+	if wall and other:
+		var a := _wall_core(type, x, z, rot)
+		var o := _wall_core(str(b.type), float(b.x), float(b.z), int(b.rot))
+		return _seg_seg(a[0], a[1], o[0], o[1]) >= (wall_thick(type) + wall_thick(str(b.type))) * 0.5
+	if (wall and bool(btype(b).get("joins", false))) or (other and joins):
+		return true
+	if wall:
+		return _gap_to(type, x, z, rot, Vector2(b.x, b.z)) >= float(btype(b).radius) + wall_thick(type) * 0.5 + GAP
+	if other:
+		var e := wall_ends(str(b.type), float(b.x), float(b.z), int(b.rot))
+		return _seg_point(e[0], e[1], Vector2(x, z)) >= float(cfg.buildings[type].radius) + wall_thick(str(b.type)) * 0.5 + GAP
+	return Vector2(x, z).distance_to(Vector2(b.x, b.z)) >= float(cfg.buildings[type].radius) + float(btype(b).radius) + GAP
+
+
+## Rastet eine Mauer an das Ende einer stehenden Mauer oder in die Mitte eines Turms ein; sonst bleibt die Stelle.
+func snap_wall(type: String, x: float, z: float, rot: int) -> Vector2:
+	if not is_wall(type):
+		return Vector2(x, z)
+	var mine := wall_ends(type, x, z, rot)
+	var best := Vector2.ZERO
+	var best_d := 1.7
+	for b in buildings:
+		var spots: Array = []
+		var reach := 1.7
+		if is_wall(str(b.type)):
+			spots = wall_ends(str(b.type), float(b.x), float(b.z), int(b.rot))
+		elif bool(btype(b).get("joins", false)):
+			spots = [Vector2(b.x, b.z)]
+			reach = 2.4
+		for e in spots:
+			for m in mine:
+				var dist := (m as Vector2).distance_to(e)
+				if dist < minf(best_d, reach) or (dist < reach and best_d >= 1.7 and dist < best_d):
+					best_d = dist
+					best = (e as Vector2) - (m as Vector2)
+	return Vector2(x, z) + best
+
+
+## Stärkste Beschleunigung einer Gebäudeart des Dorfs (fertig; mehrere zählen nicht doppelt): Faktor auf die Takte.
+func speed_of(p: int, key: String) -> float:
+	var f := 1.0
+	for b in buildings:
+		if int(b.p) == p and bool(b.done) and not btype(b).has("near"):
+			f = minf(f, float((btype(b).get("boost", {}) as Dictionary).get(key, 1.0)))
+	return f
+
+
+## Größter Zuschlag einer Gebäudeart des Dorfs (Handel: Stück mehr, Moral: Anteil mehr Abwehr).
+func bonus_of(p: int, key: String) -> float:
+	var n := 0.0
+	for b in buildings:
+		if int(b.p) == p and bool(b.done):
+			n = maxf(n, float((btype(b).get("boost", {}) as Dictionary).get(key, 0.0)))
+	return n
+
+
+## Abwehr eines Dorfs: die Wächter daheim (die Taverne hebt die Moral), dazu jeder fertige Turm.
+func defense(p: int) -> int:
+	var n := float(_power(_home_guards(p), "panzerung")) * (1.0 + bonus_of(p, "moral"))
+	for b in buildings:
+		if int(b.p) == p and bool(b.done):
+			n += float(btype(b).get("defend", 0))
+	return roundi(n)
+
+
+## Eigene Leute: Liegt eine eigene Mauer zwischen ihnen und dem Ziel, gehen sie zuerst zum nächsten eigenen Tor.
+func _gate_via(p: int, at: Vector2, to: Vector2) -> Vector2:
+	var blocked := false
+	for b in buildings:
+		if int(b.p) == p and bool(b.done) and is_wall(str(b.type)) and not is_gate(b):
+			var e := wall_ends(str(b.type), float(b.x), float(b.z), int(b.rot))
+			if Geometry2D.segment_intersects_segment(at, to, e[0], e[1]) != null:
+				blocked = true
+				break
+	if not blocked:
+		return to
+	var best := to
+	var best_d := INF
+	for b in buildings:
+		if int(b.p) == p and bool(b.done) and is_gate(b):
+			var g := Vector2(b.x, b.z)
+			if g.distance_to(at) < 0.5:
+				continue
+			var dd := at.distance_to(g) + g.distance_to(to)
+			if dd < best_d:
+				best_d = dd
+				best = g
+	return best
+
+
+## Räuber schlagen auf die Mauer ein, die sie aufhält; fällt sie, ist der Weg frei.
+func _hit_wall(id: int, dmg: int) -> void:
+	var b := building(id)
+	if b.is_empty():
+		return
+	b.hp = int(b.get("hp", 0)) - dmg
+	event.emit("wall_hit", {"b": id, "p": int(b.p)})
+	if int(b.hp) <= 0:
+		buildings.erase(b)
+		event.emit("wall_broken", {"b": id, "p": int(b.p)})
+
+
 func cost_of(type: String) -> Array:
 	return Res.from_dict(cfg.buildings[type].get("cost", {}))
 
@@ -660,28 +815,41 @@ func slots_at(tk: String, t: int) -> int:
 
 ## Warum ein Gebäude hier nicht stehen kann: "" = geht, sonst "cost", "edge", "steep", "blocked" (Gebäude),
 ## "tree" (Baum, Fels, Grube im Weg), "one" (das Wahrzeichen gibt es je Dorf nur einmal).
-func why_not_place(p: int, type: String, x: float, z: float, check_cost := true) -> String:
+func why_not_place(p: int, type: String, x: float, z: float, check_cost := true, rot := 0) -> String:
 	if not cfg.buildings.has(type) or type == "dorfplatz":
 		return "blocked"
 	if has_unique(p, type):
 		return "one"
 	var r := float(cfg.buildings[type].radius)
-	if sqrt(x * x + z * z) > play_r - r - 2.0:
-		return "edge"
-	if in_pond(x, z, r + 0.6):
-		return "water"
-	if in_camp(x, z, r + 1.0):
-		return "blocked"
+	var wall := is_wall(type)
+	var ends: Array = wall_ends(type, x, z, rot) if wall else []
+	var body := wall_thick(type) * 0.5 if wall else r
+	# Mauern prüfen ihre Mittellinie (Mitte und beide Enden), alle anderen ihre Mitte.
+	var pts: Array = [Vector2(x, z), ends[0], ends[1]] if wall else [Vector2(x, z)]
+	for pt in pts:
+		var q: Vector2 = pt
+		if q.length() > play_r - body - 2.0:
+			return "edge"
+		if in_pond(q.x, q.y, body + 0.6):
+			return "water"
+		if in_camp(q.x, q.y, body + 1.0):
+			return "blocked"
 	for b in buildings:
-		if Vector2(x, z).distance_to(Vector2(b.x, b.z)) < r + float(btype(b).radius) + GAP:
+		if not _room_for(type, x, z, rot, b):
 			return "blocked"
 	for nd in nodes:
-		if int(nd.left) > 0 and Vector2(x, z).distance_to(Vector2(nd.x, nd.z)) < r + float(cfg.nodes[nd.kind].radius) * 0.6:
+		if int(nd.left) > 0 and _gap_to(type, x, z, rot, Vector2(nd.x, nd.z)) < body + float(cfg.nodes[nd.kind].radius) * 0.6:
 			return "tree"
 	for d in decor:
 		for pt in decor_points(d):
-			if Vector2(x, z).distance_to(pt) < r + 0.3:
+			if _gap_to(type, x, z, rot, pt) < body + 0.3:
 				return "blocked"
+	if wall:
+		if absf(height(ends[0].x, ends[0].y) - height(ends[1].x, ends[1].y)) > LINE_SLOPE:
+			return "steep"
+		if check_cost and not Res.covers(players[p].res, cost_of(type)):
+			return "cost"
+		return ""
 	var lo := 1e9
 	var hi := -1e9
 	for o in [Vector2.ZERO, Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]:
@@ -895,7 +1063,7 @@ func why_not(p: int, name: String, args: Array) -> String:
 			for k in [1, 2, 3]:
 				if not (args[k] is float or args[k] is int):
 					return "args"
-			return why_not_place(p, str(args[0]), float(args[1]), float(args[2]))
+			return why_not_place(p, str(args[0]), float(args[1]), float(args[2]), true, posmod(int(args[3]), 8))
 		"train":
 			if not Res.covers(players[p].res, islander_cost()):
 				return "cost"
@@ -1140,9 +1308,10 @@ func cmd(p: int, name: String, args: Array) -> bool:
 			var give := int(o[0])
 			var want := int(o[1])
 			players[from].res[give] = int(players[from].res[give]) - lot
-			players[p].res[give] = int(players[p].res[give]) + lot
+			# Ein Markt legt beim Handel etwas drauf (für sein Dorf).
+			players[p].res[give] = int(players[p].res[give]) + lot + roundi(bonus_of(p, "trade"))
 			players[p].res[want] = int(players[p].res[want]) - lot
-			players[from].res[want] = int(players[from].res[want]) + lot
+			players[from].res[want] = int(players[from].res[want]) + lot + roundi(bonus_of(from, "trade"))
 			players[from].offer = []
 			event.emit("deal", {"from": from, "to": p, "give": give, "want": want, "n": lot})
 		"withdraw":
@@ -1246,7 +1415,8 @@ func _hall(p: int) -> Dictionary:
 
 func _add_building(type: String, p: int, x: float, z: float, rot: int, done: bool) -> Dictionary:
 	var b := {"id": _next_b, "type": type, "p": p, "x": x, "z": z, "rot": rot, "done": done,
-		"work": 0 if done else int(cfg.buildings[type].work), "queue": 0, "train": 0, "lvl": 1}
+		"work": 0 if done else int(cfg.buildings[type].work), "queue": 0, "train": 0, "lvl": 1,
+		"hp": int((cfg.buildings[type] as Dictionary).get("hp", 0))}
 	_next_b += 1
 	buildings.append(b)
 	return b
@@ -1437,7 +1607,7 @@ func _craft(isl: Dictionary) -> void:
 		_pay(p, cost)
 	isl.st = "work"
 	isl.w = int(isl.w) + 1
-	if int(isl.w) > maxi(1, roundi(float(btype(b).craft.ticks) * float(people_trait(p, "craft", 1.0)))):
+	if int(isl.w) > maxi(1, roundi(float(btype(b).craft.ticks) * float(people_trait(p, "craft", 1.0)) * speed_of(p, "craft"))):
 		isl.w = 0
 		players[p].arms = arms(p) + 1
 		event.emit("forged", {"p": p, "b": int(b.id)})
@@ -1456,7 +1626,7 @@ func _drill(isl: Dictionary) -> void:
 		return
 	isl.st = "work"
 	isl.w = int(isl.w) + 1
-	if int(isl.w) >= int(cfg.guard.drill_ticks):
+	if int(isl.w) >= maxi(1, roundi(float(cfg.guard.drill_ticks) * speed_of(p, "drill"))):
 		isl.task = "guard"
 		isl.tk = ""
 		isl.t = -1
@@ -1506,7 +1676,7 @@ func _gather(isl: Dictionary) -> void:
 				return
 			isl.w = int(isl.w) + 1
 			var spec := source_spec(tk, t)
-			if int(isl.w) >= work_ticks(int(isl.p), spec):
+			if int(isl.w) >= work_ticks(int(isl.p), spec, target_pos(tk, t)):
 				isl.w = 0
 				isl.res = Res.KEYS.find(str(spec.res))
 				isl.n = int(isl.n) + 1
@@ -1588,11 +1758,37 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 		var road: Dictionary = paths.get(path_cell(at.x, at.y), {})
 		if not road.is_empty():
 			pace *= float(decor_spec(str(road.art)).get("speed", 1.0))
-	pace = minf(pace, d)
-	var dir := (to - at) / d
+	var aim := to
+	var own := int(isl.get("p", -1))
+	if own >= 0:
+		aim = _gate_via(own, at, to)
+	var da := maxf(at.distance_to(aim), 0.001)
+	pace = minf(pace, da)
+	var dir := (aim - at) / da
 	at += dir * pace
 	for b in buildings:
 		if int(b.id) == skip:
+			continue
+		if is_wall(str(b.type)):
+			# Mauer: Kapsel um die Mittellinie; Baustellen sperren nicht, das eigene Tor auch nicht.
+			if not bool(b.done) or (own == int(b.p) and is_gate(b)):
+				continue
+			var e := wall_ends(str(b.type), float(b.x), float(b.z), int(b.rot))
+			var q := Geometry2D.get_closest_point_to_segment(at, e[0], e[1])
+			var wr := wall_thick(str(b.type)) * 0.5 + 0.35
+			var wo := at - q
+			var wl := wo.length()
+			if wl < wr:
+				var along: Vector2 = ((e[1] as Vector2) - (e[0] as Vector2)).normalized()
+				if wl < 0.001:
+					wo = Vector2(-along.y, along.x)
+					if wo.dot(dir) > 0.0:
+						wo = -wo
+					wl = 1.0
+				var slide := along if along.dot(dir) >= 0.0 else -along
+				at = q + wo / wl * wr + slide * pace * 0.6
+				if own < 0:
+					isl["hit"] = int(b.id)
 			continue
 		var c := Vector2(b.x, b.z)
 		var r := float(btype(b).radius) * 0.9
@@ -1724,10 +1920,16 @@ func people_trait(p: int, key: String, fallback):
 
 
 ## Arbeitstakte an einer Quelle für diesen Spieler.
-func work_ticks(p: int, spec: Dictionary) -> int:
+func work_ticks(p: int, spec: Dictionary, at := Vector2.INF) -> int:
 	var f: Dictionary = people_trait(p, "work", {})
 	var night := float(_sky().get("night_work", 1.0)) if is_night() else 1.0
-	return maxi(1, roundi(float(spec.ticks) * float(f.get(str(spec.get("res", "")), 1.0)) * night))
+	# Ein Brunnen in der Nähe: Es geht leichter von der Hand.
+	var well := 1.0
+	if at != Vector2.INF:
+		for b in buildings:
+			if int(b.p) == p and bool(b.done) and btype(b).has("near") and at.distance_to(Vector2(b.x, b.z)) <= float(btype(b).near):
+				well = minf(well, float((btype(b).get("boost", {}) as Dictionary).get("work", 1.0)))
+	return maxi(1, roundi(float(spec.ticks) * float(f.get(str(spec.get("res", "")), 1.0)) * night * well))
 
 
 ## Wie viel ein Bewohner auf einmal trägt.
@@ -1882,7 +2084,10 @@ func _scout(p: int) -> void:
 	var extra := float((cfg.get("fog", {}) as Dictionary).get("building", 8.0))
 	for b in buildings:
 		if int(b.p) == p:
-			_reveal(p, Vector2(b.x, b.z), float(btype(b).radius) + extra)
+			var rr := float(btype(b).radius) + extra
+			if bool(b.done):
+				rr = maxf(rr, float(btype(b).get("sight", 0.0)))
+			_reveal(p, Vector2(b.x, b.z), rr)
 
 
 # --- Kampf ------------------------------------------------------------------------
@@ -1963,7 +2168,7 @@ func _plunder() -> void:
 			if squad.is_empty():
 				continue
 			var atk := _power(squad, "ansturm")
-			var dfn := _power(_home_guards(q), "panzerung")
+			var dfn := defense(q)
 			if atk > dfn:
 				var res: Array = players[q].res
 				var best := 0
@@ -2153,10 +2358,12 @@ func _step_camp(c: Dictionary) -> void:
 	var far := _move(mover, players[tp].start, skip)
 	c.px = mover.x
 	c.pz = mover.z
+	if mover.has("hit") and tick % int(_combat().get("strike_every", 50)) == 0:
+		_hit_wall(int(mover.hit), party_men(c) * int(cfg.bandits.get("wall_hit", 10)))
 	if far > reach:
 		return
 	c.pb = true
-	if _power(_home_guards(tp), "panzerung") >= party_men(c) * int(_combat().get("guard", 10)):
+	if defense(tp) >= party_men(c) * int(_combat().get("guard", 10)):
 		event.emit("raid_repelled", {"camp": int(c.id), "p": tp})
 		return
 	var res: Array = players[tp].res
@@ -2233,7 +2440,7 @@ func checksum() -> int:
 		a.append(int(nd.left))
 	for b in buildings:
 		a.append_array([int(b.id), str(b.type).hash(), int(b.p), roundi(float(b.x) * 1000.0), roundi(float(b.z) * 1000.0),
-			int(b.done), int(b.work), int(b.queue), int(b.train), level(b)])
+			int(b.done), int(b.work), int(b.queue), int(b.train), level(b), int(b.get("hp", 0))])
 	a.append_array([fight.hash(), wild.hash(), goal.hash(), goal_n, winner, roundi(sky0 * 1000.0), roundi(wx0 * 1000.0)])
 	for c in camps:
 		a.append_array([int(c.men), int(c.hp), int(c.next), int(c.raids), int(c.gone), int(c.pt), roundi(float(c.px) * 1000.0),
@@ -2309,7 +2516,8 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 			return false
 		buildings.append({"id": int(b.id), "type": str(b.type), "p": int(b.p), "x": float(b.x), "z": float(b.z), "rot": int(b.rot),
 			"done": bool(b.done), "work": int(b.work), "queue": int(b.queue), "train": int(b.train),
-			"lvl": clampi(int(b.get("lvl", 1)), 1, max_level(str(b.type)))})
+			"lvl": clampi(int(b.get("lvl", 1)), 1, max_level(str(b.type))),
+			"hp": clampi(int(b.get("hp", (cfg.buildings[str(b.type)] as Dictionary).get("hp", 0))), 0, int((cfg.buildings[str(b.type)] as Dictionary).get("hp", 0)))})
 	islanders = []
 	for i in d.islanders:
 		if int(i.p) < 0 or int(i.p) >= players.size() or not (str(i.task) in ["idle", "gather", "build", "craft", "drill", "guard"]):
