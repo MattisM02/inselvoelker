@@ -1904,6 +1904,16 @@ func _touch_play() -> void:
 	var before := g.buildings.size()
 	await _tap(sp)
 	check(scr._ghost_valid and scr._ghost_at.distance_to(spot) < 2.0, "Tippen legt den Grundriss dorthin")
+	# Häkchen, Drehen und ✕ schweben direkt am Bauteil (Mattis 26.12.2026), darunter, ohne den Grundriss zu verdecken.
+	var row := [DHud.FINGER_CMDS.find(&"back"), DHud.FINGER_CMDS.find(&"rb"), ai]
+	var ar: Rect2 = scr.hud.finger_rect(ai)
+	check(ar.get_center().distance_to(sp) < 220.0, "das Häkchen sitzt am Bauteil (%.0f px)" % ar.get_center().distance_to(sp))
+	check(ar.position.y > sp.y and not ar.has_point(sp), "unter dem Bauteil, nicht darauf")
+	for k in 2:
+		check(not scr.hud.finger_rect(row[k]).intersects(scr.hud.finger_rect(row[k + 1])), "die Knöpfe am Bauteil überlappen nicht")
+	for k in row:
+		var fr: Rect2 = scr.hud.finger_rect(k)
+		check(fr.size.x >= 44.0 and fr.size.y >= 44.0 and Rect2(Vector2.ZERO, scr.hud.size).encloses(fr), "Knopf am Bauteil mindestens 44 Punkte, ganz im Bild")
 	eq(g.buildings.size(), before, "Tippen baut nie")
 	await _tap(sp)
 	eq(g.buildings.size(), before, "auch ein zweites Tippen baut nicht")
@@ -1937,6 +1947,7 @@ func _touch_play() -> void:
 	await get_tree().create_timer(0.45).timeout
 	var cam0: Vector2 = scr.world.view_kam(0).at
 	var g0: Vector2 = scr.world.screen_of(scr._ghost_at, 0.0)
+	var acc0: Vector2 = scr.hud.finger_rect(ai).position
 	var far := Vector2(scr.hud.size.x * 0.8, scr.hud.size.y * 0.75)
 	if far.distance_to(g0) < 200.0:
 		far = Vector2(scr.hud.size.x * 0.2, scr.hud.size.y * 0.75)
@@ -1949,6 +1960,7 @@ func _touch_play() -> void:
 	var g1: Vector2 = scr.world.screen_of(scr._ghost_at, 0.0)
 	check(g1.distance_to(g0 + d) < 12.0, "Ziehen irgendwo schiebt das Bauteil um denselben Weg (%s → %s)" % [str(g0), str(g1)])
 	check(scr.world.view_kam(0).at.distance_to(cam0) < 0.05, "die Kamera bleibt dabei stehen")
+	check(scr.hud.finger_rect(ai).position.distance_to(acc0 + d) < 14.0, "das Häkchen wandert mit dem Bauteil")
 	eq(g.buildings.size(), before, "Loslassen baut nicht")
 	# Ungültiger Platz (Baum): Häkchen gesperrt.
 	var bad := Vector2(tree.x, tree.z)

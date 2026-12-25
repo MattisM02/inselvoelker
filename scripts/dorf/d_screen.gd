@@ -356,6 +356,23 @@ func _split() -> void:
 
 
 ## Fensterpunkt → Punkt in dieser Bildhälfte (ohne Teilung unverändert).
+## Finger (Mattis 26.12.2026): Häkchen und ✕ schweben direkt am Bauteil. Die HUD-Fläche, die sein Grundriss am Boden
+## einnimmt, geht an die Leiste; dort richtet sie die Knöpfe aus.
+func _anchor_ghost(at: Vector2) -> void:
+	var r := 1.0
+	var spec = game.cfg.buildings.get(hud.ghost)
+	if spec is Dictionary:
+		r = float((spec as Dictionary).get("radius", 1.0))
+		if game.is_wall(hud.ghost):
+			r = _wall_span() * 0.5
+	var box := Rect2(_local(world.screen_of(at, 0.0, blick)), Vector2.ZERO)
+	for d in [Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]:
+		box = box.expand(_local(world.screen_of(at + d, 0.0, blick)))
+	# Die Höhe zählt mit (Dach), damit die Knöpfe über dem Haus nicht das Dach verdecken, wenn unten kein Platz ist.
+	box = box.expand(_local(world.screen_of(at, r * 2.2, blick)))
+	hud.ghost_box = box
+
+
 func _local(pos: Vector2) -> Vector2:
 	if _half.is_empty():
 		return pos
@@ -568,9 +585,12 @@ func _aim() -> void:
 				hud.ghost_ok = oks.has(true)
 				world.ghost("", Vector2.ZERO, 0, true, 0, blick)
 				world.ghost_line(hud.ghost, _line_segs, oks, me)
+				var last: Dictionary = _line_segs[-1]
+				_anchor_ghost(Vector2(float(last.x), float(last.z)))
 				return
 		hud.ghost_ok = _ghost_valid
 		world.ghost(hud.ghost, _ghost_at, _ghost_rot, _ghost_valid, me, blick, hud.ghost_house())
+		_anchor_ghost(_ghost_at)
 		return
 	world.ghost("", Vector2.ZERO, 0, true, 0, blick)
 	if hud.sel >= 0 and hud.selected().is_empty():
