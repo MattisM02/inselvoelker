@@ -238,7 +238,8 @@ Selbst gezeichneter Fließtext (`_draw`) bekommt 3 Pixel Zeilenabstand über `UI
 Zwei Ebenen: das Spiel und Tafeln darüber. Tiefe entsteht durch weiche, warm dunkle Schatten und die Abdunkelung, nie durch Unschärfe oder Glas.
 
 - Schatten von Tafeln und Knöpfen: weich (etwa 5), 3 nach unten, warmes Dunkel mit 50 % (`KtBox.shadow_*`). Gedrückt: kein äußerer Schatten, dafür ein Schatten von oben nach innen. Gesperrt: kein Schatten.
-- Gewählt: statt mehr Schatten ein weicher Schein in Goldlicht um die Fläche.
+- Gewählt: statt mehr Schatten ein weicher Schein in Goldlicht um die Fläche (34 %); unter der Maus derselbe Schein als Hauch (16 %).
+- Prägung: Knöpfe und Plaketten tragen Licht von oben und einen dunkleren Fuß (siehe „Knopf“); kein Glanz, kein Verlauf über die ganze Fläche.
 - Papier: feines Korn und wenige Flecken (`KtBox.grain`), auf Pergament schwächer; kein Glanz.
 - Schrift auf dunkel: 1 Pixel Schatten nach unten.
 
@@ -267,11 +268,13 @@ Vier Rollen: **Neutral** (Leder), **Hauptaktion** (Blattgold, Tintenschrift; je 
 
 | Zustand | Was sich ändert |
 | --- | --- |
-| Normal | Fläche mit Doppellinie |
-| Maus darüber | Fläche 10 % heller, Linie heller |
+| Normal | Fläche mit Doppellinie und Prägung |
+| Maus darüber | Fläche 10 % heller, Linie heller, ein Hauch Schein in Goldlicht (16 %, `UITheme.HOVER_GLOW`) |
 | Gewählt (Controller, Tastatur) | zweite Außenlinie in Goldlicht, je eine Raute links und rechts, weicher Schein. Die Linien liegen außerhalb der Fläche und brauchen 5 Abstand zum Nachbarn |
-| Gedrückt | Fläche dunkler, Schatten von oben nach innen, äußerer Schatten fällt weg; hellt in 0,12 s auf. Die Schrift steht still |
-| Gesperrt | Asche, dazu ein Schloss vor dem Text (nie nur Farbe) |
+| Gedrückt | Fläche dunkler, Schatten von oben nach innen, äußerer Schatten fällt weg, die Prägung kehrt sich um (leises Licht an der Unterkante); hellt in 0,12 s auf. Die Schrift steht still |
+| Gesperrt | Asche, flach (ohne Prägung), dazu ein Schloss vor dem Text (nie nur Farbe) |
+
+Prägung (`KtBox.emboss`, in `UITheme.KT` als `praeg`): Licht von oben auf der oberen Hälfte der Fläche, dunklerer Fuß, eine helle Haarlinie unter der Oberkante und eine dunkle über der Unterkante. Knöpfe aller vier Rollen 1, gewählter Reiter 0,8, Plakette 0,55; Tafeln, Felder und Leseflächen bleiben flach. Sie liegt ganz in der Fläche und ändert weder Lage noch Größe.
 
 Schrift: Alegreya fett in normaler Schreibung; Höhe 40 mit Text (19), 48 mit Zwischenüberschrift (22), Menüknopf 300 × 56 mit Groß (26). Fehlt noch eine Eingabe, ist die Hauptaktion kein Blattgold, sondern gesperrt und bleibt erreichbar: Ein Druck sagt, was fehlt.
 
@@ -298,6 +301,9 @@ Bett in Mulde, der gewählte Reiter als Blattgold-Platte (`reiteran`) mit Tinten
 
 ### Meldung (`event_ribbon.gd`)
 Ereignisse, Hinweise und Titelwechsel erscheinen als Plakette: dunkle Platte mit Doppellinie und eingezogenen Ecken, Außenlinie in aufgehellter Volksfarbe oder Goldlicht, links eine dunkle Scheibe mit Goldring und Wappenschild oder Symbol, Titel in Cinzel. Kein Stoffband mehr.
+
+### Tooltip (`UITheme.tooltip_box`, im Thema als `TooltipPanel` / `TooltipLabel`)
+Name und Sperrgrund an Knöpfen, Münzen und Karten: kleine dunkle Platte mit einer Linie in Altgold, Schrift Klein (16) in Pergament hell. Ohne Schatten und Prägung, weil das Fenster des Tooltips alles außerhalb abschneidet.
 
 ### Kartenrand (`UITheme.vignette`)
 Weiche dunkle Vignette in Tinte hinter der ganzen Oberfläche (30 % in den Ecken, Mitte klar); zusammen mit der leicht gedämpften Spielwelt (`docs/stil.md`) steht die Oberfläche ruhig vor dem Brett.
