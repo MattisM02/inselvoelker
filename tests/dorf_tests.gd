@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1911,6 +1911,30 @@ func _test_training_bar() -> void:
 
 ## Kein Zappeln an Häusern (Mattis 25.12.2026): Liegt der Ruheplatz in einem Haus, steht die Figur still davor; im
 ## dichten Dorf läuft niemand auf der Stelle hin und her.
+## Mattis 25.12.2026: Nie gesehenes Land ist unbebaubar; erkundet, aber gerade außer Sicht, geht.
+func _test_build_fog() -> void:
+	var g := _new()
+	g.players[0].res = [999, 999, 999, 999, 999]
+	var s: Vector2 = g.players[0].start
+	var dark := Vector2(999, 999)
+	for ring in range(8, 80):
+		for k in 24:
+			var p: Vector2 = s + Vector2.from_angle(TAU * k / 24.0) * ring
+			if dark.x > 900 and not g.explored(0, p.x, p.y) and g.why_not_place(0, "huette", p.x, p.y) == "":
+				dark = p
+	check(dark.x < 900, "es gibt bebaubares, nie gesehenes Land")
+	eq(g.why_not(0, "build", ["huette", dark.x, dark.y, 0]), "fog", "nie gesehen: nicht bebaubar")
+	var n := g.buildings.size()
+	g.cmd(0, "build", ["huette", dark.x, dark.y, 0])
+	eq(g.buildings.size(), n, "der Befehl prallt ab")
+	# Erkunden: einmal dort gewesen, dann wieder weg.
+	var fc := g.fog_cell(dark.x, dark.y)
+	var sn: PackedByteArray = g.seen[0]
+	sn[fc.y * g.fog_n + fc.x] = 1
+	g.seen[0] = sn
+	eq(g.why_not(0, "build", ["huette", dark.x, dark.y, 0]), "", "erkundet, außer Sicht: bebaubar")
+
+
 func _test_no_jitter() -> void:
 	var g := _new()
 	g.players[0].res = [999, 999, 999, 999, 999]
