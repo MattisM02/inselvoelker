@@ -84,6 +84,9 @@ Zahme Tiere fliehen nie; kommt jemand näher als 3 m, heben sie nur den Kopf.
 frei im Gelände stehen können, häufige zuerst. `Art.LEBENSRAUM` gibt dazu eine fertige Besetzung mit Anzahl und
 Rudel, zusätzlich für `hof` und `teich`.
 
+Jedes Tier hat 270 bis 1 450 Flächen (Insekten um 300, Vögel und Kleintiere um 550, Vierbeiner um 1 100; der Test erlaubt höchstens 1 500): Schulter und Keule, Knie, spitze Ohren
+mit heller Innenseite, Augen mit Glanzpunkt; Vögel mit Schenkeln und gefächertem Schwanz.
+
 ## Variante b: eigenes MultiMesh (für den Aufbau)
 
 Je Art ein Mesh und ein Material, Bewegung im Vertex-Shader. Dieselben Kanäle wie bei den Figuren.
@@ -124,8 +127,8 @@ Für Reh, Rehbock, Hirsch, Wildschwein, Fuchs, Ziege, Kuh, Schwein, Esel, Pferd.
 
 | Nr. | Name | Zeigt | Tempo (rad/s) | Weg je Durchlauf |
 | --- | --- | --- | --- | --- |
-| 0 | stehen | atmet, Ohr und Schwanz zucken | 1,4 | |
-| 1 | gehen | Kreuzgang | 6,2 | 4 · Beinlänge · sin(w), Reh 0,82 |
+| 0 | stehen | atmet, entlastet einen Hinterlauf, sieht sich um, schüttelt den Kopf, Ohren und Schwanz spielen | 1,4 | |
+| 1 | gehen | Kreuzgang, Kopf nickt, Schultern drehen mit, Schwanz schwingt nach | 6,2 | 4 · Beinlänge · sin(w), Reh 0,82 |
 | 2 | aesen | Kopf am Boden, rupft; Wild- und Hausschwein wühlen | 1,5 | |
 | 3 | sichern | Kopf hoch, lauscht, blickt ruckartig links und rechts | 1,1 | |
 | 4 | liegen | Läufe untergeschlagen | 1,0 | |
@@ -139,7 +142,7 @@ Für Hase, Feldhase, Kaninchen, Eichhörnchen, Murmeltier, Maus. Konstanten in `
 
 | Nr. | Name | Zeigt | Tempo (rad/s) | Weg je Durchlauf |
 | --- | --- | --- | --- | --- |
-| 0 | sitzen | mümmelt, sieht sich um | 1,6 | |
+| 0 | sitzen | sieht sich um, putzt sich das Gesicht, Ohren drehen nach | 1,6 | |
 | 1 | hoppeln | ein Hopser je Durchlauf | 7,0 | Hase 0,5 |
 | 2 | fressen | Kopf am Boden; Eichhörnchen, Murmeltier und Maus aufgerichtet mit den Pfoten am Maul | 1,8 | |
 | 3 | maennchen | richtet sich auf, schaut links und rechts, sinkt wieder | 0,9 | |
@@ -152,7 +155,7 @@ Durchlauf ist so gewählt, dass Tempo mal Weg die Fluggeschwindigkeit ergibt (`A
 
 | Nr. | Name | Zeigt | Tempo (rad/s) | Geschwindigkeit |
 | --- | --- | --- | --- | --- |
-| 0 | stehen | Kopf ruckt, Schwanz wippt | 2,0 | |
+| 0 | stehen | Kopf ruckt, Schwanz wippt, schüttelt kurz das Gefieder | 2,0 | |
 | 1 | picken | Rumpf kippt vor, Schnabel am Boden | 4,6 | |
 | 2 | gehen | trippelt, Kopf nickt mit | 9,0 | etwa 0,3 m/s |
 | 3 | fliegen | Flügelschlag, Beine angelegt | `schlag` der Art (Krähe 22) | Krähe 6, Rebhuhn 7, Adler 9 m/s |

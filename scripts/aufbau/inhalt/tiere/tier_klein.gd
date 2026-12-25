@@ -162,9 +162,14 @@ static func pose(nr: int, t: float, p: FigRig.Pose, a: Dictionary) -> void:
 	var mummel := FigRig.s(t * 8.0)
 	match nr:
 		SITZEN:
-			p.d[RUMPF].x = 0.012 * s
-			p.d[KOPF] = v(0.05 * mummel * FigRig.puls(t, 0.6, 0.7, 0.9), 0.45 * FigRig.puls(t, 0.1, 0.22, 0.45))
-			p.d[OHREN] = v(0, 0, 0.25 * zuck)
+			# Sieht sich um, putzt sich kurz mit den Vorderpfoten das Gesicht, die Ohren drehen sich einzeln nach,
+			# die Blume zuckt.
+			var putz := FigRig.puls(t, 0.56, 0.64, 0.86)
+			p.d[RUMPF].x = 0.012 * s - 0.22 * putz
+			p.d[KOPF] = v(0.3 * putz + 0.07 * mummel * putz, 0.45 * FigRig.puls(t, 0.1, 0.22, 0.45))
+			p.d[VORDER].x = (-0.85 + 0.12 * FigRig.s(t * 10.0)) * putz
+			p.d[OHREN] = v(-0.25 * putz, 0.3 * FigRig.puls(t, 0.14, 0.24, 0.5), 0.25 * zuck)
+			p.d[SCHWANZ].x = 0.35 * FigRig.s(t * 6.0) * FigRig.puls(t, 0.9, 0.93, 0.99)
 		HOPPELN:
 			p.ort.y = float(a.sprung) * hoch
 			p.d[RUMPF].x = -0.34 * k * hoch
@@ -246,10 +251,17 @@ static func netz(name: String) -> ArrayMesh:
 			N.teil(st, N.ball(kr * 0.34, 5, 3), N.at(s * kr * 0.55, km.y + kr * 0.78, km.z + kr * 0.2), fell.lightened(0.1), KOPF)
 			N.teil(st, N.box(kr * 0.14, kr * 0.26, kr * 0.26), N.at(s * kr * 0.84, km.y + kr * 0.82, km.z + kr * 0.24), AUGE, KOPF)
 		else:
-			N.teil(st, N.box(kr * 0.14, kr * 0.3, kr * 0.3), N.at(s * kr * 0.84, km.y + kr * 0.18, km.z + kr * 0.42), AUGE, KOPF)
+			N.teil(st, N.ball(1.0, 5, 2), N.at(s * kr * 0.82, km.y + kr * 0.18, km.z + kr * 0.42, Vector3.ZERO, Vector3(kr * 0.1, kr * 0.19, kr * 0.19)), AUGE, KOPF)
+			N.teil(st, N.box(kr * 0.04, kr * 0.09, kr * 0.09), N.at(s * kr * 0.9, km.y + kr * 0.25, km.z + kr * 0.48), WEISS, KOPF)
 		var ox := s * (kr * 0.42 + sin(ow) * ohr.x * 0.5)
 		var oy := km.y + kr * 0.62 + cos(ow) * ohr.x * 0.5
-		N.teil(st, N.box(ohr.y, ohr.x, ohr.y * 0.4), N.at(ox, oy, km.z - kr * 0.25, Vector3(-0.2, 0, -ow * s)), fell.darkened(0.1), OHREN, st3)
+		# Löffel: unten schmal, oben rund auslaufend, innen heller.
+		var oxf := N.at(ox, oy, km.z - kr * 0.25, Vector3(-0.2, 0, -ow * s))
+		N.ohne_deckel = true
+		N.teil(st, N.cyl(ohr.y * 0.6, ohr.y * 0.34, ohr.x * 0.6, 4), oxf * N.at(0, -ohr.x * 0.2, 0, Vector3.ZERO, Vector3(1.0, 1.0, 0.45)), fell.darkened(0.1), OHREN, st3)
+		N.teil(st, N.cyl(ohr.y * 0.16, ohr.y * 0.6, ohr.x * 0.4, 4), oxf * N.at(0, ohr.x * 0.3, 0, Vector3.ZERO, Vector3(1.0, 1.0, 0.45)), fell.darkened(0.1), OHREN, st3)
+		N.ohne_deckel = false
+		N.teil(st, N.box(ohr.y * 0.4, ohr.x * 0.62, ohr.y * 0.06), N.at(0, 0, 0, Vector3(-0.2, 0, -ow * s)).translated(Vector3(ox, oy, km.z - kr * 0.25) + Basis.from_euler(Vector3(-0.2, 0, -ow * s)) * Vector3(0, 0, ohr.y * 0.22)), bauch.lerp(Color("#d9a79a"), 0.5), OHREN)
 		if a.ohr_spitze != null:
 			var hx := s * (kr * 0.42 + sin(ow) * ohr.x * 0.92)
 			var hy := km.y + kr * 0.62 + cos(ow) * ohr.x * 0.92

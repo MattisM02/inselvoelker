@@ -394,6 +394,8 @@ func _warte(s: float) -> void:
 
 
 func _foto(datei: String) -> void:
+	# Lange Beschriftungen kleiner setzen, damit nichts abgeschnitten wird.
+	_text.add_theme_font_size_override("font_size", 22 if _text.text.length() < 96 else 16)
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(_bilder.path_join(datei + ".png"))
