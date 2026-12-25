@@ -548,9 +548,15 @@ func _aim() -> void:
 			# Das Banner darf in den Nebel: Wächter erkunden.
 			_ghost_valid = game.why_not(me, "rally", [_ghost_at.x, _ghost_at.y]) == ""
 		else:
-			_ghost_valid = game.why_not_place(me, hud.ghost, _ghost_at.x, _ghost_at.y) == "" and game.explored(me, _ghost_at.x, _ghost_at.y)
+			if game.is_wall(hud.ghost):
+				# Mauern und Tore rasten bündig an Mauerenden und Türme an.
+				_ghost_at = game.snap_wall(hud.ghost, at.x, at.y, _ghost_rot)
+			_ghost_valid = game.why_not_place(me, hud.ghost, _ghost_at.x, _ghost_at.y, true, _ghost_rot) == "" and game.explored(me, _ghost_at.x, _ghost_at.y)
+			# Gedrückt halten und ziehen: Mauerabschnitte legen sich fort.
+			if _painting and _ghost_valid and game.is_wall(hud.ghost) and _ghost_at.distance_to(_painted) > 0.5:
+				_place()
 		hud.ghost_ok = _ghost_valid
-		world.ghost(hud.ghost, _ghost_at, _ghost_rot, _ghost_valid, me, blick)
+		world.ghost(hud.ghost, _ghost_at, _ghost_rot, _ghost_valid, me, blick, hud.ghost_house())
 		return
 	world.ghost("", Vector2.ZERO, 0, true, 0, blick)
 	if hud.sel >= 0 and hud.selected().is_empty():
@@ -1002,6 +1008,7 @@ func _choose(i: int) -> void:
 	hud.pal_open = false
 	hud.pal_sel = -1
 	hud.ghost = kind
+	hud.ghost_pal = false
 	_ghost_start()
 	hud.bar_sel = -1
 	if kind == "banner":
@@ -1020,6 +1027,7 @@ func _choose_pal(i: int) -> void:
 		return
 	_last_decor = str(hud.palette[i])
 	hud.ghost = _last_decor
+	hud.ghost_pal = true
 	_ghost_start()
 	hud.pal_open = false
 	hud.pal_sel = -1
@@ -1040,6 +1048,7 @@ func _choose_bm(i: int) -> void:
 	_last_house = type
 	_close_menu()
 	hud.ghost = type
+	hud.ghost_pal = false
 	_ghost_start()
 	_ghost_rot = 0
 	Audio.play("ui_confirm")
@@ -1317,9 +1326,11 @@ func _place() -> void:
 			_stop_ghost()
 		return
 	if not _ghost_valid or not _cmd("build", [hud.ghost, _ghost_at.x, _ghost_at.y, _ghost_rot]):
-		hud.deny_bm(hud.bm_index(hud.ghost))
-		Audio.play("not_allowed")
+		if not (_painting and game.is_wall(hud.ghost) and _painted.x < 1e8):
+			hud.deny_bm(hud.bm_index(hud.ghost))
+			Audio.play("not_allowed")
 		return
+	_painted = _ghost_at
 	world.sync()
 	# Reicht der Vorrat, bleibt dasselbe Gebäude am Zeiger (mehrere Hütten hintereinander setzen).
 	if game.why_not_place(me, hud.ghost, 0.0, 0.0) == "cost" or hud.bm_locked(hud.bm_index(hud.ghost)):

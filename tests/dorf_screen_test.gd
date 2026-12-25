@@ -225,7 +225,11 @@ func _run() -> void:
 	# Insulaner rufen: Platz in der Leiste; ohne Nahrung gesperrt (er bleibt, wo er ist).
 	var last: int = scr.hud.slots.find("insulaner")
 	eq(scr.hud.slots, ["bauen", "insulaner", "waechter", "banner", "handel", "schmuck"], "Leiste: Bauen, Insulaner, Wächter, Banner, Handel, Schmuck")
-	eq(scr.hud.menu, [["huette", "lager", "acker", "pferch"], ["schmiede", "kaserne"], [], ["wahrzeichen"]], "Bau-Panel: zivil, Militär, Befestigung, Wahrzeichen")
+	var rows: Array = []
+	for kind in DHud.BM_KINDS:
+		rows.append(g.cfg.build_menu[kind])
+	eq(scr.hud.menu, rows, "Bau-Panel: zivil, Militär, Befestigung, Wahrzeichen")
+	check((scr.hud.menu[2] as Array).has("steinmauer") and (scr.hud.menu[2] as Array).has("palisadentor"), "Mauern und Tore in der Befestigung")
 	g.players[0].res = [9, 9, 0, 0, 0]
 	check(scr.hud.slot_locked(last), "ohne Getreide und Wolle gesperrt")
 	var pop := g.pop(0)
@@ -317,6 +321,7 @@ func _run() -> void:
 	await _military()
 	await _profile()
 	await _units()
+	await _walls()
 	await _living_world()
 	await _decor()
 	await _music()
@@ -1322,9 +1327,22 @@ func _pad_play() -> void:
 	press(&"down", 0)
 	eq(scr.hud.bm_kind(scr.hud.bm_sel), "schmiede", "runter: nächste Reihe (Militär)")
 	press(&"down", 0)
-	eq(scr.hud.bm_kind(scr.hud.bm_sel), "wahrzeichen", "leere Reihen werden übersprungen")
+	eq(scr.hud.bm_kind(scr.hud.bm_sel), "palisade", "runter: Befestigung")
+	press(&"down", 0)
+	eq(scr.hud.bm_kind(scr.hud.bm_sel), "wahrzeichen", "runter: Wahrzeichen")
 	press(&"down", 0)
 	eq(scr.hud.bm_kind(scr.hud.bm_sel), "huette", "und wieder oben")
+	# Eine leere Reihe überspringt die Auswahl.
+	var fest: Array = scr.hud.menu[2]
+	scr.hud.menu[2] = []
+	press(&"up", 0)
+	press(&"up", 0)
+	eq(scr.hud.bm_kind(scr.hud.bm_sel), "schmiede", "leere Reihen werden übersprungen")
+	scr.hud.menu[2] = fest
+	press(&"down", 0)
+	press(&"down", 0)
+	press(&"down", 0)
+	eq(scr.hud.bm_kind(scr.hud.bm_sel), "huette", "zurück oben")
 	press(&"accept", 0)
 	eq(scr.hud.ghost, "huette", "A nimmt die Hütte in die Hand")
 	var spot := free_spot("huette")
@@ -1610,3 +1628,61 @@ func _units() -> void:
 	eq(hud.units, [], "Zurück-Knopf wählt ab")
 	InputRouter.set_touch_mode(false)
 	await get_tree().create_timer(0.45).timeout
+
+
+## Mauern aus dem Bau-Panel: gedrückt halten und ziehen legt Abschnitt an Abschnitt, bündig eingerastet; das Profil
+## zeigt, wie viel die Mauer aushält.
+func _walls() -> void:
+	await open(7)
+	var g: DGame = scr.game
+	var hud = scr.hud
+	g.players[0].res = [60, 60, 60, 60, 60]
+	# Mit dem Controller: Y, A (Bau-Panel), zweimal runter (Befestigung), zweimal rechts (Steinmauer), A.
+	press(&"y", 0)
+	press(&"accept", 0)
+	press(&"down", 0)
+	press(&"down", 0)
+	press(&"right", 0)
+	press(&"right", 0)
+	eq(hud.bm_kind(hud.bm_sel), "steinmauer", "Steinmauer im Panel")
+	press(&"accept", 0)
+	eq(hud.ghost, "steinmauer", "die Mauer hängt am Zeiger")
+	var at := Vector2(999, 999)
+	var s: Vector2 = g.players[0].start
+	for ring in range(4, 20):
+		for j in 16:
+			var c := s + Vector2.from_angle(TAU * j / 16.0) * (ring * 1.5)
+			if at.x > 900 and g.why_not_place(0, "steinmauer", c.x, c.y, false) == "" and g.why_not_place(0, "steinmauer", c.x + 4.0, c.y, false) == "" \
+					and g.why_not_place(0, "steinmauer", c.x + 8.0, c.y, false) == "":
+				at = c
+	check(at.x < 900, "Platz für drei Abschnitte")
+	look_at(at)
+	press(&"accept", 0)
+	InputRouter.released.emit(0, &"accept")
+	var walls := func(): return g.buildings.filter(func(b): return str(b.type) == "steinmauer")
+	eq(walls.call().size(), 1, "der erste Abschnitt")
+	eq(hud.ghost, "steinmauer", "die Mauer bleibt am Zeiger")
+	press(&"accept", 0)
+	look_at(at + Vector2(4.4, 0.3))
+	look_at(at + Vector2(8.3, -0.2))
+	InputRouter.released.emit(0, &"accept")
+	var row: Array = walls.call()
+	eq(row.size(), 3, "im Ziehen legen sich drei Abschnitte")
+	if row.size() == 3:
+		check(Vector2(row[1].x, row[1].z).distance_to(at + Vector2(4, 0)) < 0.01, "bündig eingerastet")
+	press(&"back", 0)
+	press(&"back", 0)
+	press(&"back", 0)
+	scr._select(int(row[0].id))
+	await frames(2)
+	check(hud.layout_findings().is_empty(), "Profil der Mauer sauber %s" % str(hud.layout_findings()))
+	scr._deselect()
+	# Gleicher Name in der Schmucktafel: bleibt Schmuck (ohne Wirkung), das Bau-Panel nimmt das Gebäude.
+	var pi: int = hud.palette.find("steinmauer")
+	if pi >= 0:
+		scr._choose_pal(pi)
+		check(hud.ghost_decor() and not hud.ghost_house(), "Steinmauer aus der Schmucktafel ist Schmuck")
+		scr._stop_ghost()
+	scr._choose_bm(hud.bm_index("brunnen"))
+	check(hud.ghost_house() and not hud.ghost_decor(), "Brunnen aus dem Bau-Panel ist ein Gebäude")
+	scr._stop_ghost()

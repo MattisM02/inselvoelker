@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1423,3 +1423,126 @@ func _test_units() -> void:
 	check(met, "am Lager zählen sie als Belagerer")
 	check(g.cmd(0, "rally", [post.x, post.y]), "Banner setzen")
 	check(squad.all(func(i): return not bool(i.post) or str(i.task) != "guard"), "das Banner hebt die Posten auf")
+
+
+## Befestigung und Hilfsbauten: Kosten im Bau-Menü; Mauern stoßen bündig an, Türme dürfen hinein; eine Mauer sperrt
+## Fremde (sie schlagen auf sie ein, bis sie fällt), das eigene Tor lässt eigene Leute durch, Fremde nicht; Türme sehen
+## weiter und wehren mit; Markt, Brunnen, Werkstatt und Taverne beschleunigen bzw. legen drauf. Stand und Prüfsumme.
+func _test_walls() -> void:
+	var menu: Dictionary = _cfg.build_menu
+	for t in ["palisade", "palisadentor", "steinmauer", "steinmauertor", "wachturm", "steinturm", "eckturm"]:
+		check((menu.befestigung as Array).has(t), "%s in der Reihe Befestigung" % t)
+	for t in ["markt", "brunnen", "werkstatt", "taverne"]:
+		check((menu.zivil as Array).has(t) or (menu.militaer as Array).has(t), "%s im Bau-Menü" % t)
+	for row in menu.values():
+		for t in row:
+			check(_cfg.buildings.has(t), "%s hat Werte" % t)
+	var stone := Res.from_dict(_cfg.buildings.steinmauer.cost)
+	check(int(stone[Res.KEYS.find("brick")]) > 0 and int(stone[Res.KEYS.find("wood")]) == 0, "die Steinmauer kostet Stein")
+	check(int(_cfg.buildings.steinmauer.hp) > int(_cfg.buildings.palisade.hp), "Stein hält mehr aus als Holz")
+	var g := _wild(2, "aus")
+	g.players[0].res = [0, 0, 0, 0, 0]
+	var s: Vector2 = g.players[0].start
+	var at := _spot_for(g, 0, "steinmauer")
+	eq(g.why_not_place(0, "steinmauer", at.x, at.y), "cost", "ohne Stein keine Mauer")
+	g.players[0].res = [40, 40, 40, 40, 40]
+	# Anstoßen: an das Ende der ersten Mauer rastet die zweite ein; quer darüber geht nicht; ein Turm darf hinein.
+	check(g.cmd(0, "build", ["steinmauer", at.x, at.y, 0]), "Mauer gebaut")
+	var snap := g.snap_wall("steinmauer", at.x + 4.6, at.y + 0.3, 0)
+	check(snap.distance_to(at + Vector2(4, 0)) < 0.01, "die nächste rastet bündig ein (%s)" % str(snap - at))
+	eq(g.why_not_place(0, "steinmauer", snap.x, snap.y, true, 0), "", "bündig daneben geht")
+	eq(g.why_not_place(0, "steinmauer", at.x, at.y, true, 2), "blocked", "quer darüber nicht")
+	eq(g.why_not_place(0, "steinmauer", at.x + 1.0, at.y, true, 0), "blocked", "nicht aufeinander")
+	eq(g.why_not_place(0, "eckturm", at.x + 2.0, at.y, true), "", "ein Turm darf ans Ende")
+	eq(g.why_not_place(0, "huette", at.x, at.y + 1.0, false), "blocked", "kein Haus auf die Mauer")
+	eq(g.why_not(0, "build", ["steinmauer", at.x, at.y, 2]), "blocked", "auch der Befehl prüft die Drehung")
+	# Sperre: eine lange Mauer quer im Weg, in der Mitte ein Tor.
+	var h := _wild(2, "aus")
+	var base: Vector2 = h.players[0].start + Vector2(0, 26)
+	var gate_id := -1
+	var far_id := -1
+	for k in range(-5, 6):
+		var type := "steinmauertor" if k == 0 else "steinmauer"
+		var b := h._add_building(type, 0, base.x + k * 4.0, base.y, 0, true)
+		if k == 0:
+			gate_id = int(b.id)
+		if k == 3:
+			far_id = int(b.id)
+	var raider := {"x": base.x + 1.0, "z": base.y + 8.0}
+	var goal := base + Vector2(1.0, -10.0)
+	var crossed := false
+	for k in 400:
+		h._move(raider, goal, -1)
+		if float(raider.z) < base.y:
+			crossed = true
+	check(not crossed, "die Mauer hält Räuber auf")
+	check(raider.has("hit"), "sie wissen, welche Mauer im Weg ist")
+	var mine: Dictionary = h.islanders.filter(func(i): return int(i.p) == 0 and not bool(i.hero))[0]
+	mine.x = base.x + 9.0
+	mine.z = base.y + 6.0
+	var home := base + Vector2(9.0, -6.0)
+	for k in 600:
+		h._move(mine, home, -1)
+	check(Vector2(mine.x, mine.z).distance_to(home) < 0.5, "eigene Leute gehen durchs Tor")
+	var foe: Dictionary = h.islanders.filter(func(i): return int(i.p) == 1)[0]
+	foe.x = base.x
+	foe.z = base.y + 6.0
+	for k in 400:
+		h._move(foe, base + Vector2(0, -6.0), -1)
+	check(float(foe.z) > base.y, "fremde nicht")
+	# Räuber schlagen ein: Die Mauer verliert, bis sie fällt.
+	var wall := h.building(int(raider.hit))
+	var hp := int(wall.hp)
+	h._hit_wall(int(wall.id), 30)
+	eq(int(wall.hp), hp - 30, "der Schlag trifft")
+	var seen := []
+	h.event.connect(func(kind, data): if kind == "wall_broken": seen.append(data))
+	h._hit_wall(int(wall.id), hp)
+	check(h.building(int(wall.id)).is_empty() and seen.size() == 1, "die Mauer fällt")
+	var copy := DGame.new()
+	check(copy.from_dict(_cfg, h.to_dict()), "Stand mit Mauern geladen")
+	eq(copy.checksum(), h.checksum(), "gleiche Prüfsumme")
+	eq(int(copy.building(far_id).hp), int(_cfg.buildings.steinmauer.hp), "Lebenspunkte im Stand")
+	check(gate_id >= 0, "Tor steht in der Reihe")
+	# Türme: Sicht und Abwehr steigen von Holz über Stein zur Ecke.
+	var sights := []
+	var guards := []
+	for t in ["wachturm", "steinturm", "eckturm"]:
+		var q := _wild(1, "aus")
+		var d0 := q.defense(0)
+		var tw := q._add_building(t, 0, q.players[0].start.x + 12.0, q.players[0].start.y, 0, true)
+		guards.append(q.defense(0) - d0)
+		q._scout(0)
+		var r := 0.0
+		for dd in range(10, 40):
+			if q.explored(0, float(tw.x) + dd, float(tw.z)):
+				r = dd
+		sights.append(r)
+	check(guards[0] > 0 and guards[0] < guards[1] and guards[1] < guards[2], "Abwehr Wachturm < Steinturm < Eckturm %s" % str(guards))
+	check(sights[0] < sights[1] and sights[1] < sights[2], "Sicht Wachturm < Steinturm < Eckturm %s" % str(sights))
+	# Taverne: Moral hebt die Abwehr der Wächter, Ausbildung schneller.
+	var tv := _wild(1, "aus")
+	_make_guards(tv, 0, 2)
+	var before := tv.defense(0)
+	tv._add_building("taverne", 0, tv.players[0].start.x + 12.0, tv.players[0].start.y, 0, true)
+	check(tv.defense(0) > before, "Moral: mehr Abwehr")
+	check(tv.speed_of(0, "drill") < 1.0, "Ausbildung schneller")
+	eq(tv.speed_of(0, "craft"), 1.0, "ohne Werkstatt nicht schneller geschmiedet")
+	tv._add_building("werkstatt", 0, tv.players[0].start.x - 12.0, tv.players[0].start.y, 0, true)
+	check(tv.speed_of(0, "craft") < 1.0, "Werkstatt: schneller geschmiedet")
+	# Brunnen: in der Nähe kürzere Arbeit, weit weg nicht.
+	var spec: Dictionary = {"ticks": 40, "res": "wood"}
+	var wp: Vector2 = tv.players[0].start + Vector2(0, 14)
+	var plain := tv.work_ticks(0, spec, wp)
+	tv._add_building("brunnen", 0, wp.x + 3.0, wp.y, 0, true)
+	check(tv.work_ticks(0, spec, wp) < plain, "Brunnen: schneller in der Nähe")
+	eq(tv.work_ticks(0, spec, wp + Vector2(40, 0)), plain, "weit weg nicht")
+	# Markt: Beim Handel kommt etwas dazu.
+	var mk := _new(2, 9)
+	mk.players[0].res = [12, 0, 0, 0, 0]
+	mk.players[1].res = [0, 0, 0, 0, 12]
+	mk._add_building("markt", 1, mk.players[1].start.x + 12.0, mk.players[1].start.y, 0, true)
+	check(mk.cmd(0, "offer", [0, 4]), "Angebot")
+	check(mk.cmd(1, "accept", [0]), "angenommen")
+	eq(int(mk.players[1].res[0]), mk.trade_lot() + 1, "der Markt legt eins drauf")
+	eq(int(mk.players[0].res[4]), mk.trade_lot(), "ohne Markt nichts extra")

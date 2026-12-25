@@ -707,13 +707,18 @@ func slot_locked(i: int) -> bool:
 
 
 ## Ist das gerade gesetzte Teil Schmuck oder der Abriss (also keins aus der Bauleiste)?
+## Woher das Teil am Zeiger kommt: aus der Schmucktafel (true) oder dem Bau-Panel. Manche Namen gibt es in beiden
+## (Steinmauer, Brunnen: als Schmuck und als Gebäude mit Wirkung).
+var ghost_pal := false
+
+
 func ghost_decor() -> bool:
-	return ghost == "abriss" or (ghost != "" and not game.decor_spec(ghost).is_empty())
+	return ghost == "abriss" or (ghost != "" and ghost_pal and not game.decor_spec(ghost).is_empty())
 
 
 ## Ist das gerade gesetzte Teil ein Gebäude aus dem Bau-Panel?
 func ghost_house() -> bool:
-	return ghost != "" and bm_index(ghost) >= 0
+	return ghost != "" and not ghost_pal and bm_index(ghost) >= 0
 
 
 ## Kurzes rotes Aufleuchten der Kosten (Bau abgelehnt). Der Platz selbst bleibt, wo er ist.
@@ -1233,6 +1238,20 @@ func _profile() -> void:
 			_shield(Vector2(x + 8, y), 9.0, light)
 			_txt(fb, Vector2(x + 20, y + 7), str(game.guards(me).size()), 17, UITheme.GOLD_LIGHT)
 			x += 50.0
+		var defend := int(game.btype(b).get("defend", 0))
+		if defend > 0:
+			# Turm: Abwehr wie Wächter (ein Schild je zehn).
+			_shield(Vector2(x + 8, y), 9.0, light)
+			_txt(fb, Vector2(x + 20, y + 7), str(defend / 10), 17, UITheme.GOLD_LIGHT)
+			x += 50.0
+		var hp_max := int(game.btype(b).get("hp", 0))
+		if hp_max > 0:
+			# Mauer: wie viel sie noch aushält.
+			_shield(Vector2(x + 8, y), 9.0, light)
+			var hbar := Rect2(x + 22, y - 5, 140, 10)
+			draw_rect(hbar, Color(0.05, 0.04, 0.02, 0.55))
+			draw_rect(Rect2(hbar.position, Vector2(hbar.size.x * clampf(float(b.get("hp", hp_max)) / float(hp_max), 0.0, 1.0), hbar.size.y)), UITheme.GOLD_LIGHT)
+			x += 176.0
 	var total := game.slots_at("b", int(b.id))
 	var busy := game.workers_at("b", int(b.id), me)
 	for k in total:
