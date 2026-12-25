@@ -333,6 +333,7 @@ func _run() -> void:
 	await _military()
 	await _profile()
 	await _units()
+	await _ghost_over_fog()
 	await _right_drop()
 	await _walls()
 	await _living_world()
@@ -1391,6 +1392,48 @@ func _right_drop() -> void:
 	rclick(hud.bar_rect(0).get_center())
 	check(not hud.bm_open, "ohne Bauteil: Rechtsklick schließt das Panel wie Zurück")
 	scr._mouse = false
+
+
+## Der Bau-Geist liegt nie unter dem Nebel (Mattis 25.12.2026): nach dem Nebelnetz gezeichnet, ohne Tiefentest.
+func _ghost_over_fog() -> void:
+	await open(7)
+	var w = scr.world
+	check(w._ghost_mat.render_priority > w._fog_mat.render_priority, "Geist nach dem Nebel gezeichnet")
+	check(w._ghost_mat.no_depth_test, "Geist ohne Tiefentest")
+	check((w._ghost_ring.material_override as StandardMaterial3D).render_priority > w._fog_mat.render_priority, "Ring ebenso")
+	# Bäume ragen nicht aus dem Nebel: Kulisse und Quellen im nie gesehenen Land sind verborgen, im erkundeten sichtbar.
+	var g: DGame = scr.game
+	var hidden := 0
+	var wrong := 0
+	for e in w._veil:
+		var wait: PackedInt32Array = e.wait
+		for k in (e.xf as Array).size():
+			if int(e.cell[k]) < 0:
+				continue
+			var o: Vector3 = (e.xf[k] as Transform3D).origin
+			var shown: bool = not wait.has(k)
+			if g.explored(0, o.x, o.z) != shown:
+				wrong += 1
+			if not shown:
+				hidden += 1
+	check(hidden > 100, "Kulisse im Nebel verborgen (%d)" % hidden)
+	for pr in w.props:
+		var at: Vector2 = pr.at
+		if not g.explored(0, at.x, at.y):
+			check(not (pr.node as MeshInstance3D).visible, "Fundstück im Nebel verborgen")
+			break
+	eq(wrong, 0, "verborgen genau im nie gesehenen Land")
+	var trees_hidden := 0
+	var trees_wrong := 0
+	for nd in g.nodes:
+		if str(nd.kind) == "tree":
+			var dark := not g.explored(0, float(nd.x), float(nd.z))
+			if dark:
+				trees_hidden += 1
+			if dark != w._node_veiled.has(int(nd.id)):
+				trees_wrong += 1
+	check(trees_hidden > 0, "es gibt Bäume im Nebel (%d)" % trees_hidden)
+	eq(trees_wrong, 0, "Bäume genau im nie gesehenen Land verborgen")
 
 
 func _tap(pos: Vector2) -> void:
