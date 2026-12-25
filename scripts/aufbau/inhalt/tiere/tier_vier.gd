@@ -325,10 +325,18 @@ static func pose(nr: int, t: float, p: FigRig.Pose, a: Dictionary) -> void:
 	var wedel := FigRig.s(t * 6.0) * FigRig.puls(t, 0.55, 0.7, 0.95)
 	match nr:
 		STEHEN:
-			p.d[HALS] = v(0.04 * s, 0.22 * FigRig.puls(t, 0.1, 0.3, 0.5))
-			p.d[OHREN].z = 0.3 * zuck
-			p.d[SCHWANZ].y = 0.6 * wedel
-			p.d[RUMPF].x = 0.008 * s
+			# Atmet, verlagert das Gewicht und entlastet dabei einen Hinterlauf, sieht sich um, schüttelt kurz den
+			# Kopf, die Ohren spielen, der Schwanz schlägt.
+			var schau := FigRig.puls(t, 0.08, 0.2, 0.4) - 0.6 * FigRig.puls(t, 0.62, 0.72, 0.9)
+			var entlast := FigRig.puls(t, 0.42, 0.52, 0.96)
+			var schuettel := FigRig.s(t * 9.0) * FigRig.puls(t, 0.44, 0.48, 0.56)
+			p.d[HALS] = v(0.04 * s + 0.05 * entlast, 0.26 * schau)
+			p.d[KOPF] = v(0.03 * FigRig.s(t * 2.0), 0.12 * schau, 0.16 * schuettel)
+			p.d[OHREN] = v(-0.1 * FigRig.puls(t, 0.44, 0.48, 0.58), 0, 0.3 * zuck + 0.22 * FigRig.s(t * 7.0) * FigRig.puls(t, 0.7, 0.76, 0.86))
+			p.d[SCHWANZ] = v(0.12 * FigRig.puls(t, 0.55, 0.62, 0.9), 0.6 * wedel + 0.4 * FigRig.s(t * 4.0) * FigRig.puls(t, 0.05, 0.12, 0.3))
+			p.d[RUMPF] = v(0.01 * s, 0, 0.03 * entlast)
+			p.d[HR].x = -0.16 * entlast
+			p.d[HR2].x = 0.42 * entlast
 		GEHEN:
 			var w: float = a.w
 			p.d[VL].x = -w * s
@@ -345,9 +353,13 @@ static func pose(nr: int, t: float, p: FigRig.Pose, a: Dictionary) -> void:
 			p.d[VR2].x = 0.95 * b_hoch
 			p.d[HL2].x = 0.75 * b_hoch
 			p.ort.y = -h * (1.0 - cos(w * s))
-			p.d[RUMPF] = v(0.012 * FigRig.c(t * 2.0), 0, 0.022 * k)
-			p.d[HALS].x = 0.1 + 0.06 * FigRig.c(t * 2.0)
-			p.d[SCHWANZ].y = 0.22 * s
+			# Rumpf wiegt und dreht leicht mit den Schultern, der Kopf nickt je Schritt und gleicht das Wiegen aus,
+			# Ohren und Schwanz schwingen nach.
+			p.d[RUMPF] = v(0.012 * FigRig.c(t * 2.0), 0.03 * s, 0.026 * k)
+			p.d[HALS] = v(0.1 + 0.07 * FigRig.c(t * 2.0), -0.03 * s)
+			p.d[KOPF].x = -0.05 * FigRig.c(t * 2.0 - 0.6)
+			p.d[OHREN].x = -0.08 * FigRig.c(t * 2.0 - 1.0)
+			p.d[SCHWANZ] = v(0.05 * FigRig.c(t * 2.0), 0.26 * FigRig.s(t - 0.5))
 		AESEN:
 			var aes: Vector2 = a.aes
 			var rupf := FigRig.s(t * 5.0)
@@ -386,7 +398,9 @@ static func pose(nr: int, t: float, p: FigRig.Pose, a: Dictionary) -> void:
 			p.d[HR2].x = 2.5
 			p.d[RUMPF] = v(0.01 * s, 0, 0.04)
 			p.d[HALS] = v(0.12 + 0.03 * s, 0.3 * FigRig.puls(t, 0.2, 0.4, 0.7))
-			p.d[OHREN].z = 0.3 * zuck
+			p.d[OHREN].z = 0.3 * zuck + 0.2 * FigRig.s(t * 7.0) * FigRig.puls(t, 0.75, 0.8, 0.9)
+			p.d[SCHWANZ].y = 0.5 * wedel
+			p.ort.y += h * 0.008 * s
 			if a.kaut:
 				p.d[KOPF].z = 0.09 * FigRig.s(t * 6.0)
 		FLIEHEN:
@@ -447,7 +461,7 @@ static func netz(name: String) -> ArrayMesh:
 		for i in ballen.size():
 			var e: Array = ballen[i]
 			var gr2: float = e[3]
-			N.teil(st, N.ball(1.0, 5, 3), N.at(float(e[0]) * r.x, yb + float(e[1]) * r.y, float(e[2]) * r.z, Vector3(0, 0.6 * i, 0), Vector3(r.x * gr2 * 1.08, r.y * gr2, r.z * gr2 * 0.74)), wo.darkened(0.035 * (i % 3)), RUMPF, st3)
+			N.teil(st, N.ball(1.0, 5, 2), N.at(float(e[0]) * r.x, yb + float(e[1]) * r.y, float(e[2]) * r.z, Vector3(0, 0.6 * i, 0), Vector3(r.x * gr2 * 1.08, r.y * gr2, r.z * gr2 * 0.74)), wo.darkened(0.035 * (i % 3)), RUMPF, st3)
 	if a.streifen != null:
 		for side in [1.0, -1.0]:
 			for fz in [-0.5, 0.0, 0.5]:
@@ -459,7 +473,7 @@ static func netz(name: String) -> ArrayMesh:
 		for side in [1.0, -1.0]:
 			for e in punkte:
 				var ort := _auf_rumpf(r, yb, float(side) * float(e[0]), float(e[1]) * float(side))
-				N.teil(st, N.ball(1.0, 4, 2), N.at(ort.x, ort.y, ort.z, Vector3.ZERO, Vector3(r.x * 0.16, r.y * 0.07, r.x * 0.16)), a.tupfen, RUMPF)
+				N.teil(st, N.ball(1.0, 4, 1), N.at(ort.x, ort.y, ort.z, Vector3.ZERO, Vector3(r.x * 0.16, r.y * 0.07, r.x * 0.16)), a.tupfen, RUMPF)
 	_beine(st, a)
 	_hals_kopf(st, a)
 	_schwanz(st, a)
@@ -507,6 +521,11 @@ static func _beine(st: SurfaceTool, a: Dictionary) -> void:
 		# Beine als verjüngte Säulen statt Kästen: oben kräftig (hinten mit Keule), zum Huf hin schlank.
 		var oben: Color = a.bein_o if a.bein_o != null else fell.darkened(0.08)
 		N.teil(st, N.cyl(d * 0.84, d * 0.6, h * 0.5 + 0.06, 5), N.at(x, h * 0.75 + 0.02, z, Vector3.ZERO, Vector3(1.0, 1.0, dick)), oben, e[2], N.MASKE_STOFF)
+		# Schulter vorn, Keule hinten: Das Bein wächst aus dem Rumpf, statt als Stab darunter zu stecken.
+		var vorn: bool = z > 0.0
+		N.teil(st, N.ball(1.0, 5, 3), N.at(x * 0.92, h * 0.9, z + (0.0 if vorn else d * 0.3), Vector3.ZERO, Vector3(d * 1.12, h * 0.25, d * (1.45 if vorn else 2.0))), oben, e[2], N.MASKE_STOFF)
+		# Knie bzw. Sprunggelenk als kleiner Knoten.
+		N.teil(st, N.ball(1.0, 4, 2), N.at(x, h * 0.5, z - (0.0 if vorn else d * 0.14), Vector3.ZERO, Vector3(d * 0.68, d * 0.74, d * 0.76)), bein.lerp(oben, 0.5), e[3])
 		N.teil(st, N.cyl(d * 0.58, d * 0.46, h * 0.5 - huf + 0.01, 5), N.at(x, h * 0.25 + huf * 0.5, z), bein, e[3])
 		N.teil(st, N.cyl(d * 0.52, d * 0.7, huf, 5), N.at(x, huf * 0.5, z + d * 0.08), HUF, e[3])
 
@@ -523,6 +542,8 @@ static func _hals_kopf(st: SurfaceTool, a: Dictionary) -> void:
 	var fuss := hf - richtung * hd * 0.9
 	var lang := (kp - fuss).length() + hd * 0.4
 	N.teil(st, N.cyl(hd * 0.78, hd * 1.12, lang, 6), N.at(0, 0, 0, Vector3(PI * 0.5 - hw, 0, 0)).translated(fuss + richtung * lang * 0.5), hals_f, HALS, N.MASKE_STOFF)
+	# Runder Halsansatz: verdeckt die Naht, wenn der Hals sich senkt oder dreht.
+	N.teil(st, N.ball(1.0, 5, 3), N.at(hf.x, hf.y - hd * 0.15, hf.z - hd * 0.1, Vector3.ZERO, Vector3(hd * 1.22, hd * 1.3, hd * 1.3)), hals_f, HALS, N.MASKE_STOFF)
 	var kopf: Vector3 = a.kopf
 	var schn: Vector3 = a.schnauze
 	var kxf := Transform3D(Basis.from_euler(Vector3(float(a.kopf_w), 0, 0)), kp)
@@ -547,10 +568,20 @@ static func _hals_kopf(st: SurfaceTool, a: Dictionary) -> void:
 		N.teil(st, N.box(kopf.x * 0.5, 0.04, kopf.z * 0.5), kxf * N.at(0, kopf.y * 0.52, kopf.z * 0.12), a.maehne, KOPF)
 	for side in [1.0, -1.0]:
 		var s: float = side
-		N.teil(st, N.box(0.03, kopf.y * 0.22, kopf.y * 0.22), kxf * N.at(s * kopf.x * 0.565, kopf.y * 0.14, kopf.z * 0.42), AUGE, KOPF)
+		# Auge als kleine Kuppe mit Glanzpunkt.
+		var ag := kopf.y * 0.125
+		N.teil(st, N.ball(1.0, 5, 2), kxf * N.at(s * kopf.x * 0.56, kopf.y * 0.14, kopf.z * 0.42, Vector3.ZERO, Vector3(ag * 0.5, ag, ag)), AUGE, KOPF)
+		N.teil(st, N.box(ag * 0.22, ag * 0.5, ag * 0.5), kxf * N.at(s * (kopf.x * 0.56 + ag * 0.42), kopf.y * 0.14 + ag * 0.34, kopf.z * 0.42 + ag * 0.34), WEISS, KOPF)
+		# Ohr als spitzes Blatt (unten schmal, in der Mitte am breitesten), innen heller.
 		var ohr: Vector2 = a.ohr
 		var ow: float = a.ohr_w
-		N.teil(st, N.box(ohr.y, ohr.x, 0.025), kxf * N.at(s * (kopf.x * 0.4 + sin(ow) * ohr.x * 0.5), kopf.y * 0.42 + cos(ow) * ohr.x * 0.5, 0.0, Vector3(0, 0, -ow * s)), fell.darkened(0.12), OHREN, N.MASKE_STOFF)
+		var oxf := kxf * N.at(s * (kopf.x * 0.4 + sin(ow) * ohr.x * 0.5), kopf.y * 0.42 + cos(ow) * ohr.x * 0.5, 0.0, Vector3(0, 0, -ow * s))
+		var ohr_f := fell.darkened(0.12)
+		N.ohne_deckel = true
+		N.teil(st, N.cyl(ohr.y * 0.56, ohr.y * 0.3, ohr.x * 0.38, 4), oxf * N.at(0, -ohr.x * 0.31, 0, Vector3.ZERO, Vector3(1.0, 1.0, 0.42)), ohr_f, OHREN, N.MASKE_STOFF)
+		N.teil(st, N.cyl(ohr.y * 0.06, ohr.y * 0.56, ohr.x * 0.62, 4), oxf * N.at(0, ohr.x * 0.19, 0, Vector3.ZERO, Vector3(1.0, 1.0, 0.42)), ohr_f, OHREN, N.MASKE_STOFF)
+		N.ohne_deckel = false
+		N.teil(st, N.box(ohr.y * 0.42, ohr.x * 0.5, 0.006), oxf * N.at(0, -ohr.x * 0.02, ohr.y * 0.2), fell.lightened(0.28), OHREN)
 		if a.hauer:
 			N.teil(st, N.box(0.022, 0.07, 0.022), kxf * N.at(s * schn.x * 0.52, sy + schn.y * 0.1, sz + schn.z * 0.18, Vector3(-0.3, 0, -0.3 * s)), HORN.lightened(0.3), KOPF)
 		var g: float = a.geweih
@@ -558,12 +589,12 @@ static func _hals_kopf(st: SurfaceTool, a: Dictionary) -> void:
 			var dg := 0.014 + 0.035 * g
 			var fuss_g := Vector3(s * kopf.x * 0.3, kopf.y * 0.48, kopf.z * 0.1)
 			var stange := Basis.from_euler(Vector3(-0.5, 0, -0.42 * s))
-			N.teil(st, N.box(dg, g, dg), kxf * Transform3D(stange, fuss_g + stange * Vector3(0, g * 0.5, 0)), HORN.darkened(0.28), KOPF)
+			N.teil(st, N.cyl(dg * 0.36, dg * 0.66, g, 5), kxf * Transform3D(stange, fuss_g + stange * Vector3(0, g * 0.5, 0)), HORN.darkened(0.28), KOPF)
 			var enden := [[0.18, 0.32, 1.25], [0.52, 0.3, 1.05], [0.95, 0.26, 0.7]] if g > 0.3 else [[0.5, 0.42, 1.1]]
 			for e in enden:
 				var ast := Basis.from_euler(Vector3(-0.5 + float(e[2]), 0, -0.3 * s))
 				var ab: Vector3 = fuss_g + stange * Vector3(0, g * float(e[0]), 0)
-				N.teil(st, N.box(dg * 0.8, g * float(e[1]), dg * 0.8), kxf * Transform3D(ast, ab + ast * Vector3(0, g * float(e[1]) * 0.5, 0)), HORN.darkened(0.2), KOPF)
+				N.teil(st, N.cyl(dg * 0.12, dg * 0.48, g * float(e[1]), 4), kxf * Transform3D(ast, ab + ast * Vector3(0, g * float(e[1]) * 0.5, 0)), HORN.darkened(0.2), KOPF)
 		var ho: float = a.hoerner
 		if ho > 0.0:
 			var fuss_h := Vector3(s * kopf.x * 0.26, kopf.y * 0.48, kopf.z * 0.12)
@@ -575,7 +606,7 @@ static func _hals_kopf(st: SurfaceTool, a: Dictionary) -> void:
 				_horn(st, kxf, fuss_h + Vector3(s * kopf.x * 0.12, -kopf.y * 0.06, 0), s, ho, 0.018 + ho * 0.06, -0.15, 0.0, -1.45, 4, 0.4)
 			elif a.horn_art == "schnecke":
 				# Widder: nach hinten, unten herum und wieder nach vorn.
-				_horn(st, kxf, fuss_h + Vector3(s * kopf.x * 0.14, -kopf.y * 0.06, 0), s, ho * 1.5, 0.022 + ho * 0.075, -1.2, -0.95, -0.3, 6)
+				_horn(st, kxf, fuss_h + Vector3(s * kopf.x * 0.14, -kopf.y * 0.06, 0), s, ho * 1.5, 0.022 + ho * 0.075, -1.2, -1.15, -0.3, 5)
 			elif a.horn_art == "kurz":
 				var quer := Basis.from_euler(Vector3(0.2, 0, -1.0 * s))
 				N.teil(st, N.box(0.035, ho, 0.035), kxf * Transform3D(quer, fuss_h + quer * Vector3(0, ho * 0.5, 0)), HORN, KOPF)
