@@ -3129,6 +3129,15 @@ func test_options_list() -> void:
 	o.handle(&"lb")
 	o.handle(&"lb")
 	eq(o.current_row(), "vibration", "LB: Steuerung")
+	# Klick auf einen Bereich (hover merkt ihn, der Klick kommt als „cat“): erste Zeile des Bereichs.
+	o._hover_cat = 1
+	o.handle(&"cat")
+	eq(o.current_row(), "open_res", "Klick auf „Spiel“: erste Zeile des Bereichs")
+	o._hover_cat = -1
+	o.handle(&"cat")
+	eq(o.current_row(), "open_res", "ohne Bereich unter dem Zeiger ändert sich nichts")
+	o._hover_cat = 2
+	o.handle(&"cat")
 	o.handle(&"down")
 	for k in 9:
 		o.handle(&"up")
