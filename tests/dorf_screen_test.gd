@@ -199,7 +199,7 @@ func _run() -> void:
 	var site: Dictionary = g.buildings[g.buildings.size() - 1]
 	eq(int(site.rot), 1, "gedreht gebaut")
 	check(Vector2(site.x, site.z).distance_to(spot) < 0.6, "am gezeigten Ort (frei, ohne Raster)")
-	eq(int(g.players[0].res[Res.WOOD]), wood - 4, "bezahlt")
+	eq(int(g.players[0].res[Res.WOOD]), wood - int(g.cfg.buildings.huette.cost.wood), "bezahlt")
 	press(&"back")
 	press(&"back")
 	press(&"back")
