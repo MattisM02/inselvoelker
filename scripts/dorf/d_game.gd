@@ -582,6 +582,57 @@ func snap_wall(type: String, x: float, z: float, rot: int) -> Vector2:
 	return Vector2(x, z) + best
 
 
+## Mauer ziehen (Mattis 25.12.2026): Höchstens so viele Abschnitte setzt ein Zug auf einmal.
+const WALL_LINE_MAX := 16
+
+
+## Eine Mauerlinie von a (Anfang) Richtung b: Abschnitte in der nächsten der acht Richtungen, bündig hintereinander;
+## der erste rastet an stehende Mauern und Türme an. [{"x", "z", "rot"}, …], mindestens einer.
+func wall_line(type: String, a: Vector2, b: Vector2) -> Array:
+	var span := float((cfg.buildings.get(type, {}) as Dictionary).get("len", 4.0))
+	var d := b - a
+	var rot := posmod(roundi(-atan2(d.y, d.x) / (PI * 0.25)), 8)
+	var dir: Vector2 = DIRS[rot]
+	var n := clampi(roundi(maxf(0.0, d.dot(dir)) / span), 1, WALL_LINE_MAX)
+	var first := snap_wall(type, a.x + dir.x * span * 0.5, a.y + dir.y * span * 0.5, rot)
+	var out: Array = []
+	for k in n:
+		var c := first + dir * span * k
+		out.append({"x": c.x, "z": c.y, "rot": rot})
+	return out
+
+
+## Wie die Welt Mauern verbindet: An jeder Stelle, an der Mauerenden liegen, steht ein Pfeiler – außer, wo genau zwei
+## Abschnitte gerade durchlaufen (Mitte einer Linie) oder ein Tor angrenzt (das bringt eigene Pfosten mit).
+## [{"x", "z", "type", "n"}]; n = wie viele Enden dort zusammenkommen (1 Ende, 2 Ecke, 3 T, 4 Kreuz).
+func wall_joints() -> Array:
+	var spots := {}
+	for b in buildings:
+		if not is_wall(str(b.type)):
+			continue
+		var e := wall_ends(str(b.type), float(b.x), float(b.z), int(b.rot))
+		var dir: Vector2 = DIRS[posmod(int(b.rot), 8)]
+		for k in 2:
+			var at: Vector2 = e[k]
+			var key := Vector2i(roundi(at.x * 2.0), roundi(at.y * 2.0))
+			if not spots.has(key):
+				spots[key] = {"x": at.x, "z": at.y, "type": str(b.type), "dirs": [], "gate": false}
+			(spots[key].dirs as Array).append(dir if k == 1 else -dir)
+			if is_gate(b):
+				spots[key].gate = true
+	var out: Array = []
+	for key in spots:
+		var sp: Dictionary = spots[key]
+		var dirs: Array = sp.dirs
+		if bool(sp.gate):
+			continue
+		if dirs.size() == 2 and (dirs[0] as Vector2).dot(dirs[1]) < -0.99:
+			continue
+		out.append({"x": float(sp.x), "z": float(sp.z), "type": str(sp.type), "n": dirs.size()})
+	out.sort_custom(func(p1, p2): return p1.x < p2.x or (p1.x == p2.x and p1.z < p2.z))
+	return out
+
+
 ## Stärkste Beschleunigung einer Gebäudeart des Dorfs (fertig; mehrere zählen nicht doppelt): Faktor auf die Takte.
 func speed_of(p: int, key: String) -> float:
 	var f := 1.0
