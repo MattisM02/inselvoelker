@@ -8,7 +8,7 @@ extends Node
 ##
 ## Was es tut (nur Aussehen, keine Spiellogik, keine Eingaben):
 ## - Farbstimmung: das filmische Tonemapping der Wetter-Bibliothek bleibt (ACES wusch die Pastelltöne aus, AgX graute
-##   sie ein), Sättigung bleibt 0,82 (docs/stil.md), etwas mehr Tiefe im Kontrast.
+##   sie ein); die Sättigung steigt von 0,82 auf 1,05 (SAETTIGUNG), damit die Welt nicht ausgewaschen wirkt.
 ## - Sonnenschatten: Reichweite folgt dem Zoom der Kamera (nah scharf, weit noch vollständig), weiche Übergänge.
 ## - Boden: sanfte Farbverläufe und kleine Unregelmäßigkeiten statt eines gleichförmigen Dreiecksrasters, dazu
 ##   Kontaktschatten unter Gebäuden, Bäumen, Felsen und Zäunen (alles steht sichtbar auf dem Boden). Läuft auf jedem
@@ -17,8 +17,8 @@ extends Node
 ##   den Landschaften, kein Schachbrett mehr); die Facetten des Geländes bleiben im Licht sichtbar.
 ## - Mit Forward+ zusätzlich SSAO; im Mobile- und Web-Renderer übernimmt das die Bodentextur.
 ## - Eine leichte, warme Vignette unter der Oberfläche.
-## - Farbstimmung: Schatten eine Spur kühler, Lichter eine Spur wärmer (Farbkurve je Kanal); die Mitteltöne und
-##   die Sättigung bleiben, wie sie sind.
+## - Farbstimmung: Schatten eine Spur kühler und tiefer, Lichter eine Spur wärmer und heller (Farbkurve je Kanal,
+##   leichte S-Form gegen den milchigen Schleier); Schwarz und Weiß bleiben, wo sie sind.
 ## - Nah an der Kamera trägt der Boden feine Tupfen (Grasflecken); in der Ferne blenden sie aus.
 ## - Schattenkanten sind weicher. Mit Forward+ auf Stufe „high“ dazu eine leichte Tiefenunschärfe in der Ferne,
 ##   die mit dem Zoom mitgeht (nah heran: Diorama, weit weg: alles scharf).
@@ -41,6 +41,13 @@ const PRUEF_TAKT := 1.0
 const MAX_FLAECHE := 9.0
 ## Anteil der geglätteten Eckfarbe am Boden (0 = Rasterfacetten wie gebaut, 1 = ganz weich).
 const GLAETTEN := 0.7
+## Farbkorrektur über dem Bild der Wetter-Bibliothek (die selbst 0,82 und 1,06 setzt). Mit 0,82 wirkte die Welt
+## ausgewaschen (Mattis 25.12.2026: „Die Farben müssen knalliger sein“); 1,05 bringt die Pastellfarben kräftig und
+## klar ins Bild. Bei 1,12 mit Kontrast 1,2 kippt das Gras ins Giftgrüne und helle Flächen brennen aus (gemessen
+## mit tools/dorf_farben_shots.tscn und tools/dorf_farben_bogen.py). Die Tiefe kommt aus der Farbkurve, nicht aus
+## noch mehr Kontrast.
+const SAETTIGUNG := 1.05
+const KONTRAST := 1.1
 
 var welt: Node3D
 var stufe := "high"
@@ -105,8 +112,8 @@ func _anwenden() -> void:
 	var s: Dictionary = STUFEN[stufe]
 	_finde()
 	if umgebung != null:
-		umgebung.adjustment_contrast = 1.1
-		umgebung.adjustment_saturation = 0.82
+		umgebung.adjustment_contrast = KONTRAST
+		umgebung.adjustment_saturation = SAETTIGUNG
 		umgebung.adjustment_color_correction = _farbkurve()
 		var forward_plus := RenderingServer.get_current_rendering_method() == "forward_plus"
 		umgebung.ssao_enabled = forward_plus and stufe != "low"
@@ -369,14 +376,15 @@ func _blob(daten: PackedByteArray, n: int, px: Vector2, t: Transform3D, box: AAB
 # --- Farbstimmung und Tiefe -------------------------------------------------------------------
 
 ## Farbkurve je Kanal (Eingang dunkel bis hell): in den Schatten etwas mehr Blau und weniger Rot, in den Lichtern
-## etwas mehr Rot und weniger Blau. Schwarz und die Mitteltöne bleiben fast, wo sie sind.
+## etwas mehr Rot und weniger Blau. Dazu eine leichte S-Form: Schatten sinken (0,2 → etwa 0,13), Lichter steigen
+## leicht (0,8 → etwa 0,82); Schwarz und Weiß bleiben, nichts brennt aus oder säuft ab.
 func _farbkurve() -> GradientTexture1D:
 	if farbkurve == null:
 		var g := Gradient.new()
 		g.interpolation_color_space = Gradient.GRADIENT_COLOR_SPACE_SRGB
-		g.offsets = PackedFloat32Array([0.0, 0.25, 0.5, 0.8, 1.0])
-		g.colors = PackedColorArray([Color(0.0, 0.0, 0.01), Color(0.226, 0.237, 0.262), Color(0.497, 0.5, 0.5),
-			Color(0.815, 0.803, 0.782), Color(1.0, 0.995, 0.97)])
+		g.offsets = PackedFloat32Array([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+		g.colors = PackedColorArray([Color(0.0, 0.0, 0.01), Color(0.118, 0.128, 0.152), Color(0.366, 0.372, 0.38),
+			Color(0.616, 0.614, 0.606), Color(0.835, 0.823, 0.8), Color(1.0, 0.995, 0.97)])
 		farbkurve = GradientTexture1D.new()
 		farbkurve.width = 256
 		farbkurve.gradient = g

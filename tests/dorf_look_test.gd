@@ -78,7 +78,8 @@ func _run() -> void:
 	check(Look.setup(world, "high") == look, "ein zweiter Aufruf nimmt denselben Knoten")
 	check(world.find_children("Look", "", false, false).size() == 1, "nur ein Look-Modul an der Welt")
 	check(ms < 3000.0, "Einrichten bleibt unter 3 s (%.0f ms)" % ms)
-	check(look.umgebung != null and is_equal_approx(look.umgebung.adjustment_saturation, 0.82), "Sättigung bleibt 0,82 (docs/stil.md)")
+	check(look.umgebung != null and is_equal_approx(look.umgebung.adjustment_saturation, Look.SAETTIGUNG), "Sättigung kommt aus dem Look-Modul")
+	check(Look.SAETTIGUNG >= 0.95 and Look.SAETTIGUNG <= 1.08, "Sättigung kräftig, aber nicht grell (%.2f)" % Look.SAETTIGUNG)
 	check(look.sonne != null, "findet die Sonne der Wetter-Bibliothek")
 	var kurve: GradientTexture1D = look.umgebung.adjustment_color_correction
 	check(kurve != null and kurve == look.farbkurve, "Farbstimmung: eine Farbkurve liegt auf der Umgebung")
@@ -88,7 +89,15 @@ func _run() -> void:
 		var mitte: Color = kurve.gradient.sample(0.5)
 		check(dunkel.b > dunkel.r and hell.r > hell.b, "Farbkurve: Schatten kühler, Lichter wärmer")
 		check(absf(mitte.r - 0.5) < 0.01 and absf(mitte.g - 0.5) < 0.01 and absf(mitte.b - 0.5) < 0.01, "Farbkurve: Mitteltöne bleiben")
-		check(absf(dunkel.g - 0.2) < 0.03 and absf(hell.g - 0.85) < 0.03, "Farbkurve: nur eine Spur, kein Farbstich")
+		check(dunkel.b - dunkel.r < 0.05 and hell.r - hell.b < 0.05, "Farbkurve: nur eine Spur, kein Farbstich")
+		check(dunkel.g < 0.2 and dunkel.g > 0.1 and hell.g >= 0.85 and hell.g < 0.9, "Farbkurve: leichte S-Form (Schatten tiefer, Lichter heller), nichts säuft ab")
+		var vor := -1.0
+		var steigt := true
+		for k in 33:
+			var gruen: float = kurve.gradient.sample(k / 32.0).g
+			steigt = steigt and gruen > vor
+			vor = gruen
+		check(steigt, "Farbkurve: steigt durchgehend (keine Umkehr, kein Abriss)")
 	check(look.sonne != null and look.sonne.shadow_blur > 1.0, "Schattenkanten sind weicher")
 	check(float(look.boden_material.get_shader_parameter("fein")) > 0.0, "Boden: feine Tupfen nah an der Kamera")
 	check("RENDERER_COMPATIBILITY" in Look.BODEN.code, "Boden: im Web nicht doppelt dunkel (eigener Zweig für GLES3)")
