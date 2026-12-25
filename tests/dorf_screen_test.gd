@@ -335,6 +335,7 @@ func _run() -> void:
 	await _units()
 	await _ghost_over_fog()
 	await _stones_under_paths()
+	await _building_info()
 	await _right_drop()
 	await _walls()
 	await _living_world()
@@ -1464,6 +1465,42 @@ func _stones_under_paths() -> void:
 	w.sync()
 	eq(int(hit.e.cov[hit.k]), 0, "Weg weg: wieder da")
 	eq(w.RARE.fels.size(), 0, "im Felsland keine Zier-Findlinge (große Brocken sind abbaubar)")
+
+
+## Zweck je Gebäude (Mattis 25.12.2026): Jedes baubare Gebäude hat einen Satz in dorf.json; das Bau-Panel zeigt ihn in
+## einer festen Infozeile für die Wahl (Maus, Tasten, Finger), die Plakette beim Platzieren und jede Profilkarte.
+func _building_info() -> void:
+	await open(7)
+	var hud = scr.hud
+	var g: DGame = scr.game
+	for row in hud.menu:
+		for type in row:
+			check(hud.info_of(str(type)) != "", "%s hat einen Zweck" % type)
+	scr._mouse = false
+	scr._choose(hud.slots.find("bauen"))
+	var rects: Array = []
+	for i in DHud.BM_COLS * DHud.BM_KINDS.size():
+		rects.append(hud.bm_rect(i))
+	hud.bm_sel = 1
+	eq(hud.bm_info_type(), hud.bm_kind(1), "die Infozeile erklärt die Wahl")
+	var ir: Rect2 = hud.bm_info_rect()
+	check(hud.bm_panel().encloses(ir), "Infozeile im Panel")
+	for i in rects.size():
+		check(not ir.intersects(rects[i]), "Infozeile verdeckt keinen Platz (%d)" % i)
+	hud.bm_hover = 3
+	eq(hud.bm_info_type(), hud.bm_kind(3), "unter der Maus: dieses")
+	hud.bm_hover = -1
+	check(hud.layout_findings().is_empty(), "Flächen sauber %s" % str(hud.layout_findings()))
+	scr._choose_bm(1)
+	check(hud.ghost_house(), "Gebäude am Zeiger")
+	check(Rect2(Vector2.ZERO, hud.size).encloses(hud.ghost_info_rect()), "Plakette im Bild")
+	for r in [DHud.STOCK, DHud.FOLK]:
+		check(not hud.ghost_info_rect().intersects(r), "Plakette verdeckt die Kopfleiste nicht")
+	scr._stop_ghost()
+	scr._choose(hud.slots.find("bauen"))
+	for i in rects.size():
+		eq(hud.bm_rect(i), rects[i], "Plätze stehen fest (%d)" % i)
+	scr._close_menu()
 
 
 func _tap(pos: Vector2) -> void:

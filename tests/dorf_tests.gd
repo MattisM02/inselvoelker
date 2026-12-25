@@ -377,7 +377,11 @@ func _built(g: DGame, p: int, type: String) -> Dictionary:
 	g.players[p].res = [40, 40, 40, 40, 40]
 	check(g.cmd(p, "build", [type, at.x, at.y, 0]), "%s gesetzt" % type)
 	var b: Dictionary = g.buildings[g.buildings.size() - 1]
-	_run(g, 60.0)
+	# Bis fertig (die Bauzeit hängt an build_time in dorf.json), höchstens drei Minuten.
+	for k in 180:
+		if bool(b.done):
+			break
+		_run(g, 1.0)
 	check(bool(b.done), "%s fertig" % type)
 	for isl in g.islanders:
 		if str(isl.task) != "idle" and str(isl.task) != "guard":
