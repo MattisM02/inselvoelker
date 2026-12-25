@@ -549,6 +549,59 @@ func _build_deco() -> void:
 			var sc := 0.8 + rng.randf() * 0.5
 			mm.set_instance_transform(k, Transform3D(Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)).scaled(Vector3(sc, sc, sc)),
 				Vector3(at.x, ground(at.x, at.y) - 0.03, at.y)))
+	_build_rare_deco()
+
+
+## Seltene Fundstücke je Landschaft (nur Ansicht), mit eigenem Zufall, damit der übrige Bewuchs bleibt, wie er ist:
+## Pilze, Totholz und junge Bäume im Wald, Findlinge im Felsland und auf der Heide, mal ein Pilz auf der Wiese.
+const RARE := {
+	"wald": [["pilz", 0.05], ["totholz", 0.025], ["jungbaum", 0.04]],
+	"fels": [["findling", 0.06]],
+	"heide": [["findling", 0.025]],
+	"wiese": [["pilz", 0.012]],
+	"lehm": [["totholz", 0.012]],
+}
+
+
+func _build_rare_deco() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = game.seed_value + 313
+	var lists := {}
+	for k in int(9000.0 * pow(game.play_r / 75.0, 2.0)):
+		var at := Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * game.play_r
+		var roll := rng.randf()
+		var pick := ""
+		for e in RARE.get(game.biome_at(at.x, at.y), []):
+			roll -= float(e[1])
+			if roll < 0.0:
+				pick = str(e[0])
+				break
+		if pick == "" or game.in_pond(at.x, at.y, 0.8) or game.in_camp(at.x, at.y, 1.0):
+			continue
+		var blocked := false
+		for pl in game.players:
+			if at.distance_to(pl.start) < 9.0:
+				blocked = true
+		for nd in game.nodes:
+			if at.distance_to(Vector2(nd.x, nd.z)) < 1.6:
+				blocked = true
+				break
+		if blocked:
+			continue
+		var key := "%s|%d" % [pick, rng.randi() % BiProps.varianten(pick)]
+		if not lists.has(key):
+			lists[key] = []
+		lists[key].append(at)
+	for key in lists:
+		var parts: PackedStringArray = str(key).split("|")
+		var spots: Array = lists[key]
+		var mm := _mm(BiProps.mesh(parts[0], BiProps.VOLL, int(parts[1])), spots.size(), false, false, BiMesh.material())
+		mm.visible_instance_count = spots.size()
+		for k in spots.size():
+			var at: Vector2 = spots[k]
+			var sc := 0.85 + rng.randf() * 0.35
+			mm.set_instance_transform(k, Transform3D(Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)).scaled(Vector3(sc, sc, sc)),
+				Vector3(at.x, ground(at.x, at.y) - 0.05, at.y)))
 
 
 # --- Insulaner --------------------------------------------------------------------
