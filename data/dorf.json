@@ -81,7 +81,8 @@
   },
   "build_time": 2.5,
   "cost_scale": 1.5,
-  "node_scale": {"tree": 0.7, "rock": 0.7, "clay": 0.7, "grain": 0.8, "schaf": 0.6},
+  "node_scale": {"tree": 0.7, "rock": 1.3, "clay": 1.4, "grain": 0.8, "schaf": 0.8},
+  "regrow": {"tree": 3000, "clay": 1500, "rock": 1800},
   "buildings": {
     "dorfplatz": {
       "info": "Herz des Dorfs: nimmt alle Waren an und gibt den ersten Insulanern ein Bett.",

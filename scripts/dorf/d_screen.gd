@@ -1558,6 +1558,8 @@ func _on_game_event(kind: String, data: Dictionary) -> void:
 		"gone":
 			world.fell(int(data.node))
 			world.sync()
+		"regrow":
+			world.sync()
 		"built", "canceled", "upgraded", "razed":
 			world.sync()
 			Audio.set_music(music_mood())
