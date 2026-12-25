@@ -39,6 +39,7 @@ var reduced := false
 const FigRig = preload("res://scripts/aufbau/inhalt/figuren/fig_rig.gd")
 const Held = preload("res://scripts/aufbau/inhalt/helden/held.gd")
 const FigNetz = preload("res://scripts/aufbau/inhalt/figuren/fig_netz.gd")
+const FigTruppen = preload("res://scripts/aufbau/inhalt/figuren/fig_truppen.gd")
 const FigPosen = preload("res://scripts/aufbau/inhalt/figuren/fig_posen.gd")
 const CHIPS := {"tree": Color("#c9a877"), "rock": Color("#b9b6ae"), "clay": Color("#c58a70"), "grain": Color("#e3c87a"), "schaf": Color("#f1ead6")}
 ## Vögel über dem Dorf je Art: hoch kreisende Milane, ein Krähentrupp in Achten, flinke Schwalben über den Wiesen.
@@ -512,7 +513,7 @@ func _build_far_forest() -> void:
 	mm.visible_instance_count = spots.size()
 	for k in spots.size():
 		var at: Vector2 = spots[k]
-		var far := smoothstep(game.play_r, game.half, at.length())
+		var far :=smoothstep(game.play_r, game.half, at.length())
 		var s := 1.0 + far * 0.9 + rng.randf() * 0.45
 		mm.set_instance_transform(k, Transform3D(Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)).scaled(Vector3(s, s * 1.1, s)),
 			Vector3(at.x, ground(at.x, at.y) - 0.1, at.y)))
@@ -953,17 +954,81 @@ func _build_people() -> void:
 	# Die Last sitzt in der Kiepe und folgt der Figur (gleiche Lage, gleiche Werte).
 	for r in Res.COUNT:
 		_loads.append(_mm(FigNetz.last(r), MAX_PEOPLE, false, true, mat))
+	_arrow_mm = _mm(FigTruppen.pfeil(), ARROWS_MAX, false, true, mat)
+	_arrow_mm.visible_instance_count = 0
 
 
-## Figur einer Truppe aus der Figuren-Bibliothek (FigNetz.truppe); solange es die Art dort nicht gibt, das Wächter-Mesh.
+## Figur einer Truppe aus der Figuren-Bibliothek (FigNetz.truppe); eine Art, die es dort nicht gibt, trägt das Wächter-Mesh.
 static func troop_mesh(kind: String, col: Color, shape: String) -> Mesh:
-	var lib: Variant = FigNetz
-	for m in (lib as GDScript).get_script_method_list():
-		if str(m.name) == "truppe":
-			var mesh = lib.call("truppe", kind, col, shape)
-			if mesh is Mesh:
-				return mesh
-	return FigNetz.waechter(col, shape)
+	var mesh: Mesh = FigNetz.truppe(kind, col, shape)
+	return mesh if mesh != null else FigNetz.waechter(col, shape)
+
+
+## Tätigkeit einer Truppe (FigTruppen.TAETIGKEIT): Bogenschütze steht locker und schießt, Speerträger hält Wache und
+## sticht zu, der Späher sieht sich um und bläst im Kampf das Horn (er greift nicht an). takt wählt die Ruhepose.
+static func troop_pose(kind: String, mode: float, fight: bool, takt := 0) -> int:
+	var t: Dictionary = FigTruppen.TAETIGKEIT[kind]
+	match mode:
+		DMesh.MODE_MARCH:
+			return int(t.gehen)
+		DMesh.MODE_DRILL:
+			return int(t.get("ueben", t.sonder))
+	if fight:
+		return int(t.angriff)
+	var ruhe: Array = t.ruhe
+	return int(ruhe[posmod(takt, ruhe.size())])
+
+
+## Wer gerade ein Räuberlager bedrängt: Nummer des Insulaners -> Lagermitte (Ziel für Blick und Pfeil).
+func _fighting() -> Dictionary:
+	var out := {}
+	for c in game.camps:
+		for p in game.players.size():
+			for isl in game._siege_squad(c, p):
+				out[int(isl.id)] = Vector2(c.x, c.z)
+	return out
+
+
+## Fliegende Pfeile: {"a": Start, "b": Ziel, "t": Zeit, "d": Flugdauer}.
+var _arrows: Array = []
+var _arrow_mm: MultiMesh
+const ARROWS_MAX := 48
+
+
+func _shoot(fig_xf: Transform3D, aim: Variant) -> void:
+	if _arrow_mm == null or _arrows.size() >= ARROWS_MAX:
+		return
+	var start := fig_xf * FigTruppen.abflug()
+	var ahead := fig_xf.basis.z
+	var to := Vector3(start.origin.x + ahead.x * 10.0, 0.0, start.origin.z + ahead.z * 10.0)
+	to.y = ground(to.x, to.z) + 0.3
+	if aim != null:
+		var at := aim as Vector2
+		to = Vector3(at.x, ground(at.x, at.y) + 0.6, at.y)
+	var dist := start.origin.distance_to(to)
+	_arrows.append({"a": start.origin, "b": to, "t": 0.0, "d": clampf(dist / 24.0, 0.15, 1.2)})
+
+
+func _update_arrows(delta: float) -> void:
+	if _arrow_mm == null:
+		return
+	var n := 0
+	for k in range(_arrows.size() - 1, -1, -1):
+		var ar: Dictionary = _arrows[k]
+		ar.t = float(ar.t) + delta
+		if float(ar.t) >= float(ar.d):
+			_arrows.remove_at(k)
+	for ar in _arrows:
+		var s := float(ar.t) / float(ar.d)
+		var a: Vector3 = ar.a
+		var b: Vector3 = ar.b
+		var arc := a.distance_to(b) * 0.12
+		var at := a.lerp(b, s) + Vector3(0, arc * 4.0 * s * (1.0 - s), 0)
+		var vel := (b - a) + Vector3(0, arc * 4.0 * (1.0 - 2.0 * s), 0)
+		_arrow_mm.set_instance_transform(n, Transform3D(Basis.looking_at(-vel.normalized()), at))
+		_arrow_mm.set_instance_custom_data(n, Color(0.0, FigPosen.WARTEN, 0.0, 0.0))
+		n += 1
+	_arrow_mm.visible_instance_count = n
 
 
 ## Tätigkeit eines Insulaners für die Ansicht: jede Arbeit hat ihre eigene Bewegung und ihr Werkzeug.
@@ -1105,6 +1170,7 @@ func _update_people(alpha: float, delta: float) -> void:
 		loads.append(0)
 	var shake := {}
 	var alive := {}
+	var fighting := _fighting()
 	modes.clear()
 	for isl in game.islanders:
 		var id := int(isl.id)
@@ -1132,6 +1198,15 @@ func _update_people(alpha: float, delta: float) -> void:
 		# Wer wartet, wechselt zwischen den Ruheposen (umsehen, strecken, Stirn wischen).
 		if nr == FigPosen.WARTEN and not reduced:
 			nr = int(FigPosen.RUHE[(int(_clock / 6.0) + id) % FigPosen.RUHE.size()])
+		var kind := str(isl.get("kind", ""))
+		var aim: Variant = fighting.get(id) if not moving else null
+		if FigTruppen.TAETIGKEIT.has(kind):
+			nr = troop_pose(kind, mode, aim != null, 0 if reduced else int(_clock / 6.0) + id)
+			if aim != null:
+				var to: Vector2 = (aim as Vector2) - now
+				if to.length() > 0.05:
+					yaw = atan2(to.x, to.y)
+					_face[id] = yaw
 		var fig: Dictionary = _fig.get(id, {"nr": nr, "old": nr, "mix": 0.0, "takt": fposmod(id * 1.7, TAU), "at": pos})
 		if int(fig.nr) != nr:
 			fig.old = int(fig.nr)
@@ -1148,6 +1223,9 @@ func _update_people(alpha: float, delta: float) -> void:
 		fig.at = pos
 		_fig[id] = fig
 		var moments: Array = [] if FigPosen.SCHRITT.has(nr) else FigPosen.ereignisse(nr, last, last + float(FigPosen.TEMPO[nr]) * delta)
+		# Bogenschuss: Im Augenblick „schuss“ verlässt der Pfeil die Sehne und fliegt zum Lager (sonst ins Übungsfeld).
+		if nr == FigPosen.BOGEN and "schuss" in FigPosen.augenblicke(nr, last, last + float(FigPosen.TEMPO[nr]) * delta):
+			_shoot(Transform3D(Basis.from_euler(Vector3(0, yaw, 0)), pos), aim)
 		if st == "work" and str(isl.tk) == "n" and int(isl.t) >= 0:
 			var nd: Dictionary = game.nodes[int(isl.t)]
 			_restage(nd)
@@ -1173,7 +1251,6 @@ func _update_people(alpha: float, delta: float) -> void:
 			hm.set_instance_custom_data(0, custom)
 			hero_seen[p] = 1
 			continue
-		var kind := str(isl.get("kind", ""))
 		if mode in [DMesh.MODE_GUARD, DMesh.MODE_MARCH, DMesh.MODE_DRILL] and (_troops[p] as Dictionary).has(kind):
 			var tm: MultiMesh = _troops[p][kind]
 			var tn := int(troop_n[p].get(kind, 0))
@@ -1196,6 +1273,7 @@ func _update_people(alpha: float, delta: float) -> void:
 			lm.set_instance_transform(loads[r], xf)
 			lm.set_instance_custom_data(loads[r], custom)
 			loads[r] += 1
+	_update_arrows(delta)
 	for id in _fig.keys():
 		if not alive.has(id):
 			_fig.erase(id)
