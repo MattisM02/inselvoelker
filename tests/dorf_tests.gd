@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_raid_intercept", "_test_build_fog", "_test_decor_close", "_test_sheep_spread",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -2047,6 +2047,23 @@ func _test_build_fog() -> void:
 	sn[fc.y * g.fog_n + fc.x] = 1
 	g.seen[0] = sn
 	eq(g.why_not(0, "build", ["huette", dark.x, dark.y, 0]), "", "erkundet, außer Sicht: bebaubar")
+
+
+## Ein beschädigter Spielstand lädt nicht (statt beim Laden abzustürzen); ohne Regeln kein Spiel.
+func _test_bad_save() -> void:
+	var g := _new()
+	var good: Dictionary = JSON.parse_string(JSON.stringify(g.to_dict()))
+	check(DGame.new().from_dict(_cfg, good.duplicate(true)), "heiler Stand lädt")
+	var d: Dictionary = good.duplicate(true)
+	(d.players[0] as Dictionary).erase("res")
+	check(not DGame.new().from_dict(_cfg, d), "Volk ohne Vorrat: lädt nicht")
+	d = good.duplicate(true)
+	d.players[0].res = [1, 2]
+	check(not DGame.new().from_dict(_cfg, d), "Vorrat zu kurz: lädt nicht")
+	d = good.duplicate(true)
+	(d.nodes as Array).append(7)
+	check(not DGame.new().from_dict(_cfg, d), "Quelle kein Eintrag: lädt nicht")
+	check(not DGame.new().from_dict({}, good.duplicate(true)), "ohne Regeln: lädt nicht")
 
 
 func _test_no_jitter() -> void:
