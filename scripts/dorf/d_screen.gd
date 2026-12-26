@@ -747,11 +747,15 @@ func _on_pointer(pos: Vector2) -> void:
 			if not hit.is_empty():
 				key = "dorf_ziel:%s:%d" % [str(hit.tk), int(hit.t)]  # i18n: aus
 			if not InputRouter.touch_probe:
-				# Tippen auf ein eigenes Gebäude wählt es gleich (Profil). Tippen ins Leere lässt eine offene Karte stehen
-				# (Mattis 26.12.2026: man tippt oft daneben); sie schließt nur ✕ oder Zurück.
+				# Tippen auf ein eigenes Gebäude wählt es gleich (Profil). Tippen ins Leere schließt eine offene Karte
+				# (Mattis 26.12.2026, zweite Runde: ins Leere tippen soll die Karte zumachen); ein Ziel daneben (Baum,
+				# Schaf) zeigt nur sein Schild, die Karte bleibt.
 				var own := _own_building(hit)
 				if own >= 0:
 					_select(own)
+				elif hit.is_empty() and hud.sel >= 0:
+					_deselect()
+					Audio.play("ui_back")
 		var show := not InputRouter.touch_probe
 		if key != "":
 			# Was schon gezeigt ist (auch nach einem Fingerknopf wie Drehen), bestätigt das nächste Tippen.
@@ -781,7 +785,9 @@ func _on_pointer(pos: Vector2) -> void:
 		return
 	if at != null and not world.target_at(at, 1.6).is_empty():
 		InputRouter.claim_pointer(&"accept", &"x")
-	# Klick ins Leere lässt eine offene Gebäudekarte stehen; sie schließt nur ✕ oder Zurück (Rechtsklick, B, Esc).
+	elif at != null and hud.sel >= 0:
+		# Klick ins Leere schließt eine offene Gebäudekarte, beim Loslassen ohne Ziehen (Ziehen schiebt die Kamera).
+		_ground_click = &"d_unsel"
 
 
 ## Finger: Bauplätze zählen als dieselbe Stelle, wenn sie in derselben Zelle dieser Größe liegen (Meter).
@@ -941,9 +947,12 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		&"d_prof":
 			_choose_prof(hud.prof_hover)
 		&"d_unsel":
-			# Klick oder Tippen ins Leere: Einheiten abwählen. Eine offene Gebäudekarte bleibt stehen.
+			# Klick oder Tippen ins Leere: Einheiten abwählen, sonst eine offene Gebäudekarte schließen.
 			if not hud.units.is_empty():
 				_clear_units()
+				Audio.play("ui_back")
+			elif hud.sel >= 0:
+				_deselect()
 				Audio.play("ui_back")
 		&"d_map":
 			# Minikarte: die Kamera fährt an die angetippte Stelle. Ein zweites Signal für dasselbe Tippen (Maus und
@@ -1637,6 +1646,10 @@ func _place() -> void:
 
 func _send() -> void:
 	if hud.hover.is_empty():
+		# A (Enter) ohne Ziel unter dem Fadenkreuz: wie Tippen ins Leere, eine offene Gebäudekarte schließt.
+		if hud.sel >= 0:
+			_deselect()
+			Audio.play("ui_back")
 		return
 	var own := _own_building(hud.hover)
 	if own >= 0:
