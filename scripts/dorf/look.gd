@@ -200,9 +200,9 @@ func _schatten_folgen() -> void:
 	if vor.y < -0.05:
 		weg = clampf(cam.global_position.y / -vor.y, 10.0, 400.0)
 	var reichweite := clampf(weg * float(STUFEN[stufe]["schatten_faktor"]) + 24.0, 50.0, 260.0)
-	for l in [sonne, mond]:
-		if l != null and absf(l.directional_shadow_max_distance - reichweite) > 2.0:
-			l.directional_shadow_max_distance = reichweite
+	# Jedes Bild: ohne Array-Literal, beide Lichter einzeln.
+	_reichweite(sonne, reichweite)
+	_reichweite(mond, reichweite)
 	if tiefe != null and tiefe.dof_blur_far_enabled:
 		# Die Unschärfe beginnt hinter dem, was die Kamera ansieht, und rückt beim Herauszoomen so weit weg, dass
 		# aus der Höhe alles scharf bleibt.
@@ -445,3 +445,8 @@ func _vignette_anlegen(staerke: float) -> void:
 		schicht.add_child(vignette)
 	(vignette.material as ShaderMaterial).set_shader_parameter("staerke", staerke)
 	vignette.visible = staerke > 0.0
+
+
+func _reichweite(l: DirectionalLight3D, weite: float) -> void:
+	if l != null and absf(l.directional_shadow_max_distance - weite) > 2.0:
+		l.directional_shadow_max_distance = weite

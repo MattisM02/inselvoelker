@@ -1224,7 +1224,10 @@ func _put_bandit(n: int, key: String, pos: Vector3, yaw: float, moving: bool, de
 	if n >= _bandits.instance_count:
 		return n
 	var nr := int(DMesh.MODE_MARCH) if moving else int(DMesh.MODE_GUARD)
-	var fig: Dictionary = _bandit_fig.get(key, {"takt": fposmod(n * 1.3, TAU), "at": pos})
+	# Ohne Vorgabe-Wörterbuch im Aufruf: get(key, {…}) baute es jedes Bild für jede Figur neu.
+	if not _bandit_fig.has(key):
+		_bandit_fig[key] = {"takt": fposmod(n * 1.3, TAU), "at": pos}
+	var fig: Dictionary = _bandit_fig[key]
 	if FigPosen.SCHRITT.has(nr):
 		var step := Vector2(pos.x, pos.z).distance_to(Vector2(fig.at.x, fig.at.z))
 		fig.takt = fposmod(float(fig.takt) + step / float(FigPosen.SCHRITT[nr]) * TAU, TAU)
@@ -1541,7 +1544,9 @@ func _update_people(alpha: float, delta: float) -> void:
 				if to.length() > 0.05:
 					yaw = atan2(to.x, to.y)
 					_face[id] = yaw
-		var fig: Dictionary = _fig.get(id, {"nr": nr, "old": nr, "mix": 0.0, "takt": fposmod(id * 1.7, TAU), "at": pos})
+		if not _fig.has(id):
+			_fig[id] = {"nr": nr, "old": nr, "mix": 0.0, "takt": fposmod(id * 1.7, TAU), "at": pos}
+		var fig: Dictionary = _fig[id]
 		if int(fig.nr) != nr:
 			fig.old = int(fig.nr)
 			fig.mix = 0.99

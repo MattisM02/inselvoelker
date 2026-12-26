@@ -1387,7 +1387,7 @@ func _deal(rect: Rect2, p: int, give: int, want: int, dim: bool) -> void:
 	_line([rect.position + Vector2(25, 37), rect.position + Vector2(34, 37)], col, 1.8)
 	draw_colored_polygon(PackedVector2Array([rect.position + Vector2(33, 33), rect.position + Vector2(38, 37), rect.position + Vector2(33, 41)]), col)
 	draw_texture_rect(Res.icon(want), Rect2(rect.position + Vector2(38, 27), Vector2(20, 20)), false, tint)
-	_txt(UITheme.font_bold(), Vector2(rect.position.x, rect.end.y - 3), str(game.trade_lot()), 12, col, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x)
+	_txt(UITheme.font_bold(), Vector2(rect.position.x, rect.end.y - 3), str(game.trade_lot()), 14, col, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x)
 
 
 func _trade() -> void:
@@ -1433,7 +1433,7 @@ func _trade() -> void:
 			draw_colored_polygon(PackedVector2Array([ac + Vector2(-5, 3), ac + Vector2(0, -3), ac + Vector2(5, 3)]), col)
 		else:
 			draw_colored_polygon(PackedVector2Array([ac + Vector2(-5, -3), ac + Vector2(0, 3), ac + Vector2(5, -3)]), col)
-		_txt(fb, ac + Vector2(8, 5), str(game.trade_lot()), 12, col)
+		_txt(fb, ac + Vector2(8, 5), str(game.trade_lot()), 14, col)
 
 
 ## Die Schmucktafel: festes Raster, je Platz Bild und Preis. Sie öffnet und schließt, verschiebt aber nichts.
@@ -1481,7 +1481,7 @@ func _palette() -> void:
 			var col := UITheme.LACQUER_LINE if lack else UITheme.GOLD_LIGHT
 			if lack and alarm > 0.0:
 				col = col.lerp(Color("#ffd9cc"), alarm)
-			_txt(fb, Vector2(x + 14, rect.end.y - 6), str(n), 12, col)
+			_txt(fb, Vector2(x + 14, rect.end.y - 6), str(n), 14, col)
 			x += 26.0
 
 
