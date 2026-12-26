@@ -1193,6 +1193,16 @@ func _shoot(fig_xf: Transform3D, aim: Variant) -> void:
 	_arrows.append({"a": start.origin, "b": to, "t": 0.0, "d": clampf(dist / 24.0, 0.15, 1.2)})
 
 
+## Ein Turm schießt (DGame „tower_shot“): Pfeil von der Turmspitze zum Trupp.
+func tower_arrow(b: Dictionary, at: Vector2) -> void:
+	if _arrow_mm == null or _arrows.size() >= ARROWS_MAX:
+		return
+	var top := building_mesh(str(b.type), Color.WHITE).get_aabb().end.y
+	var from := Vector3(float(b.x), ground(float(b.x), float(b.z)) + top * 0.85, float(b.z))
+	var to := Vector3(at.x, ground(at.x, at.y) + 0.6, at.y)
+	_arrows.append({"a": from, "b": to, "t": 0.0, "d": clampf(from.distance_to(to) / 24.0, 0.15, 1.2)})
+
+
 func _update_arrows(delta: float) -> void:
 	if _arrow_mm == null:
 		return
@@ -1848,7 +1858,7 @@ func _sync_paths() -> void:
 			dreh = float(k.dreh)
 		var mi := MeshInstance3D.new()
 		mi.mesh = Dekor.dekor_mesh(typ)
-		mi.material_override = Dekor.material()
+		mi.material_override = way_material()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.transform = tile_xf(mid, dreh)
 		mi.set_meta(&"zelle", c)
@@ -1856,6 +1866,20 @@ func _sync_paths() -> void:
 
 
 ## Trampelpfad: Abstand der Stützpunkte (m), halbe Breite in der Mitte bzw. an den Enden, Saum ins Gras.
+## Wege bei Nacht (Mattis 26.12.2026: „Wege verdunkeln nicht bei Nacht“): Helligkeit fällt mit dem Licht wie beim
+## Boden, aber ihr warmes Braun blieb nachts rötlich hell stehen, während der Boden ins kühle Blau ging. Ganz in der
+## Nacht färbt sich das Wege-Material mit diesem Ton (Weiß = unverändert); kleinere Werte dunkler, mehr Blau kühler.
+const WAY_NIGHT := Color(0.88, 0.92, 1.0)
+var _way_mat: StandardMaterial3D
+
+
+## Ein Material für Trampelpfade und gelegte Wege, nachts mit WAY_NIGHT getönt.
+func way_material() -> StandardMaterial3D:
+	if _way_mat == null:
+		_way_mat = (Dekor.material() as StandardMaterial3D).duplicate()
+	return _way_mat
+
+
 const TRAIL_STEP := 1.2
 const TRAIL_HALF := 0.6
 const TRAIL_HALF_END := 0.38
@@ -1901,7 +1925,7 @@ func _build_trails() -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = "Trampelpfade"  # i18n: aus
 	mi.mesh = st.commit()
-	mi.material_override = _plain
+	mi.material_override = way_material()
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
@@ -2671,6 +2695,7 @@ func update(alpha: float, delta: float, running: bool) -> void:
 	_sync_paths()
 	_sync_decor()
 	Dekor.material_abend().set_shader_parameter("abend", wetter.nacht())
+	way_material().albedo_color = Color.WHITE.lerp(WAY_NIGHT, wetter.nacht())
 	_alpha = alpha
 	_update_people(alpha, delta)
 	_update_camps(alpha, delta)

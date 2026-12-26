@@ -16,6 +16,11 @@ const SHADER := preload("res://scripts/aufbau/inhalt/wetter/we_himmel.gdshader")
 ## Stunde, zu der das Licht der Stilrichtlinie entspricht (später Nachmittag im Sommer).
 const STIL_STUNDE := 17.6
 const DUNST := 0.0006
+## Nachthelligkeit (Mattis 26.12.2026: auf dem iPad zu dunkel). Richtwerte zum Nachjustieren; die Nacht bleibt kühl blau
+## und dunkler als der Tag, Fenster und Fackeln leuchten weiter. Vorher: Mond 0.62, Fülllicht 0.14, Umgebung 0.62.
+const NACHT_MOND := 0.8
+const NACHT_FUELL_MIN := 0.22
+const NACHT_UMGEBUNG_MIN := 0.8
 
 var zeit := STIL_STUNDE
 ## 0 Frühling, 1 Sommer, 2 Herbst, 3 Winter (Zwischenwerte gleiten).
@@ -259,18 +264,18 @@ func aktualisiere() -> void:
 	sonne.shadow_opacity = lerpf(0.85, 0.15, bedeckung)
 	sonne.visible = sonne.light_energy > 0.01
 	_ausrichten(mond, _richtung(mond_azimut, maxf(mond_hoehe, 14.0)))
-	mond.light_energy = 0.62 * smoothstep(0.0, 12.0, mond_hoehe) * _nacht * (1.0 - bedeckung * 0.6)
+	mond.light_energy = NACHT_MOND * smoothstep(0.0, 12.0, mond_hoehe) * _nacht * (1.0 - bedeckung * 0.6)
 	mond.shadow_opacity = 0.7
 	mond.visible = mond.light_energy > 0.01
 	# Nur ein Licht wirft Schatten: tags die Sonne, nachts der Mond.
 	sonne.shadow_enabled = _schatten_moeglich and sonne.visible
 	mond.shadow_enabled = _schatten_moeglich and mond.visible and not sonne.visible
 	fuell.light_color = Color("#bccbdb").lerp(Color("#7f8fc0"), _nacht)
-	fuell.light_energy = lerpf(0.25, 0.14, _nacht)
+	fuell.light_energy = lerpf(0.25, NACHT_FUELL_MIN, _nacht)
 
 	var env := umgebung.environment
 	env.ambient_light_color = _umgebung_farbe
-	env.ambient_light_energy = float(f_tag["umgebung_staerke"]) * (1.0 + bedeckung * 0.1)
+	env.ambient_light_energy = lerpf(float(f_tag["umgebung_staerke"]), maxf(float(f_tag["umgebung_staerke"]), NACHT_UMGEBUNG_MIN), _nacht) * (1.0 + bedeckung * 0.1)
 	env.fog_light_color = _horizont.lerp(Color("#efdcc4"), 0.35 * tag * (1.0 - bedeckung))
 	env.fog_density = DUNST + nebel * nebel * 0.013 + bedeckung * 0.0005
 	env.fog_sky_affect = clampf(nebel * 0.95, 0.0, 1.0)

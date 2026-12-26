@@ -30,12 +30,81 @@ func _farben(m: ArrayMesh) -> PackedColorArray:
 	return m.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
 
 
+## Kontrakt mit dem Kern: Jedes Teil der neueren Bibliotheken trägt Name, Kategorie, Grundfläche und Stufe.
+func _neue_teile() -> void:
+	var neu := 0
+	for typ in Dekor.ARTEN:
+		var e: Dictionary = Dekor.ARTEN[typ]
+		check(Dekor.KATEGORIEN.has(Dekor.kategorie(typ)) and Dekor.stufe(typ) >= 1 and Dekor.stufe(typ) <= 5, "%s: Kategorie und Stufe 1–5" % typ)
+		if not e.has("kategorie"):
+			continue
+		neu += 1
+		check(e.has("stufe") and e.has("name") and float(e.get("r", 0.0)) > 0.0, "%s: Pflichtfelder name, kategorie, r, stufe" % typ)
+	check(neu >= 18, "neue Teile mit Kategorie und Stufe (%d)" % neu)
+	check(Dekor.typen_kategorie("platte").size() >= 10, "mindestens 10 Bodenplatten (%d)" % Dekor.typen_kategorie("platte").size())
+	check(Dekor.typen_kategorie("platte_mauer").size() >= 4, "Mauer-Anschluss-Teile (%d)" % Dekor.typen_kategorie("platte_mauer").size())
+	check(Dekor.typen_kategorie("platte", 1).size() >= 3 and Dekor.typen_kategorie("platte", 1).size() < Dekor.typen_kategorie("platte", 5).size(), "Platten schalten sich mit der Stufe frei")
+	check(Dekor.kategorie("bank") == "deko" and Dekor.stufe("bank") == 1 and Dekor.kanten("bank").is_empty(), "ältere Teile: deko, Stufe 1, keine Kanten")
+
+
+## Bodenplatten: flach, genau in der Grundfläche (lückenlos aneinander), einheitliches Raster, Kanten und Anker.
+func _platten() -> void:
+	var P := Dekor.Platten
+	check(is_equal_approx(Dekor.RASTER, 4.0) and is_equal_approx(Dekor.laenge("pflaster_gerade"), Dekor.RASTER), "Raster der Platten = Kachel der Wege (4)")
+	for typ in Dekor.ARTEN:
+		if not Dekor.ist_platte(typ):
+			continue
+		var m: Vector2 = Dekor.mass(typ)
+		var box := Dekor.dekor_mesh(typ).get_aabb()
+		check(is_equal_approx(Dekor.ARTEN[typ].raster, Dekor.RASTER), "%s: Rastermaß" % typ)
+		check(is_zero_approx(fmod(Dekor.RASTER, m.x)) and is_zero_approx(fmod(Dekor.RASTER, m.y)) and is_zero_approx(fmod(m.y, P.TEILER)), "%s: Grundfläche %s teilt die Kachel" % [typ, m])
+		check(box.end.y <= P.DICKE + 0.001 and absf(box.position.y) < 0.001, "%s: flach (oben %.3f)" % [typ, box.end.y])
+		check(absf(box.position.x + m.x * 0.5) < 0.005 and absf(box.end.x - m.x * 0.5) < 0.005 and absf(box.position.z + m.y * 0.5) < 0.005 and absf(box.end.z - m.y * 0.5) < 0.005, "%s: füllt genau die Grundfläche %s (ist %s)" % [typ, m, box])
+		var kanten := Dekor.kanten(typ)
+		check(kanten.size() == 4, "%s: vier Kanten" % typ)
+		for i in kanten.size():
+			var k: Dictionary = kanten[i]
+			var mitte: Vector2 = k.mitte
+			var n: Vector2 = k.n
+			check(is_equal_approx(mitte.dot(n), (m.x if i % 2 == 0 else m.y) * 0.5) and is_equal_approx(float(k.lang), m.y if i % 2 == 0 else m.x), "%s: Kante %d liegt am Rand" % [typ, i])
+			# Eine Mauer auf der Kante läuft entlang der Kante (ihre X-Achse steht quer zur Normalen).
+			check(absf(P.gedreht(Vector2(1, 0), float(k.dreh)).dot(n)) < 0.001, "%s: Mauer auf Kante %d läuft entlang der Kante" % [typ, i])
+		check(Dekor.kategorie(typ) == ("platte_mauer" if Dekor.ARTEN[typ].has("mauer") else "platte"), "%s: Kategorie passt zum Anker" % typ)
+		var anker := Dekor.mauer_anker(typ)
+		check(absf(anker.x) < 0.001 and absf(anker.y) <= m.y * 0.5 + 0.001, "%s: Mauer-Anker liegt auf dem Teil" % typ)
+		# Bündig an der Mauer, auf beiden Seiten und in jeder der acht Mauer-Richtungen: Der Anker landet auf der Mauer.
+		for rot in 8:
+			for seite in [1, -1]:
+				var mauer := Vector2(13.0, -7.0)
+				var lage := Dekor.platte_an_mauer(typ, mauer, rot * PI * 0.25, seite)
+				var welt: Vector2 = lage.pos + P.gedreht(anker, float(lage.dreh))
+				check(welt.distance_to(mauer) < 0.001, "%s: dockt an (Richtung %d, Seite %d)" % [typ, rot, seite])
+				# Die Mitte des Teils liegt auf der gewählten Seite der Mauer (oder mittig darunter).
+				var quer: Vector2 = P.gedreht(Vector2(0, 1), rot * PI * 0.25)
+				check(is_equal_approx((lage.pos - mauer).dot(quer), -anker.y * seite), "%s: liegt auf der gewählten Seite (Richtung %d, Seite %d)" % [typ, rot, seite])
+	# Mauer rastet auf die nächste Kante: Punkt östlich der Platte -> Kante +X, Mauer um 90° gedreht.
+	var k := Dekor.mauer_an_platte("platte_kopfstein", Vector2(8, 4), 0.0, Vector2(11.5, 4.6))
+	check((k.pos as Vector2).distance_to(Vector2(10, 4)) < 0.001 and is_equal_approx(float(k.dreh), PI * 0.5) and int(k.kante) == 2, "Mauer rastet auf die Kante +X")
+	k = Dekor.mauer_an_platte("platte_kopfstein", Vector2(8, 4), PI * 0.5, Vector2(8, 0.5))
+	check((k.pos as Vector2).distance_to(Vector2(8, 2)) < 0.001, "Mauer rastet auch an gedrehte Platten")
+	check(Dekor.mauer_an_platte("bank", Vector2.ZERO, 0.0, Vector2.ZERO).is_empty(), "Dekor hat keine Kanten zum Einrasten")
+	# Zwei Platten, eine über die Kante gespiegelt: Die Kanten treffen sich in derselben Mitte.
+	var a := Dekor.mauer_an_platte("platte_marmor", Vector2(2, 2), 0.0, Vector2(4, 2))
+	var b := Dekor.mauer_an_platte("platte_ziegel", Vector2(6, 2), 0.0, Vector2(4, 2))
+	check((a.pos as Vector2).distance_to(b.pos) < 0.001, "benachbarte Platten teilen sich die Kante")
+	check(Dekor.raster_punkt("platte_kopfstein", Vector2(5.1, -0.3)).is_equal_approx(Vector2(6, -2)) and Dekor.raster_punkt("platte_kopfstein", Vector2(0.1, 0.1)).is_equal_approx(Vector2(2, 2)), "Rasterpunkt der Kachel 4 × 4")
+	# Wehrgang (4 × 2) an der Mauer, davor eine ganze Platte: schließt ohne Lücke an.
+	var gang := Dekor.platte_an_mauer("mauer_wehrgang", Vector2(0, 0), 0.0)
+	var davor := Dekor.platte_an_mauer("platte_kopfstein", Vector2(0, 0), 0.0, 1, 2.0)
+	check(is_equal_approx((gang.pos as Vector2).y, 1.0) and is_equal_approx((davor.pos as Vector2).y, 4.0), "Wehrgang und Platte davor schließen bündig an")
+
+
 func _ready() -> void:
 	var demo: Node3D = (load("res://scenes/aufbau/demo_dekor.tscn") as PackedScene).instantiate()
 	add_child(demo)
 	for i in 4:
 		await get_tree().process_frame
-	check(demo.ansichten.size() == 8, "Demo hat 8 Ansichten (ist %d)" % demo.ansichten.size())
+	check(demo.ansichten.size() == 10, "Demo hat 10 Ansichten (ist %d)" % demo.ansichten.size())
 	for i in demo.ansichten.size():
 		demo.zeige(i)
 		await get_tree().process_frame
@@ -131,6 +200,9 @@ func _ready() -> void:
 		check(Dekor.fuer_biom(biom).size() >= 2, "Beiwerk für %s" % biom)
 		for typ in Dekor.fuer_biom(biom):
 			check(Dekor.ARTEN.has(typ), "Beiwerk %s gibt es" % typ)
+
+	_neue_teile()
+	_platten()
 
 	check(Dekor.material() == Gebaeude.material(), "dasselbe Material wie die Gebäude")
 	check(Dekor.material_abend() == Dekor.material_abend(), "ein gemeinsames Abend-Material")

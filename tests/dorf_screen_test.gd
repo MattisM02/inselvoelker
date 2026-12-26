@@ -340,6 +340,8 @@ func _run() -> void:
 	await _wall_drag()
 	await _ghost_over_fog()
 	await _stones_under_paths()
+	await _way_night()
+	await _pause_button()
 	await _building_info()
 	await _presence_card()
 	await _right_drop()
@@ -1912,6 +1914,16 @@ func _touch_play() -> void:
 	var before := g.buildings.size()
 	await _tap(sp)
 	check(scr._ghost_valid and scr._ghost_at.distance_to(spot) < 2.0, "Tippen legt den Grundriss dorthin")
+	# Häkchen, Drehen und ✕ schweben direkt am Bauteil (Mattis 26.12.2026), darunter, ohne den Grundriss zu verdecken.
+	var row := [DHud.FINGER_CMDS.find(&"back"), DHud.FINGER_CMDS.find(&"rb"), ai]
+	var ar: Rect2 = scr.hud.finger_rect(ai)
+	check(ar.get_center().distance_to(sp) < 220.0, "das Häkchen sitzt am Bauteil (%.0f px)" % ar.get_center().distance_to(sp))
+	check(ar.position.y > sp.y and not ar.has_point(sp), "unter dem Bauteil, nicht darauf")
+	for k in 2:
+		check(not scr.hud.finger_rect(row[k]).intersects(scr.hud.finger_rect(row[k + 1])), "die Knöpfe am Bauteil überlappen nicht")
+	for k in row:
+		var fr: Rect2 = scr.hud.finger_rect(k)
+		check(fr.size.x >= 44.0 and fr.size.y >= 44.0 and Rect2(Vector2.ZERO, scr.hud.size).encloses(fr), "Knopf am Bauteil mindestens 44 Punkte, ganz im Bild")
 	eq(g.buildings.size(), before, "Tippen baut nie")
 	await _tap(sp)
 	eq(g.buildings.size(), before, "auch ein zweites Tippen baut nicht")
@@ -1945,6 +1957,7 @@ func _touch_play() -> void:
 	await get_tree().create_timer(0.45).timeout
 	var cam0: Vector2 = scr.world.view_kam(0).at
 	var g0: Vector2 = scr.world.screen_of(scr._ghost_at, 0.0)
+	var acc0: Vector2 = scr.hud.finger_rect(ai).position
 	var far := Vector2(scr.hud.size.x * 0.8, scr.hud.size.y * 0.75)
 	if far.distance_to(g0) < 200.0:
 		far = Vector2(scr.hud.size.x * 0.2, scr.hud.size.y * 0.75)
@@ -1957,6 +1970,7 @@ func _touch_play() -> void:
 	var g1: Vector2 = scr.world.screen_of(scr._ghost_at, 0.0)
 	check(g1.distance_to(g0 + d) < 12.0, "Ziehen irgendwo schiebt das Bauteil um denselben Weg (%s → %s)" % [str(g0), str(g1)])
 	check(scr.world.view_kam(0).at.distance_to(cam0) < 0.05, "die Kamera bleibt dabei stehen")
+	check(scr.hud.finger_rect(ai).position.distance_to(acc0 + d) < 14.0, "das Häkchen wandert mit dem Bauteil")
 	eq(g.buildings.size(), before, "Loslassen baut nicht")
 	# Ungültiger Platz (Baum): Häkchen gesperrt.
 	var bad := Vector2(tree.x, tree.z)
@@ -2095,7 +2109,7 @@ func _won_play() -> void:
 
 
 ## Gebäude wählen: Klick oder A auf ein eigenes Haus zeigt sein Profil (Name, Stufe, Zustand) mit festen Knöpfen;
-## Ausbauen, Einsatz und Abreißen (zweimal) wirken; B, Klick ins Leere oder ✕ wählt ab. Nichts verschiebt sich.
+## Ausbauen, Einsatz und Abreißen (zweimal) wirken; B, Zurück oder ✕ wählt ab, ins Leere nicht. Nichts verschiebt sich.
 func _profile() -> void:
 	await open(7)
 	var g: DGame = scr.game
@@ -2235,11 +2249,22 @@ func _profile() -> void:
 	await _tap(hud.prof_rect(1).get_center())
 	eq(g.workers_at("b", int(farm.id)), busy + 1, "Einsatz schickt einen Insulaner")
 	check(hud.finger_shown(DHud.FINGER_CMDS.find(&"back")), "Zurück-Knopf ist da")
-	look_at(g.players[0].start)
-	await _tap(scr.world.screen_of(g.players[0].start, 0.0))
-	eq(hud.sel, -1, "Tippen anderswohin wählt ab")
+	# Tippen ins Leere lässt die Karte stehen (Mattis 26.12.2026: man tippt oft daneben); Zurück schließt sie.
+	var empty := _empty_spot(Vector2(farm.x, farm.z))
+	if check(empty.x < INF, "leerer Boden neben dem Acker"):
+		await _tap(scr.world.screen_of(empty, 0.0))
+		eq(hud.sel, int(farm.id), "Tippen ins Leere lässt die Karte offen")
+	await _tap(hud.finger_rect(DHud.FINGER_CMDS.find(&"back")).get_center())
+	eq(hud.sel, -1, "Zurück schließt die Karte")
 	InputRouter.set_touch_mode(false)
 	await get_tree().create_timer(0.45).timeout
+	# Maus genauso: Klick ins Leere lässt die Karte stehen, ✕ schließt sie.
+	scr._select(int(farm.id))
+	if empty.x < INF:
+		click(scr.world.screen_of(empty, 0.0))
+		eq(hud.sel, int(farm.id), "Klick ins Leere lässt die Karte offen")
+	click(hud.prof_rect(DHud.PROF_CLOSE).get_center())
+	eq(hud.sel, -1, "✕ schließt die Karte")
 	eq(bar_rects(), rects, "Plätze der Leiste unverändert")
 
 
@@ -2419,3 +2444,67 @@ func _walls() -> void:
 	scr._choose_bm(hud.bm_index("brunnen"))
 	check(hud.ghost_house() and not hud.ghost_decor(), "Brunnen aus dem Bau-Panel ist ein Gebäude")
 	scr._stop_ghost()
+
+
+## Wege bei Nacht (Mattis 26.12.2026): Trampelpfade und gelegte Wege tragen ein eigenes Material, das nachts kühler und
+## dunkler wird wie der Boden, statt rötlich hell herauszustechen; am Tag bleibt es unverändert.
+func _way_night() -> void:
+	await open(7)
+	var w = scr.world
+	var g: DGame = scr.game
+	g.players[0].res = [99, 99, 99, 99, 99]
+	var hall: Dictionary = g._hall(0)
+	g._add_building("huette", 0, float(hall.x) + 14.0, float(hall.z) - 3.0, 0, true)
+	var c: Vector2i = g.path_cell(float(hall.x) + 6.0, float(hall.z) + 9.0)
+	g.paths[c] = {"art": "pfad", "p": 0}
+	g.decor_rev += 1
+	w.sync()
+	await frames(2)
+	var trail := w.find_child("Trampelpfade", true, false) as MeshInstance3D
+	if check(trail != null, "ein Trampelpfad zur Hütte"):
+		check(trail.material_override == w.way_material(), "Trampelpfad mit dem Wege-Material")
+	var tiles: Array = w._paths.find_children("*", "MeshInstance3D", true, false) if w._paths != null else []
+	check(tiles.any(func(m): return m.material_override == w.way_material()), "gelegter Weg mit dem Wege-Material")
+	w.hour = 13.0
+	w.wetter.setze_zeit(13.0)
+	w.wetter.sofort()
+	await frames(3)
+	eq(w.way_material().albedo_color, Color.WHITE, "am Tag unverändert")
+	w.hour = 23.5
+	w.wetter.setze_zeit(23.5)
+	w.wetter.sofort()
+	await frames(3)
+	var col: Color = w.way_material().albedo_color
+	check(col.r < 0.95 and col.b > col.r, "nachts dunkler und kühler (%s)" % str(col))
+	w.hour = 12.0
+	w.wetter.setze_zeit(12.0)
+	w.wetter.sofort()
+
+
+## Pause-Knopf (Mattis 26.12.2026: auf dem iPad gibt es kein Esc): fest rechts neben dem Wappen, groß genug für den Finger,
+## öffnet die Pause wie Esc, per Finger und per Maus; er steht in keiner Lage im Weg.
+func _pause_button() -> void:
+	await open(7)
+	var r: Rect2 = DHud.PAUSE
+	check(r.size.x >= 44.0 and r.size.y >= 44.0, "Pause-Knopf groß genug für den Finger")
+	check(Rect2(Vector2.ZERO, scr.hud.size).encloses(r), "ganz im Bild")
+	check(not r.intersects(scr.hud.map_rect().grow(5.0)) and not r.intersects(DHud.WAPPEN), "nicht unter der Karte, nicht auf dem Wappen")
+	eq(scr.hud.layout_findings(), [] as Array[String], "keine Überlappung in der festen Anordnung")
+	check(scr.hud.covers(r.get_center()), "der Knopf deckt den Boden darunter ab")
+	await _tap(r.get_center())
+	check(scr.pause_menu != null, "Tippen auf den Pause-Knopf öffnet die Pause")
+	var tick: int = scr.game.tick
+	for k in 10:
+		scr._process(0.1)
+	eq(scr.game.tick, tick, "die Uhr steht")
+	scr.close_pause()
+	await frames(2)
+	check(scr.pause_menu == null, "Weiter schließt sie")
+	InputRouter.set_touch_mode(false)
+	_mouse_ev(r.get_center())
+	_mouse_ev(r.get_center(), MOUSE_BUTTON_LEFT, true)
+	_mouse_ev(r.get_center(), MOUSE_BUTTON_LEFT, false)
+	await frames(2)
+	check(scr.pause_menu != null, "ein Mausklick öffnet sie auch")
+	scr.close_pause()
+	await frames(2)
