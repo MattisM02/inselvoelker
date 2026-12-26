@@ -74,7 +74,7 @@ var qualm := Gebaeude.rauch_ausbau(typ, n)
   der Stufe 1 (gleiche Breite entlang der Mauer auf Mauerhöhe: 1,05 / 1,35 / 0,96 halbe Breite). Sie wachsen
   nach oben und kragen erst über der Mauerkrone aus.
 - Ein Material, Farbe an den Ecken und roh in CUSTOM0 wie überall; je Typ, Farbe und Stufe einmal gebaut.
-- Feinheit: 500 bis 3.000 Dreiecke je Ausbau-Modell (im Schnitt etwa 2.350; die Bibliothek bleibt mit ihnen im
+- Feinheit: 500 bis 3.000 Dreiecke je Ausbau-Modell (im Schnitt etwa 2.370; die Bibliothek bleibt mit ihnen im
   Schnitt unter 2.200). Dafür haben Dach, Haus und Fenster in `g_ausbau_teile.gd` sparsame Fassungen ohne die
   Kleinteile, die man aus der Spielkamera nicht sieht.
 
