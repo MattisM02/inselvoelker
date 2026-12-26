@@ -6,6 +6,7 @@ extends Node
 ##   godot --audio-driver Dummy --screen 1 --path . res://tools/dorf_zuschauen.tscn -- [--stufen=brutal,brutal]
 ##     [--seed=7] [--zeitraffer=1] [--rundgang=0] [--ziel=frei] [--kampf=alle] [--raeuber=mittel] [--minuten=0]
 ##     [--karte=lichtung]
+## --blick=x,z[,abstand]: Die Kamera fährt gleich zu Beginn dorthin (z. B. an die Küste), statt beim ersten Dorf.
 ## --karte: Landkarte aus data/dorf_karten.json (lichtung, weite, klein, …).
 ## --stufen: je Platz easy|medium|hard|brutal (auch leicht|mittel|schwer), 2 bis 4 Plätze.
 ## --ziel: frei (Vorgabe, läuft offen), dorf:20 (wer zuerst 20 Bewohner hat), reich:N, wahrzeichen, raeuber.
@@ -30,6 +31,7 @@ var _t := 0.0
 var _next := 0
 var _log := 0.0
 var _shot := ""
+var _view: Array = []
 
 
 func _ready() -> void:
@@ -55,6 +57,8 @@ func _ready() -> void:
 			_opts.wild = v
 		elif a.begins_with("--karte="):
 			_opts["karte"] = v
+		elif a.begins_with("--blick="):
+			_view = Array(v.split(",")).map(func(e): return float(e))
 		elif a.begins_with("--bild="):
 			_shot = v
 	_levels = _levels.slice(0, 4)
@@ -80,6 +84,9 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	var g: DGame = scr.game
+	if _view.size() >= 2 and _t > 0.5 and scr.steuerung != null and scr.steuerung.kam != null:
+		scr.steuerung.kam.ride_to(Vector2(_view[0], _view[1]), -1.0, float(_view[2]) if _view.size() > 2 else -1.0)
+		_view = []
 	if _tour > 0.0 and _t >= _tour:
 		_t = 0.0
 		_next = (_next + 1) % g.players.size()

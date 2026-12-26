@@ -426,10 +426,10 @@ func _map_refresh() -> void:
 				var x := lerpf(-s, s, (i + 0.5) / MAP_N)
 				var z := lerpf(-s, s, (j + 0.5) / MAP_N)
 				var col: Color = MAP_COLORS.get(game.biome_at(x, z), MAP_COLORS.wald)
-				if Vector2(x, z).length() > game.play_r:
-					col = Color("#4f6b3c")
-				elif game.in_pond(x, z, 0.0):
+				if game.in_pond(x, z, 0.0):
 					col = Color("#8fb6c9")
+				elif Vector2(x, z).length() > game.play_r:
+					col = Color("#4f6b3c")
 				_map_base[j * MAP_N + i] = col
 	var rev := int(game.seen_rev[me]) if me >= 0 and me < game.seen_rev.size() else 0
 	if rev == _map_rev and _map_tex != null:

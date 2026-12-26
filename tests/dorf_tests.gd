@@ -24,7 +24,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -3145,7 +3145,7 @@ func _world_sig(g: DGame) -> String:
 
 func _test_maps() -> void:
 	var all: Dictionary = DGame.maps()
-	eq(all.reihe, ["lichtung", "weite", "klein"], "drei Karten in fester Reihenfolge")
+	eq(all.reihe, ["lichtung", "weite", "klein", "seen", "insel"], "fünf Karten in fester Reihenfolge")
 	for k in all.reihe:
 		check(str((all.karten[k] as Dictionary).get("name", "")) != "", "%s hat einen Namen" % k)
 	check(DGame.with_map(_cfg, "lichtung") == _cfg, "Lichtung: Regeln unverändert")
@@ -3254,3 +3254,67 @@ func _test_map_bots() -> void:
 				built[int(b.p)] += 1
 		for p in 2:
 			check(g.pop(p) > int(start[p]) and built[p] >= 5, "%s: Dorf %d wächst (%d Bewohner, %d Gebäude)" % [k, p, g.pop(p), built[p]])
+
+
+## Wasser (Kern 6, K2): Seen sind große Teiche, die Insel hat Meer rundum. Wasser ist nicht bebaubar, trägt keine
+## Quellen, und Figuren gleiten am Ufer entlang (wie an Mauern) statt hineinzulaufen. Die Lichtung hat beides nicht.
+func _test_water() -> void:
+	var lich := _map_game("lichtung", 4)
+	eq(lich._coast, 0.0, "Lichtung ohne Küste")
+	check(not lich.patches.any(func(pt): return str(pt.kind) == "teich" and float(pt.r) > 7.0), "Lichtung ohne Seen")
+	var seen := _map_game("seen", 4)
+	var lakes: Array = seen.patches.filter(func(pt): return str(pt.kind) == "teich" and float(pt.r) >= 11.0)
+	check(lakes.size() >= 4, "Seenland: große Seen (%d)" % lakes.size())
+	for pt in lakes:
+		var mid := Vector2(pt.x, pt.z)
+		check(seen.in_pond(mid.x, mid.y), "Seemitte ist Wasser")
+		check(seen.why_not_place(0, "huette", mid.x, mid.y, false) != "", "im See kein Bauplatz")
+		# Der Spiegel steht unter dem Ufer und deutlich über dem Grund (das Wasser ist von oben zu sehen).
+		var w := seen.lake_level(pt)
+		if check(not is_nan(w), "See hat einen Spiegel"):
+			check(seen.height(mid.x, mid.y) < w - 0.5, "Grund unter dem Spiegel")
+			var dry := 0
+			for a in 12:
+				var o: Vector2 = mid + Vector2.from_angle(TAU * a / 12.0) * float(pt.r) * 1.08
+				if seen.height(o.x, o.y) >= w:
+					dry += 1
+			eq(dry, 12, "Ufer rundum über dem Spiegel")
+	for pt in lich.patches:
+		check(is_nan(lich.lake_level(pt)), "Lichtung: Teiche bleiben Mulden")
+	var isle := _map_game("insel", 4)
+	check(isle._coast > 0.0, "Insel mit Küste")
+	var sea_pts := 0
+	for k in 32:
+		var far := Vector2.from_angle(TAU * k / 32.0) * (isle.play_r + 10.0)
+		if isle.at_sea(far.x, far.y) and isle.in_pond(far.x, far.y):
+			sea_pts += 1
+		check(isle.height(far.x, far.y) < DGame.SEA_LEVEL, "draußen liegt der Grund unter dem Meer")
+		var shore := Vector2.from_angle(TAU * k / 32.0) * (isle.coast_at(far.x, far.y) - 12.0)
+		check(isle.height(shore.x, shore.y) > DGame.SEA_LEVEL, "das Land liegt über dem Meer")
+	eq(sea_pts, 32, "rings um die Insel Meer")
+	for nd in isle.nodes:
+		if isle.at_sea(float(nd.x), float(nd.z), 0.5):
+			check(false, "Quelle im Meer (%s bei %.0f, %.0f)" % [nd.kind, nd.x, nd.z])
+			break
+	for pl in isle.players:
+		check(isle.coast_at(pl.start.x, pl.start.y) - (pl.start as Vector2).length() > 30.0, "Dorf weit genug vom Strand")
+	var out := Vector2(isle.play_r + 5.0, 0.0)
+	check(isle.why_not_place(0, "huette", out.x - 20.0, 0.0, false) != "" or not isle.at_sea(out.x - 20.0, 0.0), "im Meer kein Bauplatz")
+	# Eine Figur, die ins Meer will, bleibt am Strand und läuft daran entlang.
+	var isl: Dictionary = (isle.islanders[0] as Dictionary).duplicate()
+	isl.task = "idle"
+	var wet := false
+	var moved := 0.0
+	var last := Vector2(isl.x, isl.z)
+	for k in 2500:
+		isle._move(isl, Vector2(isle.play_r * 1.4, isle.play_r * 0.3), -1)
+		var now := Vector2(isl.x, isl.z)
+		if isle.at_sea(now.x, now.y):
+			wet = true
+		moved += now.distance_to(last)
+		last = now
+	check(not wet, "Figur nie im Meer")
+	check(isle.coast_at(last.x, last.y) - last.length() < 2.0, "Figur steht am Strand (%.1f m)" % (isle.coast_at(last.x, last.y) - last.length()))
+	# Determinismus: gleiche Insel, gleicher Strand.
+	eq(_map_game("insel", 4).coast_at(13.0, -40.0), isle.coast_at(13.0, -40.0), "gleiche Küste aus gleichem Seed")
+	check(_map_game("insel", 4, 8).coast_at(13.0, -40.0) != isle.coast_at(13.0, -40.0), "anderer Seed, andere Küste")
