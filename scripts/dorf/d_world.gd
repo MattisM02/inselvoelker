@@ -1193,6 +1193,16 @@ func _shoot(fig_xf: Transform3D, aim: Variant) -> void:
 	_arrows.append({"a": start.origin, "b": to, "t": 0.0, "d": clampf(dist / 24.0, 0.15, 1.2)})
 
 
+## Ein Turm schießt (DGame „tower_shot“): Pfeil von der Turmspitze zum Trupp.
+func tower_arrow(b: Dictionary, at: Vector2) -> void:
+	if _arrow_mm == null or _arrows.size() >= ARROWS_MAX:
+		return
+	var top := building_mesh(str(b.type), Color.WHITE).get_aabb().end.y
+	var from := Vector3(float(b.x), ground(float(b.x), float(b.z)) + top * 0.85, float(b.z))
+	var to := Vector3(at.x, ground(at.x, at.y) + 0.6, at.y)
+	_arrows.append({"a": from, "b": to, "t": 0.0, "d": clampf(from.distance_to(to) / 24.0, 0.15, 1.2)})
+
+
 func _update_arrows(delta: float) -> void:
 	if _arrow_mm == null:
 		return
