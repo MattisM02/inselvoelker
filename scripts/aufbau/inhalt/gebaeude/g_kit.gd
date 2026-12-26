@@ -416,6 +416,25 @@ func haus(w: float, d: float, h: float, hr: float, o := {}) -> void:
 	_frei = war_frei
 
 
+## Haus mit dem Giebel nach vorn (First entlang Z): w Breite der Giebelwand, d Tiefe. Optionen wie haus(); Tür und
+## Fenster setzt man selbst an die Giebelwand (z = d / 2 + 0.02). kamin steht im Bezug des gedrehten Hauses:
+## Vector2(a, b) landet bei x = b, z = -a.
+func giebelhaus(w: float, d: float, h: float, hr: float, o := {}) -> void:
+	var p := o.duplicate()
+	p["tuer"] = null
+	p.erase("fenster")
+	auf(at(0, 0, 0, Vector3(0, PI * 0.5, 0)))
+	haus(d, w, h, hr, p)
+	zu()
+
+
+## Fenster an einer runden oder seitlichen Wand: um die Hochachse gedreht (winkel 0 = vorn), abstand von der Mitte.
+func fenster_um(winkel: float, fy: float, abstand: float, laeden := false, fx := 0.0) -> void:
+	auf(at(0, 0, 0, Vector3(0, winkel, 0)))
+	fenster(fx, fy, abstand, 1.0, laeden)
+	zu()
+
+
 ## Tür an einer Wand mit Blick nach +Z: Rahmen, Blatt mit Bretterfugen, Eisenbändern und Knauf, Sturz, zwei Stufen.
 ## sk = Unterkante (Sockelhöhe), traufe = Höhe, unter der der Sturz bleiben muss. Breite Tore haben zwei Flügel.
 func tuer(tx: float, sk: float, vorn: float, tb: float, th: float, traufe: float) -> void:

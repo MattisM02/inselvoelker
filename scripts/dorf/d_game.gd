@@ -749,7 +749,15 @@ func level(b: Dictionary) -> int:
 func max_level(type: String) -> int:
 	if not (cfg.buildings.get(type, {}) as Dictionary).has("up"):
 		return 1
-	return 1 + ((cfg.get("upgrade", {}) as Dictionary).get("cost", []) as Array).size()
+	return 1 + _up_factors(type).size()
+
+
+## Preisfaktoren der Ausbaustufen: je Art eigene („up“.„cost“, z. B. Türme teurer), sonst die allgemeinen.
+func _up_factors(type: String) -> Array:
+	var up = (cfg.buildings.get(type, {}) as Dictionary).get("up", {})
+	if up is Dictionary and (up as Dictionary).get("cost") is Array:
+		return up.cost
+	return (cfg.get("upgrade", {}) as Dictionary).get("cost", []) as Array
 
 
 ## Preis des nächsten Ausbaus (leer, wenn keiner mehr geht).
@@ -757,7 +765,7 @@ func upgrade_cost(b: Dictionary) -> Array:
 	var lv := level(b)
 	if lv >= max_level(str(b.type)):
 		return Res.empty()
-	var f := float((cfg.upgrade.cost as Array)[lv - 1])
+	var f := float(_up_factors(str(b.type))[lv - 1])
 	var base := cost_of(str(b.type))
 	var out := Res.empty()
 	for r in Res.COUNT:
@@ -1159,6 +1167,9 @@ func why_not_path(p: int, art: String, cx: int, cz: int, check_cost := true) -> 
 	if paths.has(c) and str(paths[c].art) == art:
 		return "blocked"
 	for b in buildings:
+		# Durch ein Tor läuft der Weg hindurch (Mattis 25.12.2026).
+		if is_gate(b):
+			continue
 		if mid.distance_to(Vector2(b.x, b.z)) < float(btype(b).radius) + 0.4:
 			return "blocked"
 	for nd in nodes:
@@ -1310,6 +1321,28 @@ func why_not(p: int, name: String, args: Array) -> String:
 			var site := building(int(args[0]))
 			if site.is_empty() or int(site.p) != p or bool(site.done):
 				return "nothing"
+		"tower":
+			# Mauer → Turm: ein fertiger eigener Mauerabschnitt (kein Tor) weicht einem Turm an seiner Stelle.
+			if args.size() != 2 or not _is_num(args[0]) or not (args[1] is String):
+				return "args"
+			var wall := building(int(args[0]))
+			if wall.is_empty() or int(wall.p) != p or not bool(wall.done) or not is_wall(str(wall.type)) or is_gate(wall):
+				return "nothing"
+			if not is_tower(str(args[1])):
+				return "type"
+			if not Res.covers(players[p].res, cost_of(str(args[1]))):
+				return "cost"
+		"gate":
+			# Mauer → Tor: ein fertiger eigener Mauerabschnitt wird an seiner Stelle, gleich ausgerichtet, zum Tor.
+			if args.size() != 2 or not _is_num(args[0]) or not (args[1] is String):
+				return "args"
+			var wall := building(int(args[0]))
+			if wall.is_empty() or int(wall.p) != p or not bool(wall.done) or not is_wall(str(wall.type)) or is_gate(wall):
+				return "nothing"
+			if not bool((cfg.buildings.get(str(args[1]), {}) as Dictionary).get("gate", false)):
+				return "type"
+			if not Res.covers(players[p].res, cost_of(str(args[1]))):
+				return "cost"
 		"upgrade":
 			if args.size() != 1 or not _is_num(args[0]):
 				return "args"
@@ -1372,9 +1405,9 @@ func cmd(p: int, name: String, args: Array) -> bool:
 			_pay(p, cost_of(str(args[0])))
 			var b := _add_building(str(args[0]), p, float(args[1]), float(args[2]), posmod(int(args[3]), 8), false)
 			b.work = maxi(1, roundi(int(b.work) * stone_boost(p, b)))
-			# Wege unter dem neuen Haus weichen.
+			# Wege unter dem neuen Haus weichen; unter einem Tor bleiben sie, der Weg läuft hindurch.
 			for c in paths.keys():
-				if path_mid(c).distance_to(Vector2(b.x, b.z)) < float(btype(b).radius) + 0.4:
+				if not is_gate(b) and path_mid(c).distance_to(Vector2(b.x, b.z)) < float(btype(b).radius) + 0.4:
 					paths.erase(c)
 					decor_rev += 1
 			event.emit("placed", {"b": int(b.id), "p": p})
@@ -1524,6 +1557,29 @@ func cmd(p: int, name: String, args: Array) -> bool:
 			paths[c2] = {"art": str(args[0]), "p": p}
 			decor_rev += 1
 			event.emit("path", {"cx": c2.x, "cz": c2.y, "p": p})
+		"tower":
+			var wall := building(int(args[0]))
+			_pay(p, cost_of(str(args[1])))
+			for isl in islanders:
+				if str(isl.tk) == "b" and int(isl.t) == int(wall.id):
+					_idle(isl)
+			buildings.erase(wall)
+			event.emit("razed", {"p": p, "b": int(args[0])})
+			var tw := _add_building(str(args[1]), p, float(wall.x), float(wall.z), int(wall.rot), false)
+			tw.work = maxi(1, roundi(int(tw.work) * stone_boost(p, tw)))
+			event.emit("placed", {"b": int(tw.id), "p": p})
+			if idle_count(p) > 0:
+				_send(p, "b", int(tw.id))
+		"gate":
+			var wall := building(int(args[0]))
+			_pay(p, cost_of(str(args[1])))
+			buildings.erase(wall)
+			event.emit("razed", {"p": p, "b": int(args[0])})
+			var gt := _add_building(str(args[1]), p, float(wall.x), float(wall.z), int(wall.rot), false)
+			gt.work = maxi(1, roundi(int(gt.work) * stone_boost(p, gt)))
+			event.emit("placed", {"b": int(gt.id), "p": p})
+			if idle_count(p) > 0:
+				_send(p, "b", int(gt.id))
 		"upgrade":
 			var b := building(int(args[0]))
 			_pay(p, upgrade_cost(b))
@@ -1732,6 +1788,7 @@ func step() -> void:
 			_scout(p)
 	if tick % REGROW_EVERY == 0:
 		_regrow()
+	_towers_shoot()
 	if winner < 0 and goal != "frei":
 		var w := _goal_winner()
 		if w >= 0:
@@ -2692,29 +2749,83 @@ func _intercept(c: Dictionary) -> bool:
 		for q in by_p:
 			if win < 0 or int(by_p[q]) > int(by_p[win]) or (int(by_p[q]) == int(by_p[win]) and int(q) < win):
 				win = int(q)
-		if int(c.pr) >= 0 and int(c.pn) > 0:
-			players[win].res[int(c.pr)] = int(players[win].res[int(c.pr)]) + int(c.pn)
-		var lost := party_men(c)
-		c.men = maxi(1, int(c.men) - lost)
-		c.hp = clampi(int(c.hp) - lost * per, per, int(c.men) * per)
-		event.emit("raid_broken", {"camp": int(c.id), "p": win, "res": int(c.pr), "n": int(c.pn)})
-		c.pt = -1
-		c.pr = -1
-		c.pn = 0
-		c.pm = 0
-		c.php = 0
-		c.pb = false
-		c.px = float(c.x)
-		c.pz = float(c.z)
-		c.ro = 0
-		c.fl = false
-		c.rn = tick + ROAM_GAP
+		_break_party(c, win)
 		return true
 	if tick % int(_combat().get("strike_every", 40)) == 0:
 		for q in by_p:
 			var mine: Array = squad.filter(func(i): return int(i.p) == int(q))
 			_strike_back(c, int(q), mine, clampi(ceili(float(c.php) / per), 1, party_men(c)))
 	return true
+
+
+## Der Trupp unterwegs ist zerschlagen: Das Lager verliert die Männer, die Beute geht an win.
+func _break_party(c: Dictionary, win: int) -> void:
+	var per := maxi(1, int(cfg.bandits.hp_per_man))
+	if int(c.pr) >= 0 and int(c.pn) > 0:
+		players[win].res[int(c.pr)] = int(players[win].res[int(c.pr)]) + int(c.pn)
+	var lost := party_men(c)
+	c.men = maxi(1, int(c.men) - lost)
+	c.hp = clampi(int(c.hp) - lost * per, per, int(c.men) * per)
+	event.emit("raid_broken", {"camp": int(c.id), "p": win, "res": int(c.pr), "n": int(c.pn)})
+	c.pt = -1
+	c.pr = -1
+	c.pn = 0
+	c.pm = 0
+	c.php = 0
+	c.pb = false
+	c.px = float(c.x)
+	c.pz = float(c.z)
+	c.ro = 0
+	c.fl = false
+	c.rn = tick + ROAM_GAP
+
+
+# --- Türme -------------------------------------------------------------------------
+
+## Türme schießen selbst (Mattis 25.12.2026): Ein fertiger Turm mit „shoot“ trifft alle reload[Stufe] Takte den
+## nächsten Räubertrupp unterwegs in range[Stufe] Metern mit dmg[Stufe]. Der Takt hängt an der Nummer des Turms, nicht
+## am Zufall: online und im Test gleich. Ein zerschossener Trupp ist zerschlagen; die Beute geht ans Turmvolk.
+func is_tower(type: String) -> bool:
+	return (cfg.buildings.get(type, {}) as Dictionary).has("shoot")
+
+
+## Werte eines Turms in seiner Stufe: {"range", "dmg", "reload"}.
+func tower_stats(b: Dictionary) -> Dictionary:
+	var sh: Dictionary = btype(b).get("shoot", {})
+	var k := level(b) - 1
+	var out := {}
+	for key in ["range", "dmg", "reload"]:
+		var arr: Array = sh.get(key, [0])
+		out[key] = arr[mini(k, arr.size() - 1)]
+	return out
+
+
+func _towers_shoot() -> void:
+	for b in buildings:
+		if not bool(b.done) or not is_tower(str(b.type)):
+			continue
+		var st := tower_stats(b)
+		if (tick + int(b.id) * 7) % maxi(1, int(st.reload)) != 0:
+			continue
+		var at := Vector2(float(b.x), float(b.z))
+		var best: Dictionary = {}
+		var best_d := float(st.range)
+		for c in camps:
+			if bool(c.gone) or not (int(c.pt) >= 0 or int(c.get("ro", 0)) > 0):
+				continue
+			var d := at.distance_to(Vector2(float(c.px), float(c.pz)))
+			if d <= best_d:
+				best_d = d
+				best = c
+		if best.is_empty():
+			continue
+		var per := maxi(1, int(cfg.bandits.hp_per_man))
+		if int(best.get("php", 0)) <= 0:
+			best.php = party_men(best) * per
+		best.php = int(best.php) - int(st.dmg)
+		event.emit("tower_shot", {"b": int(b.id), "camp": int(best.id), "x": float(best.px), "z": float(best.pz)})
+		if int(best.php) <= 0:
+			_break_party(best, int(b.p))
 
 
 ## Wächter eines Spielers, die ein Lager belagern: Ihr Banner steht nah am Lager, und sie sind schon dort.
