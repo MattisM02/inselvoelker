@@ -347,6 +347,7 @@ func _run() -> void:
 	await _sheep_touch()
 	await _idle_button()
 	await _wall_drag()
+	await _raid_alarm()
 	await _ghost_over_fog()
 	await _stones_under_paths()
 	await _trail_doors()
@@ -1671,6 +1672,59 @@ func _wall_drag() -> void:
 	eq(g.buildings.filter(func(b): return str(b.type) == "palisade").size() - walls1, 3, "Finger: zweiter Tipp setzt sie")
 	scr._stop_ghost()
 	InputRouter.set_touch_mode(false)
+
+
+## Angriff wird angezeigt (Mattis 25.12.2026): Zieht ein Trupp aufs eigene Dorf, steht der Alarm fest unter dem
+## Vorrat und ein roter Ring auf der Minikarte; Antippen fährt die Kamera hin; danach verschwindet er wieder.
+func _raid_alarm() -> void:
+	if scr != null:
+		scr.queue_free()
+		await frames(2)
+	scr = DScreen.new()
+	scr.settings = {"bot_speed": "normal", "reduce_motion": false}
+	add_child(scr)
+	scr.start([{"device": KB, "people": "waldlaeufer", "bot": false, "name": "Test"}], {"test": true, "wild": "mittel"}, 7)
+	await frames(3)
+	var hud = scr.hud
+	var g: DGame = scr.game
+	if not check(not g.camps.is_empty(), "ein Räuberlager in der Welt"):
+		return
+	check(not hud.alarm_on(), "ohne Anlass kein Alarm")
+	var c: Dictionary = g.camps[0]
+	var home: Vector2 = g.players[0].start
+	c.pt = 0
+	c.pb = false
+	c.px = home.x + 18.0
+	c.pz = home.y + 6.0
+	c.next = g.tick + 100000
+	await frames(2)
+	check(hud.alarm_on(), "ein Trupp nah am Dorf: Alarm")
+	var r: Rect2 = hud.ALARM
+	check(Rect2(Vector2.ZERO, hud.size).encloses(r) and r.size.y >= 44.0, "Alarm im Bild, groß genug zum Tippen")
+	check(hud.covers(r.get_center()), "ein Tipp auf den Alarm gilt nicht der Welt")
+	check(hud.layout_findings().is_empty(), "Flächen sauber mit Alarm: %s" % str(hud.layout_findings()))
+	check(hud.map_rect().has_point(hud.world_to_map(hud.alarm.at)), "die Stelle liegt auf der Minikarte")
+	check(Vector2(hud.alarm.at).distance_to(Vector2(c.px, c.pz)) < 3.0, "der Alarm zeigt, wo der Trupp ist")
+	var kam = scr.steuerung.kam
+	var at: Vector2 = hud.alarm.at
+	click(r.get_center())
+	for k in 90:
+		await frames(1)
+	check(kam.at.distance_to(at) < 3.0, "Antippen fährt die Kamera hin (%s)" % str(kam.at))
+	eq(hud.ALARM, r, "der Alarm steht fest")
+	# Weg vom Dorf: der Alarm verklingt.
+	c.pt = -1
+	c.px = float(c.x)
+	c.pz = float(c.z)
+	hud.alarm.t = 0.05
+	await get_tree().create_timer(0.25).timeout
+	await frames(2)
+	check(not hud.alarm_on(), "ohne Kampf verschwindet der Alarm")
+	# Ein Treffer an einer eigenen Mauer meldet sich auch.
+	var w := g._add_building("palisade", 0, home.x + 14.0, home.y, 0, true)
+	g.event.emit("wall_hit", {"b": int(w.id), "p": 0})
+	await frames(1)
+	check(hud.alarm_on() and Vector2(hud.alarm.at).distance_to(Vector2(w.x, w.z)) < 0.1, "Mauertreffer: Alarm an der Mauer")
 
 
 ## Freie Insulaner in der Kopfleiste (Mattis 25.12.2026): Antippen wählt reihum einen, der nichts zu tun hat, und fährt

@@ -16,6 +16,10 @@ const Gebaeude = preload("res://scripts/aufbau/inhalt/gebaeude/gebaeude.gd")
 const SLOT := Vector2(78, 84)
 const SLOT_GAP := 8.0
 const STOCK := Rect2(14, 12, 372, 46)
+## Alarm „Räuber greifen an!“: fest unter dem Vorrat; Antippen fährt die Kamera hin.
+const ALARM := Rect2(14, 66, 250, 46)
+## So lange (s) steht der Alarm nach dem letzten Anlass.
+const ALARM_SHOW := 8.0
 const FOLK := Rect2(394, 12, 168, 46)
 ## Wehr: Waffen im Vorrat und Wächter.
 const WEHR := Rect2(570, 12, 150, 46)
@@ -357,6 +361,35 @@ func _map_refresh() -> void:
 		_map_tex.update(img)
 
 
+## Wo zuletzt gekämpft wurde (Welt) und wie lange der Alarm noch steht; leer = kein Alarm.
+var alarm := {}
+
+
+func alarm_on() -> bool:
+	return not alarm.is_empty() and float(alarm.t) > 0.0
+
+
+func alarm_ping(at: Vector2) -> void:
+	alarm = {"at": at, "t": ALARM_SHOW}
+
+
+func _alarm() -> void:
+	if not alarm_on():
+		return
+	var r := ALARM
+	_box("tafel", r, "focus" if alarm_hover else "")
+	# Siegel mit Ausrufezeichen, wie am scharfen Abriss: pocht, solange der Alarm frisch ist.
+	var c := r.position + Vector2(24, r.size.y * 0.5)
+	var beat := 1.0 + 0.12 * sin(float(alarm.t) * 9.0)
+	draw_circle(c, 13.0 * beat, UITheme.GOLD, true, -1.0, true)
+	draw_circle(c, 11.0 * beat, UITheme.LACQUER, true, -1.0, true)
+	_txt(UITheme.font_bold(), c + Vector2(-4, 7), "!", 20, UITheme.PARCHMENT)
+	_txt(UITheme.font_bold(), r.position + Vector2(46, 30), tr("Räuber greifen an!"), 17, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 56.0)
+
+
+var alarm_hover := false
+
+
 func _minimap() -> void:
 	var r := map_rect()
 	_map_refresh()
@@ -376,13 +409,20 @@ func _minimap() -> void:
 	var v := world_to_map(map_view)
 	if r.has_point(v):
 		draw_circle(v, 9.0, UITheme.PARCHMENT, false, 1.6, true)
+	# Wo gekämpft wird: ein pochender roter Ring.
+	if alarm_on():
+		var a := world_to_map(alarm.at)
+		if r.grow(-2.0).has_point(a):
+			var pulse := 6.0 + 3.0 * absf(sin(float(alarm.t) * 4.0))
+			draw_circle(a, pulse, UITheme.LACQUER, false, 2.4, true)
+			draw_circle(a, 2.6, UITheme.LACQUER, true, -1.0, true)
 
 
 ## Liegt der Punkt auf einer Tafel der Oberfläche? (Dann gilt ein Klick nicht der Welt.)
 func covers(pos: Vector2) -> bool:
 	return map_rect().grow(5.0).has_point(pos) or hit(pos) >= 0 or finger_hit(pos) >= 0 or STOCK.has_point(pos) or FOLK.has_point(pos) or WEHR.has_point(pos) or WAPPEN.has_point(pos) or PAUSE.has_point(pos) or (pal_open and pal_panel().has_point(pos)) \
 		or (bm_open and bm_panel().has_point(pos)) or ((not selected().is_empty() or not units.is_empty()) and prof_panel().has_point(pos)) \
-		or (tr_open and tr_panel().has_point(pos)) or (won >= 0 and won_panel().has_point(pos))
+		or (tr_open and tr_panel().has_point(pos)) or (won >= 0 and won_panel().has_point(pos)) or (alarm_on() and ALARM.has_point(pos))
 
 
 func won_panel() -> Rect2:
@@ -1957,6 +1997,7 @@ func _draw() -> void:
 	_wehr()
 	_crests()
 	_minimap()
+	_alarm()
 	_profile()
 	_bar()
 	if finger:
@@ -1986,7 +2027,7 @@ func _join_sign() -> void:
 ## Prüft die festen Flächen (Tests, Layout-Matrix): nichts ragt aus dem Bild, nichts überlappt.
 func layout_findings() -> Array[String]:
 	var out: Array[String] = []
-	var rects: Array = [STOCK, FOLK, WEHR, WAPPEN, PAUSE, map_rect().grow(5.0)]
+	var rects: Array = [STOCK, FOLK, WEHR, WAPPEN, PAUSE, map_rect().grow(5.0), ALARM]
 	for k in neighbours().size():
 		rects.append(neighbour_rect(k))
 	for i in slots.size():
