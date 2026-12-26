@@ -822,6 +822,14 @@ func is_wall(type: String) -> bool:
 	return bool((cfg.buildings.get(type, {}) as Dictionary).get("wall", false))
 
 
+## Turm, der auf dem Mauerabschnitt wall_id steht ({} = keiner; „on_wall“ am Turm, Kern 6).
+func tower_on(wall_id: int) -> Dictionary:
+	for b in buildings:
+		if int(b.get("on_wall", -1)) == wall_id:
+			return b
+	return {}
+
+
 func is_gate(b: Dictionary) -> bool:
 	return bool(btype(b).get("gate", false))
 
@@ -1981,11 +1989,13 @@ func why_not(p: int, name: String, args: Array) -> String:
 			if site.is_empty() or int(site.p) != p or bool(site.done):
 				return "nothing"
 		"tower":
-			# Mauer → Turm: ein fertiger eigener Mauerabschnitt (kein Tor) weicht einem Turm an seiner Stelle.
+			# Mauer → Turm: Auf einen fertigen eigenen Mauerabschnitt (kein Tor, noch ohne Turm) kommt ein Turm. Der
+			# Abschnitt bleibt darunter, die Mauer läuft durch den Turm (Mattis 26.12.2026: kein Loch in der Mauer).
 			if args.size() != 2 or not _is_num(args[0]) or not (args[1] is String):
 				return "args"
 			var wall := building(int(args[0]))
-			if wall.is_empty() or int(wall.p) != p or not bool(wall.done) or not is_wall(str(wall.type)) or is_gate(wall):
+			if wall.is_empty() or int(wall.p) != p or not bool(wall.done) or not is_wall(str(wall.type)) or is_gate(wall) \
+					or not tower_on(int(wall.id)).is_empty():
 				return "nothing"
 			if not is_tower(str(args[1])):
 				return "type"
@@ -1996,7 +2006,8 @@ func why_not(p: int, name: String, args: Array) -> String:
 			if args.size() != 2 or not _is_num(args[0]) or not (args[1] is String):
 				return "args"
 			var wall := building(int(args[0]))
-			if wall.is_empty() or int(wall.p) != p or not bool(wall.done) or not is_wall(str(wall.type)) or is_gate(wall):
+			if wall.is_empty() or int(wall.p) != p or not bool(wall.done) or not is_wall(str(wall.type)) or is_gate(wall) \
+					or not tower_on(int(wall.id)).is_empty():
 				return "nothing"
 			if not bool((cfg.buildings.get(str(args[1]), {}) as Dictionary).get("gate", false)):
 				return "type"
@@ -2034,6 +2045,9 @@ func why_not(p: int, name: String, args: Array) -> String:
 				# ["b", Nummer]: ein fertiges eigenes Gebäude (der Dorfplatz bleibt immer).
 				var house := building(int(args[1]))
 				if args.size() != 2 or house.is_empty() or int(house.p) != p or not bool(house.done) or str(house.type) == "dorfplatz":
+					return "nothing"
+				# Ein Mauerabschnitt unter einem Turm bleibt, solange der Turm steht.
+				if not tower_on(int(house.id)).is_empty():
 					return "nothing"
 			elif str(args[0]) == "w":
 				if args.size() != 3 or not _is_num(args[2]):
@@ -2231,12 +2245,8 @@ func cmd(p: int, name: String, args: Array) -> bool:
 		"tower":
 			var wall := building(int(args[0]))
 			_pay(p, cost_of(str(args[1])))
-			for isl in islanders:
-				if str(isl.tk) == "b" and int(isl.t) == int(wall.id):
-					_idle(isl)
-			buildings.erase(wall)
-			event.emit("razed", {"p": p, "b": int(args[0])})
 			var tw := _add_building(str(args[1]), p, float(wall.x), float(wall.z), int(wall.rot), false)
+			tw["on_wall"] = int(wall.id)
 			tw.work = maxi(1, roundi(int(tw.work) * stone_boost(p, tw)))
 			event.emit("placed", {"b": int(tw.id), "p": p})
 			if idle_count(p) > 0:
@@ -4196,6 +4206,14 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 		# Laufender Ausbau (Rathaus) kommt mit; ist die Stufe schon die höchste, gibt es nichts mehr auszubauen.
 		if int(b.get("ut", 0)) > 0 and level(buildings[-1]) < max_level(str(b.type)):
 			buildings[-1].ut = int(b.ut)
+		if b.has("on_wall") and _is_num(b.on_wall):
+			buildings[-1].on_wall = int(b.on_wall)
+	# Turm auf der Mauer: nur, solange der Abschnitt darunter noch da ist.
+	for b in buildings:
+		if b.has("on_wall"):
+			var under := building(int(b.on_wall))
+			if under.is_empty() or not is_wall(str(under.type)):
+				b.erase("on_wall")
 	islanders = []
 	for i in d.islanders:
 		if int(i.p) < 0 or int(i.p) >= players.size():

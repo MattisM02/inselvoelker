@@ -1159,6 +1159,7 @@ func _veil_update() -> void:
 				mm.set_instance_transform(k, HIDDEN)
 				still.append(k)
 		e.wait = still
+	_veil_buildings()
 	for pr in props:
 		var pc := game.fog_cell((pr.at as Vector2).x, (pr.at as Vector2).y)
 		var p_open := _cell_open(pc.y * game.fog_n + pc.x)
@@ -1177,6 +1178,23 @@ func _veil_update() -> void:
 			else:
 				_node_veiled[id] = true
 			_show_stage(nd, int(_stage[id]))
+
+
+## Fremde Gebäude im nie gesehenen Land: ganz ausgeblendet, nicht nur vom Nebel bedeckt (Mattis 26.12.2026: Spitzen
+## hoher Gebäude ragten über den Nebel). Erkundetes bleibt sichtbar wie Quellen und Kulisse; eigene immer.
+func building_open(b: Dictionary) -> bool:
+	if fog_for.is_empty() or fog_for.has(int(b.p)):
+		return true
+	var fc := game.fog_cell(float(b.x), float(b.z))
+	return _cell_open(fc.y * game.fog_n + fc.x)
+
+
+func _veil_buildings() -> void:
+	for id in _built:
+		var b := game.building(int(id))
+		var root = _built[id].get("root")
+		if not b.is_empty() and root is Node3D and is_instance_valid(root):
+			(root as Node3D).visible = building_open(b)
 
 
 func _mark_sight(data: PackedByteArray, n: int, at: Vector2, r: float) -> void:
@@ -2612,6 +2630,7 @@ func _sync_buildings() -> void:
 			var span := site_span(str(b.type), float(b.x), float(b.z), int(b.rot))
 			root.position = Vector3(b.x, span.y, b.z)
 			root.rotation.y = int(b.rot) * PI * 0.25
+			root.visible = building_open(b)
 			add_child(root)
 			var fp := footprint(str(b.type))
 			var slab := BoxMesh.new()
@@ -3018,6 +3037,56 @@ func target_at(at: Vector2, reach := 1.2) -> Dictionary:
 		if d2 < reach and d2 < best_d:
 			best_d = d2
 			best = {"tk": "n", "t": int(nd.id)}
+	return best
+
+
+## Ab dieser Höhe über dem Fuß (m) trifft der Sichtstrahl ein Gebäude im Bild (building_at_screen).
+const TALL_FROM := 1.5
+
+
+## Gebäude des Volks p, das im Bild unter dem Punkt px steht ({"id", "depth"}; {} = keins): Der Sichtstrahl trifft
+## seinen Körper, einen stehenden Zylinder (Grundfläche wie im Spiel, Höhe vom Modell samt Dach). Die Bodenstelle unter
+## dem Zeiger liegt bei hohen Gebäuden hinter ihnen (Rathaus, Türme). Bei mehreren das vorderste; depth = Strahlweg.
+func building_at_screen(px: Vector2, p: int, v := 0) -> Dictionary:
+	var cam := view_camera(v)
+	if cam == null:
+		return {}
+	var o := cam.project_ray_origin(px)
+	var d := cam.project_ray_normal(px)
+	var d2 := Vector2(d.x, d.z)
+	var dd := d2.length_squared()
+	if dd < 1e-6:
+		return {}
+	var best := {}
+	for id in _built:
+		var e: Dictionary = _built[id]
+		var b := game.building(int(id))
+		if b.is_empty() or int(b.p) != p or not is_instance_valid(e.get("body")) or not (e.root as Node3D).is_visible_in_tree():
+			continue
+		var body := e.body as MeshInstance3D
+		if body.mesh == null:
+			continue
+		var box: AABB = body.global_transform * body.get_aabb()
+		var r := float(game.btype(b).radius) * 0.85
+		var rel := Vector2(o.x - float(b.x), o.z - float(b.z))
+		var half_b := rel.dot(d2) / dd
+		var disc := half_b * half_b - (rel.length_squared() - r * r) / dd
+		if disc < 0.0:
+			continue
+		var t0 := -half_b - sqrt(disc)
+		var t1 := -half_b + sqrt(disc)
+		if t1 <= 0.0:
+			continue
+		t0 = maxf(t0, 0.0)
+		# Höhe des Strahls beim Eintritt und Austritt; trifft er den Körper zwischen Fuß und Dach?
+		# Nur der hohe Teil zählt (ab TALL_FROM über dem Fuß): Unten trifft schon der Boden unter dem Zeiger, und flache
+		# Bauten (Acker, Weide) sollen ein Tippen gleich daneben nicht abfangen.
+		var y0 := o.y + d.y * t0
+		var y1 := o.y + d.y * t1
+		if minf(y0, y1) > box.end.y or maxf(y0, y1) < box.position.y + TALL_FROM:
+			continue
+		if best.is_empty() or t0 < float(best.depth):
+			best = {"id": int(id), "depth": t0}
 	return best
 
 

@@ -2294,11 +2294,40 @@ func _test_towers() -> void:
 	eq(h.why_not(0, "tower", [int(gate.id), "wachturm"]), "nothing", "ein Tor wird kein Turm")
 	eq(h.why_not(0, "tower", [int(wall.id), "lager"]), "type", "nur Türme")
 	var wood0 := int(h.players[0].res[0])
+	var joints0 := JSON.stringify(h.wall_joints())
 	check(h.cmd(0, "tower", [int(wall.id), "wachturm"]), "Mauer wird Turm")
-	check(h.building(int(wall.id)).is_empty(), "der Abschnitt ist weg")
+	check(not h.building(int(wall.id)).is_empty(), "der Abschnitt bleibt unter dem Turm (kein Loch in der Mauer)")
 	var nt: Array = h.buildings.filter(func(b): return str(b.type) == "wachturm" and Vector2(b.x, b.z).distance_to(wp) < 0.01)
 	check(nt.size() == 1 and not bool(nt[0].done), "an seiner Stelle die Baustelle des Turms")
 	eq(int(h.players[0].res[0]), wood0 - int(h.cost_of("wachturm")[0]), "bezahlt: der Turm")
+	eq(h.tower_on(int(wall.id)), nt[0], "der Turm steht auf dem Abschnitt")
+	eq(JSON.stringify(h.wall_joints()), joints0, "Mauer unverändert verbunden (keine neuen Enden am Turm)")
+	eq(h.why_not(0, "tower", [int(wall.id), "wachturm"]), "nothing", "kein zweiter Turm auf demselben Abschnitt")
+	eq(h.why_not(0, "gate", [int(wall.id), "palisadentor"]), "nothing", "unter einem Turm kein Tor")
+	eq(h.why_not(0, "raze", ["b", int(wall.id)]), "nothing", "der Abschnitt unter dem Turm bleibt stehen")
+	# Gerade Linie aus drei Abschnitten, die Mitte wird Turm, und eine Ecke: Die Mauer bleibt durchgehend.
+	var line := h.wall_line("palisade", wp + Vector2(0, 20), wp + Vector2(12, 20))
+	var parts: Array = []
+	for seg in line:
+		parts.append(h._add_building("palisade", 0, float(seg.x), float(seg.z), int(seg.rot), true))
+	var corner := h.wall_line("palisade", wp + Vector2(12, 20), wp + Vector2(12, 28))
+	for seg in corner:
+		parts.append(h._add_building("palisade", 0, float(seg.x), float(seg.z), int(seg.rot), true))
+	var joints1 := JSON.stringify(h.wall_joints())
+	h.players[0].res = [99, 99, 99, 99, 99]
+	check(h.cmd(0, "tower", [int(parts[1].id), "wachturm"]), "Mitte der Linie wird Turm")
+	check(h.cmd(0, "tower", [int(parts[3].id), "eckturm"]) or h.cmd(0, "tower", [int(parts[3].id), "wachturm"]), "Abschnitt an der Ecke wird Turm")
+	eq(JSON.stringify(h.wall_joints()), joints1, "gerade Linie und Ecke: gleiche Pfeiler wie vorher, kein Loch")
+	for b2 in parts:
+		check(not h.building(int(b2.id)).is_empty(), "jeder Abschnitt steht noch")
+	# Laden behält den Turm auf der Mauer; Abreißen des Turms lässt die Mauer stehen.
+	var h2 := DGame.new()
+	check(h2.from_dict(_cfg, JSON.parse_string(JSON.stringify(h.to_dict()))), "geladen")
+	eq(int(h2.tower_on(int(parts[1].id)).get("id", -1)), int(h.tower_on(int(parts[1].id)).id), "geladen: Turm auf dem Abschnitt")
+	var top: Dictionary = h.tower_on(int(parts[1].id))
+	top.done = true
+	check(h.cmd(0, "raze", ["b", int(top.id)]), "Turm abgerissen")
+	check(not h.building(int(parts[1].id)).is_empty() and h.tower_on(int(parts[1].id)).is_empty(), "die Mauer bleibt, der Abschnitt ist wieder frei")
 
 
 ## Mauer ziehen (Mattis 25.12.2026): Eine Linie von A nach B besteht aus bündigen 4-m-Abschnitten in einer der acht
