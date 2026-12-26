@@ -644,13 +644,18 @@ func _place_patches(rng: RandomNumberGenerator) -> void:
 					patches.append({"kind": str(order[k]), "x": at.x, "z": at.y, "r": r})
 					break
 	var extra := int(m.extra_patches)
+	# Weitere Landschaften tiefer im Wald: reihum alle Arten, oder (Karte mit map.extra_kinds) nur die genannten – etwa
+	# viel Kornaue und Heide im Kornland. Der Zufall läuft gleich: Karten ohne extra_kinds bleiben Bit für Bit dieselben.
+	var extra_kinds: Array = m.get("extra_kinds", kinds)
+	if extra_kinds.is_empty():
+		extra_kinds = kinds
 	var guard := 0
 	while extra > 0 and guard < 600:
 		guard += 1
 		var r2 := rng.randf_range(float(m.patch_r[0]), float(m.patch_r[1])) * 1.15
 		var at2 := Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * (play_r - r2 - 3.0)
 		if _near_start(at2) > clearing + r2 + 6.0 and _patch_fits(at2, r2, Vector2(1e6, 1e6)):
-			patches.append({"kind": str(kinds[extra % kinds.size()]), "x": at2.x, "z": at2.y, "r": r2})
+			patches.append({"kind": str(extra_kinds[extra % extra_kinds.size()]), "x": at2.x, "z": at2.y, "r": r2})
 			extra -= 1
 	# Weites Land: freie Wiesen als Bauplatz für ein großes Dorf, verstreut zwischen Wald und Rohstoffen.
 	var meadows := int(m.get("meadows", 0))

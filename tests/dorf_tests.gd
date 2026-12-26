@@ -24,7 +24,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props", "_test_field_bonus", "_test_stock_cap",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props", "_test_field_bonus", "_test_stock_cap", "_test_map_kinds",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -3181,7 +3181,7 @@ func _world_sig(g: DGame) -> String:
 
 func _test_maps() -> void:
 	var all: Dictionary = DGame.maps()
-	eq(all.reihe, ["lichtung", "weite", "klein", "seen", "insel", "brett"], "sechs Karten in fester Reihenfolge")
+	eq(all.reihe, ["lichtung", "weite", "klein", "seen", "insel", "kornland", "bergland", "urwald", "brett"], "neun Karten in fester Reihenfolge")
 	for k in all.reihe:
 		check(str((all.karten[k] as Dictionary).get("name", "")) != "", "%s hat einen Namen" % k)
 	check(DGame.with_map(_cfg, "lichtung") == _cfg, "Lichtung: Regeln unverändert")
@@ -3231,6 +3231,33 @@ func _test_maps() -> void:
 
 ## Spielstand und Online: Die Karte steht im Stand; alte Stände (ohne Karte) sind die Lichtung, eine unbekannte Karte
 ## fällt auf die Lichtung zurück, statt den Stand abzulehnen.
+## K4 (Kern 6): Kornland hat mehr Kornaue und Heide, Bergland mehr Felsland und Hügel, Tiefer Wald mehr Bäume und
+## weniger Wiese als die Lichtung; jede Karte für 2 und 4 Dörfer spielbar (Dorf erreichbar, Quellen im Land).
+func _test_map_kinds() -> void:
+	var count := func(g: DGame, kinds: Array) -> int:
+		return g.patches.filter(func(pt): return str(pt.kind) in kinds).size()
+	for n in [2, 4]:
+		var lich := _map_game("lichtung", n, 11)
+		var korn := _map_game("kornland", n, 11)
+		var berg := _map_game("bergland", n, 11)
+		var wald := _map_game("urwald", n, 11)
+		check(count.call(korn, ["korn", "heide"]) > count.call(lich, ["korn", "heide"]) + 4, "%d: Kornland mit mehr Kornaue und Heide (%d gegen %d)" % [n, count.call(korn, ["korn", "heide"]), count.call(lich, ["korn", "heide"])])
+		eq(count.call(korn, ["fels"]), n, "%d: Kornland: Felsland nur am Dorf" % n)
+		check(count.call(berg, ["fels"]) > count.call(lich, ["fels"]) + 3, "%d: Bergland mit mehr Felsland" % n)
+		eq(count.call(berg, ["huegel"]), 10, "%d: Bergland mit zehn Hügeln" % n)
+		var trees := func(g: DGame) -> int:
+			return g.nodes.filter(func(nd): return str(nd.kind) == "tree").size()
+		check(trees.call(wald) > trees.call(lich) * 1.3, "%d: Tiefer Wald dichter (%d gegen %d Bäume)" % [n, trees.call(wald), trees.call(lich)])
+		check(count.call(wald, ["wiese"]) < count.call(lich, ["wiese"]), "%d: Tiefer Wald mit weniger Wiesen" % n)
+		for g in [korn, berg, wald]:
+			eq(g.players.size(), n, "%s: alle Dörfer gesetzt" % g.karte)
+			for p in n:
+				for r in [Res.WOOD, Res.BRICK, Res.GRAIN]:
+					var kind: String = {Res.WOOD: "tree", Res.BRICK: "clay", Res.GRAIN: "grain"}[r]
+					var near: int = g.nodes.filter(func(nd): return str(nd.kind) == kind and Vector2(nd.x, nd.z).distance_to(g.players[p].start) < 60.0).size()
+					check(near > 0, "%s, Dorf %d: %s in Laufweite" % [g.karte, p, kind])
+
+
 func _test_map_save() -> void:
 	var g := _map_game("klein", 3)
 	for k in 200:
