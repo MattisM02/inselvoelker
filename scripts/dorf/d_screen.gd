@@ -315,7 +315,7 @@ func _split() -> void:
 	var w := floorf(full.x * 0.5) - 2.0
 	var n := hud.slots.size()
 	var bar := n * DHud.SLOT.x + (n - 1) * DHud.SLOT_GAP + 40.0
-	var top := DHud.WAPPEN.end.x + 8.0 + DHud.MAP + 14.0
+	var top := DHud.PAUSE.end.x + 8.0 + DHud.MAP + 14.0
 	# Die Tafeln über der Leiste stehen mittig und lassen rechts die Fingerknöpfe frei.
 	var panels := maxf(hud.bm_panel().size.x, hud.pal_panel().size.x) + 2.0 * (20.0 + 3.0 * DHud.FINGER_BTN.x + 2.0 * 10.0)
 	var need := maxf(maxf(bar, top), panels)
@@ -639,6 +639,10 @@ func _on_pointer(pos: Vector2) -> void:
 		hud.won_hover = hud.won_hit(pos)
 		InputRouter.claim_pointer(&"d_won" if hud.won_hover >= 0 else &"d_none")
 		return
+	hud.pause_hover = DHud.PAUSE.has_point(pos)
+	if hud.pause_hover:
+		InputRouter.claim_pointer(&"start")
+		return
 	var fb := hud.finger_hit(pos)
 	if fb >= 0:
 		# Häkchen bei ungültigem Platz: gesperrt.
@@ -719,12 +723,11 @@ func _on_pointer(pos: Vector2) -> void:
 			if not hit.is_empty():
 				key = "dorf_ziel:%s:%d" % [str(hit.tk), int(hit.t)]  # i18n: aus
 			if not InputRouter.touch_probe:
-				# Tippen auf ein eigenes Gebäude wählt es gleich (Profil); Tippen ins Leere wählt ab.
+				# Tippen auf ein eigenes Gebäude wählt es gleich (Profil). Tippen ins Leere lässt eine offene Karte stehen
+				# (Mattis 26.12.2026: man tippt oft daneben); sie schließt nur ✕ oder Zurück.
 				var own := _own_building(hit)
 				if own >= 0:
 					_select(own)
-				elif hud.sel >= 0:
-					_deselect()
 		var show := not InputRouter.touch_probe
 		if key != "":
 			# Was schon gezeigt ist (auch nach einem Fingerknopf wie Drehen), bestätigt das nächste Tippen.
@@ -754,9 +757,7 @@ func _on_pointer(pos: Vector2) -> void:
 		return
 	if at != null and not world.target_at(at, 1.6).is_empty():
 		InputRouter.claim_pointer(&"accept", &"x")
-	elif at != null and hud.sel >= 0:
-		# Klick ins Leere wählt das Gebäude ab (beim Loslassen, s. o.).
-		_ground_click = &"d_unsel"
+	# Klick ins Leere lässt eine offene Gebäudekarte stehen; sie schließt nur ✕ oder Zurück (Rechtsklick, B, Esc).
 
 
 ## Finger: Bauplätze zählen als dieselbe Stelle, wenn sie in derselben Zelle dieser Größe liegen (Meter).
@@ -897,10 +898,10 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		&"d_prof":
 			_choose_prof(hud.prof_hover)
 		&"d_unsel":
-			# Klick oder Tippen ins Leere: Gebäude und Einheiten abwählen.
-			_deselect()
-			_clear_units()
-			Audio.play("ui_back")
+			# Klick oder Tippen ins Leere: Einheiten abwählen. Eine offene Gebäudekarte bleibt stehen.
+			if not hud.units.is_empty():
+				_clear_units()
+				Audio.play("ui_back")
 		&"d_map":
 			# Minikarte: die Kamera fährt an die angetippte Stelle.
 			if steuerung.kam != null:
@@ -1340,6 +1341,12 @@ func _choose_prof(k: int) -> void:
 	match act:
 		"upgrade":
 			if _cmd("upgrade", [int(b.id)]):
+				world.sync()
+				Audio.play("ui_confirm")
+		"gate":
+			# Mauer → Tor: gleich ausgerichtet an derselben Stelle; ein Weg darf hindurch.
+			if _cmd("gate", [int(b.id), hud.gate_of(b)]):
+				_deselect()
 				world.sync()
 				Audio.play("ui_confirm")
 		"tower":

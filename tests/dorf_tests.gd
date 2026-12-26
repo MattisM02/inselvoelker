@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -2308,3 +2308,28 @@ func _test_regrow() -> void:
 	eq(int(g.cfg.nodes.tree.amount), 7, "Baum: 7 Holz")
 	eq(int(g.cfg.nodes.schaf.amount), 16, "Schaf: 16 Wolle")
 	eq(g.cfg.buildings.huette.cost, {"wood": 9, "brick": 5}, "Hütte kostet weiter 9 Holz, 5 Lehm")
+
+
+## Tor in der Mauerlinie (Mattis 25.12.2026): Ein Mauerabschnitt wird an derselben Stelle, gleich ausgerichtet, zum Tor;
+## ein Weg läuft durch das Tor hindurch, an der Mauer nicht.
+func _test_gate_line() -> void:
+	var g := _new()
+	g.players[0].res = [99, 99, 99, 99, 99]
+	var wp: Vector2 = g.players[0].start + Vector2(16, 8)
+	for nd in g.nodes:
+		if Vector2(nd.x, nd.z).distance_to(wp) < 8.0:
+			nd.left = 0
+	var cell: Vector2i = g.path_cell(wp.x, wp.y)
+	var mid: Vector2 = g.path_mid(cell)
+	var wall := g._add_building("palisade", 0, mid.x, mid.y, 2, true)
+	check(g.why_not_path(0, "pfad", cell.x, cell.y) != "", "durch die Mauer kein Weg")
+	check(g.cmd(0, "gate", [int(wall.id), "palisadentor"]), "Abschnitt wird Tor")
+	var gt: Array = g.buildings.filter(func(b): return str(b.type) == "palisadentor")
+	check(gt.size() == 1 and Vector2(gt[0].x, gt[0].z).distance_to(mid) < 0.01 and int(gt[0].rot) == 2, "an derselben Stelle, gleich ausgerichtet")
+	check(g.building(int(wall.id)).is_empty(), "der Abschnitt ist weg")
+	eq(g.why_not_path(0, "pfad", cell.x, cell.y), "", "durch das Tor darf der Weg")
+	check(g.cmd(0, "path", ["pfad", cell.x, cell.y]), "Weg gelegt")
+	check(g.paths.has(cell), "der Weg liegt unter dem Tor")
+	gt[0].done = true
+	eq(g.why_not(0, "gate", [int(gt[0].id), "palisadentor"]), "nothing", "ein Tor wird nicht noch einmal Tor")
+	eq(g.why_not(0, "gate", [int(gt[0].id) + 999, "palisadentor"]), "nothing", "ohne Mauer kein Tor")

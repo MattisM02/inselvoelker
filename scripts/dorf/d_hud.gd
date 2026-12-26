@@ -21,6 +21,9 @@ const FOLK := Rect2(394, 12, 168, 46)
 const WEHR := Rect2(570, 12, 150, 46)
 ## Wappen des eigenen Volks; rechts oben je Nachbar ein fester Platz mit Wappen und Bewohnern.
 const WAPPEN := Rect2(728, 12, 54, 46)
+## Pause (Mattis 26.12.2026: auf dem iPad gibt es kein Esc): fester Knopf rechts neben dem Wappen, öffnet das Pausemenü.
+const PAUSE := Rect2(790, 12, 50, 46)
+var pause_hover := false
 const NACHBAR := Vector2(92, 46)
 ## Plätze der Bauleiste: Bauen (öffnet das Bau-Panel), Insulaner, Wächter, Sammelbanner, Handel und Schmuck.
 var slots: Array = []
@@ -348,7 +351,7 @@ func _minimap() -> void:
 
 ## Liegt der Punkt auf einer Tafel der Oberfläche? (Dann gilt ein Klick nicht der Welt.)
 func covers(pos: Vector2) -> bool:
-	return map_rect().grow(5.0).has_point(pos) or hit(pos) >= 0 or finger_hit(pos) >= 0 or STOCK.has_point(pos) or FOLK.has_point(pos) or WEHR.has_point(pos) or WAPPEN.has_point(pos) or (pal_open and pal_panel().has_point(pos)) \
+	return map_rect().grow(5.0).has_point(pos) or hit(pos) >= 0 or finger_hit(pos) >= 0 or STOCK.has_point(pos) or FOLK.has_point(pos) or WEHR.has_point(pos) or WAPPEN.has_point(pos) or PAUSE.has_point(pos) or (pal_open and pal_panel().has_point(pos)) \
 		or (bm_open and bm_panel().has_point(pos)) or ((not selected().is_empty() or not units.is_empty()) and prof_panel().has_point(pos)) \
 		or (tr_open and tr_panel().has_point(pos)) or (won >= 0 and won_panel().has_point(pos))
 
@@ -697,6 +700,11 @@ func tower_of(b: Dictionary) -> String:
 	return "steinturm" if str(b.type).begins_with("stein") else "wachturm"
 
 
+## Welches Tor in diesen Mauerabschnitt kommt: in Stein ein Steintor, sonst ein Palisadentor.
+func gate_of(b: Dictionary) -> String:
+	return "steinmauertor" if str(b.type).begins_with("stein") else "palisadentor"
+
+
 func prof_act(k: int) -> String:
 	if not units.is_empty():
 		return "close" if k == PROF_CLOSE else ""
@@ -713,6 +721,8 @@ func prof_act(k: int) -> String:
 		1:
 			if str(b.type) == "kaserne" and bool(b.done):
 				return "enlist"
+			if bool(b.done) and game.is_wall(str(b.type)) and not game.is_gate(b):
+				return "gate"
 			return "send" if game.slots_at("b", int(b.id)) > 0 else ""
 		2:
 			return "raze" if bool(b.done) and str(b.type) != "dorfplatz" else ""
@@ -727,6 +737,8 @@ func prof_locked(k: int) -> bool:
 	match prof_act(k):
 		"upgrade":
 			return game.why_not(me, "upgrade", [int(b.id)]) != ""
+		"gate":
+			return game.why_not(me, "gate", [int(b.id), gate_of(b)]) != ""
 		"tower":
 			return game.why_not(me, "tower", [int(b.id), tower_of(b)]) != ""
 		"enlist":
@@ -1157,8 +1169,17 @@ func _stock() -> void:
 		_txt(fb, c + Vector2(19, 7), str(int(res[r])), 19, UITheme.GOLD_LIGHT if int(res[r]) > 0 else UITheme.ASH_TEXT)
 
 
+## Pause-Knopf: zwei goldene Balken auf der Tafel.
+func _pause_button() -> void:
+	_box("tafel", PAUSE, "focus" if pause_hover else "")
+	var c := PAUSE.get_center()
+	for dx in [-6.0, 6.0]:
+		draw_rect(Rect2(c + Vector2(dx - 3.0, -10.0), Vector2(6, 20)), UITheme.GOLD_LIGHT if pause_hover else UITheme.OLD_GOLD)
+
+
 ## Wappen des eigenen Volks und die Nachbarn (Wappen, Bewohner): Wer wohnt auf dieser Karte?
 func _crests() -> void:
+	_pause_button()
 	_box("tafel", WAPPEN)
 	var own := str(game.players[me].people)
 	KtArt.draw(self, KtArt.shield(own, 34.0), Rect2(WAPPEN.get_center() - Vector2(17, 17), Vector2(34, 34)))
@@ -1726,6 +1747,12 @@ func _profile() -> void:
 				_line([c + Vector2(-6, -10), c + Vector2(0, -16), c + Vector2(6, -10)], col, 2.4)
 				if act != "":
 					_small_costs(rect, game.upgrade_cost(b), alarm)
+			1 when act == "gate":
+				# Tor: zwei Pfosten mit Bogen, darunter die Kosten.
+				_line([c + Vector2(-12, 12), c + Vector2(-12, -6)], col, 2.4)
+				_line([c + Vector2(12, 12), c + Vector2(12, -6)], col, 2.4)
+				_line([c + Vector2(-12, -6), c + Vector2(-6, -12), c + Vector2(6, -12), c + Vector2(12, -6)], col, 2.0)
+				_small_costs(rect, game.cost_of(gate_of(b)), alarm)
 			1:
 				if act == "enlist":
 					_glyph(troop if troop != "wache" else "waechter", c, col)
@@ -1905,7 +1932,7 @@ func _join_sign() -> void:
 ## Prüft die festen Flächen (Tests, Layout-Matrix): nichts ragt aus dem Bild, nichts überlappt.
 func layout_findings() -> Array[String]:
 	var out: Array[String] = []
-	var rects: Array = [STOCK, FOLK, WEHR, WAPPEN, map_rect().grow(5.0)]
+	var rects: Array = [STOCK, FOLK, WEHR, WAPPEN, PAUSE, map_rect().grow(5.0)]
 	for k in neighbours().size():
 		rects.append(neighbour_rect(k))
 	for i in slots.size():
@@ -1928,7 +1955,7 @@ func layout_findings() -> Array[String]:
 		out.append("Bau-Panel ragt aus dem Bild")  # i18n: aus
 	if BM_SLOT.x < 44.0 or BM_SLOT.y < 44.0:
 		out.append("Plätze des Bau-Panels zu klein")  # i18n: aus
-	var below: Array = [STOCK, FOLK, WEHR, WAPPEN]
+	var below: Array = [STOCK, FOLK, WEHR, WAPPEN, PAUSE]
 	for i in slots.size():
 		below.append(bar_rect(i))
 	for i in FINGER_CMDS.size():
