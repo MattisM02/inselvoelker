@@ -20,7 +20,7 @@ const ERR_NOT_YOU := "Das ist nicht dein Platz."
 const ERR_NO := "Das geht gerade nicht."
 const ERR_BAD := "Ungültige Angaben"
 ## Befehle, die ein Gast wünschen darf (alle Befehle des Regelkerns).
-const COMMANDS: Array[String] = ["send", "recall", "build", "train", "enlist", "rally", "offer", "accept", "withdraw",
+const COMMANDS: Array[String] = ["send", "recall", "build", "train", "enlist", "rally", "home", "offer", "accept", "withdraw",
 	"cancel", "decor", "path", "raze"]
 
 var game: DGame

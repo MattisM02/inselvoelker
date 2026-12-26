@@ -42,6 +42,9 @@ const GOALS: Array = [["frei", "Frei"], ["wahrzeichen", "Wahrzeichen"], ["dorf:2
 	["dorf:40", "Großes Dorf"], ["reich:100", "Reiches Dorf"], ["reich:150", "Reiches Dorf"], ["reich:200", "Reiches Dorf"],
 	["raeuber", "Räuber vertrieben"]]
 const LEVELS: Array = [["easy", "Leicht"], ["medium", "Mittel"], ["hard", "Schwer"]]
+## Aufbau: vier Stufen (scripts/dorf/d_bot.gd LEVELS). Leicht greift nie an; Brutal sagt seinen Ertragsvorteil offen an
+## (bot.yield_bonus.brutal in dorf.json).
+const DORF_LEVELS: Array = [["easy", "Leicht"], ["medium", "Mittel"], ["hard", "Schwer"], ["brutal", "Brutal (+20 % Ertrag)"]]
 const MODES: Array = [["bots", "Gegen Computer"], ["duo", "Zu zweit an einem Controller"], ["hotseat", "Ein Controller für alle"]]
 ## Feste, kompakte Zeilenhöhe: auch mit allen Zeilen (Modus „zu zweit“) passt die Tafel auf den Bildschirm.
 const ROW_H := UITheme.ROW_H
@@ -210,7 +213,7 @@ func _change(step: int) -> void:
 			var lo := 1 if values.mode == "duo" else 2
 			values.opponents = lo + 1 if int(values.opponents) == lo else lo
 		"level":
-			values.level = _next(LEVELS, str(values.level), step)
+			values.level = _next(DORF_LEVELS if kind == "dorf" else LEVELS, str(values.level), step)
 		"wild":
 			values.wild = _next(WILDS, str(values.get("wild", "mittel")), step)
 		"goal":
@@ -259,7 +262,7 @@ func value_text(key: String) -> String:
 		"opponents":
 			return ("⯇ %d Computer ⯈" if values.mode == "duo" else "⯇ %d ⯈") % int(values.opponents)
 		"level":
-			return "⯇ %s ⯈" % tr(_name_of(LEVELS, str(values.level)))
+			return "⯇ %s ⯈" % tr(_name_of(DORF_LEVELS if kind == "dorf" else LEVELS, str(values.level)))
 		"wild":
 			return "⯇ %s ⯈" % tr(_name_of(WILDS, str(values.get("wild", "mittel"))))
 		"fight":

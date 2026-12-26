@@ -71,6 +71,11 @@ func play(op: Array) -> bool:
 				desync = true
 			else:
 				set_auto(int(op[1]), op[2])
+		"y":
+			if op.size() != 3 or not (op[1] is int or op[1] is float) or not (op[2] is int or op[2] is float):
+				desync = true
+			else:
+				set_bonus(int(op[1]), int(op[2]))
 		"h":
 			if op.size() != 3 or int(op[1]) != tick or int(op[2]) != checksum():
 				desync = true
