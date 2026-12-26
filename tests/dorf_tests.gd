@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -534,7 +534,9 @@ func _test_snapshot() -> void:
 	check(not bad.from_dict(_cfg, {"v": 1, "players": [], "nodes": [], "buildings": [], "islanders": []}), "leerer Stand abgelehnt")
 	var broken: Dictionary = JSON.parse_string(text)
 	broken.buildings[0].type = "schloss"
-	check(not DGame.new().from_dict(_cfg, broken), "unbekanntes Gebäude abgelehnt")
+	var tol := DGame.new()
+	check(tol.from_dict(_cfg, broken), "unbekanntes Gebäude (neuere Fassung): der Stand lädt trotzdem")
+	eq(int(tol.load_skipped.get("buildings", 0)), 1, "das unbekannte Gebäude fehlt, sonst alles da")
 
 
 ## Zehn Minuten Dorfleben: nie negativer Vorrat, niemand verlässt die Lichtung oder bleibt im Haus stecken.
@@ -687,10 +689,14 @@ func _test_decor() -> void:
 	check(DGame.new().from_dict(_cfg, old), "ein älterer Stand ohne Schmuck lädt")
 	var bad: Dictionary = JSON.parse_string(text)
 	bad.decor[0].type = "schloss"
-	check(not DGame.new().from_dict(_cfg, bad), "unbekannter Schmuck abgelehnt")
+	var tol := DGame.new()
+	check(tol.from_dict(_cfg, bad), "unbekannter Schmuck: der Stand lädt")
+	eq(tol.decor.size(), (bad.decor as Array).size() - 1, "nur der unbekannte Schmuck fehlt")
 	var bad2: Dictionary = JSON.parse_string(text)
 	bad2.paths[0][2] = "holzzaun"
-	check(not DGame.new().from_dict(_cfg, bad2), "unbekannter Weg abgelehnt")
+	var tol2 := DGame.new()
+	check(tol2.from_dict(_cfg, bad2), "unbekannter Weg: der Stand lädt")
+	eq(tol2.paths.size(), (bad2.paths as Array).size() - 1, "nur der unbekannte Weg fehlt")
 
 
 ## Völker-Identität: jedes Volk beginnt mit eigenen Dingen am Dorfplatz und kann sein Wahrzeichen bauen (einmal).
@@ -1097,7 +1103,9 @@ func _test_goal() -> void:
 	eq(back.checksum(), rich.checksum(), "gleiche Prüfsumme nach dem Laden")
 	var bad := rich.to_dict()
 	bad.goal_n = 77
-	check(not DGame.new().from_dict(_cfg, bad), "falsche Schwelle wird abgelehnt")
+	var tg := DGame.new()
+	check(tg.from_dict(_cfg, bad), "unbekannte Schwelle (neuere Fassung): der Stand lädt")
+	check(tg.goal_n in tg.goal_choices("reich"), "mit einer gültigen Schwelle")
 	var old := rich.to_dict()
 	for key in ["goal", "goal_n", "winner"]:
 		old.erase(key)
@@ -1313,7 +1321,9 @@ func _test_fight() -> void:
 	eq(back.checksum(), g.checksum(), "gleiche Prüfsumme")
 	var x := g.to_dict()
 	x.fight = "krieg"
-	check(not DGame.new().from_dict(_cfg, x), "unbekannter Schalter wird abgelehnt")
+	var tx := DGame.new()
+	check(tx.from_dict(_cfg, x), "unbekannter Schalter: der Stand lädt")
+	eq(tx.fight, "raeuber", "mit dem Standard")
 
 
 func Held_art(people: String) -> String:
@@ -1747,7 +1757,9 @@ func _test_troops() -> void:
 	var bad := r.to_dict()
 	bad.islanders[0].kind = "drache"
 	bad.islanders[0].task = "guard"
-	check(not DGame.new().from_dict(_cfg, bad), "unbekannte Truppe im Stand wird abgelehnt")
+	var tb := DGame.new()
+	check(tb.from_dict(_cfg, bad), "unbekannte Truppe: der Stand lädt")
+	eq(str(tb.islanders[0].kind), "wache", "sie wird ein Wächter")
 	for k in 200:
 		r.step()
 		copy.step()
@@ -2392,6 +2404,93 @@ func _test_regrow() -> void:
 	eq(int(g.cfg.nodes.tree.amount), 7, "Baum: 7 Holz")
 	eq(int(g.cfg.nodes.schaf.amount), 16, "Schaf: 16 Wolle")
 	eq(g.cfg.buildings.huette.cost, {"wood": 9, "brick": 5}, "Hütte kostet weiter 9 Holz, 5 Lehm")
+
+
+## Spielstände halten über Versionen (Mattis 26.12.2026): Die Fassung steht im Stand; ein älterer Stand ohne neue Felder
+## lädt mit Standardwerten; unbekannte Inhalte einer neueren Fassung fallen heraus, ohne Absturz; kaputte Stände nicht.
+func _test_save_versions() -> void:
+	var g := _wild(2, "mittel")
+	for k in 600:
+		g.step()
+	var d: Dictionary = JSON.parse_string(JSON.stringify(g.to_dict()))
+	eq(int(d.sv), DGame.SAVE_VERSION, "die Fassung wird geschrieben")
+	var back := DGame.new()
+	check(back.from_dict(_cfg, d), "gleiche Fassung lädt")
+	eq(back.checksum(), g.checksum(), "Hin und zurück: gleiche Prüfsumme")
+	eq(JSON.stringify(back.to_dict()), JSON.stringify(g.to_dict()), "Hin und zurück: gleicher Stand")
+	# Älterer Stand (Fassung 1): ohne Fassung und ohne alle später dazugekommenen Felder.
+	var old: Dictionary = JSON.parse_string(JSON.stringify(g.to_dict()))
+	for key in ["sv", "decor", "paths", "next_d", "wild", "fight", "goal", "goal_n", "winner", "sky0", "wx0", "camps", "seen"]:
+		old.erase(key)
+	for pl in old.players:
+		for key in ["arms", "rally", "rx", "rz", "auto", "offer"]:
+			pl.erase(key)
+	for b in old.buildings:
+		b.erase("lvl")
+		b.erase("hp")
+	for i in old.islanders:
+		for key in ["hero", "post", "px", "pz", "kind", "hp"]:
+			i.erase(key)
+	for nd in old.nodes:
+		nd.erase("dry")
+	var o := DGame.new()
+	check(o.from_dict(_cfg, old), "ein Stand der Fassung 1 ohne neue Felder lädt")
+	eq(o.buildings.size(), g.buildings.size(), "mit allen Gebäuden")
+	check(o.buildings.all(func(b): return int(b.lvl) == 1 and int(b.hp) == int(o.btype(b).get("hp", 0))), "Stufe und Lebenskraft mit Standard")
+	eq(o.fight, "raeuber", "Schalter mit Standard")
+	eq(int(o.to_dict().sv), DGame.SAVE_VERSION, "beim nächsten Speichern auf der neuen Fassung")
+	var o2 := DGame.new()
+	check(o2.from_dict(_cfg, JSON.parse_string(JSON.stringify(o.to_dict()))), "der hochgezogene Stand lädt wieder")
+	eq(o2.checksum(), o.checksum(), "und bleibt gleich")
+	# Neuere Fassung mit unbekannten Inhalten: Gebäude, Quelle, Aufgabe, Landschaft fallen heraus.
+	var neu: Dictionary = JSON.parse_string(JSON.stringify(g.to_dict()))
+	neu.sv = DGame.SAVE_VERSION + 3
+	neu.zukunft = {"etwas": 1}
+	neu.buildings.append({"id": 9999, "type": "wolkenschloss", "p": 0, "x": 0.0, "z": 0.0, "rot": 0, "done": true, "work": 0, "queue": 0, "train": 0})
+	var worker := -1
+	for k in (neu.islanders as Array).size():
+		if str(neu.islanders[k].tk) == "n" and int(neu.islanders[k].t) >= 0:
+			worker = k
+			break
+	var target := int(neu.islanders[worker].t) if worker >= 0 else -1
+	if target >= 0:
+		neu.nodes[target].kind = "sternenstaub"
+	neu.patches.append({"kind": "kristallwald", "x": 1.0, "z": 1.0, "r": 5.0})
+	neu.islanders[0].task = "zaubern"
+	var f := DGame.new()
+	check(f.from_dict(_cfg, neu), "ein Stand mit unbekannten Inhalten lädt ohne Absturz")
+	eq(f.buildings.size(), g.buildings.size(), "das unbekannte Gebäude fehlt")
+	eq(int(f.load_skipped.get("buildings", 0)), 1, "einmal übersprungen")
+	if target >= 0:
+		eq(f.nodes.size(), g.nodes.size() - 1, "die unbekannte Quelle fehlt")
+		check(f.nodes.all(func(nd): return int(nd.id) == f.nodes.find(nd)), "die übrigen Quellen rücken nach")
+		eq(str(f.islanders[worker].task), "idle", "wer an der weggefallenen Quelle war, steht frei")
+	eq(str(f.islanders[0].task), "idle", "unbekannte Aufgabe: frei")
+	for i in f.islanders:
+		if str(i.tk) == "n" and int(i.t) >= 0:
+			check(int(i.t) < f.nodes.size(), "Ziele zeigen auf vorhandene Quellen")
+	for k in 300:
+		f.step()
+	check(f.phase == "run", "und läuft weiter")
+	var f2 := DGame.new()
+	check(f2.from_dict(_cfg, JSON.parse_string(JSON.stringify(neu))), "zweimal geladen")
+	var f3 := DGame.new()
+	f3.from_dict(_cfg, JSON.parse_string(JSON.stringify(neu)))
+	eq(f3.checksum(), f2.checksum(), "unbekannte Inhalte fallen jedes Mal gleich heraus (gleiche Prüfsumme)")
+	# Kaputt bleibt kaputt.
+	var bad: Dictionary = JSON.parse_string(JSON.stringify(g.to_dict()))
+	bad.buildings[0] = "kein Eintrag"
+	check(not DGame.new().from_dict(_cfg, bad), "kaputter Eintrag: lädt nicht")
+	var bad2: Dictionary = JSON.parse_string(JSON.stringify(g.to_dict()))
+	bad2.buildings[0].p = 7
+	check(not DGame.new().from_dict(_cfg, bad2), "Gebäude eines fremden Spielers: lädt nicht")
+	# Die Fixture-Datei: ein Spielstand der Fassung 1, wie ihn ältere Versionen schreiben.
+	var fx := FileAccess.get_file_as_string("res://tests/fixtures/dorf_fassung1.json")
+	if check(fx != "", "Fixture der Fassung 1 vorhanden"):
+		var doc = JSON.parse_string(fx)
+		var fg := DGame.new()
+		check(doc is Dictionary and fg.from_dict(_cfg, doc.game), "Fixture der Fassung 1 lädt")
+		check(fg.buildings.size() > 0 and fg.islanders.size() > 0, "mit Gebäuden und Insulanern")
 
 
 ## Tor in der Mauerlinie (Mattis 25.12.2026): Ein Mauerabschnitt wird an derselben Stelle, gleich ausgerichtet, zum Tor;

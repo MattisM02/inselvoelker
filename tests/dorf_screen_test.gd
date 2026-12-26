@@ -853,6 +853,14 @@ func _menu() -> void:
 			f.close()
 			DirAccess.remove_absolute(DSave.path() + ".bak")
 			check(DSave.read().is_empty(), "beschädigter Stand wird nicht geladen")
+			check(DSave.problem != "", "mit einer Meldung statt eines Absturzes")
+			# Spielstand einer älteren Fassung (Fixture der Fassung 1) lädt nach dem Update weiter.
+			var old_doc := FileAccess.get_file_as_string("res://tests/fixtures/dorf_fassung1.json")
+			var fo := FileAccess.open(DSave.path(), FileAccess.WRITE)
+			fo.store_string(old_doc)
+			fo.close()
+			var got: Dictionary = DSave.read()
+			check(not got.is_empty() and DSave.problem == "", "ein Spielstand der Fassung 1 lädt weiter")
 		DSave.delete()
 	await _menu_neighbours(main)
 	MainMenu.dorf_values = {}
