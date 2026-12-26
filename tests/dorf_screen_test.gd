@@ -3265,6 +3265,41 @@ func _pick_cards() -> void:
 		var busy2 := g.islanders.filter(func(i): return str(i.tk) == "n" and int(i.t) == t).size()
 		eq(busy2, busy0, "abgerufen")
 		check(not hud.picked().is_empty(), "die Karte bleibt nach Schicken und Abrufen")
+	# Tier: Karte mit Namen, nur zum Ansehen; ist es fort, schließt sie.
+	var aid := -1
+	for id in w.leben.ids():
+		var o: Vector3 = w.leben.ort(id)
+		if aid < 0 and o.y < w.ground(o.x, o.z) + 1.0 and not w._sheep_life.values().has(id) and not str(w.TierArt.modul(str(w.leben.art_von(id))).resource_path).ends_with("tier_insekt.gd"):
+			aid = id
+	check(aid >= 0, "es gibt Tiere am Boden")
+	if aid >= 0:
+		var o: Vector3 = w.leben.ort(aid)
+		g._reveal(0, Vector2(o.x, o.z), 6.0)
+		var ta: Dictionary = w.animal_at(Vector2(o.x, o.z), 0)
+		eq(str(ta.get("k", "")), "t", "Klick auf ein Tier findet es")
+		scr._pick(ta)
+		check(hud.pick_name(ta) != "" and hud.pick_name(ta) != str(ta.art), "das Tier hat einen Namen (%s)" % hud.pick_name(ta))
+		eq(hud.prof_act(0) + hud.prof_act(1) + hud.prof_act(2), "", "Tiere: nur ansehen")
+		await frames(2)
+		w.leben.entferne(int(ta.id))
+		await frames(2)
+		check(hud.pick.is_empty(), "Tier fort: Karte zu")
+	# Ein Schaf, das Wolle gibt, ist eine Quelle: Es zeigt die Karte der Quelle, nicht die eines Tiers.
+	for sid in w._sheep_life:
+		var so: Vector3 = w.leben.ort(int(w._sheep_life[sid]))
+		check(w.animal_at(Vector2(so.x, so.z), 0).get("id", -1) != int(w._sheep_life[sid]), "Woll-Schaf ist kein Tier der Auswahl")
+		break
+	for a in w.TierArt.arten():
+		check(hud.ANIMAL_NAMES.has(a), "Name für %s" % a)
+	# Räuberlager: Karte mit den Räubern.
+	if not g.camps.is_empty():
+		var c: Dictionary = g.camps[0]
+		g._reveal(0, Vector2(c.x, c.z), 6.0)
+		var cp: Dictionary = w.pick_at(Vector2(c.x, c.z), 0)
+		eq(str(cp.get("k", "")), "c", "Klick aufs Räuberlager")
+		scr._pick(cp)
+		eq(hud.pick_name(cp), tr("Räuberlager"), "Name des Lagers")
+		await frames(2)
 	# Ein eigenes Gebäude wählen ersetzt die Auswahl.
 	var hall: Dictionary = g.buildings.filter(func(b): return int(b.p) == 0 and str(b.type) == "dorfplatz")[0]
 	scr._select(int(hall.id))

@@ -641,8 +641,8 @@ func _aim() -> void:
 	world.ghost("", Vector2.ZERO, 0, true, 0, blick)
 	if hud.sel >= 0 and hud.selected().is_empty():
 		_deselect()
-	if not hud.pick.is_empty() and hud.picked().is_empty():
-		# Abgerissen, geräumt, leer abgebaut: Die Karte schließt.
+	if not hud.pick.is_empty() and (hud.picked().is_empty() or (str(hud.pick.k) == "t" and not world.leben.gibt(int(hud.pick.id)))):
+		# Abgerissen, geräumt, leer abgebaut, Tier fort: Die Karte schließt.
 		hud.pick = {}
 	if not hud.units.is_empty():
 		hud.units = hud.units.filter(func(u): return not game.islander(int(u)).is_empty())
