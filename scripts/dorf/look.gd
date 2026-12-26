@@ -12,16 +12,18 @@ extends Node
 ## - Sonnenschatten: eine einzige Schattenkarte, die genau bis zum fernsten Boden im Bild reicht (aus Neigung,
 ##   Öffnungswinkel und Höhe der Kamera gerechnet). So liegt die ganze Auflösung auf dem, was man sieht: Figuren und
 ##   Tiere werfen einen erkennbaren Schatten mit Hut, Armen und Beinen statt eines Kleckses.
-## - Boden: sanfte Farbverläufe und kleine Unregelmäßigkeiten statt eines gleichförmigen Dreiecksrasters, dazu
-##   Kontaktschatten unter Gebäuden, Bäumen, Felsen und Zäunen (alles steht sichtbar auf dem Boden). Läuft auf jedem
+## - Boden: ein natürlicher, matter Untergrund unter der stilisierten Welt (Mattis 26.12.2026: „Boden realistischer“).
+##   Das Gelände wird einmal umgebaut: eine Ecke je Rasterpunkt mit weicher Normale (keine Facetten mehr im Licht)
+##   und eine kleine Farbkarte (eine Farbe je Rasterpunkt, aus den Dreiecken ringsum gemittelt). Der Shader tastet
+##   die Karte leicht verzogen ab – die Landschaften laufen in unregelmäßigen Säumen ineinander – und gibt Gras,
+##   Erde und Fels je ihr eigenes Korn, dazu ein sanftes Relief im Licht (look_boden.gdshader).
+## - Kontaktschatten unter Gebäuden, Bäumen, Felsen und Zäunen (alles steht sichtbar auf dem Boden). Läuft auf jedem
 ##   Renderer (auch Web), weil die Schatten als kleine Textur auf dem Boden liegen statt aus einem Bildschirmeffekt.
-## - Boden: Die Farben der Rasterdreiecke werden einmal über ihre Nachbarn geglättet (weiche Übergänge zwischen
-##   den Landschaften, kein Schachbrett mehr); die Facetten des Geländes bleiben im Licht sichtbar.
 ## - Mit Forward+ zusätzlich SSAO; im Mobile- und Web-Renderer übernimmt das die Bodentextur.
 ## - Eine leichte, warme Vignette unter der Oberfläche.
 ## - Farbstimmung: Schatten eine Spur kühler und tiefer, Lichter eine Spur wärmer und heller (Farbkurve je Kanal,
 ##   leichte S-Form gegen den milchigen Schleier); Schwarz und Weiß bleiben, wo sie sind.
-## - Nah an der Kamera trägt der Boden feine Tupfen (Grasflecken); in der Ferne blenden sie aus.
+## - Nah an der Kamera zeigt der Boden feines Korn (Halme, Krümel); in der Ferne mittelt es sich heraus.
 ## - Schattenkanten sind weicher. Mit Forward+ auf Stufe „high“ dazu eine leichte Tiefenunschärfe in der Ferne,
 ##   die mit dem Zoom mitgeht (nah heran: Diorama, weit weg: alles scharf).
 ##
@@ -39,11 +41,11 @@ const VIGNETTE := preload("res://scripts/dorf/look_vignette.gdshader")
 ## blieb ein Klecks. Jetzt: eine Karte für das ganze Bild (27 Texel je Meter bei 4096, 55 bei 8192) und nur noch
 ## wenig Unschärfe („weich“). „bias“/„normal_bias“ halten den Schatten am Fuß (kein Versatz, keine Streifen).
 const STUFEN := {
-	"low": {"kontakt": 256, "atlas": 4096, "vignette": 0.1, "weich": 1.0, "fein": 0.05, "tiefe": 0.0,
+	"low": {"kontakt": 256, "atlas": 4096, "vignette": 0.1, "weich": 1.0, "fein": 0.06, "relief": 0.0, "tiefe": 0.0,
 			"bias": 0.04, "normal_bias": 1.1},
-	"medium": {"kontakt": 384, "atlas": 4096, "vignette": 0.12, "weich": 1.0, "fein": 0.09, "tiefe": 0.0,
+	"medium": {"kontakt": 384, "atlas": 4096, "vignette": 0.12, "weich": 1.0, "fein": 0.09, "relief": 0.3, "tiefe": 0.0,
 			"bias": 0.03, "normal_bias": 0.9},
-	"high": {"kontakt": 512, "atlas": 8192, "vignette": 0.12, "weich": 1.2, "fein": 0.09, "tiefe": 0.035,
+	"high": {"kontakt": 512, "atlas": 8192, "vignette": 0.12, "weich": 1.2, "fein": 0.09, "relief": 0.3, "tiefe": 0.035,
 			"bias": 0.03, "normal_bias": 0.8},
 }
 ## Mondschatten sind weicher als die der Sonne (diffuses Nachtlicht).
@@ -60,8 +62,8 @@ const PROJEKT_ATLAS := "rendering/lights_and_shadows/directional_shadow/size"
 const PRUEF_TAKT := 1.0
 ## Was größer ist (Grundfläche, Halbmesser), wirft keinen Kontaktschatten (Kulisse, Boden, Nebel).
 const MAX_FLAECHE := 9.0
-## Anteil der geglätteten Eckfarbe am Boden (0 = Rasterfacetten wie gebaut, 1 = ganz weich).
-const GLAETTEN := 0.7
+## Kantenlänge der beiden kachelbaren Rauschtexturen des Bodens (Korn und Zellen).
+const RAUSCH_PX := 256
 ## Farbkorrektur über dem Bild der Wetter-Bibliothek (die selbst 0,82 und 1,06 setzt). Mit 0,82 wirkte die Welt
 ## ausgewaschen (Mattis 25.12.2026: „Die Farben müssen knalliger sein“); 1,05 bringt die Pastellfarben kräftig und
 ## klar ins Bild. Bei 1,12 mit Kontrast 1,2 kippt das Gras ins Giftgrüne und helle Flächen brennen aus (gemessen
@@ -93,8 +95,17 @@ var _signatur := -1
 var _lage := {}
 var _sig_viele := -1
 var _geglaettet := 0
-## Dauer des Glättens beim Einrichten (Messwert für Tests und Bilder).
+## Dauer des Boden-Umbaus beim Einrichten (Messwert für Tests und Bilder).
 var glaetten_ms := 0.0
+## Farbkarte des Bodens: eine Farbe je Rasterecke (leer, solange das Gelände kein Raster ist).
+var farbkarte: ImageTexture
+var _karte_ecken := Vector2.ZERO
+var _zelle := 1.5
+
+## Rauschen für den Boden, einmal je Programmlauf: Korn (weiches Rauschen in fünf Oktaven) und Zellen (Abstand zur
+## Zellgrenze: null an Rissen und Plattenfugen).
+static var _korn: ImageTexture
+static var _zellen: ImageTexture
 var _grund := PackedByteArray()
 
 
@@ -163,6 +174,7 @@ func _anwenden() -> void:
 	_vignette_anlegen(float(s["vignette"]))
 	if boden_material != null:
 		boden_material.set_shader_parameter("fein", float(s["fein"]))
+		boden_material.set_shader_parameter("relief", float(s["relief"]))
 	_tiefe_anlegen(float(s["tiefe"]))
 	_signatur = -1
 	_pruefe()
@@ -290,7 +302,7 @@ func _boden_anlegen(n: int) -> void:
 		return
 	if boden.mesh != null and boden.mesh.get_instance_id() != _geglaettet:
 		var t0 := Time.get_ticks_usec()
-		_boden_glaetten(GLAETTEN)
+		_boden_weich()
 		glaetten_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	var box := boden.get_aabb()
 	var t := boden.global_transform if boden.is_inside_tree() else boden.transform
@@ -306,13 +318,22 @@ func _boden_anlegen(n: int) -> void:
 	boden_material.set_shader_parameter("kontakt", kontakt_tex)
 	boden_material.set_shader_parameter("ursprung", _ursprung)
 	boden_material.set_shader_parameter("spanne", _spanne)
+	_rauschen_anlegen()
+	boden_material.set_shader_parameter("korn", _korn)
+	boden_material.set_shader_parameter("zellen", _zellen)
+	boden_material.set_shader_parameter("farbkarte", farbkarte)
+	boden_material.set_shader_parameter("karte_ecken", _karte_ecken)
+	boden_material.set_shader_parameter("zelle", _zelle)
 	boden.material_override = boden_material
 
 
-## Weiche Farbverläufe: Jede Ecke nimmt den Mittelwert aller Dreiecke an, die sie berühren; das Dreieck behält
-## nur `1 - anteil` seiner eigenen Farbe. So verschwindet das gleichförmige Schachbrett der Rasterdreiecke, und die
-## Landschaften laufen weich ineinander. Ein Durchgang beim Einrichten (das Gelände ist ein Raster mit fester Weite).
-func _boden_glaetten(anteil: float) -> void:
+## Baut das Gelände einmal um (das Raster der Welt mit fester Weite, zwei Dreiecke je Zelle, jede Ecke sechsfach):
+## - eine Ecke je Rasterpunkt mit weicher Normale aus den Höhen der Nachbarn – das Licht läuft glatt über die
+##   Hügel, das Dreiecksraster ist nicht mehr zu sehen (und die Grafikkarte rechnet ein Sechstel der Ecken);
+## - eine Farbe je Rasterpunkt, gemittelt aus allen Dreiecken, die ihn berühren: als Vertexfarbe und als kleine
+##   Farbkarte für den Shader.
+## Die Höhen bleiben, wie die Welt sie gebaut hat. Ist das Gelände kein solches Raster, bleibt es unverändert.
+func _boden_weich() -> void:
 	var mesh := boden.mesh
 	_geglaettet = mesh.get_instance_id()
 	if mesh.get_surface_count() != 1:
@@ -328,33 +349,102 @@ func _boden_glaetten(anteil: float) -> void:
 		return
 	var nx := int(round(box.size.x / zelle)) + 1
 	var nz := int(round(box.size.z / zelle)) + 1
+	if pos.size() != (nx - 1) * (nz - 1) * 6:
+		return
 	var summe := PackedFloat32Array()
 	summe.resize(nx * nz * 4)
+	var hoch := PackedFloat32Array()
+	hoch.resize(nx * nz)
+	# Jede alte Ecke zeigt auf ihren Rasterpunkt: Das ist zugleich die Indexliste des neuen Netzes.
 	var idx := PackedInt32Array()
 	idx.resize(pos.size())
 	for i in pos.size():
 		var p := pos[i]
-		var k := (clampi(int(round((p.z - box.position.z) / zelle)), 0, nz - 1) * nx \
-				+ clampi(int(round((p.x - box.position.x) / zelle)), 0, nx - 1)) * 4
-		idx[i] = k
+		var e := clampi(int(round((p.z - box.position.z) / zelle)), 0, nz - 1) * nx \
+				+ clampi(int(round((p.x - box.position.x) / zelle)), 0, nx - 1)
+		idx[i] = e
+		hoch[e] = p.y
 		var c := col[i]
+		var k := e * 4
 		summe[k] += c.r
 		summe[k + 1] += c.g
 		summe[k + 2] += c.b
 		summe[k + 3] += 1.0
-	var neu := PackedColorArray()
-	neu.resize(col.size())
-	var eigen := 1.0 - anteil
-	for i in col.size():
-		var k := idx[i]
-		var w := anteil / summe[k + 3]
-		var c := col[i]
-		neu[i] = Color(c.r * eigen + summe[k] * w, c.g * eigen + summe[k + 1] * w, c.b * eigen + summe[k + 2] * w)
-	arr[Mesh.ARRAY_COLOR] = neu
+	var ecken := PackedVector3Array()
+	ecken.resize(nx * nz)
+	var normalen := PackedVector3Array()
+	normalen.resize(nx * nz)
+	var farben := PackedColorArray()
+	farben.resize(nx * nz)
+	var bytes := PackedByteArray()
+	bytes.resize(nx * nz * 3)
+	for j in nz:
+		for i in nx:
+			var e := j * nx + i
+			var k := e * 4
+			var z := maxf(summe[k + 3], 1.0)
+			var c := Color(summe[k] / z, summe[k + 1] / z, summe[k + 2] / z)
+			farben[e] = c
+			bytes[e * 3] = clampi(int(c.r * 255.0 + 0.5), 0, 255)
+			bytes[e * 3 + 1] = clampi(int(c.g * 255.0 + 0.5), 0, 255)
+			bytes[e * 3 + 2] = clampi(int(c.b * 255.0 + 0.5), 0, 255)
+			ecken[e] = Vector3(box.position.x + i * zelle, hoch[e], box.position.z + j * zelle)
+			var i0 := maxi(i - 1, 0)
+			var i1 := mini(i + 1, nx - 1)
+			var j0 := maxi(j - 1, 0)
+			var j1 := mini(j + 1, nz - 1)
+			normalen[e] = Vector3((hoch[j * nx + i0] - hoch[j * nx + i1]) / (zelle * (i1 - i0)), 1.0,
+					(hoch[j0 * nx + i] - hoch[j1 * nx + i]) / (zelle * (j1 - j0))).normalized()
+	var neu := []
+	neu.resize(Mesh.ARRAY_MAX)
+	neu[Mesh.ARRAY_VERTEX] = ecken
+	neu[Mesh.ARRAY_NORMAL] = normalen
+	neu[Mesh.ARRAY_COLOR] = farben
+	neu[Mesh.ARRAY_INDEX] = idx
 	var am := ArrayMesh.new()
-	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, neu)
 	boden.mesh = am
 	_geglaettet = am.get_instance_id()
+	farbkarte = ImageTexture.create_from_image(Image.create_from_data(nx, nz, false, Image.FORMAT_RGB8, bytes))
+	_karte_ecken = Vector2(nx, nz)
+	_zelle = zelle
+
+
+## Die zwei Rauschtexturen des Bodens (kachelbar, mit Mipmaps). Das Korn wird auf den Mittelwert 0,5 geschoben:
+## In der Ferne, wo nur noch die kleinen Mipmaps zählen, ändert das Rauschen die Farbe des Bodens dann gar nicht.
+static func _rauschen_anlegen() -> void:
+	if _korn != null:
+		return
+	var n := FastNoiseLite.new()
+	n.seed = 7
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.frequency = 0.022
+	n.fractal_type = FastNoiseLite.FRACTAL_FBM
+	n.fractal_octaves = 5
+	n.fractal_gain = 0.55
+	var bild := n.get_seamless_image(RAUSCH_PX, RAUSCH_PX, false, false, 0.25)
+	var daten := bild.get_data()
+	var summe := 0
+	for i in daten.size():
+		summe += daten[i]
+	var schub := 128 - int(round(float(summe) / daten.size()))
+	if schub != 0:
+		for i in daten.size():
+			daten[i] = clampi(daten[i] + schub, 0, 255)
+		bild = Image.create_from_data(RAUSCH_PX, RAUSCH_PX, false, bild.get_format(), daten)
+	bild.generate_mipmaps()
+	_korn = ImageTexture.create_from_image(bild)
+	var z := FastNoiseLite.new()
+	z.seed = 11
+	z.noise_type = FastNoiseLite.TYPE_CELLULAR
+	z.frequency = 0.035
+	z.fractal_type = FastNoiseLite.FRACTAL_NONE
+	z.cellular_distance_function = FastNoiseLite.DISTANCE_EUCLIDEAN
+	z.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+	z.cellular_jitter = 1.0
+	var zb := z.get_seamless_image(RAUSCH_PX, RAUSCH_PX, false, false, 0.2)
+	zb.generate_mipmaps()
+	_zellen = ImageTexture.create_from_image(zb)
 
 
 ## Sieht nach, ob sich die Welt verändert hat (neue Gebäude, Bäume gefällt), und zeichnet dann die Kontaktschatten neu.
