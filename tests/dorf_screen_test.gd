@@ -1836,7 +1836,8 @@ func _stones_under_paths() -> void:
 	g.cmd(0, "raze", ["w", hit.c.x, hit.c.y])
 	w.sync()
 	eq(int(hit.e.cov[hit.k]), 0, "Weg weg: wieder da")
-	eq(w.RARE.fels.size(), 0, "im Felsland keine Zier-Findlinge (große Brocken sind abbaubar)")
+	for e in w.RARE.fels:
+		check(not (str(e[0]) in w.DECO_TALL), "im Felsland keine Zier-Findlinge, nur Flaches (große Brocken sind abbaubar): %s" % e[0])
 
 
 ## Zweck je Gebäude (Mattis 25.12.2026): Jedes baubare Gebäude hat einen Satz in dorf.json; das Bau-Panel zeigt ihn in
@@ -2863,6 +2864,30 @@ func _farm_animals() -> void:
 		check(not kinds.has("ferkel") and not kinds.has("spatz"), "unter Stufe high: nur die alten Hoftiere")
 	else:
 		check(kinds.has("ferkel") and kinds.has("spatz"), "am Dorfplatz Ferkel und Spatzen")
+	# Kern 6: jedes zahme Hoftier der Bibliothek lebt an einem Gebäude, auch Ziegenbock, Ochse und Pony.
+	var used := {}
+	for type in w.FARM_ANIMALS:
+		for e in w.FARM_ANIMALS[type]:
+			used[str(e[0])] = true
+	for a in ["hausziege", "ziegenbock", "zicklein", "ferkel", "ochse", "pony", "kueken", "spatz", "elster", "marienkaefer"]:
+		check(used.has(a), "%s lebt an einem Gebäude" % a)
+	for type in ["reiterstall", "bauernkate", "goepel"]:
+		check(w.FARM_ANIMALS.has(type), "%s hat Hoftiere" % type)
+	# Schilf am Teichrand statt Einzelhalmen: Büschel nahe am Wasser, nicht mitten im Teich.
+	var reeds := {}
+	w._pond_reeds(reeds)
+	var ponds: Array = g.patches.filter(func(pt): return str(pt.kind) == "teich")
+	if not ponds.is_empty():
+		var n := 0
+		for key in reeds:
+			check(str(key).begins_with("schilf|"), "am Teich nur Schilf (%s)" % key)
+			for e in reeds[key]:
+				n += 1
+				var near := 1e9
+				for pt in ponds:
+					near = minf(near, absf(Vector2(e.x, e.y).distance_to(Vector2(pt.x, pt.z)) - float(pt.r) * DGame.POND_WATER))
+				check(near < 1.5, "Schilf am Rand des Wassers (%.2f)" % near)
+		check(n >= ponds.size() * 8, "genug Schilf an %d Teichen (%d)" % [ponds.size(), n])
 
 
 ## Landschaften in der Welt: Bäume je Landschaft (Windflüchter auf Heide und Fels, Weide am Teich), Saum an den
