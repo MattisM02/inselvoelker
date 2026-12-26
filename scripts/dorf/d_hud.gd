@@ -513,7 +513,7 @@ func _alarm_ring() -> void:
 ## Liegt der Punkt auf einer Tafel der Oberfläche? (Dann gilt ein Klick nicht der Welt.)
 func covers(pos: Vector2) -> bool:
 	return map_rect().grow(5.0).has_point(pos) or hit(pos) >= 0 or finger_hit(pos) >= 0 or STOCK.has_point(pos) or FOLK.has_point(pos) or WEHR.has_point(pos) or WAPPEN.has_point(pos) or PAUSE.has_point(pos) or (pal_open and pal_panel().has_point(pos)) \
-		or (bm_open and bm_panel().has_point(pos)) or ((not selected().is_empty() or not units.is_empty()) and prof_panel().has_point(pos)) \
+		or (bm_open and bm_panel().has_point(pos)) or ((not selected().is_empty() or not units.is_empty() or not picked().is_empty()) and prof_panel().has_point(pos)) \
 		or (tr_open and tr_panel().has_point(pos)) or (won >= 0 and won_panel().has_point(pos)) or (alarm_on() and ALARM.has_point(pos))
 
 
@@ -596,7 +596,7 @@ func finger_shown(i: int) -> bool:
 		return false
 	match FINGER_CMDS[i]:
 		&"back":
-			return ghost != "" or bar_sel >= 0 or pal_open or tr_open or bm_open or not selected().is_empty() or not units.is_empty() or lasso
+			return ghost != "" or bar_sel >= 0 or pal_open or tr_open or bm_open or not selected().is_empty() or not picked().is_empty() or not units.is_empty() or lasso
 		&"rb":
 			return ghost != "" and ghost != "abriss"
 		&"x":
@@ -918,7 +918,7 @@ func prof_rect(k: int) -> Rect2:
 func prof_hit(pos: Vector2) -> int:
 	if not units.is_empty():
 		return PROF_CLOSE if prof_rect(PROF_CLOSE).has_point(pos) else -1
-	if selected().is_empty():
+	if selected().is_empty() and picked().is_empty():
 		return -1
 	for k in 4:
 		if prof_rect(k).has_point(pos):
@@ -942,7 +942,7 @@ func prof_act(k: int) -> String:
 		return "close" if k == PROF_CLOSE else ""
 	var b := selected()
 	if b.is_empty():
-		return ""
+		return _pick_act(k)
 	match k:
 		0:
 			if str(b.type) == "kaserne" and bool(b.done):
@@ -983,7 +983,212 @@ func prof_locked(k: int) -> bool:
 			return game.why_not(me, "raze", ["b", int(b.id)]) != ""
 		"close":
 			return false
+		"remove", "clear", "send_n", "recall_n":
+			return game.why_not(me, pick_cmd(prof_act(k))[0], pick_cmd(prof_act(k))[1]) != ""
 	return true
+
+
+# --- Auswahl-System (Kern 6): alles anwählbar, mit eigener Karte ---------------------------------------------
+## Angewählt, was kein eigenes Gebäude ist: {"k": "d"} Schmuck (id), {"k": "w"} Wegkachel (c), {"k": "p"} Beiwerk der
+## Landschaft (x, z, typ), {"k": "n"} Quelle (id = Nummer), {"k": "f"} Gebäude eines Nachbarn (id). Leer = nichts.
+var pick := {}
+## Namen der Quellen (Arten aus data/dorf.json „nodes“).
+const NODE_NAMES := {"tree": "Baum", "rock": "Fels", "clay": "Lehmgrube", "grain": "Kornfeld", "schaf": "Schaf"}
+
+
+## Die Auswahl, solange es sie noch gibt (sonst leer: abgerissen, geräumt, gefällt).
+func picked() -> Dictionary:
+	if pick.is_empty() or game == null:
+		return {}
+	match str(pick.get("k", "")):
+		"d":
+			return pick if not game.decor_by_id(int(pick.id)).is_empty() else {}
+		"w":
+			return pick if game.paths.has(pick.c) else {}
+		"p":
+			return pick if not game.is_cleared(float(pick.x), float(pick.z)) else {}
+		"n":
+			var t := int(pick.id)
+			return pick if t >= 0 and t < game.nodes.size() and int(game.nodes[t].left) > 0 else {}
+		"f":
+			var b := game.building(int(pick.id))
+			return pick if not b.is_empty() and int(b.p) != me else {}
+	return {}
+
+
+## Was die Knöpfe der Auswahl-Karte tun: Schmuck und Wege entfernen (Knopf 2), Beiwerk räumen (2), an Quellen
+## Bewohner schicken (1) oder abrufen (0). Nachbarn: nur ansehen.
+func _pick_act(k: int) -> String:
+	var pk := picked()
+	if pk.is_empty():
+		return ""
+	if k == PROF_CLOSE:
+		return "close"
+	match str(pk.k):
+		"d", "w":
+			return "remove" if k == 2 else ""
+		"p":
+			return "clear" if k == 2 else ""
+		"n":
+			return "send_n" if k == 1 else ("recall_n" if k == 0 else "")
+	return ""
+
+
+## Spielbefehl hinter einer Aktion der Auswahl-Karte: [Name, Angaben].
+func pick_cmd(act: String) -> Array:
+	var pk := picked()
+	if pk.is_empty():
+		return ["", []]
+	match act:
+		"remove":
+			if str(pk.k) == "d":
+				return ["raze", ["d", int(pk.id)]]
+			return ["raze", ["w", (pk.c as Vector2i).x, (pk.c as Vector2i).y]]
+		"clear":
+			return ["raze", ["p", float(pk.x), float(pk.z)]]
+		"send_n":
+			return ["send", ["n", int(pk.id)]]
+		"recall_n":
+			return ["recall", ["n", int(pk.id)]]
+	return ["", []]
+
+
+## Art des Teils der Auswahl (Schmuck, Weg, Beiwerk; sonst "").
+func pick_type(pk: Dictionary) -> String:
+	match str(pk.get("k", "")):
+		"d":
+			return str(game.decor_by_id(int(pk.id)).get("type", ""))
+		"w":
+			return str((game.paths.get(pk.c, {}) as Dictionary).get("art", ""))
+		"p":
+			return str(pk.typ)
+	return ""
+
+
+## Name auf der Auswahl-Karte.
+func pick_name(pk: Dictionary) -> String:
+	match str(pk.get("k", "")):
+		"d", "w", "p":
+			return tr(Dekor.name_von(pick_type(pk)))
+		"n":
+			return tr(str(NODE_NAMES.get(str(game.nodes[int(pk.id)].kind), "Quelle")))
+		"f":
+			var b := game.building(int(pk.id))
+			return tr(Gebaeude.name_von(str(b.type))) if Gebaeude.ARTEN.has(str(b.type)) else str(b.type)
+	return ""
+
+
+## Ein Satz zur Auswahl.
+func pick_info(pk: Dictionary) -> String:
+	match str(pk.get("k", "")):
+		"d":
+			if bool(game.decor_by_id(int(pk.id)).get("gift", false)):
+				return tr("Ein Geschenk zum Start. Entfernen gibt nichts zurück.")
+			return tr("Schmuck im Dorf. Entfernen gibt die Kosten zurück.")
+		"w":
+			return tr("Ein gelegter Weg. Entfernen gibt die Kosten zurück.")
+		"p":
+			return tr("Gehört zur Landschaft. Räumen nimmt es weg.")
+		"n":
+			return tr("Eine Quelle: Schicke Bewohner zum Abbauen.")
+		"f":
+			return tr("Gehört einem Nachbarn.")
+	return ""
+
+
+## Fordert das Bild eines Teils für die Auswahl-Karte an (einmal, im Hintergrund; ohne Fenster nie).
+func want_thumb(type: String) -> void:
+	var key := thumb_key(type, true)
+	if type == "" or _thumbs.has(key) or DisplayServer.get_name() == "headless":
+		return
+	for e in _thumb_todo:
+		if str(e.key) == key:
+			return
+	var idle := _thumb_todo.is_empty() and _thumb_vps.is_empty()
+	_thumb_todo.append({"type": type, "key": key, "house": false})
+	if idle:
+		_thumb_batch()
+
+
+## Auswahl-Karte für alles, was kein eigenes Gebäude ist: Bild, Name, ein Satz, Kernwerte, Knöpfe (wie die
+## Gebäudekarte an derselben festen Stelle).
+func _pick_panel() -> void:
+	var pk := picked()
+	if pk.is_empty():
+		return
+	var p := prof_panel()
+	_box("tafel", p)
+	var fb := UITheme.font_bold()
+	var id := str(game.players[me].people)
+	var light := Color(str(KtArt.PEOPLE_LIGHT.get(id, "#ecd08f")))
+	var pr := _portrait_frame()
+	var type := pick_type(pk)
+	var key := thumb_key(type, true)
+	var k := str(pk.k)
+	if type != "" and _thumbs.has(key):
+		_cv.draw_texture_rect(_thumbs[key], pr.grow(-6.0), false)
+	elif k == "n":
+		var r := Res.KEYS.find(str(game.cfg.nodes[game.nodes[int(pk.id)].kind].res))
+		if r >= 0:
+			ResCoin.draw_coin(_cv, pr.get_center(), 30.0, r, false, 0.0)
+	elif k == "f":
+		var owner := str(game.players[int(game.building(int(pk.id)).p)].people)
+		KtArt.draw(_cv, KtArt.shield(owner, 64.0), Rect2(pr.get_center() - Vector2(32, 32), Vector2(64, 64)))
+	else:
+		KtArt.draw(_cv, KtArt.shield(id, 64.0), Rect2(pr.get_center() - Vector2(32, 32), Vector2(64, 64)))
+	var tx := PROF_PORTRAIT.x + 26.0
+	_txt(fb, p.position + Vector2(tx, 36), pick_name(pk), 20, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_LEFT, p.size.x - tx - 60.0)
+	_lines(Rect2(p.position.x + tx, p.position.y + 56, p.size.x - tx - 12, 50), pick_info(pk), 13, UITheme.PARCHMENT)
+	var y := p.position.y + 128.0
+	var x := p.position.x + 16.0
+	match k:
+		"n":
+			var nd: Dictionary = game.nodes[int(pk.id)]
+			var r := Res.KEYS.find(str(game.cfg.nodes[nd.kind].res))
+			if r >= 0:
+				_cv.draw_texture_rect(Res.icon(r), Rect2(x, y - 11, 22, 22), false)
+				_txt(fb, Vector2(x + 28, y + 7), str(int(nd.left)), 17, UITheme.GOLD_LIGHT)
+				x += 70.0
+			var total := game.slots_at("n", int(pk.id))
+			var busy := game.workers_at("n", int(pk.id), me)
+			for j in total:
+				_person(Vector2(x + 8 + j * 20, y + 1), 20.0, light if j < busy else UITheme.GOLD_SHADE, j >= busy)
+		"f":
+			var owner := str(game.players[int(game.building(int(pk.id)).p)].people)
+			KtArt.draw(_cv, KtArt.shield(owner, 30.0), Rect2(Vector2(x, y - 15), Vector2(30, 30)))
+	# Knöpfe (feste Plätze wie in der Gebäudekarte; ohne Aufgabe bleibt ein Platz leer).
+	for kb in 4:
+		var act := prof_act(kb)
+		if act == "":
+			continue
+		var rect := prof_rect(kb)
+		var locked := prof_locked(kb)
+		var state := ""
+		if kb == prof_sel or kb == prof_hover:
+			state = "focus"
+		elif locked:
+			state = "disabled"
+		_box("neutral", rect, state)
+		var col := UITheme.ASH_TEXT if locked else UITheme.GOLD_LIGHT
+		var c := rect.get_center() + Vector2(0, -8 if kb != PROF_CLOSE else 0)
+		var alarm := _deny if kb == _deny_prof else 0.0
+		match act:
+			"remove":
+				_glyph("abriss", c, col)
+				var back: Array = [] if (k == "d" and bool(game.decor_by_id(int(pk.id)).get("gift", false))) else game.decor_cost(type)
+				_small_costs(rect, back, alarm)
+			"clear":
+				_glyph("abriss", c, col)
+			"send_n":
+				_person(c + Vector2(-6, 2), 26.0, col)
+				_line([c + Vector2(8, -4), c + Vector2(18, -4)], col, 2.4)
+				_line([c + Vector2(13, -9), c + Vector2(13, 1)], col, 2.4)
+			"recall_n":
+				_person(c + Vector2(-6, 2), 26.0, col)
+				_line([c + Vector2(8, -4), c + Vector2(18, -4)], col, 2.4)
+			"close":
+				_line([c + Vector2(-8, -8), c + Vector2(8, 8)], col, 2.6)
+				_line([c + Vector2(8, -8), c + Vector2(-8, 8)], col, 2.6)
 
 
 ## Befehlsangaben für die Ausbildung der gewählten Truppe ([] = Wächter).
@@ -1913,6 +2118,7 @@ func _profile() -> void:
 		return
 	var b := selected()
 	if b.is_empty():
+		_pick_panel()
 		return
 	var p := prof_panel()
 	_box("tafel", p)
@@ -2161,8 +2367,8 @@ func _hints() -> void:
 		_keys([[ok, tr("Wählen")], [back, tr("Zurück")]])
 	elif not units.is_empty():
 		_keys([[ok, tr("Befehlen")], [back, tr("Zurück")]])
-	elif not selected().is_empty():
-		_keys([[_key(&"up"), tr("Gebäude")], [back, tr("Zurück")], [_key(&"y"), tr("Bauen")]])
+	elif not selected().is_empty() or not picked().is_empty():
+		_keys([[_key(&"up"), tr("Gebäude") if not selected().is_empty() else tr("Auswahl")], [back, tr("Zurück")], [_key(&"y"), tr("Bauen")]])
 	elif not hover.is_empty():
 		_keys([[ok, tr("Schicken")], [_key(&"x"), tr("Abrufen")], [_key(&"y"), tr("Bauen")]])
 	else:

@@ -812,14 +812,15 @@ func _prop_free(at: Vector2, r: float) -> bool:
 
 ## Beiwerk unter einem Gebäude (oder seiner Baustelle) blendet aus.
 func _sync_props() -> void:
-	var key := game.buildings.size()
+	var key := game.buildings.size() + game.cleared.size() * 104729
 	for b in game.buildings:
 		key += int(b.id) * 7919
 	if key == _props_key:
 		return
 	_props_key = key
 	for p in props:
-		var free := true
+		# Geräumt (Auswahl-Karte „Räumen“): bleibt weg.
+		var free := not game.is_cleared((p.at as Vector2).x, (p.at as Vector2).y)
 		for b in game.buildings:
 			if (p.at as Vector2).distance_to(Vector2(b.x, b.z)) < float(game.btype(b).radius) + float(p.r) + 0.3:
 				free = false
@@ -2737,6 +2738,28 @@ func raze_at(at: Vector2, p: int) -> Dictionary:
 		if game.paths.has(c) and int(game.paths[c].p) == p:
 			var mid: Vector2 = game.path_mid(c)
 			best = {"k": "w", "c": c, "x": mid.x, "z": mid.y}
+	return best
+
+
+## Was an einer Stelle zum Anwählen liegt, das kein Ziel für Arbeiter ist (Auswahl-System): eigenes Schmuckteil
+## oder eigene Wegkachel (wie beim Abreißen), sonst sichtbares Beiwerk der Landschaft ({"k": "p", x, z, typ}).
+func pick_at(at: Vector2, p: int) -> Dictionary:
+	var own := raze_at(at, p)
+	if not own.is_empty():
+		return own
+	# Haus eines Nachbarn (erkundet): nur ansehen.
+	for b in game.buildings:
+		if int(b.p) != p and at.distance_to(Vector2(b.x, b.z)) < float(game.btype(b).radius) and game.explored(p, float(b.x), float(b.z)):
+			return {"k": "f", "id": int(b.id)}
+	var best := {}
+	var best_d := 1e9
+	for pr in props:
+		if not bool(pr.get("free", true)) or bool(pr.get("veiled", false)):
+			continue
+		var d := at.distance_to(pr.at) - float(pr.r) * 0.6
+		if d < 0.8 and d < best_d:
+			best_d = d
+			best = {"k": "p", "x": (pr.at as Vector2).x, "z": (pr.at as Vector2).y, "typ": str(pr.typ)}
 	return best
 
 

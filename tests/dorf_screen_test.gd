@@ -365,6 +365,7 @@ func _run() -> void:
 	await _ausbau_models()
 	await _quiet_hud()
 	await _trails_spread()
+	await _pick_cards()
 	await _plate_menu()
 	await _way_night()
 	await _farm_animals()
@@ -3178,6 +3179,97 @@ func _trails_spread() -> void:
 	check(not w._trail_pending and rounds > 2, "über mehrere Bilder fertig (%d)" % rounds)
 	eq(w.trail_lines, full, "am Ende dieselben Pfade wie sofort gerechnet")
 	check(w._trail_node != node0, "das Netz ist neu gebaut")
+
+
+## Auswahl-System (Kern 6): Schmuck, Beiwerk der Landschaft und Quellen haben eine eigene Karte an der Stelle der
+## Gebäudekarte. Schmuck entfernen (Kosten zurück), Beiwerk räumen (Spielstand), an Quellen schicken und abrufen.
+func _pick_cards() -> void:
+	await open(7, true)
+	var g: DGame = scr.game
+	var w = scr.world
+	var hud = scr.hud
+	g.players[0].res = [500, 500, 500, 500, 500]
+	var s: Vector2 = g.players[0].start
+	# Schmuck: Laterne setzen, anwählen, entfernen.
+	var at := Vector2(INF, INF)
+	for ring in range(6, 16):
+		for k in 12:
+			var c := s + Vector2.from_angle(TAU * k / 12.0) * ring
+			if at.x == INF and g.why_not_decor(0, "laterne", c.x, c.y, 0) == "":
+				at = c
+	check(g.cmd(0, "decor", ["laterne", at.x, at.y, 0]), "Laterne gesetzt")
+	w.sync()
+	var pk: Dictionary = w.pick_at(at, 0)
+	eq(str(pk.get("k", "")), "d", "Klick auf die Laterne findet Schmuck")
+	scr._pick_at = at
+	scr._on_pressed(InputRouter.KEYBOARD, &"d_pick")
+	eq(hud.picked(), pk, "die Laterne ist gewählt")
+	check(scr._open_panel() and hud.covers(hud.prof_panel().get_center()), "ihre Karte steht und deckt den Boden darunter")
+	eq(hud.pick_name(pk), tr("Laterne"), "Name auf der Karte")
+	eq(hud.prof_act(2), "remove", "Knopf: Entfernen")
+	eq(hud.prof_act(0), "", "Schmuck hat sonst keine Aufgabe")
+	await frames(2)
+	var res0: Array = (g.players[0].res as Array).duplicate()
+	scr._choose_prof(2)
+	check(g.decor_by_id(int(pk.id)).is_empty(), "Laterne entfernt")
+	var back := 0
+	for r in 5:
+		back += int(g.players[0].res[r]) - int(res0[r])
+	check(back > 0, "Kosten zurück (%d)" % back)
+	check(hud.picked().is_empty(), "Karte zu")
+	# Klick ins Leere schließt die Karte.
+	check(g.cmd(0, "decor", ["laterne", at.x, at.y, 0]), "Laterne neu")
+	w.sync()
+	scr._pick(w.pick_at(at, 0))
+	check(not hud.picked().is_empty(), "wieder gewählt")
+	scr._on_pressed(InputRouter.KEYBOARD, &"d_unsel")
+	check(hud.picked().is_empty(), "Klick ins Leere schließt die Karte")
+	# Beiwerk der Landschaft räumen.
+	var prop: Dictionary = {}
+	for pr in w.props:
+		if bool(pr.get("free", true)) and prop.is_empty():
+			prop = pr
+	check(not prop.is_empty(), "es gibt Beiwerk")
+	if not prop.is_empty():
+		var pa: Vector2 = prop.at
+		g._reveal(0, pa, 10.0)
+		w.update(0.0, 0.016, false)
+		await frames(3)
+		var pp: Dictionary = w.pick_at(pa, 0)
+		eq(str(pp.get("k", "")), "p", "Klick auf Beiwerk findet es")
+		scr._pick(pp)
+		eq(hud.prof_act(2), "clear", "Knopf: Räumen")
+		check(hud.pick_name(pp) != "", "Beiwerk hat einen Namen")
+		await frames(2)
+		scr._choose_prof(2)
+		check(g.is_cleared(pa.x, pa.y), "geräumt (im Spielstand)")
+		check(not (prop.node as MeshInstance3D).visible, "das Beiwerk ist weg")
+		check(w.pick_at(pa, 0).get("k", "") != "p", "Geräumtes ist nicht mehr anwählbar")
+	# Quelle: Karte mit Rest und Arbeitsplätzen, Schicken und Abrufen.
+	var t := -1
+	for i in g.nodes.size():
+		if t < 0 and int(g.nodes[i].left) > 0 and Vector2(g.nodes[i].x, g.nodes[i].z).distance_to(s) < 30.0 and g.explored(0, float(g.nodes[i].x), float(g.nodes[i].z)):
+			t = i
+	check(t >= 0, "Quelle in der Nähe")
+	if t >= 0:
+		scr._pick_target({"tk": "n", "t": t})
+		eq(str(hud.picked().get("k", "")), "n", "Quelle gewählt")
+		eq(hud.prof_act(1), "send_n", "Knopf: Schicken")
+		eq(hud.prof_act(0), "recall_n", "Knopf: Abrufen")
+		await frames(2)
+		var busy0 := g.islanders.filter(func(i): return str(i.tk) == "n" and int(i.t) == t).size()
+		scr._choose_prof(1)
+		var busy1 := g.islanders.filter(func(i): return str(i.tk) == "n" and int(i.t) == t).size()
+		eq(busy1, busy0 + 1, "ein Bewohner geht hin")
+		scr._choose_prof(0)
+		var busy2 := g.islanders.filter(func(i): return str(i.tk) == "n" and int(i.t) == t).size()
+		eq(busy2, busy0, "abgerufen")
+		check(not hud.picked().is_empty(), "die Karte bleibt nach Schicken und Abrufen")
+	# Ein eigenes Gebäude wählen ersetzt die Auswahl.
+	var hall: Dictionary = g.buildings.filter(func(b): return int(b.p) == 0 and str(b.type) == "dorfplatz")[0]
+	scr._select(int(hall.id))
+	check(hud.picked().is_empty() and hud.sel == int(hall.id), "Gebäude statt Auswahl")
+	scr._deselect()
 
 
 func _ausbau_models() -> void:
