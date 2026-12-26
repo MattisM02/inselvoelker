@@ -346,6 +346,8 @@ func _baum(st: SurfaceTool, fuss: Vector3, gr: float, rng: RandomNumberGenerator
 
 func _besetze() -> void:
 	leben.raeume()
+	# Die Vorschau zeigt jede Art: volle Besetzung, unabhängig von der Dichte im Spiel.
+	leben.dichte = 1.0
 	for o in ORTE:
 		leben.besiedle(str(o[0]), o[2], RADIUS)
 	if _laeufer == 0:
@@ -471,6 +473,8 @@ func _fotos() -> void:
 
 func _besetze_neu() -> void:
 	leben.raeume()
+	# Die Vorschau zeigt jede Art: volle Besetzung, unabhängig von der Dichte im Spiel.
+	leben.dichte = 1.0
 	for o in ORTE:
 		leben.besiedle(str(o[0]), o[2], RADIUS)
 

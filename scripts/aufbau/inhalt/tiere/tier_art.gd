@@ -17,6 +17,15 @@ const Insekt = preload("res://scripts/aufbau/inhalt/tiere/tier_insekt.gd")
 ## tempo(), schritt(), hoehe(), laenge().
 const MODULE: Array = [Vier, Klein, Vogel, Insekt]
 
+## Gesamtdichte der frei lebenden Tiere: der eine Wert zum Nachstellen. 1.0 = jede Art an jedem Fleck (wie bis
+## 26.12.2026), 0.25 = jede Art nur noch an jedem vierten Fleck, also ein Viertel so viele Tiere.
+## Kommt eine Art vor, dann in ihrer üblichen Zahl: ein Rudel bleibt ein Rudel, ein Schwarm ein Schwarm.
+## Ganz leer bleibt kein Fleck: Würfelt er niemanden, lebt dort eine der gewöhnlichen Arten.
+## Gewürfelt wird aus dem Keim des Lebens, also auf jedem Gerät gleich. TierLeben.dichte übernimmt den Wert.
+const DICHTE := 0.25
+## Lebensräume mit zahmen Tieren: immer voll besetzt, die Dichte gilt dort nicht.
+const DICHTE_VOLL: Array = ["hof"]
+
 ## Übliche Besetzung je Lebensraum: [Art, Anzahl, als Rudel (ein gemeinsamer Fleck, fliehen zusammen)].
 ## Ein vierter Wert macht eine Art selten: Anteil der Flecken (0..1), an denen sie überhaupt vorkommt.
 ## Das Spiel besiedelt wald, fels, wiese, korn, heide und teich aus dieser Liste; hof und bergwald sind frei.

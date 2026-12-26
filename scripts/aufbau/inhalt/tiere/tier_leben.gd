@@ -32,6 +32,9 @@ var begehbar := Callable()
 var wasser := Callable()
 ## Orte, vor denen das Wild scheut (Insulaner, Wächter, Baustellen): Array aus Vector3.
 var stoerer: Array = []
+## Gesamtdichte des Wilds bei besiedle(): Anteil der Flecken (0..1), an denen eine Art vorkommt. 1 = alle.
+## Vorgabe ist der zentrale Wert Art.DICHTE; Hoftiere (Art.DICHTE_VOLL) und gezielt gesetzte Tiere bleiben.
+var dichte: float = Art.DICHTE
 ## Weniger Bewegung (Option im Spiel): kein Wandern von selbst, Fliehen bleibt.
 var ruhig := false
 ## Startwert für alle Zufallsvarianten: gleiche Zahl, gleiches Leben.
@@ -105,24 +108,41 @@ func rudel(art: String, mitte: Vector3, radius: float, anzahl: int) -> Array:
 
 
 ## Übliche Besetzung eines Lebensraums ("wald", "fels", "wiese", "korn", "heide", "hof", "teich").
-## menge: Faktor auf die Anzahl (0,5 = halb so viele, mindestens eins je Art).
+## menge: Faktor auf die Anzahl (0,5 = halb so viele, mindestens eins je Art, die vorkommt).
+## Wie viele Arten überhaupt vorkommen, bestimmt dichte (Vorgabe Art.DICHTE); ganz leer bleibt kein Fleck.
 func besiedle(lebensraum: String, mitte: Vector3, radius: float, menge := 1.0) -> Array:
 	var liste: Array = []
+	var d := 1.0 if lebensraum in Art.DICHTE_VOLL else clampf(dichte, 0.0, 1.0)
+	var gewoehnlich: Array = []
 	for e in Art.LEBENSRAUM.get(lebensraum, []):
 		if not Art.gibt(str(e[0])):
 			continue
-		# Seltene Arten (vierter Wert = Anteil der Flecken, an denen sie vorkommen): aus dem Keim gewürfelt.
-		if e.size() > 3 and _rng.randf() >= float(e[3]):
+		if e.size() <= 3:
+			gewoehnlich.append(e)
+		# Anteil der Flecken, an denen die Art vorkommt: Gesamtdichte mal (bei seltenen Arten) ihr vierter Wert.
+		# Aus dem Keim gewürfelt, also auf jedem Gerät gleich.
+		var anteil := d * (float(e[3]) if e.size() > 3 else 1.0)
+		if anteil < 1.0 and _rng.randf() >= anteil:
 			continue
-		var n := maxi(1, roundi(float(e[1]) * menge))
-		if Art.werte(str(e[0])).get("falter", false):
-			# Insekten als kleiner, dichter Schwarm, sonst sieht man sie nicht.
-			liste.append_array(schwarm(str(e[0]), _platz(mitte, radius * 0.6), minf(radius * 0.2, 2.5), n))
-		elif e[2]:
-			liste.append_array(rudel(str(e[0]), _platz(mitte, radius * 0.6), radius * 0.45, n))
-		else:
-			for i in n:
-				liste.append(tier(str(e[0]), _freier_platz(mitte, radius * 0.85, Art.laenge(str(e[0]))), radius * 0.4))
+		liste.append_array(_setze_art(e, mitte, radius, menge))
+	# Hat der Würfel den Fleck ganz leer gelassen, lebt dort eine der gewöhnlichen Arten.
+	if liste.is_empty() and d > 0.0 and not gewoehnlich.is_empty():
+		liste.append_array(_setze_art(gewoehnlich[_rng.randi() % gewoehnlich.size()], mitte, radius, menge))
+	return liste
+
+
+## Ein Eintrag aus Art.LEBENSRAUM: [Art, Anzahl, als Rudel].
+func _setze_art(e: Array, mitte: Vector3, radius: float, menge: float) -> Array:
+	var liste: Array = []
+	var n := maxi(1, roundi(float(e[1]) * menge))
+	if Art.werte(str(e[0])).get("falter", false):
+		# Insekten als kleiner, dichter Schwarm, sonst sieht man sie nicht.
+		liste.append_array(schwarm(str(e[0]), _platz(mitte, radius * 0.6), minf(radius * 0.2, 2.5), n))
+	elif e[2]:
+		liste.append_array(rudel(str(e[0]), _platz(mitte, radius * 0.6), radius * 0.45, n))
+	else:
+		for i in n:
+			liste.append(tier(str(e[0]), _freier_platz(mitte, radius * 0.85, Art.laenge(str(e[0]))), radius * 0.4))
 	return liste
 
 

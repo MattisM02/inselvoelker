@@ -43,6 +43,7 @@ func _lauf() -> void:
 		_test_netz(art)
 	_test_fuesse()
 	_test_leben()
+	_test_dichte()
 	_test_rudel_und_raeuber()
 	_test_luft()
 	await _test_demo()
@@ -173,9 +174,67 @@ func _gezeichnet(leben: TierLeben) -> int:
 	return n
 
 
+## Arten, die besiedle() mit diesem Keim und dieser Dichte setzt: 12 Flecken je Lebensraum des Spiels.
+func _besetzung(keim: int, dichte: float, raeume: Array) -> Array:
+	var leben := TierLeben.new()
+	leben.keim = keim
+	if dichte >= 0.0:
+		leben.dichte = dichte
+	var arten: Array = []
+	for raum in raeume:
+		for i in 12:
+			for id in leben.besiedle(raum, Vector3(i * 40.0, 0, 0), 12.0, 0.7):
+				arten.append(leben.art_von(id))
+	leben.free()
+	return arten
+
+
+## Die Gesamtdichte (Art.DICHTE): weniger Wild bei gleichem Keim, gleiche Verteilung auf jedem Gerät, Hof bleibt voll.
+func _test_dichte() -> void:
+	var wild: Array = ["wald", "fels", "wiese", "korn", "heide", "teich"]  # i18n: aus
+	_ok(Art.DICHTE > 0.0 and Art.DICHTE <= 0.4, "Art.DICHTE = %s: Wild soll viel seltener sein (höchstens 0,4)" % Art.DICHTE)  # i18n: aus
+	var voll := _besetzung(7, 1.0, wild)
+	var duenn := _besetzung(7, -1.0, wild)
+	_ok(duenn.size() > 0, "mit Art.DICHTE lebt gar kein Wild mehr")  # i18n: aus
+	var teil := float(duenn.size()) / float(voll.size())
+	_ok(absf(teil - Art.DICHTE) < 0.1, "Dichte %s setzt %d von %d Tieren (%.2f)" % [Art.DICHTE, duenn.size(), voll.size(), teil])  # i18n: aus
+	# Monoton: halbe Dichte, deutlich weniger; Dichte 0, kein Wild.
+	var halb := _besetzung(7, 0.5, wild)
+	_ok(duenn.size() < halb.size() and halb.size() < voll.size(), "Dichte wirkt nicht: %d / %d / %d" % [duenn.size(), halb.size(), voll.size()])  # i18n: aus
+	_ok(_besetzung(7, 0.0, wild).is_empty(), "Dichte 0 setzt noch Wild")  # i18n: aus
+	# Gleicher Keim, gleiche Tiere in gleicher Folge (Online: jedes Gerät würfelt dasselbe); anderer Keim, andere.
+	_ok(duenn == _besetzung(7, -1.0, wild), "gleicher Keim, andere Tiere")  # i18n: aus
+	_ok(duenn != _besetzung(8, -1.0, wild), "anderer Keim, dieselben Tiere")  # i18n: aus
+	# Wer vorkommt, kommt in seiner üblichen Zahl: Ein Rudel bleibt ein Rudel.
+	var leben := TierLeben.new()
+	leben.keim = 3
+	var rehe := 0
+	var flecken := 0
+	for i in 60:
+		var n := 0
+		for id in leben.besiedle("wald", Vector3(i * 40.0, 0, 0), 12.0):  # i18n: aus
+			if leben.art_von(id) == "reh":  # i18n: aus
+				n += 1
+		_ok(n == 0 or n == 3, "Rehe als Rudel zu dritt oder gar nicht, hier %d" % n)  # i18n: aus
+		rehe += n
+		flecken += 1 if n > 0 else 0
+	_ok(flecken > 0 and flecken < 30, "Rehe an %d von 60 Waldflecken" % flecken)  # i18n: aus
+	# Hoftiere sind ausgenommen: Der Hof ist bei jeder Dichte voll besetzt.
+	leben.raeume()
+	leben.dichte = 0.0
+	var hof: Array = leben.besiedle("hof", Vector3.ZERO, 12.0)  # i18n: aus
+	var soll := 0
+	for e in Art.LEBENSRAUM.hof:
+		soll += int(e[1])
+	_ok(hof.size() == soll, "Hof: %d von %d Tieren" % [hof.size(), soll])  # i18n: aus
+	leben.free()
+
+
 func _test_leben() -> void:
 	var leben := TierLeben.new()
 	leben.keim = 7
+	# Volle Besetzung: Hier soll jede Art einmal leben, unabhängig von der Dichte im Spiel.
+	leben.dichte = 1.0
 	leben.boden = func(_x: float, _z: float) -> float: return 0.5
 	root.add_child(leben)
 	var schreck: Array = []
