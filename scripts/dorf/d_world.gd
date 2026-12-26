@@ -11,8 +11,25 @@ const Gebaeude = preload("res://scripts/aufbau/inhalt/gebaeude/gebaeude.gd")
 const BiProps = preload("res://scripts/aufbau/inhalt/biome/bi_props.gd")
 const BiMesh = preload("res://scripts/aufbau/inhalt/biome/bi_mesh.gd")
 const BiFarben = preload("res://scripts/aufbau/inhalt/biome/bi_farben.gd")
-## Baumarten im Wald (Variante der Bibliothek): viel Tanne, dazu Laubbaum, Birke, junge Tanne.
+const BiSaum = preload("res://scripts/aufbau/inhalt/biome/bi_saum.gd")
+## Baumarten je Landschaft (Variante der Bibliothek, LIESMICH der Biome): Im Wald viel Tanne mit Laubbaum, Kiefer,
+## Eiche, Fichte, Ahorn, Zwiesel-Buche; auf Wiese und Korn lichte Laubbäume und Pappeln; auf Heide und Fels krumme
+## Windflüchter und Kiefern; am Teich die Weide. Die Wahl hängt nur am Ort und an der Variante der Quelle, ist also
+## auf allen Geräten gleich.
 const TREE_MIX: Array = [0, 0, 0, 1, 0, 2, 1, 3]
+const TREES_BY_BIOME := {
+	"wald": [0, 0, 1, 0, 4, 5, 1, 6, 0, 2, 7, 11, 3, 0],
+	"wiese": [1, 5, 8, 7, 11, 2],
+	"korn": [8, 5, 1, 8],
+	"lehm": [1, 8, 5],
+	"heide": [10, 4, 3, 10, 2],
+	"fels": [10, 4, 10, 3],
+}
+## Weide: Baum höchstens so weit (m) vom Wasser eines Teichs.
+const WILLOW_POND := 6.0
+## Stufe „low“ (Web, iPad mit wenig Kraft): weniger verschiedene Baum-Meshes (je Variante drei MultiMeshes für voll,
+## halb und leer). Andere Arten fallen auf die nächste dieser Formen.
+const TREES_LOW := {4: 0, 6: 0, 7: 1, 8: 1, 9: 1, 11: 5}
 const KtArt = preload("res://scripts/ui/kt_art.gd")
 const Res = preload("res://scripts/core/res.gd")
 
@@ -48,6 +65,7 @@ const BIRD_SCALE := {"milan": 1.7, "kraehe": 0.95, "schwalbe": 0.7}
 const Wetter = preload("res://scripts/aufbau/inhalt/wetter/wetter.gd")
 const Look = preload("res://scripts/dorf/look.gd")
 var look: Node
+var _tree_low: bool = Look._selbst() != "high"
 ## Vorräte am Dorfplatz und Trampelpfade kommen aus der Dekor-Bibliothek (scripts/aufbau/inhalt/dekor).
 const Dekor = preload("res://scripts/aufbau/inhalt/dekor/dekor.gd")
 ## Reihenfolge wie Res (Holz, Lehm, Wolle, Getreide, Erz).
@@ -415,7 +433,17 @@ func _node_xf(nd: Dictionary, scale := 1.0) -> Transform3D:
 func node_variant(nd: Dictionary) -> int:
 	var v := int(nd["var"])
 	if str(nd.kind) == "tree":
-		return int(TREE_MIX[v % TREE_MIX.size()])
+		var x := float(nd.x)
+		var z := float(nd.z)
+		var t: int
+		if game.in_pond(x, z, WILLOW_POND) and v % 2 == 0:
+			t = 9
+		else:
+			var mix: Array = TREES_BY_BIOME.get(game.biome_at(x, z), TREE_MIX)
+			t = int(mix[v % mix.size()])
+		if _tree_low:
+			t = int(TREES_LOW.get(t, t))
+		return t
 	return v % BiProps.varianten(str(nd.kind))
 
 
@@ -606,20 +634,99 @@ func _build_deco() -> void:
 		var key := "%s|%d" % [kind, rng.randi() % BiProps.varianten(kind)]
 		if not lists.has(key):
 			lists[key] = []
-		lists[key].append(at)
+		lists[key].append(Vector3(at.x, at.y, 0.0))
+	_seam_spots(lists)
+	_rare_spots(lists)
+	# Ein MultiMesh je Art und Variante, für Bodendecker, Saum und seltenes Beiwerk zusammen. Bodendecker werfen keinen
+	# Schatten; Höheres (Jungbaum, Totholz, Stumpf, Findling) schon.
 	for key in lists:
 		var parts: PackedStringArray = str(key).split("|")
 		var spots: Array = lists[key]
+		var tall := parts[0] in DECO_TALL
 		var mm := _mm(BiProps.mesh(parts[0], BiProps.VOLL, int(parts[1])), spots.size(), false, false, BiMesh.material())
 		mm.visible_instance_count = spots.size()
-		(mm.get_meta("node") as MultiMeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not tall:
+			(mm.get_meta("node") as MultiMeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for k in spots.size():
-			var at: Vector2 = spots[k]
-			var sc := 0.8 + rng.randf() * 0.5
+			var e: Vector3 = spots[k]
+			var at := Vector2(e.x, e.y)
+			var sc := e.z if e.z > 0.0 else 0.8 + rng.randf() * 0.5
 			_put(mm, k, Transform3D(Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)).scaled(Vector3(sc, sc, sc)),
-				Vector3(at.x, ground(at.x, at.y) - 0.03, at.y)))
-	_build_rare_deco()
+				Vector3(at.x, ground(at.x, at.y) - (0.05 if tall else 0.03), at.y)))
+	_biome_cells = PackedByteArray()
 	_build_biome_props()
+
+
+## Saum zwischen zwei Landschaften (BiSaum, Mattis 26.12.2026: harte Kanten auflösen): Nahe der Grenze greifen die
+## Bodendecker beider Seiten ineinander, Farn läuft aus dem Wald in die Wiese, Geröll vom Fels ins Gras, am Korn steht
+## der Feldrain. Die Teile kommen in dieselben MultiMeshes wie der übrige Bewuchs (keine zusätzlichen Zeichenaufrufe
+## je Grenze). SEAM_W: halbe Breite des Saums (m), SEAM_TRIES: Versuche je m² Spielfeld (Stufe low: die Hälfte).
+const SEAM_W := 3.0
+const SEAM_TRIES := 0.3
+
+
+func _seam_spots(lists: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = game.seed_value + 331
+	var tries := int(PI * game.play_r * game.play_r * SEAM_TRIES * (0.5 if _tree_low else 1.0))
+	for k in tries:
+		var at := Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * game.play_r
+		if game.in_pond(at.x, at.y, 0.3) or game.in_camp(at.x, at.y, 0.5) or _near_any_start(at, 5.5):
+			continue
+		var a := _biome_fast(at)
+		var b := ""
+		var dir := Vector2.ZERO
+		for j in 8:
+			var o := Vector2.from_angle(TAU * j / 8.0)
+			var other := _biome_fast(at + o * SEAM_W)
+			if other != a:
+				b = other
+				dir = o
+				break
+		if b == "":
+			continue
+		# Abstand zur Grenze entlang dieser Richtung, in Vierteln der Saumbreite.
+		var d := SEAM_W
+		for step in range(1, 4):
+			var q := at + dir * SEAM_W * step / 4.0
+			if _biome_fast(q) != a:
+				d = SEAM_W * step / 4.0
+				break
+		var w := BiSaum.wahl(a, b, -d / SEAM_W, rng)
+		if w.is_empty() or BiProps.varianten(str(w[0])) <= 0:
+			continue
+		var key := "%s|%d" % [str(w[0]), posmod(int(w[1]), BiProps.varianten(str(w[0])))]
+		if not lists.has(key):
+			lists[key] = []
+		lists[key].append(Vector3(at.x, at.y, maxf(float(w[2]), 0.05)))
+
+
+## Landschaft aus einem Raster (BIOME_CELL m), einmal beim Aufbau gefüllt: Saum und Beiwerk fragen zehntausendfach,
+## game.biome_at rechnet jedes Mal alle Flächen mit Rauschen durch. Nur für die Ansicht beim Aufbau.
+const BIOME_CELL := 2.0
+const BIOME_NAMES := ["wald", "wiese", "fels", "lehm", "korn", "heide"]
+var _biome_cells := PackedByteArray()
+var _biome_n := 0
+
+
+func _biome_fast(at: Vector2) -> String:
+	if _biome_cells.is_empty():
+		_biome_n = int(ceil(game.play_r * 2.0 / BIOME_CELL)) + 1
+		_biome_cells.resize(_biome_n * _biome_n)
+		for i in _biome_n:
+			for j in _biome_n:
+				var q := Vector2(-game.play_r + (i + 0.5) * BIOME_CELL, -game.play_r + (j + 0.5) * BIOME_CELL)
+				_biome_cells[i * _biome_n + j] = maxi(0, BIOME_NAMES.find(game.biome_at(q.x, q.y)))
+	var i := clampi(int((at.x + game.play_r) / BIOME_CELL), 0, _biome_n - 1)
+	var j := clampi(int((at.y + game.play_r) / BIOME_CELL), 0, _biome_n - 1)
+	return str(BIOME_NAMES[_biome_cells[i * _biome_n + j]])
+
+
+func _near_any_start(at: Vector2, r: float) -> bool:
+	for pl in game.players:
+		if at.distance_to(pl.start) < r:
+			return true
+	return false
 
 
 ## Beiwerk je Landschaft aus der Dekor-Bibliothek (Dekor.fuer_biom; nur Ansicht, fester Zufall aus dem Startwert):
@@ -694,54 +801,46 @@ func _sync_props() -> void:
 ## Seltene Fundstücke je Landschaft (nur Ansicht), mit eigenem Zufall, damit der übrige Bewuchs bleibt, wie er ist:
 ## Pilze, Totholz und junge Bäume im Wald, Findlinge im Felsland und auf der Heide, mal ein Pilz auf der Wiese.
 const RARE := {
-	"wald": [["pilz", 0.05], ["totholz", 0.025], ["jungbaum", 0.04]],
+	"wald": [["pilz", 0.05], ["totholz", 0.025], ["jungbaum", 0.04], ["moos", 0.03], ["stumpf", 0.012], ["wurzel", 0.006]],
 	# Im Felsland sind die großen Brocken immer abbaubare Steine (Quellen); Zier-Findlinge nur auf der Heide.
 	"fels": [],
-	"heide": [["findling", 0.008]],
-	"wiese": [["pilz", 0.012]],
-	"lehm": [["totholz", 0.002]],
+	"heide": [["findling", 0.008], ["busch", 0.01]],
+	"wiese": [["pilz", 0.012], ["blumeninsel", 0.004]],
+	"lehm": [["totholz", 0.002], ["scholle", 0.012]],
+	"korn": [["rain", 0.002]],
 }
 
 
-func _build_rare_deco() -> void:
+## Beiwerk, das Schatten wirft und etwas tiefer sitzt (sonst sind es flache Bodendecker).
+const DECO_TALL := ["jungbaum", "totholz", "stumpf", "findling", "wurzel"]
+
+
+func _rare_spots(lists: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = game.seed_value + 313
-	var lists := {}
 	for k in int(9000.0 * pow(game.play_r / 75.0, 2.0)):
 		var at := Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * game.play_r
 		var roll := rng.randf()
 		var pick := ""
-		for e in RARE.get(game.biome_at(at.x, at.y), []):
+		for e in RARE.get(_biome_fast(at), []):
 			roll -= float(e[1])
 			if roll < 0.0:
 				pick = str(e[0])
 				break
 		if pick == "" or game.in_pond(at.x, at.y, 0.8) or game.in_camp(at.x, at.y, 1.0):
 			continue
-		var blocked := false
-		for pl in game.players:
-			if at.distance_to(pl.start) < 9.0:
-				blocked = true
-		for nd in game.nodes:
-			if at.distance_to(Vector2(nd.x, nd.z)) < 1.6:
-				blocked = true
-				break
+		var blocked := _near_any_start(at, 9.0)
+		if not blocked:
+			for nd in game.nodes:
+				if at.distance_to(Vector2(nd.x, nd.z)) < 1.6:
+					blocked = true
+					break
 		if blocked:
 			continue
 		var key := "%s|%d" % [pick, rng.randi() % BiProps.varianten(pick)]
 		if not lists.has(key):
 			lists[key] = []
-		lists[key].append(at)
-	for key in lists:
-		var parts: PackedStringArray = str(key).split("|")
-		var spots: Array = lists[key]
-		var mm := _mm(BiProps.mesh(parts[0], BiProps.VOLL, int(parts[1])), spots.size(), false, false, BiMesh.material())
-		mm.visible_instance_count = spots.size()
-		for k in spots.size():
-			var at: Vector2 = spots[k]
-			var sc := 0.85 + rng.randf() * 0.35
-			_put(mm, k, Transform3D(Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)).scaled(Vector3(sc, sc, sc)),
-				Vector3(at.x, ground(at.x, at.y) - 0.05, at.y)))
+		lists[key].append(Vector3(at.x, at.y, 0.85 + rng.randf() * 0.35))
 
 
 # --- Insulaner --------------------------------------------------------------------

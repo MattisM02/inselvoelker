@@ -355,6 +355,7 @@ func _run() -> void:
 	await _tap_feel()
 	await _hall_menu()
 	await _way_night()
+	await _biome_mix()
 	await _pause_button()
 	await _building_info()
 	await _presence_card()
@@ -2680,3 +2681,54 @@ func _hall_menu() -> void:
 	hall.lvl = 1
 
 
+## Landschaften in der Welt: Bäume je Landschaft (Windflüchter auf Heide und Fels, Weide am Teich), Saum an den
+## Grenzen, reicheres Beiwerk; alles in wenigen MultiMeshes (eines je Art und Variante).
+func _biome_mix() -> void:
+	await open(7)
+	var g: DGame = scr.game
+	var w = scr.world
+	var BiProps = load("res://scripts/aufbau/inhalt/biome/bi_props.gd")
+	var by := {}
+	for nd in g.nodes:
+		if str(nd.kind) != "tree":
+			continue
+		var b := g.biome_at(float(nd.x), float(nd.z))
+		var t: int = w.node_variant(nd)
+		check(t >= 0 and t < BiProps.varianten("tree"), "Baumart aus der Bibliothek (%d)" % t)
+		if not by.has(b):
+			by[b] = {}
+		by[b][t] = true
+		if not g.in_pond(float(nd.x), float(nd.z), w.WILLOW_POND):
+			var mix: Array = w.TREES_BY_BIOME.get(b, w.TREE_MIX)
+			var allowed := mix.map(func(v): return int(w.TREES_LOW.get(v, v)) if w._tree_low else v)
+			check(t in allowed, "%s: Baumart %d passt zur Landschaft" % [b, t])
+	check((by.get("wald", {}) as Dictionary).size() >= 4, "im Wald mehrere Baumarten (%d)" % (by.get("wald", {}) as Dictionary).size())
+	# Saum: nur nahe einer Grenze, mehrere Arten, kein Teil auf dem Wasser.
+	var seam := {}
+	w._biome_cells = PackedByteArray()
+	w._seam_spots(seam)
+	var parts := 0
+	for key in seam:
+		for e in seam[key]:
+			parts += 1
+			var at := Vector2(e.x, e.y)
+			check(not g.in_pond(at.x, at.y), "Saum nicht im Teich")
+			var a := g.biome_at(at.x, at.y)
+			var near := false
+			for j in 8:
+				var o: Vector2 = Vector2.from_angle(TAU * j / 8.0) * (float(w.SEAM_W) + float(w.BIOME_CELL) * 1.5)
+				near = near or g.biome_at(at.x + o.x, at.y + o.y) != a
+			check(near, "Saum liegt an einer Grenze (%s)" % str(at))
+			if parts > 400:
+				break
+		if parts > 400:
+			break
+	check(parts > 200 and seam.size() >= 10, "Saum mit vielen Teilen und Arten (%d, %d)" % [parts, seam.size()])
+	for b in w.RARE:
+		for e in w.RARE[b]:
+			check(BiProps.varianten(str(e[0])) > 0, "Beiwerk %s gibt es in der Bibliothek" % e[0])
+	var mms := 0
+	for c in w.get_children():
+		if c is MultiMeshInstance3D:
+			mms += 1
+	check(mms <= 170, "höchstens 170 MultiMeshes in der Welt (%d)" % mms)
