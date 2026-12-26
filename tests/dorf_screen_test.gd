@@ -1518,7 +1518,7 @@ func _sea_sound() -> void:
 	await frames(3)
 	var g: DGame = scr.game
 	eq(g.karte, "insel", "Insel-Karte")
-	var coast: Vector2 = g.players[0].start.normalized() * g._coast
+	var coast: Vector2 = Vector2.RIGHT * g.coast_at(1.0, 0.0)
 	eq(scr.sea_near(coast), 1.0, "am Strand: Meeresrauschen voll")
 	check(scr.sea_near(Vector2.ZERO) < scr.sea_near(coast), "in der Inselmitte leiser als am Strand")
 	look_at(coast)
