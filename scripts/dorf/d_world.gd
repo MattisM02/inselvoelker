@@ -1100,23 +1100,88 @@ func _veil_collect() -> void:
 	_veil_xf = {}
 
 
-## Bewuchs und Steine unter Wegen und Häusern verschwinden und kommen zurück, wenn Weg oder Haus weichen.
+## Bewuchs und Steine unter Wegen und Häusern verschwinden und kommen zurück, wenn Weg oder Haus weichen. Geprüft wird
+## nur rund um das, was sich seit dem letzten Mal geändert hat (neu, weg, verschoben), über einen Zellen-Index je
+## Kulissen-Art (vorher jedes Teil gegen jedes Gebäude, ~220 ms je Setzen).
+var _cover_prev := {}
+const COVER_BIN := 6.0
+
+
 func _cover_update() -> void:
+	var now := {}
+	for b in game.buildings:
+		now["b%d" % int(b.id)] = [Vector2(b.x, b.z), float(game.btype(b).radius) + 0.3]
+	for c in game.paths:
+		now["w%d,%d" % [c.x, c.y]] = [game.path_mid(c), PATH_CELL * 0.75]
+	var touched: Array = []
+	for k in now:
+		if not _cover_prev.has(k) or _cover_prev[k] != now[k]:
+			touched.append(now[k])
+	for k in _cover_prev:
+		if not now.has(k):
+			touched.append(_cover_prev[k])
+	_cover_prev = now
+	var fresh := _veil.any(func(e): return not e.has("bins"))
+	if touched.is_empty() and not fresh:
+		return
+	# Gebäude in Zellen, damit jedes Teil nur seine Nachbarn fragt.
+	var near := {}
+	for b in game.buildings:
+		var c := Vector2i(floori(float(b.x) / COVER_BIN), floori(float(b.z) / COVER_BIN))
+		if not near.has(c):
+			near[c] = []
+		(near[c] as Array).append(b)
 	for e in _veil:
+		# Neue Einträge prüfen alles, was gerade deckt; die übrigen nur, was sich geändert hat.
+		var check: Array = touched
+		if not e.has("bins"):
+			_cover_bins(e)
+			check = now.values()
 		var mm: MultiMesh = e.mm
 		var cov: PackedByteArray = e.cov
-		var wait: PackedInt32Array = e.wait
+		var waiting: Dictionary = e.waiting
 		var xfs: Array = e.xf
-		for k in xfs.size():
-			if int(e.cell[k]) < 0:
-				continue
-			var o: Vector3 = (xfs[k] as Transform3D).origin
-			var cv := 1 if _covered(Vector2(o.x, o.z)) else 0
-			if cv != cov[k]:
-				cov[k] = cv
-				if not wait.has(k):
-					mm.set_instance_transform(k, HIDDEN if cv != 0 else xfs[k])
+		var bins: Dictionary = e.bins
+		var seen := {}
+		for t in check:
+			var mid: Vector2 = t[0]
+			var r: float = t[1]
+			var lo := Vector2i(floori((mid.x - r) / COVER_BIN), floori((mid.y - r) / COVER_BIN))
+			var hi := Vector2i(floori((mid.x + r) / COVER_BIN), floori((mid.y + r) / COVER_BIN))
+			for j in range(lo.y, hi.y + 1):
+				for i in range(lo.x, hi.x + 1):
+					for k in bins.get(Vector2i(i, j), PackedInt32Array()):
+						if seen.has(k):
+							continue
+						seen[k] = true
+						var o: Vector3 = (xfs[k] as Transform3D).origin
+						var cv := 1 if _covered_near(Vector2(o.x, o.z), near) else 0
+						if cv != cov[k]:
+							cov[k] = cv
+							if not waiting.has(k):
+								mm.set_instance_transform(k, HIDDEN if cv != 0 else xfs[k])
 		e.cov = cov
+
+
+## Zellen-Index eines Kulissen-Eintrags (Teile mit Ort; Zelle → Nummern) und die noch verborgenen als Menge.
+func _cover_bins(e: Dictionary) -> void:
+	var bins := {}
+	var xfs: Array = e.xf
+	for k in xfs.size():
+		if int(e.cell[k]) < 0:
+			continue
+		var o: Vector3 = (xfs[k] as Transform3D).origin
+		var c := Vector2i(floori(o.x / COVER_BIN), floori(o.z / COVER_BIN))
+		if not bins.has(c):
+			bins[c] = PackedInt32Array()
+		var list: PackedInt32Array = bins[c]
+		list.append(k)
+		bins[c] = list
+	e.bins = bins
+	var waiting := {}
+	for k in (e.wait as PackedInt32Array):
+		waiting[k] = true
+	e.waiting = waiting
 
 
 func _covered(at: Vector2) -> bool:
@@ -1125,6 +1190,20 @@ func _covered(at: Vector2) -> bool:
 	for b in game.buildings:
 		if at.distance_to(Vector2(b.x, b.z)) < float(game.btype(b).radius) + 0.3:
 			return true
+	return false
+
+
+## Wie _covered, aber nur mit den Gebäuden der Nachbarzellen (near: Zelle → Gebäude; der größte Halbmesser + 0,3 m
+## bleibt unter einer Zelle).
+func _covered_near(at: Vector2, near: Dictionary) -> bool:
+	if game.paths.has(game.path_cell(at.x, at.y)):
+		return true
+	var c := Vector2i(floori(at.x / COVER_BIN), floori(at.y / COVER_BIN))
+	for j in range(c.y - 1, c.y + 2):
+		for i in range(c.x - 1, c.x + 2):
+			for b in near.get(Vector2i(i, j), []):
+				if at.distance_to(Vector2(b.x, b.z)) < float(game.btype(b).radius) + 0.3:
+					return true
 	return false
 
 
@@ -1159,6 +1238,11 @@ func _veil_update() -> void:
 				mm.set_instance_transform(k, HIDDEN)
 				still.append(k)
 		e.wait = still
+		if e.has("waiting"):
+			var waiting := {}
+			for k in still:
+				waiting[k] = true
+			e.waiting = waiting
 	_veil_buildings()
 	for pr in props:
 		var pc := game.fog_cell((pr.at as Vector2).x, (pr.at as Vector2).y)
@@ -2157,9 +2241,10 @@ var trail_lines: Array = []
 func _build_trails() -> MeshInstance3D:
 	trail_lines = []
 	var fort: Array = (game.cfg.get("build_menu", {}) as Dictionary).get("befestigung", [])
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_smooth_group(-1)
+	# Je Pfad ein Stück (Felder aus Feldern kopieren sich beim Anhängen; eine Liste der Stücke nicht).
+	var acc := {"v": [], "n": [], "c": []}
+	_trail_index()
+	_trail_used = {}
 	for p in game.players.size():
 		var hall: Dictionary = game._hall(p)
 		if hall.is_empty():
@@ -2179,14 +2264,34 @@ func _build_trails() -> MeshInstance3D:
 						bd = d
 						bi = i
 						bj = j
-			_trail(st, net[bj], todo[bi])
+			_trail(acc, net[bj], todo[bi])
 			net.append(todo[bi])
 			todo.remove_at(bi)
+	# Pfade, die es nicht mehr gibt, fallen aus dem Speicher.
+	for key in _trail_cache.keys():
+		if not _trail_used.has(key):
+			_trail_cache.erase(key)
 	if _trail_n == 0:
 		return null
+	var vs := PackedVector3Array()
+	var ns := PackedVector3Array()
+	var cs := PackedColorArray()
+	for k in (acc.v as Array).size():
+		vs.append_array(acc.v[k])
+		ns.append_array(acc.n[k])
+		cs.append_array(acc.c[k])
+	if vs.is_empty():
+		return null
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vs
+	arrays[Mesh.ARRAY_NORMAL] = ns
+	arrays[Mesh.ARRAY_COLOR] = cs
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var mi := MeshInstance3D.new()
 	mi.name = "Trampelpfade"  # i18n: aus
-	mi.mesh = st.commit()
+	mi.mesh = mesh
 	mi.material_override = trail_material()
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
@@ -2202,7 +2307,94 @@ func door_dir(b: Dictionary) -> Vector2:
 
 
 ## Ein Trampelpfad von Gebäude a zu Gebäude b (Tür zu Tür oder Rand): leicht geschwungen, Hindernissen ausweichend, geglättet.
-func _trail(st: SurfaceTool, a: Dictionary, b: Dictionary) -> void:
+## Fertig gerechnete Pfade (Punkte und Dreiecke) je Schlüssel aus Enden und Hindernissen ringsum: Setzen eines Hauses
+## rechnet nur die Pfade neu, an deren Enden oder Hindernissen sich etwas ändert (vorher alle: ~135 ms je Setzen).
+var _trail_cache := {}
+var _trail_used := {}
+## Hindernisse für die Pfade, einmal je Neubau sortiert: Gebäude, Quellen und Schmuck in Zellen (TRAIL_BIN m), Teiche.
+var _tb := {}
+const TRAIL_BIN := 8.0
+const TRAIL_NEAR := 6.0
+## Quellen in Zellen (alle, auch leere: ob noch etwas dran ist, fragt _trail_obst); neu nur, wenn die Liste wechselt
+## (Laden, neue Quelle). Die Orte der Quellen ändern sich nie.
+var _tb_nodes := {}
+var _tb_nodes_of: Array = []
+var _tb_nodes_n := -1
+var _tb_node_r := 0.0
+
+
+## Hält _tb_nodes (Zelle → [Nummer, Ort]) und _tb_node_r (größter Halbmesser einer Quelle) zur Liste der Quellen.
+func _node_bins() -> void:
+	if is_same(_tb_nodes_of, game.nodes) and _tb_nodes_n == game.nodes.size():
+		return
+	_tb_nodes_of = game.nodes
+	_tb_nodes_n = game.nodes.size()
+	_tb_nodes = {}
+	_tb_node_r = 0.0
+	for k in game.cfg.nodes:
+		_tb_node_r = maxf(_tb_node_r, float((game.cfg.nodes[k] as Dictionary).get("radius", 0.0)))
+	for i in game.nodes.size():
+		var nd: Dictionary = game.nodes[i]
+		var q := Vector2(nd.x, nd.z)
+		var c := Vector2i(floori(q.x / TRAIL_BIN), floori(q.y / TRAIL_BIN))
+		if not _tb_nodes.has(c):
+			_tb_nodes[c] = []
+		(_tb_nodes[c] as Array).append([i, q])
+
+
+func _trail_index() -> void:
+	_tb = {"build": [], "ponds": [], "decor": {}}
+	for o in game.buildings:
+		if not game.is_wall(str(o.type)):
+			(_tb.build as Array).append([Vector2(o.x, o.z), float(game.btype(o).radius) + 0.9])
+	_node_bins()
+	for pt in game.patches:
+		if str(pt.kind) == "teich":
+			(_tb.ponds as Array).append([Vector2(pt.x, pt.z), float(pt.r) * DGame.POND_WATER + 0.8])
+	var di := 0
+	for d in game.decor:
+		if bool(game.decor_spec(str(d.type)).get("way", false)) or game.is_floor(str(d.type)):
+			continue
+		var body := trail_decor_r(str(d.type))
+		for q in game.decor_points(d):
+			var c := Vector2i(floori(q.x / TRAIL_BIN), floori(q.y / TRAIL_BIN))
+			if not (_tb.decor as Dictionary).has(c):
+				_tb.decor[c] = []
+			(_tb.decor[c] as Array).append([di, q, body])
+			di += 1
+
+
+## Hindernisse eines Pfads im Kasten box, in derselben Reihenfolge wie früher (Gebäude, Quellen, Teiche, Schmuck).
+func _trail_obst(box: Rect2) -> Array:
+	# Gebäude, die den Pfad erreichen können: im Kasten samt ihrem Halbmesser und TRAIL_NEAR Rand (ein weggeschobener
+	# Punkt verlässt den Kasten kaum). Fernere zählen nicht, so rechnet ein neues Haus nur die Pfade in seiner Nähe neu.
+	var obst: Array = []
+	for o in _tb.build:
+		if box.grow(float(o[1]) + TRAIL_NEAR).has_point(o[0]):
+			obst.append(o)
+	var lo := Vector2i(floori(box.position.x / TRAIL_BIN), floori(box.position.y / TRAIL_BIN))
+	var hi := Vector2i(floori(box.end.x / TRAIL_BIN), floori(box.end.y / TRAIL_BIN))
+	var nds: Array = []
+	var dec: Array = []
+	for j in range(lo.y, hi.y + 1):
+		for i in range(lo.x, hi.x + 1):
+			for e in _tb_nodes.get(Vector2i(i, j), []):
+				if box.has_point(e[1]) and int(game.nodes[int(e[0])].left) > 0:
+					nds.append(e)
+			for e in (_tb.decor as Dictionary).get(Vector2i(i, j), []):
+				if box.has_point(e[1]):
+					dec.append(e)
+	nds.sort_custom(func(x, y): return int(x[0]) < int(y[0]))
+	dec.sort_custom(func(x, y): return int(x[0]) < int(y[0]))
+	for e in nds:
+		obst.append([e[1], 1.5])
+	obst.append_array(_tb.ponds)
+	for e in dec:
+		obst.append([e[1], e[2]])
+	return obst
+
+
+func _trail(acc: Dictionary, a: Dictionary, b: Dictionary) -> void:
 	var pa := Vector2(a.x, a.z)
 	var pb := Vector2(b.x, b.z)
 	var dist := pa.distance_to(pb)
@@ -2237,28 +2429,21 @@ func _trail(st: SurfaceTool, a: Dictionary, b: Dictionary) -> void:
 	for k in n + 1:
 		var t := float(k) / n
 		pts.append(s.lerp(e, t) + side * sin(PI * t) * (bend + amp * sin(ph + t * TAU * fq)))
-	# Hindernisse: alle Gebäude (auch die beiden Enden: Der Pfad geht um sie herum, nie durch sie), Bäume und Felsen, Teiche.
-	var obst: Array = []
-	for o in game.buildings:
-		if game.is_wall(str(o.type)):
-			continue
-		obst.append([Vector2(o.x, o.z), float(game.btype(o).radius) + 0.9])
+	# Hindernisse: alle Gebäude (auch die beiden Enden: Der Pfad geht um sie herum, nie durch sie), Bäume und Felsen, Teiche,
+	# Schmuck und die Dinge vor dem Dorfplatz (Fässer, Kisten …; Mattis 25.12.2026). Abschnitte (Zaun, Mauer) mit ihren
+	# Punkten; ein Tor lässt den Pfad durch.
 	var box := Rect2(s, Vector2.ZERO).expand(e).grow(4.0)
-	for nd in game.nodes:
-		if int(nd.left) > 0 and box.has_point(Vector2(nd.x, nd.z)):
-			obst.append([Vector2(nd.x, nd.z), 1.5])
-	for pt in game.patches:
-		if str(pt.kind) == "teich":
-			obst.append([Vector2(pt.x, pt.z), float(pt.r) * DGame.POND_WATER + 0.8])
-	# Schmuck und die Dinge vor dem Dorfplatz (Fässer, Kisten …): Der Pfad schlängelt sich drumherum (Mattis 25.12.2026).
-	# Abschnitte (Zaun, Mauer) mit ihren Punkten; ein Tor lässt den Pfad durch.
-	for d in game.decor:
-		if bool(game.decor_spec(str(d.type)).get("way", false)) or game.is_floor(str(d.type)):
-			continue
-		var body := trail_decor_r(str(d.type))
-		for q in game.decor_points(d):
-			if box.has_point(q):
-				obst.append([q, body])
+	var obst := _trail_obst(box)
+	var key := "%d|%d|%s|%s|%s|%s|%s|%s|%d" % [int(a.id), int(b.id), str(a.type), str(b.type), str(pa), str(pb), str(da), str(db), hash(obst)]
+	_trail_used[key] = true
+	if _trail_cache.has(key):
+		var hit: Dictionary = _trail_cache[key]
+		(acc.v as Array).append(hit.v)
+		(acc.n as Array).append(hit.n)
+		(acc.c as Array).append(hit.c)
+		trail_lines.append(hit.pts)
+		_trail_n += 1
+		return
 	for it in 5:
 		for k in range(1, n):
 			for o in obst:
@@ -2287,6 +2472,7 @@ func _trail(st: SurfaceTool, a: Dictionary, b: Dictionary) -> void:
 		n += 1
 	trail_lines.append(pts)
 	_trail_n += 1
+	var own := {"v": [], "n": [], "c": [], "pts": pts}
 	# Band im Boden: Mitte festgetretene Erde, zum Rand hin unregelmäßig ausfransend in die Farbe des Bodens; weiche
 	# Normalen des Geländes (das Licht läuft ohne Kante über den Pfad), dicht genug, um jeder Kuppe zu folgen.
 	var dense := PackedVector2Array()
@@ -2324,8 +2510,15 @@ func _trail(st: SurfaceTool, a: Dictionary, b: Dictionary) -> void:
 		var r0: Array = rows[k]
 		var r1: Array = rows[k + 1]
 		for band in 3:
-			_tri_soft(st, r0[band], r1[band], r0[band + 1])
-			_tri_soft(st, r1[band], r1[band + 1], r0[band + 1])
+			_tri_soft(own, r0[band], r1[band], r0[band + 1])
+			_tri_soft(own, r1[band], r1[band + 1], r0[band + 1])
+	own.v = PackedVector3Array(own.v)
+	own.n = PackedVector3Array(own.n)
+	own.c = PackedColorArray(own.c)
+	_trail_cache[key] = own
+	(acc.v as Array).append(own.v)
+	(acc.n as Array).append(own.n)
+	(acc.c as Array).append(own.c)
 
 
 ## Pfade, die vor dem Boden-Material entstanden sind, bekommen es nach (zweimal je Sekunde geprüft).
@@ -2356,15 +2549,15 @@ func _ground_normal(q: Vector2) -> Vector3:
 
 
 ## Dreieck mit Farbe und Normale je Ecke ([Lage, Farbe, Normale]), Vorderseite nach oben.
-func _tri_soft(st: SurfaceTool, a: Array, b: Array, c: Array) -> void:
+func _tri_soft(out: Dictionary, a: Array, b: Array, c: Array) -> void:
 	if ((b[0] as Vector3) - (a[0] as Vector3)).cross((c[0] as Vector3) - (a[0] as Vector3)).y > 0.0:
 		var t := b
 		b = c
 		c = t
 	for v in [a, b, c]:
-		st.set_color(v[1])
-		st.set_normal(v[2])
-		st.add_vertex(v[0])
+		(out.c as Array).append(v[1])
+		(out.n as Array).append(v[2])
+		(out.v as Array).append(v[0])
 
 
 ## Dreieck mit einem Ton, Vorderseite nach oben (wie der Boden).
@@ -2994,10 +3187,16 @@ func ground_at(screen: Vector2, v := 0) -> Variant:
 	var dir := cam.project_ray_normal(screen)
 	var t := 0.0
 	var step := 0.6
+	var top: float = game.height_top
 	while t < 260.0:
 		var p := from + dir * t
 		if absf(p.x) > game.half or absf(p.z) > game.half:
 			return null
+		# Über dem höchsten Punkt trifft der Strahl nie: dieselben Schritte, nur ohne nach dem Boden zu fragen.
+		if p.y > top + 0.001:
+			t += step
+			step = minf(1.5, step * 1.04)
+			continue
 		if p.y <= ground(p.x, p.z):
 			# Feiner nachfassen zwischen den letzten beiden Punkten.
 			var lo := maxf(0.0, t - step)
@@ -3025,7 +3224,24 @@ func target_at(at: Vector2, reach := 1.2) -> Dictionary:
 		if d < reach * 0.3 and d < best_d:
 			best_d = d
 			best = {"tk": "b", "t": int(b.id)}
-	for nd in game.nodes:
+	# Nur Quellen in Reichweite (Zellen) und die lebenden Schafe (sie grasen umher), in der Reihenfolge der Liste wie
+	# früher: Bei gleichem Abstand gewinnt weiter die kleinere Nummer.
+	_node_bins()
+	var near: Array = []
+	var span := reach + _tb_node_r
+	var lo := Vector2i(floori((at.x - span) / TRAIL_BIN), floori((at.y - span) / TRAIL_BIN))
+	var hi := Vector2i(floori((at.x + span) / TRAIL_BIN), floori((at.y + span) / TRAIL_BIN))
+	for j in range(lo.y, hi.y + 1):
+		for i in range(lo.x, hi.x + 1):
+			for e in _tb_nodes.get(Vector2i(i, j), []):
+				near.append(int(e[0]))
+	for id in _sheep_life:
+		var k := int(id)
+		if k >= 0 and k < game.nodes.size() and int(game.nodes[k].id) == k and not near.has(k):
+			near.append(k)
+	near.sort()
+	for k in near:
+		var nd: Dictionary = game.nodes[k]
 		if int(nd.left) <= 0:
 			continue
 		var d2 := at.distance_to(Vector2(nd.x, nd.z)) - float(game.cfg.nodes[nd.kind].radius)
@@ -3210,6 +3426,11 @@ func update(alpha: float, delta: float, running: bool) -> void:
 		var isl: Dictionary = game.islanders[i]
 		_near[i] = Vector3(isl.x, 0.0, isl.z)
 	leben.stoerer = _near
+	# Für die Tier-Bibliothek, sobald sie es nutzt: ferne Tiere seltener rechnen (Blickpunkt am Boden, Sichtweite in m).
+	if "kamera" in leben:
+		leben.kamera = Vector3(cam_at.x, 0.0, cam_at.y)
+	if "sicht" in leben:
+		leben.sicht = cam_dist * 1.6 + 20.0
 	_place_camera(false, delta)
 	for cur in _cursors:
 		var marker: MeshInstance3D = cur.marker
