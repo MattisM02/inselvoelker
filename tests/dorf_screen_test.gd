@@ -341,6 +341,7 @@ func _run() -> void:
 	await _ghost_over_fog()
 	await _stones_under_paths()
 	await _trail_doors()
+	await _way_night()
 	await _pause_button()
 	await _building_info()
 	await _presence_card()
@@ -2436,6 +2437,41 @@ func _walls() -> void:
 	scr._choose_bm(hud.bm_index("brunnen"))
 	check(hud.ghost_house() and not hud.ghost_decor(), "Brunnen aus dem Bau-Panel ist ein Gebäude")
 	scr._stop_ghost()
+
+
+## Wege bei Nacht (Mattis 26.12.2026): Trampelpfade und gelegte Wege tragen ein eigenes Material, das nachts kühler und
+## dunkler wird wie der Boden, statt rötlich hell herauszustechen; am Tag bleibt es unverändert.
+func _way_night() -> void:
+	await open(7)
+	var w = scr.world
+	var g: DGame = scr.game
+	g.players[0].res = [99, 99, 99, 99, 99]
+	var hall: Dictionary = g._hall(0)
+	g._add_building("huette", 0, float(hall.x) + 14.0, float(hall.z) - 3.0, 0, true)
+	var c: Vector2i = g.path_cell(float(hall.x) + 6.0, float(hall.z) + 9.0)
+	g.paths[c] = {"art": "pfad", "p": 0}
+	g.decor_rev += 1
+	w.sync()
+	await frames(2)
+	var trail := w.find_child("Trampelpfade", true, false) as MeshInstance3D
+	if check(trail != null, "ein Trampelpfad zur Hütte"):
+		check(trail.material_override == w.way_material(), "Trampelpfad mit dem Wege-Material")
+	var tiles: Array = w._paths.find_children("*", "MeshInstance3D", true, false) if w._paths != null else []
+	check(tiles.any(func(m): return m.material_override == w.way_material()), "gelegter Weg mit dem Wege-Material")
+	w.hour = 13.0
+	w.wetter.setze_zeit(13.0)
+	w.wetter.sofort()
+	await frames(3)
+	eq(w.way_material().albedo_color, Color.WHITE, "am Tag unverändert")
+	w.hour = 23.5
+	w.wetter.setze_zeit(23.5)
+	w.wetter.sofort()
+	await frames(3)
+	var col: Color = w.way_material().albedo_color
+	check(col.r < 0.95 and col.b > col.r, "nachts dunkler und kühler (%s)" % str(col))
+	w.hour = 12.0
+	w.wetter.setze_zeit(12.0)
+	w.wetter.sofort()
 
 
 ## Pause-Knopf (Mattis 26.12.2026: auf dem iPad gibt es kein Esc): fest rechts neben dem Wappen, groß genug für den Finger,
