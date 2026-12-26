@@ -26,10 +26,11 @@ const Markt = preload("res://scripts/aufbau/inhalt/dekor/d_markt.gd")
 const Stimmung = preload("res://scripts/aufbau/inhalt/dekor/d_stimmung.gd")
 const Platten = preload("res://scripts/aufbau/inhalt/dekor/d_platten.gd")
 const Garten = preload("res://scripts/aufbau/inhalt/dekor/d_garten.gd")
+const Prunk = preload("res://scripts/aufbau/inhalt/dekor/d_prunk.gd")
 
 ## Farbe für Dekor, das keinem Volk gehört.
 const NEUTRAL := Color("#b9a27c")
-const GRUPPEN: Array[String] = ["wege", "zaun", "lager", "markt", "licht", "stimmung", "platten", "garten"]
+const GRUPPEN: Array[String] = ["wege", "zaun", "lager", "markt", "licht", "stimmung", "platten", "garten", "prunk"]
 const KATEGORIEN: Array[String] = ["deko", "platte", "platte_mauer"]
 ## Raster der Bodenplatten: Kachel 4 × 4 wie die Wege; Streifen in den Teilern 2 und 1.
 const RASTER := Platten.RASTER
@@ -163,7 +164,7 @@ static func _static_init() -> void:
 	for biom in BIOME:
 		ARTEN["deko_" + biom] = {"name": "Beiwerk %s" % biome[biom], "r": 1.0, "gruppe": "stimmung", "biom": biom}  # i18n: aus
 	# Neue Bibliotheken bringen ihre Einträge fertig mit (mit kategorie und stufe); _modul merkt, wer sie baut.
-	for modul in [Platten, Garten]:
+	for modul in [Platten, Garten, Prunk]:
 		var neu: Dictionary = modul.arten()
 		for typ in neu:
 			ARTEN[typ] = neu[typ]
@@ -371,7 +372,7 @@ static func platte_an_mauer(typ: String, mauer_pos: Vector2, mauer_dreh: float, 
 	return Platten.platte_an_mauer(mauer_anker(typ), mauer_pos, mauer_dreh, seite, versatz)
 
 
-## Alle Typen einer Gruppe (wege, zaun, lager, markt, licht, stimmung, platten, garten), in fester Reihenfolge.
+## Alle Typen einer Gruppe (wege, zaun, lager, markt, licht, stimmung, platten, garten, prunk), in fester Reihenfolge.
 static func typen(gruppe_ := "") -> Array[String]:
 	var out: Array[String] = []
 	for typ in ARTEN:

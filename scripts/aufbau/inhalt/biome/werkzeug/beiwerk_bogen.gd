@@ -20,6 +20,22 @@ const SAETZE := {
 	"wald_unterholz": {"titel": "Unterholz", "biom": "wald", "abstand": 1.7, "teile": [  # i18n: aus
 		["stumpf", 2, "Stockausschlag"], ["farn", 3, "Farnnest"], ["pilz", 3, "Hexenring"],  # i18n: aus
 		["totholz", 2, "Reisighaufen"], ["busch", 6, "Hasel"]]},  # i18n: aus
+	"fels_quellen": {"titel": "Felsland, neue Erzfelsen", "biom": "fels", "abstand": 4.8, "teile": [  # i18n: aus
+		["rock", 2, "Felsnadeln"], ["rock", 3, "Tafelfels"], ["tree", 10, "Windflüchter am Rand"]]},  # i18n: aus
+	"fels_boden": {"titel": "Felsland, Beiwerk", "biom": "fels", "abstand": 2.2, "teile": [  # i18n: aus
+		["geroell", 0, "Schuttfächer"], ["geroell", 1, "Blockhalde"], ["findling", 3, "Steinmann"],  # i18n: aus
+		["stein", 6, "Kieselstreu"], ["stein", 7, "Spitzstein"]]},  # i18n: aus
+	"lehm_boden": {"titel": "Lehmhügel, brach", "biom": "lehm", "abstand": 1.8, "teile": [  # i18n: aus
+		["scholle", 0, "Erdschollen"], ["scholle", 1, "Trockenplatten"]]},  # i18n: aus
+	"wiese_blumen": {"titel": "Wiese", "biom": "wiese", "abstand": 1.35, "teile": [  # i18n: aus
+		["blumeninsel", 0, "Blumeninsel bunt"], ["blumeninsel", 1, "Blumeninsel gelb-weiß"], ["blume", 6, "Kornblumen und Kamille"],  # i18n: aus
+		["blume", 7, "Schafgarbe"], ["gras", 5, "Windgras"], ["gras", 6, "Samenhalme"]]},  # i18n: aus
+	"feucht": {"titel": "Feuchte Stellen", "biom": "wiese", "abstand": 2.0, "teile": [  # i18n: aus
+		["schilf", 0, "Schilf mit Kolben"], ["schilf", 1, "Binsen"], ["schilf", 2, "Schilfsaum"]]},  # i18n: aus
+	"korn_rain": {"titel": "Kornaue, Feldrain", "biom": "korn", "abstand": 2.0, "teile": [  # i18n: aus
+		["rain", 0, "Mohn und Kornblumen"], ["rain", 1, "Lesesteinhaufen"], ["rain", 2, "Disteln"]]},  # i18n: aus
+	"heide_tupfer": {"titel": "Heide", "biom": "heide", "abstand": 1.9, "teile": [  # i18n: aus
+		["busch", 7, "Ginster"], ["heidekraut", 4, "hoher Heidebusch"]]},  # i18n: aus
 }
 
 var _out := "user://"

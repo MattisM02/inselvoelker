@@ -56,6 +56,8 @@ func _ready() -> void:
 	_platz_mit_mauer(8)
 	_garten(9)
 	_gartenhof(10)
+	_prunk(11)
+	_festplatz(12)
 	kamera = Camera3D.new()
 	kamera.fov = 32.0
 	kamera.far = 600.0
@@ -570,6 +572,45 @@ func _gartenhof(nr: int) -> void:
 	_setze("fassstapel", col, o + Vector3(21.8, 0, 5.0), 0.3)
 	_setze("heuballen", col, o + Vector3(18.2, 0, 8.6))
 	_ansicht("garten_hof", "Garten hinter der Hecke", "Garten hinter der Hecke  ·  Hecken und Heckenbögen stehen auf den Kanten der Rasenplatten, rechts der Hof mit Sonnensegel")  # i18n: aus
+
+
+## Prunk und Fest: jedes Teil einzeln.
+func _prunk(nr: int) -> void:
+	var z0 := -BLOCK * nr
+	_zeile(["girlande", "festlaeufer", "fahnenreihe", "ehrenbogen", "prunkfahne"], Vector3(0, 0, z0 - 12.5), 0.45, 30)
+	_zeile(["festbaum", "wappenschild", "sonnenuhr", "ziersaeule", "glockenstuhl"], Vector3(0, 0, z0 - 1.5), 0.6, 30)
+	_zeile(["denkmalsockel", "kandelaber", "blumenschale", "standbild", "denkmal"], Vector3(0, 0, z0 + 5.5), 0.6, 30)
+	_ansicht("prunk", "Prunk und Fest", "Prunk und Fest  ·  15 Teile, Stufe 2 bis 5  ·  Tuch, Bänder und Symbole tragen die Farbe des Volks")  # i18n: aus
+
+
+## Festplatz am Abend: Marmor und Mosaik, Denkmal in der Mitte, Ehrenbogen, Festläufer, Fahnen, Kandelaber.
+func _festplatz(nr: int) -> void:
+	var o := Vector3(0, 0, -BLOCK * nr)
+	var col: Color = _farben[3]
+	for i in 5:
+		for j in 3:
+			var rand := i == 0 or i == 4 or j == 0
+			_setze("platte_mosaik" if i == 2 and j == 1 else ("platte_fliesen" if rand else "platte_marmor"), col, o + Vector3(i * 4.0, 0, j * 4.0))
+	_setze("denkmal", col, o + Vector3(8.0, 0, 4.0))
+	_setze("ehrenbogen", col, o + Vector3(8.0, 0, 10.0))
+	_setze("festlaeufer", col, o + Vector3(8.0, 0, 8.2), PI * 0.5)
+	for sx in [-1.0, 1.0]:
+		_setze("girlande", col, o + Vector3(8.0 + sx * 4.0, 0, 10.0))
+		_setze("girlande", col, o + Vector3(8.0 + sx * 8.0, 0, 10.0))
+		_setze("fahnenreihe", col, o + Vector3(8.0 + sx * 6.0, 0, -1.6))
+		_setze("kandelaber", col, o + Vector3(8.0 + sx * 3.6, 0, 7.0))
+		_setze("kandelaber", col, o + Vector3(8.0 + sx * 3.6, 0, 1.0))
+		_setze("ziersaeule", col, o + Vector3(8.0 + sx * 1.9, 0, 1.2))
+		_setze("wappenschild", col, o + Vector3(8.0 + sx * 5.4, 0, 8.4))
+		_setze("feuerschale", col, o + Vector3(8.0 + sx * 9.0, 0, 8.6))
+	_setze("prunkfahne", col, o + Vector3(8.0, 0, -1.2))
+	_setze("standbild", col, o + Vector3(1.2, 0, 4.0), 0.3)
+	_setze("blumenschale", col, o + Vector3(14.8, 0, 4.0))
+	_setze("festbaum", col, o + Vector3(14.6, 0, 8.4))
+	_setze("glockenstuhl", col, o + Vector3(0.4, 0, 0.2), 0.3)
+	_setze("sonnenuhr", col, o + Vector3(1.4, 0, 8.4))
+	_setze("denkmalsockel", col, o + Vector3(15.6, 0, 0.2))
+	_ansicht("festplatz", "Festplatz am Abend", "Festplatz am Abend  ·  Denkmal auf dem Mosaik, Ehrenbogen mit Festläufer, Girlanden, Fahnen; Kandelaber und Feuerschalen leuchten", true)  # i18n: aus
 
 
 func zeige(i: int) -> void:

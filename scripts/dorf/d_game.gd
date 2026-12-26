@@ -71,6 +71,15 @@ var goal := "frei"
 ## alle dasselbe und die leichten Wirkungen (Nacht, Regen, Nebel) sind für alle gleich.
 var sky0 := 0.0
 var wx0 := 0.0
+## Wetter je Partie (Mattis 26.12.2026: „das Wetter ist jedes Mal gleich“): Die Folge aus dorf.json (sky.weather) wird
+## aus dem Seed der Partie gemischt, ihre Längen und Stärken leicht verändert. Alle Rechner leiten dieselbe Folge ab
+## (nur aus dem Seed, ohne eigenen Zufall). Ältere Stände ohne „wxs“ behalten die feste Folge.
+var wx_seeded := true
+## Spielraum der Änderung je Abschnitt (Richtwerte): Länge ×(1 ± WX_LEN_JITTER), Stärke ± WX_STRENGTH_JITTER.
+const WX_LEN_JITTER := 0.3
+const WX_STRENGTH_JITTER := 0.15
+var _wx_plan: Array = []
+var _wx_key := ""
 var goal_n := 0
 var winner := -1
 ## Nebel: je Spieler ein Raster (FOG_CELL Meter) mit 1 = erkundet. Was einmal gesehen ist, bleibt offen.
@@ -177,7 +186,8 @@ func setup(config: Dictionary, people_ids: Array, world_seed: int, wild_level :=
 	_place_camps()
 	_set_goal(goal_name, goal_value)
 	sky0 = _sky_seconds_of(float(cfg.get("sky", {}).get("start_hour", 9.0)))
-	wx0 = 0.0
+	wx_seeded = true
+	wx0 = _wx_start()
 	_reset_fog()
 	for p in n:
 		var s: Vector2 = players[p].start
@@ -660,29 +670,151 @@ func defense(p: int) -> int:
 	return roundi(n)
 
 
-## Eigene Leute: Liegt eine eigene Mauer zwischen ihnen und dem Ziel, gehen sie zuerst zum nächsten eigenen Tor.
-func _gate_via(p: int, at: Vector2, to: Vector2) -> Vector2:
-	var blocked := false
-	for b in buildings:
-		if int(b.p) == p and bool(b.done) and is_wall(str(b.type)) and not is_gate(b):
-			var e := wall_ends(str(b.type), float(b.x), float(b.z), int(b.rot))
-			if Geometry2D.segment_intersects_segment(at, to, e[0], e[1]) != null:
-				blocked = true
-				break
-	if not blocked:
+## Wege um Mauern (Mattis 26.12.2026: Figuren blieben in Toren hängen). Liegt eine Mauer zwischen einer Figur und ihrem
+## Ziel, plant sie über einen kleinen Graphen: Punkte vor und hinter jedem eigenen Tor und um die Ecken und Enden der
+## Mauern; Kanten, wo keine sperrende Mauer (samt Kappe) dazwischen liegt; kürzester Weg (Dijkstra, ohne Zufall). Die
+## nächste Zwischenstation steht in der Figur („via“, im Stand), neu geplant wird an der Station, beim neuen Ziel und alle
+## ROUTE_REPLAN Takte. So pendelt niemand zwischen Tor und Ziel, und alle Rechner gehen denselben Weg.
+const ROUTE_REPLAN := 20
+## Abstand der Punkte vor und hinter dem Tor und um Mauerecken (Meter, über die Kappe hinaus; Richtwerte).
+const GATE_APPROACH := 2.0
+const ROUTE_CLEAR := 0.55
+var _route_key := {}
+var _route_graph := {}
+
+
+## Kappe, mit der _move eine Mauer sperrt.
+func _wall_reach(type: String) -> float:
+	return wall_thick(type) * 0.5 + 0.35
+
+
+## Sperrt eine Mauer die Strecke a → b für Spieler p? Nur wer von einer Seite ihrer Linie auf die andere will, nahe an
+## Mauer oder Kappe vorbei (am Rand entlang gleitet _move ohnehin).
+func _wall_between(p: int, a: Vector2, b: Vector2) -> bool:
+	for w in buildings:
+		if not bool(w.done) or not is_wall(str(w.type)) or (int(w.p) == p and is_gate(w)):
+			continue
+		var e := wall_ends(str(w.type), float(w.x), float(w.z), int(w.rot))
+		var ab: Vector2 = (e[1] as Vector2) - (e[0] as Vector2)
+		if signf(ab.cross(a - (e[0] as Vector2))) == signf(ab.cross(b - (e[0] as Vector2))):
+			continue
+		if _seg_seg(a, b, e[0], e[1]) < _wall_reach(str(w.type)) - 0.05:
+			return true
+	return false
+
+
+## Graph der Wegpunkte für Spieler p (zwischengespeichert, solange sich keine Mauer ändert).
+func _route_nodes(p: int) -> Dictionary:
+	var key: Array = []
+	for w in buildings:
+		if is_wall(str(w.type)) and bool(w.done):
+			key.append_array([int(w.id), int(w.p), str(w.type).hash()])
+	var k := hash(key)
+	if int(_route_key.get(p, 0)) == k and _route_graph.has(p):
+		return _route_graph[p]
+	var pts: Array = []
+	var add := func(q: Vector2) -> void:
+		for o in pts:
+			if (o as Vector2).distance_to(q) < 0.4:
+				return
+		for w in buildings:
+			if bool(w.done) and is_wall(str(w.type)) and not (int(w.p) == p and is_gate(w)):
+				var e := wall_ends(str(w.type), float(w.x), float(w.z), int(w.rot))
+				if _seg_point(e[0], e[1], q) < _wall_reach(str(w.type)) + 0.1:
+					return
+		pts.append(q)
+	for w in buildings:
+		if not bool(w.done) or not is_wall(str(w.type)):
+			continue
+		var along: Vector2 = DIRS[posmod(int(w.rot), 8)]
+		var n := Vector2(-along.y, along.x)
+		var c := Vector2(float(w.x), float(w.z))
+		if int(w.p) == p and is_gate(w):
+			add.call(c + n * GATE_APPROACH)
+			add.call(c - n * GATE_APPROACH)
+			continue
+		var r := _wall_reach(str(w.type)) + ROUTE_CLEAR
+		var e := wall_ends(str(w.type), float(w.x), float(w.z), int(w.rot))
+		for j in 2:
+			var out: Vector2 = -along if j == 0 else along
+			add.call((e[j] as Vector2) + out * r + n * r)
+			add.call((e[j] as Vector2) + out * r - n * r)
+	var adj: Array = []
+	for a in pts.size():
+		adj.append([])
+	for a in pts.size():
+		for b in range(a + 1, pts.size()):
+			if not _wall_between(p, pts[a], pts[b]):
+				var d := (pts[a] as Vector2).distance_to(pts[b])
+				adj[a].append([b, d])
+				adj[b].append([a, d])
+	_route_key[p] = k
+	_route_graph[p] = {"pts": pts, "adj": adj}
+	return _route_graph[p]
+
+
+## Erste Station auf dem kürzesten Weg von at nach to (to selbst, wenn kein Weg bekannt ist).
+func _route_first(p: int, at: Vector2, to: Vector2) -> Vector2:
+	var gr := _route_nodes(p)
+	var pts: Array = gr.pts
+	var n := pts.size()
+	if n == 0:
 		return to
-	var best := to
-	var best_d := INF
-	for b in buildings:
-		if int(b.p) == p and bool(b.done) and is_gate(b):
-			var g := Vector2(b.x, b.z)
-			if g.distance_to(at) < 0.5:
-				continue
-			var dd := at.distance_to(g) + g.distance_to(to)
-			if dd < best_d:
-				best_d = dd
-				best = g
-	return best
+	var dist: Array = []
+	var first: Array = []
+	var done: Array = []
+	for k in n:
+		dist.append(INF)
+		first.append(-1)
+		done.append(false)
+		if not _wall_between(p, at, pts[k]):
+			dist[k] = at.distance_to(pts[k])
+			first[k] = k
+	var best := INF
+	var best_first := -1
+	for _step in n:
+		var u := -1
+		for k in n:
+			if not done[k] and dist[k] < INF and (u < 0 or float(dist[k]) < float(dist[u])):
+				u = k
+		if u < 0 or float(dist[u]) >= best:
+			break
+		done[u] = true
+		if not _wall_between(p, pts[u], to):
+			var total := float(dist[u]) + (pts[u] as Vector2).distance_to(to)
+			if total < best:
+				best = total
+				best_first = int(first[u])
+		for e in gr.adj[u]:
+			var v := int(e[0])
+			var nd := float(dist[u]) + float(e[1])
+			if nd < float(dist[v]) - 0.0001:
+				dist[v] = nd
+				first[v] = first[u]
+	return to if best_first < 0 else pts[best_first]
+
+
+## Eigene Leute: Liegt eine Mauer zwischen ihnen und dem Ziel, gehen sie über die geplante Station (durchs Tor, um Ecken).
+func _gate_via(p: int, at: Vector2, to: Vector2, isl: Dictionary = {}) -> Vector2:
+	if not _wall_between(p, at, to):
+		isl.erase("via")
+		return to
+	var via = isl.get("via", [])
+	var goal := [snappedf(to.x, 0.01), snappedf(to.y, 0.01)]
+	if via is Array and (via as Array).size() == 2 and isl.get("vg", []) == goal and tick < int(isl.get("vt", 0)):
+		var v := Vector2(float(via[0]), float(via[1]))
+		if at.distance_to(v) > 0.3 and not _wall_between(p, at, v):
+			return v
+	var wp := _route_first(p, at, to)
+	if wp == to:
+		isl.erase("via")
+		return to
+	# Auf Millimeter: so übersteht die Station den Stand (JSON) genau.
+	wp = Vector2(snappedf(wp.x, 0.001), snappedf(wp.y, 0.001))
+	isl["via"] = [snappedf(wp.x, 0.001), snappedf(wp.y, 0.001)]
+	isl["vg"] = goal
+	isl["vt"] = tick + ROUTE_REPLAN
+	return wp
 
 
 ## Räuber schlagen auf die Mauer ein, die sie aufhält; fällt sie, ist der Weg frei.
@@ -2217,7 +2349,7 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 	var aim := to
 	var own := int(isl.get("p", -1))
 	if own >= 0:
-		aim = _gate_via(own, at, to)
+		aim = _gate_via(own, at, to, isl)
 	var da := maxf(at.distance_to(aim), 0.001)
 	pace = minf(pace, da)
 	var dir := (aim - at) / da
@@ -2325,9 +2457,46 @@ func is_night() -> bool:
 	return h < float(_sky().get("dawn", 6.0)) or h >= float(_sky().get("dusk", 21.0))
 
 
+## Wetterfolge dieser Partie: [[Art, Stärke, Sekunden], …]. Der erste Abschnitt bleibt der aus dorf.json (die Partie
+## beginnt bei gutem Wetter); die übrigen werden gemischt.
+func weather_plan() -> Array:
+	var base: Array = _sky().get("weather", [])
+	var key := "%d:%s:%d" % [seed_value, wx_seeded, base.size()]
+	if key == _wx_key:
+		return _wx_plan
+	_wx_key = key
+	_wx_plan = []
+	for w in base:
+		_wx_plan.append([str(w[0]), float(w[1]), float(w[2])])
+	if not wx_seeded or _wx_plan.size() < 2:
+		return _wx_plan
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("wetter:%d" % seed_value)  # i18n: aus
+	for i in range(_wx_plan.size() - 1, 1, -1):
+		var j := rng.randi_range(1, i)
+		var tmp = _wx_plan[i]
+		_wx_plan[i] = _wx_plan[j]
+		_wx_plan[j] = tmp
+	for w in _wx_plan:
+		w[2] = roundf(float(w[2]) * rng.randf_range(1.0 - WX_LEN_JITTER, 1.0 + WX_LEN_JITTER))
+		if str(w[0]) != "klar":
+			w[1] = snappedf(clampf(float(w[1]) + rng.randf_range(-WX_STRENGTH_JITTER, WX_STRENGTH_JITTER), 0.2, 1.0), 0.01)
+	return _wx_plan
+
+
+## Wo die Partie in der Folge beginnt: irgendwo in der ersten Hälfte des ersten (klaren) Abschnitts.
+func _wx_start() -> float:
+	var plan := weather_plan()
+	if plan.is_empty() or not wx_seeded:
+		return 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("wetterstart:%d" % seed_value)  # i18n: aus
+	return roundf(rng.randf_range(0.0, float(plan[0][2]) * 0.5))
+
+
 ## Wetter jetzt: [Art, Stärke, Sekunden bis zum Wechsel, Nummer in der Folge].
 func weather_now() -> Array:
-	var list: Array = _sky().get("weather", [])
+	var list: Array = weather_plan()
 	if list.is_empty():
 		return ["klar", 1.0, 1e9, 0]
 	var total := 0.0
@@ -2343,14 +2512,14 @@ func weather_now() -> Array:
 
 
 func weather_art() -> String:
-	if _sky().get("weather", []).is_empty():
+	if weather_plan().is_empty():
 		return "klar"
 	return str(weather_now()[0])
 
 
 ## Wetter stellen: Abschnitt k der Folge, noch left Sekunden.
 func set_weather(k: int, left: float) -> void:
-	var list: Array = _sky().get("weather", [])
+	var list: Array = weather_plan()
 	if list.is_empty():
 		return
 	k = posmod(k, list.size())
@@ -2821,7 +2990,8 @@ func _place_camps() -> void:
 		var men := int(lv.men)
 		camps.append({"id": camps.size(), "x": at.x, "z": at.y, "men": men, "hp": men * int(b.hp_per_man), "born": tick,
 			"next": tick + int(lv.first) + camps.size() * 150, "raids": 0, "gone": false, "by": -1, "loot": Res.empty(),
-			"pt": -1, "px": at.x, "pz": at.y, "pb": false, "pr": -1, "pn": 0, "pm": 0, "php": 0})
+			"pt": -1, "px": at.x, "pz": at.y, "pb": false, "pr": -1, "pn": 0, "pm": 0, "php": 0,
+			"ro": 0, "wx": at.x, "wz": at.y, "wp": 0, "rn": tick + ROAM_GAP / 2 + camps.size() * 37, "rs": 0, "fl": false})
 
 
 func camp(id: int) -> Dictionary:
@@ -2912,6 +3082,9 @@ func _break_party(c: Dictionary, win: int) -> void:
 	c.pb = false
 	c.px = float(c.x)
 	c.pz = float(c.z)
+	c.ro = 0
+	c.fl = false
+	c.rn = tick + ROAM_GAP
 
 
 # --- Türme -------------------------------------------------------------------------
@@ -2960,10 +3133,6 @@ func _towers_shoot() -> void:
 		event.emit("tower_shot", {"b": int(b.id), "camp": int(best.id), "x": float(best.px), "z": float(best.pz)})
 		if int(best.php) <= 0:
 			_break_party(best, int(b.p))
-			if best.has("ro"):
-				best.ro = 0
-				best.fl = false
-				best.rn = tick + 260
 
 
 ## Wächter eines Spielers, die ein Lager belagern: Ihr Banner steht nah am Lager, und sie sind schon dort.
@@ -3026,8 +3195,13 @@ func _step_camp(c: Dictionary) -> void:
 			c.next = tick + int(lv.every)
 			if p >= 0:
 				c.pt = p
-				c.px = float(c.x)
-				c.pz = float(c.z)
+				# Wer gerade herumstreift, zieht von dort los; sonst vom Lager.
+				if int(c.ro) <= 0:
+					c.px = float(c.x)
+					c.pz = float(c.z)
+				c.ro = 0
+				c.wp = 0
+				_flank(c, p)
 				c.pb = false
 				c.pr = -1
 				c.pn = 0
@@ -3038,6 +3212,8 @@ func _step_camp(c: Dictionary) -> void:
 				c.pm = clampi(base + vary, 1, int(c.men))
 				c.php = int(c.pm) * maxi(1, int(cfg.bandits.hp_per_man))
 				event.emit("raid_out", {"camp": int(c.id), "p": p})
+		if int(c.pt) < 0 and total == 0:
+			_roam(c)
 		return
 	var tp := int(c.pt)
 	if _intercept(c):
@@ -3059,6 +3235,14 @@ func _step_camp(c: Dictionary) -> void:
 	var hall := _hall(tp)
 	var skip := int(hall.id) if not hall.is_empty() else -1
 	var reach := float(btype(hall).radius) if not hall.is_empty() else 2.0
+	# Erst über die Flanke, dann aufs Dorf: Der Trupp kommt nicht immer auf geradem Weg.
+	if bool(c.fl):
+		var to_flank := _move(mover, Vector2(float(c.wx), float(c.wz)), -1)
+		c.px = mover.x
+		c.pz = mover.z
+		if to_flank <= 1.5:
+			c.fl = false
+		return
 	var far := _move(mover, players[tp].start, skip)
 	c.px = mover.x
 	c.pz = mover.z
@@ -3079,6 +3263,89 @@ func _step_camp(c: Dictionary) -> void:
 		c.pr = best
 		c.pn = got
 	event.emit("raided", {"camp": int(c.id), "p": tp, "res": best, "n": got})
+
+
+## Mattis 25.12.2026 (Räuber lungern wie Barbaren): Zwischen den Raubzügen streift ein kleiner Trupp ums Lager –
+## ein paar Wegpunkte mit Pausen, mal weiter weg, jedes dritte Mal ein Stück aufs nächste Dorf zu – und kehrt heim.
+## Alles der Reihe nach aus festen Listen, ohne Zufall: online und im Test gleich.
+const ROAM_GAP := 260
+const ROAM_LEGS := 3
+const ROAM_PAUSE := [40, 70, 25, 55, 35]
+const ROAM_ANG := [0.0, 2.2, 4.4, 1.1, 3.3, 5.5, 0.5]
+const ROAM_DIST := [7.0, 11.0, 15.0, 9.0, 18.0, 6.0]
+## Anteil des Wegs zum nächsten Dorf, den ein „neugieriger“ Streifzug geht.
+const ROAM_PEEK := 0.45
+## Seitlicher Versatz (m) des Anflugs eines Raubzugs, der Reihe nach; 0 = geradewegs.
+const FLANK := [0.0, 12.0, -12.0, 7.0, -7.0]
+
+
+func _roam(c: Dictionary) -> void:
+	if int(c.ro) <= 0:
+		if tick < int(c.rn) or int(c.men) < 1:
+			return
+		c.rs = int(c.rs) + 1
+		c.ro = ROAM_LEGS
+		c.pm = mini(int(c.men), 1 + int(c.rs) % 2)
+		c.php = int(c.pm) * maxi(1, int(cfg.bandits.hp_per_man))
+		c.px = float(c.x)
+		c.pz = float(c.z)
+		c.wp = 0
+		_roam_point(c)
+		event.emit("roam_out", {"camp": int(c.id)})
+		return
+	if _intercept(c):
+		return
+	if int(c.wp) > 0:
+		c.wp = int(c.wp) - 1
+		return
+	var mover := {"x": float(c.px), "z": float(c.pz)}
+	var left := _move(mover, Vector2(float(c.wx), float(c.wz)), -1)
+	c.px = mover.x
+	c.pz = mover.z
+	if left > 1.0:
+		return
+	c.ro = int(c.ro) - 1
+	if int(c.ro) <= 0:
+		c.pm = 0
+		c.php = 0
+		c.px = float(c.x)
+		c.pz = float(c.z)
+		c.rn = tick + ROAM_GAP + int(ROAM_PAUSE[(int(c.rs) + int(c.id)) % ROAM_PAUSE.size()]) * 2
+		return
+	c.wp = int(ROAM_PAUSE[(int(c.rs) * 3 + int(c.ro) + int(c.id)) % ROAM_PAUSE.size()])
+	_roam_point(c)
+
+
+## Nächster Wegpunkt eines Streifzugs; der letzte führt heim ans Lager.
+func _roam_point(c: Dictionary) -> void:
+	var home := Vector2(float(c.x), float(c.z))
+	if int(c.ro) == 1:
+		c.wx = home.x
+		c.wz = home.y
+		return
+	var k := int(c.rs) * 2 + int(c.ro) + int(c.id)
+	var to := home + Vector2.from_angle(float(ROAM_ANG[k % ROAM_ANG.size()]) + float(c.id)) * float(ROAM_DIST[k % ROAM_DIST.size()])
+	if int(c.rs) % 3 == 0 and int(c.ro) == ROAM_LEGS:
+		var p := -1
+		for q in players.size():
+			if p < 0 or home.distance_to(players[q].start) < home.distance_to(players[p].start):
+				p = q
+		if p >= 0:
+			to = home.lerp(players[p].start, ROAM_PEEK)
+	c.wx = to.x
+	c.wz = to.y
+
+
+## Flankenpunkt eines Raubzugs: halber Weg, seitlich versetzt; bei 0 geht es geradewegs aufs Dorf.
+func _flank(c: Dictionary, p: int) -> void:
+	var off := float(FLANK[(int(c.raids) + int(c.id)) % FLANK.size()])
+	var from := Vector2(float(c.px), float(c.pz))
+	var to: Vector2 = players[p].start
+	c.fl = off != 0.0 and from.distance_to(to) > 20.0
+	if bool(c.fl):
+		var mid := from.lerp(to, 0.5) + (to - from).normalized().orthogonal() * off
+		c.wx = mid.x
+		c.wz = mid.y
 
 
 ## Der Trupp nimmt sich ein Dorf in Reichweite vor, der Reihe nach (nächstes zuerst).
@@ -3144,10 +3411,11 @@ func checksum() -> int:
 	for b in buildings:
 		a.append_array([int(b.id), str(b.type).hash(), int(b.p), roundi(float(b.x) * 1000.0), roundi(float(b.z) * 1000.0),
 			int(b.done), int(b.work), int(b.queue), int(b.train), level(b), int(b.get("hp", 0))])
-	a.append_array([fight.hash(), wild.hash(), goal.hash(), goal_n, winner, roundi(sky0 * 1000.0), roundi(wx0 * 1000.0)])
+	a.append_array([fight.hash(), wild.hash(), goal.hash(), goal_n, winner, roundi(sky0 * 1000.0), roundi(wx0 * 1000.0), int(wx_seeded)])
 	for c in camps:
 		a.append_array([int(c.men), int(c.hp), int(c.next), int(c.raids), int(c.gone), int(c.pt), roundi(float(c.px) * 1000.0),
-			roundi(float(c.pz) * 1000.0), int(c.pb), int(c.pr), int(c.pn), int(c.get("pm", 0)), int(c.get("php", 0))])
+			roundi(float(c.pz) * 1000.0), int(c.pb), int(c.pr), int(c.pn), int(c.get("pm", 0)), int(c.get("php", 0)),
+			int(c.get("ro", 0)), int(c.get("wp", 0)), int(c.get("rn", 0)), int(c.get("rs", 0)), int(c.get("fl", false))])
 		a.append_array(c.loot)
 	for i in islanders:
 		a.append_array([int(i.id), int(i.p), str(i.task).hash(), str(i.tk).hash(), int(i.t), str(i.st).hash(), int(i.res), int(i.n),
@@ -3164,9 +3432,9 @@ func to_dict() -> Dictionary:
 	var ways: Array = []
 	for c in paths:
 		ways.append([c.x, c.y, str(paths[c].art), int(paths[c].p)])
-	return {"v": 1, "seed": seed_value, "tick": tick, "phase": phase, "players": ps, "patches": patches.duplicate(true), "nodes": nodes.duplicate(true),
+	return {"v": 1, "sv": SAVE_VERSION, "seed": seed_value, "tick": tick, "phase": phase, "players": ps, "patches": patches.duplicate(true), "nodes": nodes.duplicate(true),
 		"buildings": buildings.duplicate(true), "islanders": islanders.duplicate(true), "next_b": _next_b, "next_i": _next_i,
-		"decor": decor.duplicate(true), "paths": ways, "next_d": _next_d, "wild": wild, "fight": fight, "goal": goal, "goal_n": goal_n, "winner": winner, "sky0": sky0, "wx0": wx0, "camps": camps.duplicate(true), "seen": _fog_out()}
+		"decor": decor.duplicate(true), "paths": ways, "next_d": _next_d, "wild": wild, "fight": fight, "goal": goal, "goal_n": goal_n, "winner": winner, "sky0": sky0, "wx0": wx0, "wxs": wx_seeded, "camps": camps.duplicate(true), "seen": _fog_out()}
 
 
 ## Baut eine Partie aus einem Stand (Spielstand, Anfangsstand für Gäste). false, wenn der Stand nicht passt.
@@ -3177,9 +3445,34 @@ func _fog_out() -> Array:
 	return out
 
 
+## Fassung des Stands (Mattis 26.12.2026: Spielstände halten über Versionen). Sie steigt, wenn sich die Bedeutung eines
+## Felds ändert; _migrate hebt ältere Stände Schritt für Schritt an. Neue Felder brauchen keine neue Fassung: Sie werden
+## beim Laden mit get(…, Standard) gelesen. Unbekannte Inhalte aus neueren Fassungen (Gebäude, Schmuck, Wege, Quellen,
+## Truppen, Landschaften, Schalterwerte) werden übersprungen oder fallen auf den Standard zurück, statt den Stand
+## abzulehnen. Abgelehnt wird nur, was kaputt ist (falsche Typen, fehlende Pflichtfelder, Spieler außerhalb).
+const SAVE_VERSION := 2
+## Was beim letzten from_dict übersprungen wurde (für Meldungen und Tests): {"buildings": n, "decor": n, …}.
+var load_skipped: Dictionary = {}
+
+
+## Hebt einen Stand auf SAVE_VERSION an (jede Stufe klein und rein additiv, ohne Zufall).
+static func _migrate(d: Dictionary) -> Dictionary:
+	var sv := int(d.get("sv", 1))
+	if sv < 2:
+		# 1 → 2: Die Fassung steht ab jetzt im Stand; sonst ändert sich nichts.
+		d["sv"] = 2
+	return d
+
+
+func _skip(what: String) -> void:
+	load_skipped[what] = int(load_skipped.get(what, 0)) + 1
+
+
 func from_dict(config: Dictionary, d: Dictionary) -> bool:
 	if int(d.get("v", 0)) != 1 or not (d.get("players") is Array) or (d.players as Array).is_empty():
 		return false
+	d = _migrate(d.duplicate())
+	load_skipped = {}
 	for key in ["patches", "nodes", "buildings", "islanders"]:
 		if not (d.get(key) is Array):
 			return false
@@ -3219,38 +3512,77 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 	patches = []
 	for pt in d.patches:
 		if not cfg.biomes.has(str(pt.kind)) and str(pt.kind) != "wiese" and not str(pt.kind) in RELIEF:
-			return false
+			_skip("patches")
+			continue
 		patches.append({"kind": str(pt.kind), "x": float(pt.x), "z": float(pt.z), "r": float(pt.r)})
 	nodes = []
+	# Quellen tragen ihre Stelle als Nummer: Fällt eine unbekannte heraus, rücken die übrigen nach (node_map alt → neu).
+	var node_map := {}
+	var n_old := 0
 	for nd in d.nodes:
+		n_old += 1
 		if not cfg.nodes.has(str(nd.kind)):
-			return false
+			_skip("nodes")
+			continue
+		node_map[n_old - 1] = nodes.size()
 		nodes.append({"id": nodes.size(), "kind": str(nd.kind), "x": float(nd.x), "z": float(nd.z), "left": int(nd.left), "var": int(nd["var"]),
 			"dry": int(nd.get("dry", -1))})
 	buildings = []
+	var gone_b := {}
 	for b in d.buildings:
-		if not cfg.buildings.has(str(b.type)) or int(b.p) < 0 or int(b.p) >= players.size():
+		if int(b.p) < 0 or int(b.p) >= players.size():
 			return false
+		if not cfg.buildings.has(str(b.type)):
+			_skip("buildings")
+			gone_b[int(b.id)] = true
+			continue
 		buildings.append({"id": int(b.id), "type": str(b.type), "p": int(b.p), "x": float(b.x), "z": float(b.z), "rot": int(b.rot),
 			"done": bool(b.done), "work": int(b.work), "queue": int(b.queue), "train": int(b.train),
 			"lvl": clampi(int(b.get("lvl", 1)), 1, max_level(str(b.type))),
 			"hp": clampi(int(b.get("hp", (cfg.buildings[str(b.type)] as Dictionary).get("hp", 0))), 0, int((cfg.buildings[str(b.type)] as Dictionary).get("hp", 0)))})
 	islanders = []
 	for i in d.islanders:
-		if int(i.p) < 0 or int(i.p) >= players.size() or not (str(i.task) in ["idle", "gather", "build", "craft", "drill", "guard"]):
+		if int(i.p) < 0 or int(i.p) >= players.size():
 			return false
+		var task := str(i.task)
+		var tk := str(i.tk)
 		var t := int(i.t)
-		if str(i.tk) == "n" and (t < -1 or t >= nodes.size()):
+		var st := str(i.st)
+		if tk == "n" and (t < -1 or t >= n_old):
 			return false
-		islanders.append({"id": int(i.id), "p": int(i.p), "x": float(i.x), "z": float(i.z), "task": str(i.task), "tk": str(i.tk),
-			"t": t, "st": str(i.st), "res": clampi(int(i.res), -1, Res.COUNT - 1), "n": int(i.n), "w": int(i.w),
+		# Ziel weggefallen (unbekannte Quelle oder Gebäude) oder unbekannte Aufgabe: Der Insulaner steht frei.
+		var lost := not (task in ["idle", "gather", "build", "craft", "drill", "guard"])
+		if tk == "n" and t >= 0:
+			if node_map.has(t):
+				t = int(node_map[t])
+			else:
+				lost = true
+		if tk == "b" and gone_b.has(t):
+			lost = true
+		if lost:
+			_skip("tasks")
+			task = "idle"
+			tk = ""
+			t = -1
+			st = "idle"
+		islanders.append({"id": int(i.id), "p": int(i.p), "x": float(i.x), "z": float(i.z), "task": task, "tk": tk,
+			"t": t, "st": st, "res": clampi(int(i.res), -1, Res.COUNT - 1), "n": int(i.n), "w": int(i.w),
 			"quit": bool(i.quit), "hx": float(i.hx), "hz": float(i.hz), "hero": bool(i.get("hero", false)),
 			"post": bool(i.get("post", false)), "px": float(i.get("px", 0.0)), "pz": float(i.get("pz", 0.0))})
 		var kind := str(i.get("kind", ""))
 		if kind != "" and not troop_kinds().has(kind):
-			return false
+			# Unbekannte Truppe: ein Wächter.
+			_skip("troops")
+			kind = "wache" if troop_kinds().has("wache") else ""
 		islanders[-1].kind = kind if str(i.task) in ["guard", "drill"] else ""
 		islanders[-1].hp = clampi(int(i.get("hp", max_hp(islanders[-1]))), 1, max_hp(islanders[-1]))
+		# Geplante Station um Mauern (fehlt in älteren Ständen: dann wird neu geplant).
+		var via = i.get("via", [])
+		var vg = i.get("vg", [])
+		if via is Array and vg is Array and (via as Array).size() == 2 and (vg as Array).size() == 2:
+			islanders[-1].via = [float(via[0]), float(via[1])]
+			islanders[-1].vg = [float(vg[0]), float(vg[1])]
+			islanders[-1].vt = int(i.get("vt", 0))
 	_next_b = int(d.get("next_b", buildings.size()))
 	_next_i = int(d.get("next_i", islanders.size()))
 	# Schmuck und Wege (fehlen in älteren Ständen).
@@ -3259,8 +3591,11 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 	var top_d := 0
 	if d.get("decor", []) is Array:
 		for piece in d.get("decor", []):
-			if not (piece is Dictionary) or decor_spec(str(piece.get("type", ""))).is_empty() or bool(decor_spec(str(piece.type)).get("path", false)):
+			if not (piece is Dictionary):
 				return false
+			if decor_spec(str(piece.get("type", ""))).is_empty() or bool(decor_spec(str(piece.type)).get("path", false)):
+				_skip("decor")
+				continue
 			if int(piece.get("p", -1)) < 0 or int(piece.p) >= players.size():
 				return false
 			decor.append({"id": int(piece.id), "type": str(piece.type), "p": int(piece.p), "x": float(piece.x), "z": float(piece.z), "rot": posmod(int(piece.rot), 8),
@@ -3268,8 +3603,11 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 			top_d = maxi(top_d, int(piece.id) + 1)
 	if d.get("paths", []) is Array:
 		for w in d.get("paths", []):
-			if not (w is Array) or (w as Array).size() != 4 or not bool(decor_spec(str(w[2])).get("path", false)):
+			if not (w is Array) or (w as Array).size() != 4:
 				return false
+			if not bool(decor_spec(str(w[2])).get("path", false)):
+				_skip("paths")
+				continue
 			if int(w[3]) < 0 or int(w[3]) >= players.size():
 				return false
 			paths[Vector2i(int(w[0]), int(w[1]))] = {"art": str(w[2]), "p": int(w[3])}
@@ -3277,10 +3615,12 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 	# Räuberlager (fehlen in älteren Ständen: dann ohne Räuber).
 	fight = str(d.get("fight", "raeuber"))
 	if not fight in FIGHTS:
-		return false
+		_skip("switches")
+		fight = "raeuber"
 	wild = str(d.get("wild", "aus"))
 	if wild != "aus" and bandit_level(wild).is_empty():
-		return false
+		_skip("switches")
+		wild = "mittel" if not bandit_level("mittel").is_empty() else "aus"
 	camps = []
 	if not (d.get("camps", []) is Array):
 		return false
@@ -3296,17 +3636,23 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 			loot.append(maxi(0, int(c.loot[r])))
 		camps.append({"id": camps.size(), "x": float(c.x), "z": float(c.z), "men": maxi(1, int(c.men)), "hp": int(c.hp), "born": int(c.born),
 			"next": int(c.next), "raids": maxi(0, int(c.raids)), "gone": bool(c.gone), "by": clampi(int(c.get("by", -1)), -1, players.size() - 1), "loot": loot, "pt": pt, "px": float(c.px),
-			"pz": float(c.pz), "pb": bool(c.pb), "pr": pr, "pn": maxi(0, int(c.pn)), "pm": maxi(0, int(c.get("pm", 0))), "php": int(c.get("php", 0))})
+			"pz": float(c.pz), "pb": bool(c.pb), "pr": pr, "pn": maxi(0, int(c.pn)), "pm": maxi(0, int(c.get("pm", 0))), "php": int(c.get("php", 0)),
+			"ro": maxi(0, int(c.get("ro", 0))), "wx": float(c.get("wx", c.x)), "wz": float(c.get("wz", c.z)), "wp": maxi(0, int(c.get("wp", 0))),
+			"rn": int(c.get("rn", 0)), "rs": maxi(0, int(c.get("rs", 0))), "fl": bool(c.get("fl", false))})
 	decor_rev += 1
 	# Siegziel (fehlt in älteren Ständen: frei).
 	goal = str(d.get("goal", "frei"))
-	if not goal in GOALS:
-		return false
 	goal_n = int(d.get("goal_n", 0))
+	if not goal in GOALS:
+		_skip("switches")
+		goal = "frei"
+		goal_n = 0
 	if not goal_choices(goal).is_empty() and not goal_n in goal_choices(goal):
-		return false
+		_skip("switches")
+		goal_n = int(goal_choices(goal)[0])
 	sky0 = float(d.get("sky0", _sky_seconds_of(float(_sky().get("start_hour", 9.0)))))
 	wx0 = float(d.get("wx0", 0.0))
+	wx_seeded = bool(d.get("wxs", false))
 	if is_nan(sky0) or is_inf(sky0) or is_nan(wx0) or is_inf(wx0):
 		return false
 	winner = int(d.get("winner", -1))
