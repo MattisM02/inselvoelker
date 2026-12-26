@@ -403,9 +403,12 @@ func map_span() -> float:
 	return game.play_r * 1.08
 
 
+## Bildpunkt auf der Minikarte -> Welt; Punkte neben der Karte zählen als ihr Rand.
 func map_to_world(pos: Vector2) -> Vector2:
 	var r := map_rect()
-	var t := (pos - r.position) / r.size
+	if r.size.x <= 0.0 or r.size.y <= 0.0 or not pos.is_finite():
+		return Vector2.ZERO
+	var t := ((pos - r.position) / r.size).clamp(Vector2.ZERO, Vector2.ONE)
 	return Vector2(lerpf(-map_span(), map_span(), t.x), lerpf(-map_span(), map_span(), t.y))
 
 

@@ -876,6 +876,10 @@ func _on_click(pos: Vector2) -> void:
 
 ## Zuletzt auf der Minikarte gezeigte Stelle (Bildpunkt).
 var _map_at := Vector2.ZERO
+## Letzte Fahrt von der Minikarte (Zeit, Ziel): dasselbe Ziel kurz danach noch einmal wird nicht neu gestartet.
+const MAP_REPEAT_MS := 250
+var _map_ms := -100000
+var _map_to := Vector2(INF, INF)
 
 
 func _on_pressed(device: int, cmd: StringName) -> void:
@@ -942,13 +946,18 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				_clear_units()
 				Audio.play("ui_back")
 		&"d_map":
-			# Minikarte: die Kamera fährt an die angetippte Stelle.
-			if steuerung.kam != null:
+			# Minikarte: die Kamera fährt an die angetippte Stelle. Ein zweites Signal für dasselbe Tippen (Maus und
+			# Finger, Doppeltippen) startet die Fahrt nicht neu.
+			if steuerung != null and steuerung.kam != null and is_instance_valid(steuerung.kam) and game != null:
 				var to := hud.map_to_world(_map_at)
 				if to.length() > game.play_r:
 					to = to.normalized() * game.play_r
-				steuerung.kam.ride_to(to)
-				Audio.play("ui_move")
+				var now := Time.get_ticks_msec()
+				if now - _map_ms > MAP_REPEAT_MS or to.distance_to(_map_to) > 1.0:
+					_map_ms = now
+					_map_to = to
+					steuerung.kam.ride_to(to)
+					Audio.play("ui_move")
 		&"d_alarm":
 			# Alarm: die Kamera fährt dorthin, wo gekämpft wird.
 			if steuerung.kam != null and hud.alarm_on():
