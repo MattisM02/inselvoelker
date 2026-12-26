@@ -1314,15 +1314,6 @@ func _feel_tap() -> void:
 		Input.vibrate_handheld(TAP_BUZZ_MS)
 
 
-## Kurzer Ruck in der Hand beim Antippen (nur mit dem Finger; Richtwert in Millisekunden).
-const TAP_BUZZ_MS := 12
-
-
-func _feel_tap() -> void:
-	if InputRouter.touch_mode:
-		Input.vibrate_handheld(TAP_BUZZ_MS)
-
-
 ## Wählt ein eigenes Gebäude: Das Profil erscheint links über der Leiste, offene Tafeln schließen.
 func _select(id: int) -> void:
 	if not hud.units.is_empty():
