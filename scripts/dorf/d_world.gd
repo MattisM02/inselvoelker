@@ -1858,7 +1858,7 @@ func _sync_paths() -> void:
 			dreh = float(k.dreh)
 		var mi := MeshInstance3D.new()
 		mi.mesh = Dekor.dekor_mesh(typ)
-		mi.material_override = Dekor.material()
+		mi.material_override = way_material()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.transform = tile_xf(mid, dreh)
 		mi.set_meta(&"zelle", c)
@@ -1866,11 +1866,29 @@ func _sync_paths() -> void:
 
 
 ## Trampelpfad: Abstand der Stützpunkte (m), halbe Breite in der Mitte bzw. an den Enden, Saum ins Gras.
+## Wege bei Nacht (Mattis 26.12.2026: „Wege verdunkeln nicht bei Nacht“): Helligkeit fällt mit dem Licht wie beim
+## Boden, aber ihr warmes Braun blieb nachts rötlich hell stehen, während der Boden ins kühle Blau ging. Ganz in der
+## Nacht färbt sich das Wege-Material mit diesem Ton (Weiß = unverändert); kleinere Werte dunkler, mehr Blau kühler.
+const WAY_NIGHT := Color(0.88, 0.92, 1.0)
+var _way_mat: StandardMaterial3D
+
+
+## Ein Material für Trampelpfade und gelegte Wege, nachts mit WAY_NIGHT getönt.
+func way_material() -> StandardMaterial3D:
+	if _way_mat == null:
+		_way_mat = (Dekor.material() as StandardMaterial3D).duplicate()
+	return _way_mat
+
+
 const TRAIL_STEP := 1.2
 const TRAIL_HALF := 0.6
 const TRAIL_HALF_END := 0.38
 const TRAIL_SEAM := 0.34
 const TRAIL_TONE := Color("#b6976d")
+## Wege docken an der Tür an (Mattis 26.12.2026: „Wege würden an der Seite von Gebäuden entstehen“): Gebäude mit Tür
+## (dorf.json "door", Standard ja; Eingang nach +Z, mit der Drehung) bekommen einen kurzen Stich gerade aus der Tür
+## (TRAIL_STUB Meter); der Pfad läuft um die Grundfläche herum, nie durch sie. Ohne Tür (Platz, Acker, Pferch …): am Rand.
+const TRAIL_STUB := 1.6
 var _trail_node: MeshInstance3D
 var _trail_n := 0
 ## Stützpunkte jedes Pfads (für Tests und Ansicht): Array von PackedVector2Array.
@@ -1911,12 +1929,21 @@ func _build_trails() -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = "Trampelpfade"  # i18n: aus
 	mi.mesh = st.commit()
-	mi.material_override = _plain
+	mi.material_override = way_material()
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
 
-## Ein Trampelpfad von Gebäude a zu Gebäude b (Rand zu Rand): leicht geschwungen, Hindernissen ausweichend, geglättet.
+## Richtung der Tür eines Gebäudes (Eingang nach +Z, mit der Drehung) oder Vector2.ZERO ohne Tür.
+func door_dir(b: Dictionary) -> Vector2:
+	# Neue Typen lesen ohne Absturz: ohne Eintrag gilt die Tür nach +Z.
+	if not bool((game.cfg.buildings.get(str(b.type), {}) as Dictionary).get("door", true)) or game.is_wall(str(b.type)):
+		return Vector2.ZERO
+	var yaw := int(b.rot) * PI * 0.25
+	return Vector2(sin(yaw), cos(yaw))
+
+
+## Ein Trampelpfad von Gebäude a zu Gebäude b (Tür zu Tür oder Rand): leicht geschwungen, Hindernissen ausweichend, geglättet.
 func _trail(st: SurfaceTool, a: Dictionary, b: Dictionary) -> void:
 	var pa := Vector2(a.x, a.z)
 	var pb := Vector2(b.x, b.z)
@@ -1926,8 +1953,19 @@ func _trail(st: SurfaceTool, a: Dictionary, b: Dictionary) -> void:
 	if dist < ra + rb + 1.0:
 		return
 	var dir := (pb - pa) / dist
-	var s := pa + dir * ra
-	var e := pb - dir * rb
+	# Enden: Tür mit Stich davor, sonst der Rand zum anderen hin.
+	var da := door_dir(a)
+	var db := door_dir(b)
+	var s0 := pa + da * ra
+	var e0 := pb + db * rb
+	var s := s0 + da * TRAIL_STUB
+	var e := e0 + db * TRAIL_STUB
+	if da == Vector2.ZERO:
+		s = pa + ((e if db != Vector2.ZERO else pb) - pa).normalized() * ra
+	if db == Vector2.ZERO:
+		e = pb + (s - pb).normalized() * rb
+	if s.distance_to(e) > 0.01:
+		dir = (e - s).normalized()
 	var length := s.distance_to(e)
 	var n := maxi(3, int(ceil(length / TRAIL_STEP)))
 	var side := Vector2(-dir.y, dir.x)
@@ -1941,11 +1979,12 @@ func _trail(st: SurfaceTool, a: Dictionary, b: Dictionary) -> void:
 	for k in n + 1:
 		var t := float(k) / n
 		pts.append(s.lerp(e, t) + side * sin(PI * t) * (bend + amp * sin(ph + t * TAU * fq)))
-	# Hindernisse: andere Gebäude, Bäume und Felsen, Teiche.
+	# Hindernisse: alle Gebäude (auch die beiden Enden: Der Pfad geht um sie herum, nie durch sie), Bäume und Felsen, Teiche.
 	var obst: Array = []
 	for o in game.buildings:
-		if int(o.id) != int(a.id) and int(o.id) != int(b.id):
-			obst.append([Vector2(o.x, o.z), float(game.btype(o).radius) + 0.9])
+		if game.is_wall(str(o.type)):
+			continue
+		obst.append([Vector2(o.x, o.z), float(game.btype(o).radius) + 0.9])
 	var box := Rect2(s, Vector2.ZERO).expand(e).grow(4.0)
 	for nd in game.nodes:
 		if int(nd.left) > 0 and box.has_point(Vector2(nd.x, nd.z)):
@@ -1965,6 +2004,13 @@ func _trail(st: SurfaceTool, a: Dictionary, b: Dictionary) -> void:
 		for k in range(1, n):
 			sm[k] = pts[k] * 0.5 + (pts[k - 1] + pts[k + 1]) * 0.25
 		pts = sm
+	# Der Stich aus der Tür: gerade hinaus bis vor den Bogen.
+	if da != Vector2.ZERO:
+		pts.insert(0, s0)
+		n += 1
+	if db != Vector2.ZERO:
+		pts.append(e0)
+		n += 1
 	trail_lines.append(pts)
 	_trail_n += 1
 	# Band: Saum (zum Gras hin aufgehellt), Mitte festgetretene Erde; je Dreieck ein Ton (Low Poly).
@@ -2681,6 +2727,7 @@ func update(alpha: float, delta: float, running: bool) -> void:
 	_sync_paths()
 	_sync_decor()
 	Dekor.material_abend().set_shader_parameter("abend", wetter.nacht())
+	way_material().albedo_color = Color.WHITE.lerp(WAY_NIGHT, wetter.nacht())
 	_alpha = alpha
 	_update_people(alpha, delta)
 	_update_camps(alpha, delta)

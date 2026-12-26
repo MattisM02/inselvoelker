@@ -8,6 +8,7 @@ Biom-Namen: `wiese`, `wald`, `fels`, `lehm`, `korn`, `heide`.
 
 Kontaktbögen aller Varianten: `tools/aufbau_umgebung_bogen.tscn` (`-- --ordner=<Ordner>`).
 Vorschau: `scenes/aufbau/demo_biome.tscn` (Tasten 1–6 Biom, 7 Katalog, 0 Übersicht, Leertaste Abbau anhalten).
+Neues Beiwerk aus der Nähe: `werkzeug/beiwerk_bogen.tscn` (`-- --out=<Ordner> [--satz=…]`, Namen als Streifen unter dem Bild).
 Test: `godot --headless --audio-driver Dummy --path . res://tests/aufbau_biome_inhalt_test.tscn`
 
 ## Teile
@@ -29,17 +30,18 @@ Rohstoffe mit drei Stufen (`VOLL` 0, `HALB` 1, `LEER` 2):
 
 | Art | Biom | Varianten | voll → halb → leer |
 | --- | --- | --- | --- |
-| `tree` | wald | 0 Tanne, 1 Laubbaum, 2 Birke, 3 junge Tanne, 4 Kiefer, 5 Eiche, 6 schlanke Fichte, 7 goldgrüner Ahorn | Baum → Stumpf und liegender Stamm (längs +X) → Stumpf |
+| `tree` | wald | 0 Tanne, 1 Laubbaum, 2 Birke, 3 junge Tanne, 4 Kiefer, 5 Eiche, 6 schlanke Fichte, 7 goldgrüner Ahorn, 8 Pappel (Säule), 9 Weide (hängende Schleier, für feuchte Stellen), 10 Windflüchter (krumme Kiefer, für Fels und Heide), 11 Zwiesel-Buche (zwei Stämme) | Baum → Stumpf und liegender Stamm (längs +X) → Stumpf |
 | `rock` | fels | 0 breite Gruppe mit rostwarmem Erz, 1 aufragende Platten mit dunklem Erz | Felsgruppe mit Adern → angebrochen mit Geröll → Geröllrest |
 | `clay` | lehm | 0 groß, 1 kleiner | Lehmhügel → halbe Grube → leere Grube |
 | `grain` | korn | 0, 1 | reifes Korn → halb gemäht mit Garbe → Stoppeln |
 | `schaf` | heide | 0 dunkles Gesicht, 1 helles | volle Wolle → halb geschoren → geschoren |
 
-Deko (nur Varianten): `busch` 6 (Laub, Wacholder, hell, Beeren, dürr, blühend), `blume` 6 (Margerite, Butterblume,
+Deko (nur Varianten): `busch` 7 (Laub, Wacholder, hell, Beeren, dürr, blühend, Hasel), `blume` 6 (Margerite, Butterblume,
 rosa Kelch, blaue Kerzen, Mohn, bunte Wiesenecke), `stein` 6 (3 = bemooster Findling, 4 = geschichtete Platten,
 5 = Stein im Gras), `heidekraut` 4, `gras` 5 (kurz, trocken, Horst mit Rispen, Teppich, Horst mit Wiesenblumen),
-`farn` 3, `pilz` 3 (braun, hell, rot mit Tupfen), `findling` 3 (2 = gespalten), `totholz` 2 (liegend, stehend),
-`jungbaum` 3 (Laub, Tanne, Birke), `stumpf`, `stamm`, `garbe`, `holzstapel`, `schlot` (kleiner Brennofen, Rauch an
+`farn` 4 (3 = Farnnest), `pilz` 4 (braun, hell, rot mit Tupfen, Hexenring), `findling` 3 (2 = gespalten), `totholz` 3
+(liegend, stehend, Reisighaufen), `jungbaum` 3 (Laub, Tanne, Birke), `stumpf` 3 (frisch, alt und bemoost, Stockausschlag),
+`wurzel` 2 (Wurzelbögen, Wurzelteller mit gestürztem Stamm längs -X), `moos` 2 (Polster, Teppich), `stamm`, `garbe`, `holzstapel`, `schlot` (kleiner Brennofen, Rauch an
 `BiProps.schlot_muendung()`), `saat` 3 (wachsendes Korn: Keimling, grün, fast reif).
 
 Alle Meshes tragen `BiMesh.material()` und taugen für MultiMesh. Wind steckt im Material (UV.x = Auslenkung),

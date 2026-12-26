@@ -10,6 +10,7 @@ const P = preload("res://scripts/aufbau/inhalt/biome/bi_props.gd")
 const Boden = preload("res://scripts/aufbau/inhalt/biome/bi_boden.gd")
 const Quelle = preload("res://scripts/aufbau/inhalt/biome/bi_quelle.gd")
 const Flicken = preload("res://scripts/aufbau/inhalt/biome/bi_flicken.gd")
+const Bogen = preload("res://scripts/aufbau/inhalt/biome/werkzeug/beiwerk_bogen.gd")
 const DEMO := "res://scenes/aufbau/demo_biome.tscn"
 const FX_ORDNER := "res://scripts/aufbau/inhalt/biome/fx/"
 const FX: Array = ["fx_staub", "fx_splitter", "fx_rauch", "fx_blaetter", "fx_voegel", "fx_insekten", "fx_wind"]
@@ -40,6 +41,7 @@ func _ready() -> void:
 	_farben()
 	_props()
 	_boden()
+	_beiwerk()
 	await _effekte()
 	await _abbau()
 	await _demo()
@@ -98,6 +100,34 @@ func _props() -> void:
 		check(P.fern("tree", v) == weit, "Fernbaum %d: aus dem Zwischenspeicher" % v)
 	check(P.fern("stein", 1) == P.mesh("stein", 0, 1), "Fernform anderer Arten ist das gewöhnliche Mesh")
 	check(P.mesh("tree", 9, 99) == P.mesh("tree", P.LEER, 99 % 4), "Stufe und Variante werden eingegrenzt")
+
+
+## Neues Beiwerk: Die Vorschaubögen nennen nur, was es gibt; jeder Flicken bleibt sparsam (wenige MultiMeshes,
+## überschaubare Flächenzahl), damit das Beiwerk auf dem iPad nichts kostet.
+func _beiwerk() -> void:
+	for art in ["wurzel", "moos"]:
+		check(P.varianten(art) >= 2 and not P.ist_rohstoff(art), "Beiwerk %s vorhanden" % art)
+	for name_ in Bogen.SAETZE:
+		var satz: Dictionary = Bogen.SAETZE[name_]
+		check(F.BIOME.has(satz.biom), "Bogen %s: Biom %s" % [name_, satz.biom])
+		for t in satz.teile:
+			check(int(t[1]) < P.varianten(t[0]), "Bogen %s: %s/%d gibt es" % [name_, t[0], t[1]])
+		var b: Node3D = Bogen.buehne(satz)
+		check(b.get_node_or_null("Kamera") != null and b.get_child_count() >= satz.teile.size() + 3, "Bogen %s baut seine Bühne" % name_)
+		b.free()
+	for biom in F.BIOME:
+		var f = Flicken.neu(biom, 11.0, 3, false)
+		var zuege := 0
+		var instanzen := 0
+		var flaechen := 0
+		for c in f.get_children():
+			if c is MultiMeshInstance3D:
+				zuege += 1
+				instanzen += c.multimesh.instance_count
+				flaechen += c.multimesh.instance_count * M.flaechen(c.multimesh.mesh)
+		print("  Flicken %s: %d Deko-MultiMeshes, %d Instanzen, %d Flächen" % [biom, zuege, instanzen, flaechen])
+		check(zuege <= 45 and flaechen <= 40000, "Flicken %s: Deko bleibt sparsam (%d Züge, %d Flächen)" % [biom, zuege, flaechen])
+		f.free()
 
 
 func _boden() -> void:

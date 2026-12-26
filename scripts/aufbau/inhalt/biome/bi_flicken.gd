@@ -158,19 +158,25 @@ func _wiese() -> void:
 	_fx(INSEKTEN, {"anzahl": 7, "radius": radius * 0.55})
 
 
-## Wald: Tannen, Laubbäume, Birken und junge Tannen; Farn und Büsche am Boden.
+## Wald: Tannen als Grundton, dazwischen Laubbäume, Birken, Fichte, Eiche, Pappel und Zwiesel-Buche; am Boden
+## Farn, Moos, Wurzeln, Stümpfe, Reisig, Pilze und Hasel.
 func _wald() -> void:
-	var folge: Array = [0, 1, 0, 2, 0, 3, 1, 0, 2, 0, 1, 3, 0, 2, 0, 1, 0, 3]
+	var folge: Array = [0, 1, 0, 2, 6, 3, 11, 0, 8, 0, 5, 3, 0, 2, 4, 7, 0, 3]
 	for k in folge.size():
 		_quelle("tree", folge[k], _platz(1.25, 0.0, 0.8), 0.88, 1.18)
 	_schmuck("holzstapel", 0, _platz(1.0, 0.45, 0.8), 1.0, 1.0)
-	_streue("stumpf", 2, 0.7, 0.2, 0.85)
+	_schmuck("wurzel", 1, _platz(1.3, 0.3, 0.8), 0.9, 1.05)
+	_schmuck("busch", 6, _platz(0.9, 0.5, 0.88), 0.85, 1.05)
+	_streue("stumpf", 3, 0.7, 0.2, 0.85)
+	_streue("totholz", 3, 0.9, 0.2, 0.85, 0.8, 1.0)
+	_streue("wurzel", 3, 0.6, 0.0, 0.8, 0.8, 1.1)
 	_streue("farn", 16, 0.45, 0.0, 0.9)
-	_streue("busch", 5, 0.8, 0.3, 0.9, 0.7, 1.0)
+	_streue("moos", 9, 0.4, 0.0, 0.9, 0.8, 1.3)
+	_streue("pilz", 5, 0.35, 0.1, 0.88)
+	_streue("busch", 4, 0.8, 0.3, 0.9, 0.7, 1.0)
 	_streue("gras", 16, 0.3, 0.0, 0.92)
 	_fx(BLAETTER, {"radius": radius * 0.6, "hoehe": 4.6, "menge": 16})
 	_fx(VOEGEL, {"anzahl": 1, "radius": radius * 0.6, "hoehe": 9.5})
-
 
 ## Felsland: Felsgruppen mit Erzadern, Geröll, karges Gras.
 func _fels() -> void:

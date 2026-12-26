@@ -13,6 +13,10 @@ extends RefCounted
 ##   Dekor.weg_kachel(art, w, s, o, n)             Wegstück und Drehung aus den Anschlüssen der Nachbarn
 ##   Dekor.lager_typ(ware, anteil)                 Füllung eines Lagers je Rohstoff, "" wenn leer
 ##   Dekor.fuer_biom(biom)                         Beiwerk, das zu einer Landschaft passt
+##   Dekor.kategorie(typ), Dekor.stufe(typ)        "deko" / "platte" / "platte_mauer"; ab welcher Rathaus-Stufe (1–5)
+##   Dekor.mass(typ), Dekor.kanten(typ)            Bodenplatten: Grundfläche (X, Z) und die vier Kanten zum Andocken
+##   Dekor.mauer_an_platte(…), platte_an_mauer(…)  Mauer rastet auf Plattenkante; Platte dockt bündig an Mauer
+##                                                 (Raster und Anker: d_platten.gd, LIESMICH.md)
 
 const Gebaeude = preload("res://scripts/aufbau/inhalt/gebaeude/gebaeude.gd")
 const Kit = preload("res://scripts/aufbau/inhalt/dekor/d_kit.gd")
@@ -20,10 +24,14 @@ const Wege = preload("res://scripts/aufbau/inhalt/dekor/d_wege.gd")
 const Zaun = preload("res://scripts/aufbau/inhalt/dekor/d_zaun.gd")
 const Markt = preload("res://scripts/aufbau/inhalt/dekor/d_markt.gd")
 const Stimmung = preload("res://scripts/aufbau/inhalt/dekor/d_stimmung.gd")
+const Platten = preload("res://scripts/aufbau/inhalt/dekor/d_platten.gd")
 
 ## Farbe für Dekor, das keinem Volk gehört.
 const NEUTRAL := Color("#b9a27c")
-const GRUPPEN: Array[String] = ["wege", "zaun", "lager", "markt", "licht", "stimmung"]
+const GRUPPEN: Array[String] = ["wege", "zaun", "lager", "markt", "licht", "stimmung", "platten"]
+const KATEGORIEN: Array[String] = ["deko", "platte", "platte_mauer"]
+## Raster der Bodenplatten: Kachel 4 × 4 wie die Wege; Streifen in den Teilern 2 und 1.
+const RASTER := Platten.RASTER
 const BIOME: Array[String] = ["wiese", "wald", "fels", "lehm", "korn", "heide"]
 const WAREN: Array[String] = ["holz", "lehm", "getreide", "wolle", "erz"]
 const WEG_ARTEN: Array[String] = ["pfad", "pflaster"]
@@ -134,6 +142,8 @@ void fragment() {
 """
 
 static var _cache := {}
+## Typ -> Skript, das ihn baut (bau(b, typ)); nur für die neueren Bibliotheken.
+static var _modul := {}
 static var _abend: ShaderMaterial
 
 
@@ -150,6 +160,12 @@ static func _static_init() -> void:
 	var biome := {"wiese": "Wiese", "wald": "Wald", "fels": "Felsland", "lehm": "Lehmhügel", "korn": "Kornaue", "heide": "Heide"}  # i18n: aus
 	for biom in BIOME:
 		ARTEN["deko_" + biom] = {"name": "Beiwerk %s" % biome[biom], "r": 1.0, "gruppe": "stimmung", "biom": biom}  # i18n: aus
+	# Neue Bibliotheken bringen ihre Einträge fertig mit (mit kategorie und stufe); _modul merkt, wer sie baut.
+	for modul in [Platten]:
+		var neu: Dictionary = modul.arten()
+		for typ in neu:
+			ARTEN[typ] = neu[typ]
+			_modul[typ] = modul
 
 
 static func _bauen(typ: String, farbe: Color) -> Dictionary:
@@ -158,7 +174,10 @@ static func _bauen(typ: String, farbe: Color) -> Dictionary:
 		return _cache[key]
 	var b := Kit.new(Gebaeude.stil(farbe), 2)
 	var teile := typ.split("_")
-	match teile[0]:
+	var kopf := "+modul" if _modul.has(typ) else teile[0]  # i18n: aus
+	match kopf:
+		"+modul":  # i18n: aus
+			_modul[typ].bau(b, typ)
 		"pfad", "pflaster":
 			Wege.weg(b, teile[0], teile[1] if teile.size() > 1 and WEG_MUSTER.has(teile[1]) else "gerade")
 		"marktpflaster":
@@ -284,7 +303,70 @@ static func gruppe(typ: String) -> String:
 	return str((ARTEN.get(typ, {}) as Dictionary).get("gruppe", ""))
 
 
-## Alle Typen einer Gruppe (wege, zaun, lager, markt, licht, stimmung), in fester Reihenfolge.
+## Kategorie für das Platzieren: "deko" (steht frei), "platte" (flache Bodenschicht im Raster), "platte_mauer"
+## (Boden-/Sockelstreifen, der an einer Mauer andockt). Ältere Teile ohne Angabe sind "deko".
+static func kategorie(typ: String) -> String:
+	return str((ARTEN.get(typ, {}) as Dictionary).get("kategorie", "deko"))
+
+
+## Ab welcher Rathaus-Stufe (1–5) das Teil freigeschaltet ist; ältere Teile ohne Angabe: 1.
+static func stufe(typ: String) -> int:
+	return int((ARTEN.get(typ, {}) as Dictionary).get("stufe", 1))
+
+
+static func ist_platte(typ: String) -> bool:
+	return kategorie(typ) != "deko"
+
+
+## Alle Typen einer Kategorie, in fester Reihenfolge; höchstens bis zu dieser Rathaus-Stufe (0 = alle).
+static func typen_kategorie(kategorie_: String, bis_stufe := 0) -> Array[String]:
+	var out: Array[String] = []
+	for typ in ARTEN:
+		if kategorie(typ) == kategorie_ and (bis_stufe <= 0 or stufe(typ) <= bis_stufe):
+			out.append(typ)
+	return out
+
+
+## Grundfläche (X, Z) im Raster: bei Platten ihr Maß, sonst Länge bzw. Durchmesser.
+static func mass(typ: String) -> Vector2:
+	var e: Dictionary = ARTEN.get(typ, {})
+	if e.has("mass"):
+		return e.mass
+	var r := float(e.get("r", 1.0)) * 2.0
+	return Vector2(float(e.get("lang", r)), r)
+
+
+## Die vier Kanten einer Bodenplatte im Bezug des Teils, Reihenfolge wie bei den Wegen [−X, +Z, +X, −Z]:
+## {mitte (X, Z), n (nach außen), lang, dreh (rotation.y einer Mauer auf dieser Kante)}. [] bei Dekor.
+static func kanten(typ: String) -> Array:
+	return Platten.kanten(mass(typ)) if ist_platte(typ) else []
+
+
+## Nächste Stelle im Raster für die Mitte einer Platte dieses Typs (Welt, X/Z).
+static func raster_punkt(typ: String, punkt: Vector2) -> Vector2:
+	return Platten.raster_punkt(punkt, mass(typ))
+
+
+## Mauer magnetisch an eine liegende Platte: die Kante, die punkt am nächsten liegt.
+## {pos (Welt, Mitte der Mauer), dreh (rotation.y der Mauer), abstand, kante 0–3}; {} bei Dekor.
+static func mauer_an_platte(typ: String, platte_pos: Vector2, platte_dreh: float, punkt: Vector2) -> Dictionary:
+	return Platten.mauer_an_platte(mass(typ), platte_pos, platte_dreh, punkt) if ist_platte(typ) else {}
+
+
+## Stelle der Mauer-Mitte im Bezug des Teils (die Mauer läuft entlang seiner X-Achse): bei Mauer-Anschluss-Teilen
+## ihr Feld „mauer“, bei ganzen Platten die Mitte der Kante −Z.
+static func mauer_anker(typ: String) -> Vector2:
+	var e: Dictionary = ARTEN.get(typ, {})
+	return e.mauer if e.has("mauer") else Vector2(0, -mass(typ).y * 0.5)
+
+
+## Platte oder Anschluss-Teil bündig an eine Mauer (Mitte mauer_pos, rotation.y mauer_dreh): seite +1 / −1 wählt
+## die Mauerseite, versatz schiebt von der Mittellinie weg. {pos (Welt, Mitte des Teils), dreh (rotation.y)}.
+static func platte_an_mauer(typ: String, mauer_pos: Vector2, mauer_dreh: float, seite := 1, versatz := 0.0) -> Dictionary:
+	return Platten.platte_an_mauer(mauer_anker(typ), mauer_pos, mauer_dreh, seite, versatz)
+
+
+## Alle Typen einer Gruppe (wege, zaun, lager, markt, licht, stimmung, platten), in fester Reihenfolge.
 static func typen(gruppe_ := "") -> Array[String]:
 	var out: Array[String] = []
 	for typ in ARTEN:
