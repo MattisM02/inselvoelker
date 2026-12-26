@@ -35,7 +35,8 @@ var slots: Array = []
 ## Toren und Türmen; Wahrzeichen und Zier), rechts das Raster der gewählten Art, je Platz Bild und Preis der Gebäude aus
 ## dorf.json (build_menu). Festes Raster (BM_COLS × BM_ROWS je Art), öffnet und schließt, verschiebt nichts.
 const BM_KINDS: Array = ["zivil", "arbeit", "militaer", "befestigung", "wahrzeichen"]
-const BM_COLS := 8
+## 6 Spalten (Kern 6, Steuerung: Mattis „eigene Welt beim Bauen rechts sichtbar“): Die größte Art hat 18 Gebäude.
+const BM_COLS := 6
 const BM_ROWS := 3
 ## Plätze je Art: Ein Platz im Bau-Panel ist Art * BM_PAGE + Platz im Raster.
 const BM_PAGE := BM_COLS * BM_ROWS
@@ -101,7 +102,8 @@ var lasso := false
 ## Mauern, Garten und Hof, Markt und Licht, Fest und Prunk), rechts ein festes Raster 9 × 4 der Gruppe ("" = leer),
 ## zuletzt in jeder Gruppe der Abriss. palette hält alle Seiten hintereinander (Seite k ab k * PAL_PAGE). Sie passt
 ## auch in 1152 × 648 zwischen Vorrat und Fingerknöpfe.
-const PAL_COLS := 9
+## 7 Spalten (Kern 6): Die größte Gruppe hat 24 Teile, dazu der Abriss.
+const PAL_COLS := 7
 const PAL_ROWS := 4
 const PAL_PAGE := PAL_COLS * PAL_ROWS
 const PAL_SLOT := Vector2(62, 62)
@@ -666,11 +668,16 @@ func _finger_buttons() -> void:
 				_person(c + Vector2(6, 3), 16.0, col)
 
 
-## Fläche der ganzen Schmucktafel (fest über der Bauleiste, mittig).
+## Linker Rand von Bau-Panel und Schmucktafel (Kern 6: links verankert, rechts bleibt die eigene Welt frei, dort
+## setzt man das Teil).
+const PANEL_LEFT := 14.0
+
+
+## Fläche der ganzen Schmucktafel (fest über der Bauleiste, links).
 func pal_panel() -> Rect2:
 	var inner := Vector2(PAL_HEAD + PAL_COLS * PAL_SLOT.x + (PAL_COLS - 1) * PAL_GAP, PAL_ROWS * PAL_SLOT.y + (PAL_ROWS - 1) * PAL_GAP)
 	var full := inner + Vector2(PAL_PAD, PAL_PAD) * 2.0
-	return Rect2(Vector2((size.x - full.x) * 0.5, size.y - SLOT.y - 14.0 - 10.0 - full.y), full)
+	return Rect2(Vector2(PANEL_LEFT, size.y - SLOT.y - 14.0 - 10.0 - full.y), full)
 
 
 ## Fläche eines Platzes; die Seite (i / PAL_PAGE) zählt nicht: Jeder Reiter nutzt dieselben Plätze.
@@ -727,7 +734,7 @@ func pal_hit(pos: Vector2) -> int:
 func bm_panel() -> Rect2:
 	var inner := Vector2(BM_HEAD + BM_COLS * BM_SLOT.x + (BM_COLS - 1) * PAL_GAP, BM_ROWS * BM_SLOT.y + (BM_ROWS - 1) * PAL_GAP)
 	var full := inner + Vector2(PAL_PAD, PAL_PAD) * 2.0 + Vector2(0, BM_INFO)
-	return Rect2(Vector2((size.x - full.x) * 0.5, size.y - SLOT.y - 14.0 - 10.0 - full.y), full)
+	return Rect2(Vector2(PANEL_LEFT, size.y - SLOT.y - 14.0 - 10.0 - full.y), full)
 
 
 ## Feste Infozeile oben im Bau-Panel: Name und Zweck des Gebäudes, auf dem Zeiger, Wahl oder Finger liegen. Sie wächst
@@ -2377,45 +2384,94 @@ func _keys(pairs: Array) -> void:
 		var tw := f.get_string_size(pairs[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x
 		x -= tw
 		_txt(f, Vector2(x, y), pairs[i][1], fsz, UITheme.PARCHMENT)
-		var kw := maxf(22.0, fb.get_string_size(pairs[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 10.0)
+		var mouse_key := str(pairs[i][0]).begins_with("@")
+		var kw := (34.0 if str(pairs[i][0]) == "@drag" else 18.0) if mouse_key else maxf(22.0, fb.get_string_size(pairs[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 10.0)
 		x -= kw + 6
-		_cv.draw_style_box(UITheme.kt("pergfeld"), Rect2(x, y - 16, kw, 21))
-		_cv.draw_string(fb, Vector2(x, y - 1), pairs[i][0], HORIZONTAL_ALIGNMENT_CENTER, kw, 13, UITheme.TUSCHE)
+		if mouse_key:
+			# Maus-Symbol statt „Linksklick“ (Kern 6, Mattis): Die Taste ist im Bild gefüllt.
+			_mouse_glyph(Vector2(x + kw * 0.5, y - 6), str(pairs[i][0]))
+		else:
+			_cv.draw_style_box(UITheme.kt("pergfeld"), Rect2(x, y - 16, kw, 21))
+			_cv.draw_string(fb, Vector2(x, y - 1), pairs[i][0], HORIZONTAL_ALIGNMENT_CENTER, kw, 13, UITheme.TUSCHE)
 		x -= 16
 
 
+## Kleine Maus um c: "@lmb" linke, "@rmb" rechte Taste gefüllt, "@wheel" das Rad, "@drag" linke Taste mit Pfeilen.
+func _mouse_glyph(c: Vector2, kind: String) -> void:
+	var hw := 7.0
+	var hh := 10.5
+	# Körper: Kapsel (oben und unten rund), Pergament mit Tuschekante.
+	var pts := PackedVector2Array()
+	for k in 9:
+		pts.append(c + Vector2(-hw, -hh + hw) + Vector2.from_angle(PI + PI * k / 8.0) * hw + Vector2(hw, 0))
+	for k in 9:
+		pts.append(c + Vector2(-hw, hh - hw) + Vector2.from_angle(PI * k / 8.0) * hw + Vector2(hw, 0))
+	_cv.draw_colored_polygon(pts, UITheme.PARCHMENT)
+	var top := c.y - hh
+	var split := c.y - 1.5
+	# Gefüllte Taste: die obere Hälfte links oder rechts.
+	if kind in ["@lmb", "@drag", "@rmb"]:
+		var side := -1.0 if kind != "@rmb" else 1.0
+		var fill := PackedVector2Array([Vector2(c.x, split), Vector2(c.x, top)])
+		for k in 5:
+			var ang := -PI * 0.5 + side * (PI * 0.5) * k / 4.0
+			fill.append(c + Vector2(0, -hh + hw) + Vector2.from_angle(ang) * hw)
+		fill.append(Vector2(c.x + side * hw, split))
+		_cv.draw_colored_polygon(fill, UITheme.TUSCHE)
+	var outline := pts.duplicate()
+	outline.append(pts[0])
+	_cv.draw_polyline(outline, UITheme.TUSCHE, 1.4, true)
+	_cv.draw_line(Vector2(c.x - hw, split), Vector2(c.x + hw, split), UITheme.TUSCHE, 1.2)
+	_cv.draw_line(Vector2(c.x, top), Vector2(c.x, split), UITheme.TUSCHE, 1.2)
+	if kind == "@wheel":
+		_cv.draw_rect(Rect2(c.x - 1.8, top + 2.5, 3.6, 6.0), UITheme.TUSCHE)
+	if kind == "@drag":
+		for dx in [-1.0, 1.0]:
+			var tip := Vector2(c.x + dx * 13, c.y)
+			_line([tip + Vector2(-dx * 3, -3), tip, tip + Vector2(-dx * 3, 3)], UITheme.PARCHMENT, 1.8)
+
+
 func _hints() -> void:
+	var pairs := hint_pairs()
+	if not pairs.is_empty():
+		_keys(pairs)
+
+
+## Tastenhinweise unten rechts: Paare [Taste, Wort]; Taste "@lmb" usw. zeichnet ein Maus-Symbol (_mouse_glyph).
+func hint_pairs() -> Array:
 	var ok := _key(&"accept")
 	var back := _key(&"back")
 	# Mit der Maus: die Maustasten statt der Tasten (Klick wählt, Ziehen zieht den Rahmen, Rechtsklick schickt).
 	if mouse and device_kind == "keyboard":
-		var lk := tr("Linksklick")
-		var rk := tr("Rechtsklick")
+		var lk := "@lmb"
+		var rk := "@rmb"
 		if ghost == "abriss":
-			_keys([[lk, tr("Abreißen")], [rk, tr("Zurück")]])
+			return [[lk, tr("Abreißen")], [rk, tr("Zurück")]]
+		elif ghost == "banner":
+			return [[lk, tr("Setzen")], [rk, tr("Zurück")]]
 		elif ghost != "":
-			_keys([[lk, tr("Setzen")], [rk, tr("Zurück")]])
-		elif bar_sel >= 0 or pal_open or tr_open or bm_open or sel >= 0:
-			_keys([[lk, tr("Wählen")], [back, tr("Zurück")]])
+			# Mausrad dreht das Teil.
+			return [[lk, tr("Setzen")], ["@wheel", tr("Drehen")], [rk, tr("Zurück")]]
+		elif bar_sel >= 0 or pal_open or tr_open or bm_open or sel >= 0 or not pick.is_empty():
+			return [[lk, tr("Wählen")], [back, tr("Zurück")]]
 		elif not units.is_empty():
-			_keys([[rk, tr("Schicken")], [back, tr("Zurück")]])
+			return [[rk, tr("Schicken")], [back, tr("Zurück")]]
 		else:
-			_keys([[lk, tr("Wählen")], [tr("Ziehen"), tr("Rahmen")], [_key(&"y"), tr("Bauen")]])
-		return
+			return [[lk, tr("Wählen")], ["@drag", tr("Rahmen")], [_key(&"y"), tr("Bauen")]]
 	if ghost == "abriss":
-		_keys([[ok, tr("Abreißen")], [back, tr("Zurück")]])
+		return [[ok, tr("Abreißen")], [back, tr("Zurück")]]
 	elif ghost != "":
-		_keys([[ok, tr("Setzen")], [back, tr("Zurück")]])
+		return [[ok, tr("Setzen")], [back, tr("Zurück")]]
 	elif bar_sel >= 0 or (pal_open and pal_sel >= 0) or (tr_open and tr_sel >= 0) or (bm_open and bm_sel >= 0) or prof_sel >= 0:
-		_keys([[ok, tr("Wählen")], [back, tr("Zurück")]])
+		return [[ok, tr("Wählen")], [back, tr("Zurück")]]
 	elif not units.is_empty():
-		_keys([[ok, tr("Befehlen")], [back, tr("Zurück")]])
+		return [[ok, tr("Befehlen")], [back, tr("Zurück")]]
 	elif not selected().is_empty() or not picked().is_empty():
-		_keys([[_key(&"up"), tr("Gebäude") if not selected().is_empty() else tr("Auswahl")], [back, tr("Zurück")], [_key(&"y"), tr("Bauen")]])
+		return [[_key(&"up"), tr("Gebäude") if not selected().is_empty() else tr("Auswahl")], [back, tr("Zurück")], [_key(&"y"), tr("Bauen")]]
 	elif not hover.is_empty():
-		_keys([[ok, tr("Schicken")], [_key(&"x"), tr("Abrufen")], [_key(&"y"), tr("Bauen")]])
+		return [[ok, tr("Schicken")], [_key(&"x"), tr("Abrufen")], [_key(&"y"), tr("Bauen")]]
 	else:
-		_keys([[_key(&"y"), tr("Bauen")]])
+		return [[_key(&"y"), tr("Bauen")]]
 
 
 ## Name einer Taste auf dem Gerät in der Hand (wie im übrigen Spiel: ControllerType).

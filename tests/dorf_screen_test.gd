@@ -366,6 +366,7 @@ func _run() -> void:
 	await _quiet_hud()
 	await _trails_spread()
 	await _pick_cards()
+	await _steuerung()
 	await _plate_menu()
 	await _way_night()
 	await _farm_animals()
@@ -3305,6 +3306,43 @@ func _pick_cards() -> void:
 	scr._select(int(hall.id))
 	check(hud.picked().is_empty() and hud.sel == int(hall.id), "Gebäude statt Auswahl")
 	scr._deselect()
+
+
+## Steuerung (Kern 6): Bau-Panel und Schmucktafel stehen links (rechts bleibt die eigene Welt frei); das Mausrad
+## dreht ein Bauteil am Zeiger, ohne zu zoomen; die Hinweise zeigen Maus-Symbole statt „Linksklick“.
+func _steuerung() -> void:
+	await open(7, true)
+	var hud = scr.hud
+	for panel in [hud.bm_panel(), hud.pal_panel()]:
+		eq((panel as Rect2).position.x, hud.PANEL_LEFT, "Tafel links verankert")
+		check((panel as Rect2).end.x < hud.size.x * 0.5, "die rechte Bildhälfte bleibt frei (%s)" % str(panel))
+	for row in hud.menu.size():
+		check((hud.menu[row] as Array).size() <= hud.BM_PAGE, "jede Art passt ins schmalere Raster")
+	await frames(2)
+	# Mausrad mit Bauteil: dreht, zoomt nicht.
+	hud.ghost = "huette"
+	var rot0: int = scr._ghost_rot
+	var dist0: float = scr.steuerung.kam.dist
+	scr._on_wheel(1, hud.size * 0.5)
+	eq(scr._ghost_rot, posmod(rot0 + 1, 8), "Mausrad dreht das Teil")
+	scr._on_wheel(-1, hud.size * 0.5)
+	scr._on_wheel(-1, hud.size * 0.5)
+	eq(scr._ghost_rot, posmod(rot0 - 1, 8), "zurück und weiter")
+	await frames(3)
+	eq(scr.steuerung.kam.dist, dist0, "dabei kein Zoom")
+	# Hinweise mit der Maus: Symbole, das Rad heißt „Drehen“.
+	hud.mouse = true
+	hud.device_kind = "keyboard"
+	var keys: Array = hud.hint_pairs().map(func(pr): return str(pr[0]))
+	check("@lmb" in keys and "@wheel" in keys and "@rmb" in keys, "Maus-Symbole beim Setzen (%s)" % str(keys))
+	check(not keys.has(tr("Linksklick")), "kein Wort „Linksklick“ mehr")
+	scr._stop_ghost()
+	keys = hud.hint_pairs().map(func(pr): return str(pr[0]))
+	check("@drag" in keys, "ohne Teil: Ziehen zieht den Rahmen (%s)" % str(keys))
+	# Ohne Bauteil zoomt das Rad wie bisher.
+	scr._on_wheel(1, hud.size * 0.5)
+	await frames(20)
+	check(absf(scr.steuerung.kam.dist - dist0) > 0.01, "ohne Teil zoomt das Rad")
 
 
 func _ausbau_models() -> void:

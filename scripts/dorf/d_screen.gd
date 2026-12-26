@@ -870,7 +870,17 @@ func _touch_reach(at: Vector2) -> float:
 
 func _on_wheel(step: int, pos: Vector2) -> void:
 	if world != null and not is_paused() and _inside(pos):
+		if wheel_turns():
+			# Mit einem Bauteil am Zeiger dreht das Mausrad das Teil (Kern 6, Mattis); gezoomt wird dann mit den Tasten.
+			_ghost_rot = posmod(_ghost_rot + (1 if step > 0 else -1), 8)
+			Audio.play("ui_move")
+			return
 		steuerung.on_wheel(step, _local(pos))
+
+
+## Dreht das Mausrad gerade das Bauteil (statt zu zoomen)? Nur mit einem drehbaren Teil am Zeiger.
+func wheel_turns() -> bool:
+	return hud.ghost != "" and not (hud.ghost in ["abriss", "banner"])
 
 
 ## Maus: Linksziehen zieht den Auswahlrahmen auf, Mittelziehen greift den Boden, Rechtsziehen dreht und neigt.
