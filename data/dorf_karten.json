@@ -1,7 +1,7 @@
 {
 	"_info": "Karten des Aufbaus (scripts/dorf/d_game.gd with_map): Jede Karte legt nur fest, was sie anders macht als dorf.json (Schlüssel unter map). „lichtung“ ist die Welt, wie sie immer war, und bleibt Standard (Spielstände ohne Karte, Online, Training).",
 	"standard": "lichtung",
-	"reihe": ["lichtung", "weite", "klein", "seen", "insel", "brett"],
+	"reihe": ["lichtung", "weite", "klein", "seen", "insel", "kornland", "bergland", "urwald", "brett"],
 	"karten": {
 		"lichtung": {"name": "Lichtung", "info": "Dörfer im Kreis auf einer großen Waldlichtung.", "map": {}},
 		"weite": {"name": "Weites Land", "info": "Viel Platz zwischen den Dörfern, gut für drei oder vier.",
@@ -12,6 +12,12 @@
 			"map": {"size": 280, "start_ring": 72.0, "trees": 2900, "extra_patches": 16, "meadows": 7, "ponds": 3, "hills": 3, "lakes": 5, "lake_r": [11.0, 17.0]}},
 		"insel": {"name": "Insel", "info": "Meer rundum: Strand statt Waldrand, das Land endet an der Küste.",
 			"map": {"size": 260, "start_ring": 58.0, "coast": 0.9, "trees": 2200, "extra_patches": 12, "meadows": 5, "ponds": 2, "hills": 3}},
+		"kornland": {"name": "Kornland", "info": "Weite Kornauen und Heiden: Äcker und Pferche bringen dort mehr, Holz ist knapper.",
+			"map": {"size": 310, "start_ring": 78.0, "trees": 2500, "extra_patches": 24, "extra_kinds": ["korn", "heide", "korn", "heide", "lehm"], "meadows": 6, "ponds": 4, "hills": 2}},
+		"bergland": {"name": "Bergland", "info": "Viele Hügel und Felsland, Erz und Lehm im Überfluss, Felder sind rar.",
+			"map": {"size": 310, "start_ring": 78.0, "trees": 3000, "extra_patches": 20, "extra_kinds": ["fels", "lehm", "fels", "heide"], "meadows": 4, "ponds": 2, "hills": 10, "hill_r": [14.0, 22.0]}},
+		"urwald": {"name": "Tiefer Wald", "info": "Dichter Wald mit kleinen Lichtungen: Holz überall, alles andere muss man suchen.",
+			"map": {"size": 260, "start_ring": 66.0, "clearing": 20.0, "trees": 4200, "extra_patches": 8, "meadows": 2, "ponds": 3, "hills": 2}},
 		"brett": {"name": "Klassisches Brett", "info": "Die Insel aus dem Brettspiel: 19 Waben, Meer rundum, die Dörfer an den Ecken der Waben.",
 			"map": {"size": 330, "board": {"hex": 34.0}, "trees": 1100, "ponds": 0, "hills": 0, "lakes": 0, "patch_nodes": 2.5}}
 	}

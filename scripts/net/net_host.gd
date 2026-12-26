@@ -28,6 +28,8 @@ signal join_gone(key: int)
 signal remote_action(seat: int, action: String, events: Array)
 ## Zeiger eines Gastes in der Partie (geprüfte Form; ob er am Zug ist und wie oft, prüft NetPointer).
 signal remote_pointer(gid: int, seat: int, kind: String, id: int)
+## Chatzeile eines Gastes (net_chat.gd prüft und verteilt; geht nicht ins Spiel).
+signal remote_chat(gid: int, seat: int, text: String)
 ## Leitung eines Gastes hakt (true: seit NetProto.STALL_MS nichts von ihm) bzw. läuft wieder; getrennt ist er erst mit guest_left.
 signal guest_stall(gid: int, active: bool)
 
@@ -216,6 +218,10 @@ func _on_received(peer: int, msg: Dictionary) -> void:
 			var gid: int = _gid_of_peer.get(peer, -1)
 			if gid >= 0 and state == "game" and game != null:
 				remote_pointer.emit(gid, int(guests[gid].seat), str(msg.k), int(msg.i))
+		"chat":
+			var gid: int = _gid_of_peer.get(peer, -1)
+			if gid >= 0 and state == "game" and game != null:
+				remote_chat.emit(gid, int(guests[gid].seat), str(msg.m))
 		"ping":
 			link.send(peer, {"t": "pong", "n": int(msg.get("n", 0))})
 		"bye":

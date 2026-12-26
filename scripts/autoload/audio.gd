@@ -170,6 +170,13 @@ const AMBIENT_GULL := SFX_DIR + "ambient_gull.ogg"
 ## Abstand zwischen zwei Möwenrufen in Sekunden.
 const GULL_GAP := Vector2(18.0, 45.0)
 var _ambient: AudioStreamPlayer
+## Wie stark Meer und Möwen klingen (0 … 1), vorgegeben von der Szene: Archipel und Menü voll, der Aufbau nur nah am
+## Wasser (Mattis 26.12.2026: kein Meeresrauschen ohne Wasser). Der Pegel gleitet weich dorthin (SEA_GLIDE je s).
+var sea_level := 1.0
+var sea_now := 1.0
+const SEA_GLIDE := 0.5
+## Darunter rufen keine Möwen.
+const SEA_GULLS := 0.3
 var _gull: AudioStreamPlayer
 var _gull_timer: Timer
 ## Wie oft jeder Effekt ausgelöst wurde (für Tests, z. B. ui_fuzz).
@@ -351,8 +358,15 @@ func start_ambient() -> void:
 	_gull_timer.start(randf_range(GULL_GAP.x * 0.5, GULL_GAP.y * 0.5))
 
 
+func _process(delta: float) -> void:
+	if _ambient == null:
+		return
+	sea_now = move_toward(sea_now, clampf(sea_level, 0.0, 1.0), delta * SEA_GLIDE)
+	_ambient.volume_db = linear_to_db(maxf(sea_now, 0.0001))
+
+
 func _play_gull() -> void:
-	if _gull.stream != null and should_play(_gull.is_inside_tree()):
+	if _gull.stream != null and should_play(_gull.is_inside_tree()) and sea_now >= SEA_GULLS:
 		_gull.pitch_scale = randf_range(0.9, 1.12)
 		_gull.volume_db = randf_range(-9.0, -2.0)
 		_gull.play()

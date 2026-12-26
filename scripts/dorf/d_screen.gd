@@ -246,6 +246,25 @@ func _begin() -> void:
 	hud.names = _names()
 	world.figur.connect(ton.melde_figur)
 	_listen()
+	if online():
+		_chat_setup()
+
+
+# --- Chat (online, scripts/net/net_chat.gd) ---------------------------------------
+const NetChat = preload("res://scripts/net/net_chat.gd")
+const DChat = preload("res://scripts/dorf/d_chat.gd")
+## Chat der Partie (nur online; offline null).
+var chat: NetChat
+var chat_view: DChat
+
+
+func _chat_setup() -> void:
+	chat = NetChat.new(net_host, net_client, me)
+	chat_view = DChat.new(chat)
+	chat_view.name_of = func(p: int) -> String: return player_name(p)
+	chat_view.people_of = func(p: int) -> String: return str(game.players[p].people) if p >= 0 and p < game.players.size() else ""
+	chat_view.active = func() -> bool: return not is_paused()
+	_canvas.add_child(chat_view)
 
 
 ## Leiste und Kamerasteuerung dieser Bildhälfte (unter parent: CanvasLayer oder die Bildhälfte).
@@ -405,8 +424,12 @@ func _join(device: int, cmd: StringName) -> bool:
 
 
 func _exit_tree() -> void:
+	if host == null:
+		Audio.sea_level = 1.0
 	if game != null and game.event.is_connected(_on_game_event):
 		game.event.disconnect(_on_game_event)
+	if chat != null:
+		chat.close()
 	if net_client != null:
 		if net_client.inbox_changed.is_connected(_drain_inbox):
 			net_client.inbox_changed.disconnect(_drain_inbox)
@@ -491,10 +514,46 @@ func _process(delta: float) -> void:
 	if pane != null:
 		pane._box_tick()
 	ton.ohr = world.cam_at
+	_sea_tick(delta)
 	# Atmosphäre: Wind beim Rauszoomen, Vögel am Tag, Grillen abends, Regen und Sturm; Boden-Geräusche weiter weg dumpfer.
 	var w: Dictionary = world.wetter.stand()
 	ton.umgebung(world.cam_dist, world.hour, str(w.get("art", "klar")), float(w.get("staerke", 1.0)), game.biome_at(world.cam_at.x, world.cam_at.y))
 	world.update(_acc / STEP, delta, running)
+
+
+## Meeresrauschen nur nah am Wasser: Meer voll, große Seen halb, Teiche gar nicht; ab SEA_HEAR m vom Blickpunkt still.
+## Alle SEA_EVERY s geprüft, der Pegel gleitet in Audio weich.
+const SEA_HEAR := 45.0
+const SEA_EVERY := 0.5
+var _sea_t := 0.0
+
+
+func _sea_tick(delta: float) -> void:
+	_sea_t -= delta
+	if _sea_t > 0.0:
+		return
+	_sea_t = SEA_EVERY
+	Audio.sea_level = sea_near(world.cam_at)
+
+
+## Wie nah Wasser mit Rauschen ist (0 … 1) um den Blickpunkt at.
+func sea_near(at: Vector2) -> float:
+	var lakes: Array = game.patches.filter(func(pt): return str(pt.kind) == "teich" and float(pt.r) >= DGame.LAKE_R)
+	if game._coast <= 0.0 and lakes.is_empty():
+		return 0.0
+	var best := 0.0
+	for ring in 5:
+		var near := 1.0 - float(ring) / 5.0
+		if near <= best:
+			break
+		for k in (1 if ring == 0 else 12):
+			var pt := at + Vector2.from_angle(TAU * k / 12.0 + ring * 0.3) * SEA_HEAR * ring / 4.0
+			if game._coast > 0.0 and game.at_sea(pt.x, pt.y):
+				best = maxf(best, near)
+			for lk in lakes:
+				if pt.distance_to(Vector2(float(lk.x), float(lk.z))) < float(lk.r) * 0.8:
+					best = maxf(best, near * 0.5)
+	return best
 
 
 ## Befehl des Menschen an dieser Hälfte: allein und am Host sofort, beim Gast als Wunsch an den Host (das Ergebnis
@@ -597,28 +656,39 @@ func _aim() -> void:
 				_anchor_ghost(Vector2(float(last.x), float(last.z)))
 				return
 		hud.ghost_ok = _ghost_valid
+		hud.ghost_bonus = game.field_bonus_pct(hud.ghost, _ghost_at) if not hud.ghost_decor() and hud.ghost != "banner" else 0
 		world.ghost(hud.ghost, _ghost_at, _ghost_rot, _ghost_valid, me, blick, hud.ghost_house())
 		_anchor_ghost(_ghost_at)
 		return
 	world.ghost("", Vector2.ZERO, 0, true, 0, blick)
 	if hud.sel >= 0 and hud.selected().is_empty():
 		_deselect()
+	if not hud.pick.is_empty() and (hud.picked().is_empty() or (str(hud.pick.k) == "t" and not world.leben.gibt(int(hud.pick.id)))):
+		# Abgerissen, geräumt, leer abgebaut, Tier fort: Die Karte schließt.
+		hud.pick = {}
 	if not hud.units.is_empty():
 		hud.units = hud.units.filter(func(u): return not game.islander(int(u)).is_empty())
 	world.show_units(hud.units, blick)
 	var target: Dictionary = {} if at == null or not game.explored(me, at.x, at.y) else world.target_at(at, (_touch_reach(at) if InputRouter.touch_mode else 1.6) if _mouse else 2.2)
+	if _mouse and at != null:
+		target = _tall_pick(px, at, target)
 	if not target.is_empty() and str(target.tk) == "b":
 		var b := game.building(int(target.t))
-		# Eigene Gebäude sind Ziele (Schicken oder Auswählen); der fertige Dorfplatz nicht.
-		if int(b.p) != me or (bool(b.done) and str(b.type) == "dorfplatz"):
+		# Eigene Gebäude sind Ziele (Schicken oder Auswählen), auch das Rathaus (Mattis 26.12.2026: per Linksklick
+		# anwählbar wie jedes Gebäude; früher war der fertige Dorfplatz ausgenommen).
+		if int(b.p) != me:
 			target = {}
 	if target != hud.hover and not target.is_empty() and str(target.tk) == "b":
 		# Neues eigenes Gebäude unter dem Zeiger.
 		ton.melde("gebaeude_gewaehlt", {"p": me, "art": str(game.building(int(target.t)).type)})
 	hud.hover = target
+	var pk: Dictionary = hud.picked()
 	if target.is_empty() and not hud.selected().is_empty():
 		# Das gewählte Gebäude bleibt markiert, solange der Zeiger nichts anderes zeigt.
 		world.mark("b", hud.sel, blick)
+	elif target.is_empty() and str(pk.get("k", "")) in ["n", "f"]:
+		# Gewählte Quelle oder Nachbarhaus: ebenso markiert.
+		world.mark("n" if str(pk.k) == "n" else "b", int(pk.id), blick)
 	elif target.is_empty():
 		world.mark("", -1, blick)
 	else:
@@ -744,7 +814,7 @@ func _on_pointer(pos: Vector2) -> void:
 				else:
 					InputRouter.claim_pointer(&"d_unsel")
 				return
-			var hit: Dictionary = world.target_at(at, _touch_reach(at))
+			var hit: Dictionary = _tall_pick(pos, at, world.target_at(at, _touch_reach(at)))
 			if not hit.is_empty():
 				key = "dorf_ziel:%s:%d" % [str(hit.tk), int(hit.t)]  # i18n: aus
 			if not InputRouter.touch_probe:
@@ -752,10 +822,16 @@ func _on_pointer(pos: Vector2) -> void:
 				# (Mattis 26.12.2026, zweite Runde: ins Leere tippen soll die Karte zumachen); ein Ziel daneben (Baum,
 				# Schaf) zeigt nur sein Schild, die Karte bleibt.
 				var own := _own_building(hit)
+				var pk: Dictionary = world.pick_at(at, me) if hit.is_empty() else {}
 				if own >= 0:
 					_select(own)
-				elif hit.is_empty() and hud.sel >= 0:
-					_deselect()
+				elif not hit.is_empty():
+					# Quelle oder Haus eines Nachbarn: Die Karte zeigt es (das zweite Tippen schickt wie bisher).
+					_pick_target(hit)
+				elif not pk.is_empty():
+					_pick(pk)
+				elif _open_panel():
+					_close_panels()
 					Audio.play("ui_back")
 		var show := not InputRouter.touch_probe
 		if key != "":
@@ -784,10 +860,15 @@ func _on_pointer(pos: Vector2) -> void:
 			# Leerer Boden: erst beim Loslassen ohne Ziehen abwählen, Ziehen zieht den Auswahlrahmen auf.
 			_ground_click = &"d_unsel"
 		return
-	if at != null and not world.target_at(at, 1.6).is_empty():
+	if at != null and not _tall_pick(pos, at, world.target_at(at, 1.6)).is_empty():
 		InputRouter.claim_pointer(&"accept", &"x")
-	elif at != null and hud.sel >= 0:
-		# Klick ins Leere schließt eine offene Gebäudekarte, beim Loslassen ohne Ziehen (Ziehen schiebt die Kamera).
+	elif at != null and not world.pick_at(at, me).is_empty():
+		# Schmuck, Weg oder Beiwerk: Klick (ohne Ziehen) zeigt seine Karte.
+		_pick_at = at
+		_ground_click = &"d_pick"
+	elif at != null and _open_panel():
+		# Klick ins Leere schließt eine offene Karte oder Tafel (Gebäude, Bauen, Schmuck, Handel), beim Loslassen
+		# ohne Ziehen (Ziehen schiebt die Kamera; Mattis 26.12.2026: auch Linksklick, nicht nur Tippen).
 		_ground_click = &"d_unsel"
 
 
@@ -811,7 +892,17 @@ func _touch_reach(at: Vector2) -> float:
 
 func _on_wheel(step: int, pos: Vector2) -> void:
 	if world != null and not is_paused() and _inside(pos):
+		if wheel_turns():
+			# Mit einem Bauteil am Zeiger dreht das Mausrad das Teil (Kern 6, Mattis); gezoomt wird dann mit den Tasten.
+			_ghost_rot = posmod(_ghost_rot + (1 if step > 0 else -1), 8)
+			Audio.play("ui_move")
+			return
 		steuerung.on_wheel(step, _local(pos))
+
+
+## Dreht das Mausrad gerade das Bauteil (statt zu zoomen)? Nur mit einem drehbaren Teil am Zeiger.
+func wheel_turns() -> bool:
+	return hud.ghost != "" and not (hud.ghost in ["abriss", "banner"])
 
 
 ## Maus: Linksziehen zieht den Auswahlrahmen auf, Mittelziehen greift den Boden, Rechtsziehen dreht und neigt.
@@ -871,6 +962,8 @@ func _on_camera_home(device: int) -> void:
 
 ## Maus: Linksklick auf leeren Boden ohne Ziehen (der Router meldet ihn beim Loslassen).
 var _ground_click := &""
+## Bodenpunkt des letzten Klicks auf Schmuck, Weg oder Beiwerk (d_pick).
+var _pick_at := Vector2.ZERO
 
 
 func _on_click(pos: Vector2) -> void:
@@ -909,7 +1002,7 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	# Der Zeiger bleibt bei der Maus, solange sie klickt oder nur die Kamera geschwenkt wird; jede andere Taste und
 	# jeder Controller zeigt mit dem Fadenkreuz in der Bildmitte.
 	var by_mouse := device == InputRouter.KEYBOARD and (InputRouter.mouse_active or cmd in InputRouter.DIRECTIONS or cmd in [&"lb", &"rb", &"lt", &"rt"])
-	if not (cmd in [&"d_slot", &"d_none", &"d_pal", &"d_tr", &"d_bm", &"d_bmtab", &"d_paltab", &"d_prof", &"d_unsel", &"d_unit", &"d_go", &"d_drop", &"d_map", &"d_idle", &"d_alarm"]) and not by_mouse:
+	if not (cmd in [&"d_slot", &"d_none", &"d_pal", &"d_tr", &"d_bm", &"d_bmtab", &"d_paltab", &"d_prof", &"d_unsel", &"d_pick", &"d_unit", &"d_go", &"d_drop", &"d_map", &"d_idle", &"d_alarm"]) and not by_mouse:
 		_mouse = false
 		hud.bm_hover = -1
 		hud.bm_tab_hover = -1
@@ -947,13 +1040,15 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				Audio.play("ui_move")
 		&"d_prof":
 			_choose_prof(hud.prof_hover)
+		&"d_pick":
+			_pick(world.pick_at(_pick_at, me))
 		&"d_unsel":
 			# Klick oder Tippen ins Leere: Einheiten abwählen, sonst eine offene Gebäudekarte schließen.
 			if not hud.units.is_empty():
 				_clear_units()
 				Audio.play("ui_back")
-			elif hud.sel >= 0:
-				_deselect()
+			elif _open_panel():
+				_close_panels()
 				Audio.play("ui_back")
 		&"d_map":
 			# Minikarte: die Kamera fährt an die angetippte Stelle. Ein zweites Signal für dasselbe Tippen (Maus und
@@ -1024,7 +1119,7 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				elif cmd != &"up":
 					hud.prof_sel = posmod(hud.prof_sel + (1 if cmd == &"right" else -1), 3)
 				Audio.play("ui_move")
-			elif cmd == &"up" and hud.ghost == "" and hud.bar_sel < 0 and not hud.selected().is_empty():
+			elif cmd == &"up" and hud.ghost == "" and hud.bar_sel < 0 and (not hud.selected().is_empty() or not hud.picked().is_empty()):
 				hud.prof_sel = 0
 				Audio.play("ui_move")
 			elif cmd in [&"up", &"down"]:
@@ -1357,6 +1452,25 @@ func _box_tick() -> void:
 	world.show_units(hud.units, blick)
 
 
+## Ziel unter dem Zeiger mit hohen Gebäuden: Steht im Bild ein eigenes Gebäude über der Stelle (Dach, Turm) und ist
+## es näher als das, was am Boden dahinter liegt, gilt das Gebäude (Mattis 26.12.2026: Rathaus per Klick anwählbar).
+func _tall_pick(px: Vector2, at: Vector2, ground_hit: Dictionary) -> Dictionary:
+	var up := world.building_at_screen(px, me, blick)
+	if up.is_empty():
+		return ground_hit
+	if not ground_hit.is_empty():
+		if str(ground_hit.tk) == "b" and int(ground_hit.t) == int(up.id):
+			return ground_hit
+		var t := int(ground_hit.t)
+		var o: Dictionary = game.building(t) if str(ground_hit.tk) == "b" else (game.nodes[t] if t >= 0 and t < game.nodes.size() else {})
+		var cam := world.view_camera(blick)
+		if not o.is_empty() and cam != null:
+			var there := Vector3(float(o.x), world.ground(float(o.x), float(o.z)), float(o.z))
+			if cam.project_ray_origin(px).distance_to(there) < float(up.depth):
+				return ground_hit
+	return {"tk": "b", "t": int(up.id)}
+
+
 ## Eigenes Gebäude unter einem Ziel (Nummer; -1 = keins).
 func _own_building(target: Dictionary) -> int:
 	if target.is_empty() or str(target.tk) != "b":
@@ -1378,6 +1492,7 @@ func _feel_tap() -> void:
 func _select(id: int) -> void:
 	if not hud.units.is_empty():
 		_clear_units()
+	hud.pick = {}
 	if hud.sel != id:
 		hud.prof_armed = false
 		hud.prof_sel = -1
@@ -1392,9 +1507,39 @@ func _select(id: int) -> void:
 
 func _deselect() -> void:
 	hud.sel = -1
+	hud.pick = {}
 	hud.prof_sel = -1
 	hud.prof_hover = -1
 	hud.prof_armed = false
+
+
+## Auswahl-System (Kern 6): Zeigt die Karte von etwas, das kein eigenes Gebäude ist (hud.pick); leer tut nichts.
+func _pick(pk: Dictionary) -> void:
+	if pk.is_empty():
+		return
+	if not hud.units.is_empty():
+		_clear_units()
+	_deselect()
+	hud.pick = pk
+	_close_menu()
+	_close_trade()
+	hud.pal_open = false
+	hud.pal_sel = -1
+	_feel_tap()
+	Audio.play("ui_move")
+	if str(pk.k) in ["d", "w", "p"]:
+		hud.want_thumb(hud.pick_type(pk))
+
+
+## Ziel unter dem Zeiger als Auswahl: Quelle oder Haus eines Nachbarn (eigene Häuser wählt _select).
+func _pick_target(target: Dictionary) -> void:
+	if target.is_empty():
+		return
+	var t := int(target.t)
+	if str(target.tk) == "n":
+		_pick({"k": "n", "id": t})
+	elif str(target.tk) == "b" and not game.building(t).is_empty() and int(game.building(t).p) != me:
+		_pick({"k": "f", "id": t})
 
 
 ## Knopf des Profils gedrückt: Ausbauen, Einsatz, Abreißen (zweimal) oder Schließen.
@@ -1405,6 +1550,20 @@ func _choose_prof(k: int) -> void:
 		_deselect()
 		_clear_units()
 		Audio.play("ui_back")
+		return
+	if b.is_empty() and act in ["remove", "clear", "send_n", "recall_n"]:
+		if hud.prof_locked(k):
+			hud.deny_prof(k)
+			Audio.play("not_allowed")
+			return
+		var c: Array = hud.pick_cmd(act)
+		if _cmd(str(c[0]), c[1]):
+			if act in ["remove", "clear"]:
+				_deselect()
+				world.sync(world.TRAIL_BUDGET_USEC)
+				Audio.play("ui_confirm")
+			elif act == "send_n":
+				ton.melde("bewohner_gewaehlt", {"p": me, "volk": str(game.players[me].people)})
 		return
 	if b.is_empty() or act == "":
 		return
@@ -1417,19 +1576,19 @@ func _choose_prof(k: int) -> void:
 	match act:
 		"upgrade":
 			if _cmd("upgrade", [int(b.id)]):
-				world.sync()
+				world.sync(world.TRAIL_BUDGET_USEC)
 				Audio.play("ui_confirm")
 		"gate":
 			# Mauer → Tor: gleich ausgerichtet an derselben Stelle; ein Weg darf hindurch.
 			if _cmd("gate", [int(b.id), hud.gate_of(b)]):
 				_deselect()
-				world.sync()
+				world.sync(world.TRAIL_BUDGET_USEC)
 				Audio.play("ui_confirm")
 		"tower":
 			# Mauer → Turm: der Abschnitt weicht, an seiner Stelle entsteht die Baustelle des Turms.
 			if _cmd("tower", [int(b.id), hud.tower_of(b)]):
 				_deselect()
-				world.sync()
+				world.sync(world.TRAIL_BUDGET_USEC)
 				Audio.play("ui_confirm")
 		"enlist":
 			_cmd("enlist", hud.enlist_args())
@@ -1445,7 +1604,26 @@ func _choose_prof(k: int) -> void:
 				Audio.play("ui_move")
 			elif _cmd("raze", ["b", int(b.id)]):
 				_deselect()
-				world.sync()
+				world.sync(world.TRAIL_BUDGET_USEC)
+
+
+## Ist eine Karte oder Tafel offen, die ein Klick oder Tippen ins Leere schließt?
+func _open_panel() -> bool:
+	return hud.sel >= 0 or not hud.picked().is_empty() or hud.bm_open or hud.pal_open or hud.tr_open
+
+
+## Schließt, was _open_panel() meldet; die Leiste wählt danach nichts (wie mit der Maus üblich).
+func _close_panels() -> void:
+	if hud.sel >= 0 or not hud.pick.is_empty():
+		_deselect()
+	if hud.bm_open:
+		_close_menu()
+	if hud.pal_open:
+		hud.pal_open = false
+		hud.pal_sel = -1
+	if hud.tr_open:
+		_close_trade()
+	hud.bar_sel = -1
 
 
 func _close_menu() -> void:
@@ -1567,7 +1745,7 @@ func _place_line() -> void:
 		hud.deny_bm(hud.bm_index(hud.ghost))
 		Audio.play("not_allowed")
 		return
-	world.sync()
+	world.sync(world.TRAIL_BUDGET_USEC)
 	if game.why_not_place(me, hud.ghost, 0.0, 0.0) == "cost" or hud.bm_locked(hud.bm_index(hud.ghost)):
 		_stop_ghost()
 
@@ -1639,7 +1817,7 @@ func _place() -> void:
 			Audio.play("not_allowed")
 		return
 	_painted = _ghost_at
-	world.sync()
+	world.sync(world.TRAIL_BUDGET_USEC)
 	# Reicht der Vorrat, bleibt dasselbe Gebäude am Zeiger (mehrere Hütten hintereinander setzen).
 	if game.why_not_place(me, hud.ghost, 0.0, 0.0) == "cost" or hud.bm_locked(hud.bm_index(hud.ghost)):
 		_stop_ghost()
@@ -1647,8 +1825,13 @@ func _place() -> void:
 
 func _send() -> void:
 	if hud.hover.is_empty():
-		# A (Enter) ohne Ziel unter dem Fadenkreuz: wie Tippen ins Leere, eine offene Gebäudekarte schließt.
-		if hud.sel >= 0:
+		# A (Enter) ohne Ziel unter dem Fadenkreuz: Schmuck, Weg oder Beiwerk dort zeigt seine Karte; sonst wie Tippen
+		# ins Leere, eine offene Karte schließt.
+		var at = world.ground_at(_cursor(), blick)
+		var pk: Dictionary = world.pick_at(at, me) if at != null else {}
+		if not pk.is_empty():
+			_pick(pk)
+		elif hud.sel >= 0 or not hud.pick.is_empty():
 			_deselect()
 			Audio.play("ui_back")
 		return
@@ -1661,6 +1844,10 @@ func _send() -> void:
 			return
 	else:
 		_deselect()
+		_pick_target(hud.hover)
+		# Haus eines Nachbarn: nur ansehen.
+		if str(hud.hover.tk) == "b":
+			return
 	if _cmd("send", [str(hud.hover.tk), int(hud.hover.t)]):
 		# Der Insulaner, der losgeht, antwortet (der Befehl selbst klingt über den Bus: sent).
 		ton.melde("bewohner_gewaehlt", {"p": me, "volk": str(game.players[me].people)})
@@ -1745,11 +1932,11 @@ func _on_game_event(kind: String, data: Dictionary) -> void:
 	match kind:
 		"gone":
 			world.fell(int(data.node))
-			world.sync()
+			world.sync(world.TRAIL_BUDGET_USEC)
 		"regrow":
-			world.sync()
+			world.sync(world.TRAIL_BUDGET_USEC)
 		"built", "canceled", "upgraded", "razed":
-			world.sync()
+			world.sync(world.TRAIL_BUDGET_USEC)
 			Audio.set_music(music_mood())
 		"guard":
 			Audio.set_music(music_mood())

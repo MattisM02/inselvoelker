@@ -27,6 +27,8 @@ extends Node
 ## - Farbstimmung: Schatten eine Spur kühler und tiefer, Lichter eine Spur wärmer und heller (Farbkurve je Kanal,
 ##   leichte S-Form gegen den milchigen Schleier); Schwarz und Weiß bleiben, wo sie sind.
 ## - Nah an der Kamera zeigt der Boden feines Korn (Halme, Krümel); in der Ferne mittelt es sich heraus.
+## - Der Boden folgt Tag, Nacht und Regen: matte Struktur in der Farbe (nachts kräftiger), Relief nur bei hohem
+##   Taglicht, nachts erdiger, nass dunkler – nie wie stehendes Wasser (Richtwerte: STRUKTUR_TAG und folgende).
 ## - Schattenkanten sind weicher. Mit Forward+ auf Stufe „high“ dazu eine leichte Tiefenunschärfe in der Ferne,
 ##   die mit dem Zoom mitgeht (nah heran: Diorama, weit weg: alles scharf).
 ##
@@ -85,6 +87,37 @@ const RAUSCH_PX := 256
 ## noch mehr Kontrast.
 const SAETTIGUNG := 1.05
 const KONTRAST := 1.1
+## Boden bei Nacht (Mattis 26.12.2026: „Der Boden sieht besonders bei Nacht nicht gut aus, fast schon wie
+## stillstehendes Wasser“). Gemessen mit tools/dorf_boden_shots.tscn: Glanz war es nicht (der Boden ist längst matt,
+## ohne Spiegelung). Es waren drei Dinge, die erst im Nachtlicht kippen:
+## - das Relief (gekippte Normale): im Mondlicht werden die weichen Buckel zu Kräuselwellen wie auf einem Teich;
+## - die großen weichen Flecken: hell auf dunklem Grund wirken sie wie gespiegelte Wolken (im Web, ohne Relief, blieb
+##   genau das übrig: eine glatte, milchige Fläche);
+## - Gras unter blauem Mondlicht wird türkis (Blau zu Grün 0,71 statt 0,61 am Tag).
+## Dagegen bekommt der Boden eine matte Struktur in der Farbe selbst (Büschel, Krumen, Steinchen mit festen Kanten,
+## unabhängig vom Licht, auch im Web); nachts kräftiger, weil das flache Licht sonst nichts zeigt. Richtwerte zum
+## Nachjustieren – 0 schaltet die jeweilige Wirkung ab:
+## Stärke der Struktur bei Tag und bei Nacht (0 keine, 1 kräftig).
+const STRUKTUR_TAG := 0.45
+const STRUKTUR_NACHT := 0.8
+## Anteil der großen weichen Flecken, der nachts bleibt (1 = wie am Tag).
+const FLECKEN_NACHT := 0.4
+## Anteil des Reliefs im Licht, der nachts bleibt (1 = wie am Tag).
+const RELIEF_NACHT := 0.0
+## Wie stark der Boden nachts ins Erdige wandert (weniger Blau; 0 gar nicht, 1 ganz).
+const ERDIG_NACHT := 0.5
+## Nasser Boden (Regen): Die Wetter-Decke zeichnete den Boden zu 92 % mit seiner glatten Grundfarbe neu, dunkler und mit
+## einem Schimmer des Himmels im flachen Blick – Struktur und Kontaktschatten waren darunter weg, nachts blieb eine
+## glatte dunkle Fläche mit Schimmer. Jetzt dunkelt der Boden selbst ab (Helligkeit des ganz nassen Bodens, 1 = wie
+## trocken; die Decke kam auf 0,63) und behält Struktur und Schatten; einen Schimmer hat er nicht mehr.
+const NASS_HELL := 0.68
+## Flaches Licht (Abend, Morgen): Steht die Sonne tief, macht jede kleine Neigung viel aus – die Buckel des Reliefs
+## werden auch dann zu Kräuselwellen. Unter LICHT_TIEF Grad Höhe ist das Relief aus, ab LICHT_HOCH Grad voll da.
+## Die Sommersonne steht mittags bei 58 Grad, die Wintersonne bei 28.
+const LICHT_TIEF := 8.0
+const LICHT_HOCH := 26.0
+## Sonnenstärke, ab der für den Boden voll Tag gilt (darunter gleitet er zur Nacht; die Sonne steht mittags bei 1,75).
+const TAG_AB_SONNE := 0.9
 
 var welt: Node3D
 var stufe := "high"
@@ -123,6 +156,10 @@ var _fleck_von: Dictionary = {}
 ## Farbkarte des Bodens: eine Farbe je Rasterecke (leer, solange das Gelände kein Raster ist).
 var farbkarte: ImageTexture
 var _karte_ecken := Vector2.ZERO
+## Nachtwert und Nässe, mit denen der Boden zuletzt eingestellt wurde (-1 = noch nie).
+var _boden_nacht := -1.0
+var _boden_nass := -1.0
+var _boden_hoehe := -1.0
 var _zelle := 1.5
 
 ## Rauschen für den Boden, einmal je Programmlauf: Korn (weiches Rauschen in fünf Oktaven) und Zellen (Abstand zur
@@ -199,6 +236,8 @@ func _anwenden() -> void:
 	if boden_material != null:
 		boden_material.set_shader_parameter("fein", float(s["fein"]))
 		boden_material.set_shader_parameter("relief", float(s["relief"]))
+		_boden_nacht = -1.0
+		_boden_folgen()
 	_tiefe_anlegen(float(s["tiefe"]))
 	_signatur = -1
 	_pruefe()
@@ -225,6 +264,7 @@ func _process(delta: float) -> void:
 		return
 	_schatten_folgen()
 	_flecken_folgen()
+	_boden_folgen()
 	_pruef -= delta
 	if _pruef <= 0.0:
 		_pruef = PRUEF_TAKT
@@ -350,8 +390,66 @@ func _boden_anlegen(n: int) -> void:
 	boden_material.set_shader_parameter("karte_ecken", _karte_ecken)
 	boden_material.set_shader_parameter("zelle", _zelle)
 	boden.material_override = boden_material
+	# Die Wetter-Decke lässt auf diesem Mesh die Nässe weg (der Boden zeigt sie selbst, siehe NASS_HELL).
+	boden.set_instance_shader_parameter(&"boden_eigen", 1.0)
 	if fleck_material != null:
 		_fleck_werte()
+
+
+## 0 Tag … 1 Nacht, gelesen an der Sonne der Wetter-Bibliothek (ohne Sonne im Bild gilt Nacht).
+func nachtwert() -> float:
+	var s := 0.0
+	if sonne != null and is_instance_valid(sonne) and sonne.visible:
+		s = sonne.light_energy
+	return 1.0 - smoothstep(0.0, TAG_AB_SONNE, s)
+
+
+## 0 trocken … 1 nass, gelesen an der Wetter-Decke, die auf dem Boden liegt (ohne Decke: trocken).
+func naesse() -> float:
+	if boden == null or not is_instance_valid(boden):
+		return 0.0
+	var decke := boden.material_overlay as ShaderMaterial
+	if decke == null:
+		return 0.0
+	var v = decke.get_shader_parameter("nass")
+	return 0.0 if v == null else clampf(float(v), 0.0, 1.0)
+
+
+## Höhe der Sonne in Grad über dem Horizont (ohne Sonne im Bild 90: Dann entscheidet allein der Nachtwert).
+func sonnenhoehe() -> float:
+	if sonne == null or not is_instance_valid(sonne) or not sonne.visible:
+		return 90.0
+	return rad_to_deg(asin(clampf(sonne.global_basis.z.y, -1.0, 1.0)))
+
+
+## Werte des Bodens für Nachtwert und Nässe (je 0..1) und die Höhe der Sonne (Grad):
+## {struktur, flecken, relief_licht, erdig, nass_ton}.
+static func boden_werte(nacht: float, nass := 0.0, hoehe := 90.0) -> Dictionary:
+	var hoch := smoothstep(LICHT_TIEF, LICHT_HOCH, hoehe)
+	return {
+		"nass_ton": lerpf(1.0, NASS_HELL, nass),
+		"struktur": lerpf(STRUKTUR_TAG, STRUKTUR_NACHT, nacht),
+		"flecken": lerpf(1.0, FLECKEN_NACHT, nacht),
+		"relief_licht": lerpf(1.0, RELIEF_NACHT, nacht) * hoch,
+		"erdig": ERDIG_NACHT * nacht,
+	}
+
+
+## Der Boden folgt Tag, Nacht und Regen (nur wenn sich einer der Werte merklich geändert hat).
+func _boden_folgen() -> void:
+	if boden_material == null:
+		return
+	var n := nachtwert()
+	var f := naesse()
+	var h := sonnenhoehe()
+	if absf(n - _boden_nacht) < 0.004 and absf(f - _boden_nass) < 0.004 and absf(h - _boden_hoehe) < 0.2:
+		return
+	_boden_nacht = n
+	_boden_nass = f
+	_boden_hoehe = h
+	var w := boden_werte(n, f, h)
+	for k in w:
+		boden_material.set_shader_parameter(k, w[k])
 
 
 ## Baut das Gelände einmal um (das Raster der Welt mit fester Weite, zwei Dreiecke je Zelle, jede Ecke sechsfach):

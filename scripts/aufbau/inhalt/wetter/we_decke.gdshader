@@ -16,6 +16,11 @@ uniform vec3 saison_ton : source_color = vec3(0.85, 0.54, 0.2);
 uniform float saison = 0.0;
 uniform vec3 himmel : source_color = vec3(0.7, 0.75, 0.8);
 uniform float wiegen = 0.0;
+// 1 = dieses Mesh ist ein Boden, dessen eigenes Material die Nässe selbst zeigt (scripts/dorf/look.gd setzt das je
+// Mesh mit set_instance_shader_parameter). Dort lässt die Decke Nässe und Schimmer weg: Sie zeichnete den Boden
+// sonst glatt und mit Himmelsschimmer über dessen Struktur – nachts im Regen sah er aus wie stehendes Wasser.
+// Schnee und Jahreszeit bleiben.
+instance uniform float boden_eigen = 0.0;
 uniform float wind = 1.0;
 uniform vec2 wind_richtung = vec2(0.94, 0.34);
 
@@ -74,7 +79,7 @@ void fragment() {
 	// Nässe.
 	vec3 n_welt = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	float flach = clamp(n_welt.y, 0.0, 1.0);
-	float a_nass = nass * mix(0.55, 1.0, flach);
+	float a_nass = nass * mix(0.55, 1.0, flach) * (1.0 - boden_eigen);
 	aus *= mix(1.0, 0.6, a_nass);
 	float blick = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 

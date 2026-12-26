@@ -123,6 +123,11 @@ var seen_rev: Array = []
 ## Vom Spieler gesetzter Schmuck: Zäune, Mauern, Tore (Abschnitte entlang ihrer Richtung) und Einzelteile.
 ## {"id", "type", "p", "x", "z", "rot"}; rot in Achtelschritten. Ohne Baustelle, ohne Arbeit: steht sofort.
 var decor: Array = []
+## Geräumtes Beiwerk der Landschaft (Bank, Laubhaufen, Findling …; die Welt streut es aus dem Startwert): je Stelle
+## [x, z] auf zwei Stellen gerundet. Die Welt blendet Beiwerk an diesen Stellen aus (Auswahl-System, Kern 6).
+var cleared: Array = []
+const CLEARED_MAX := 4096
+const CLEARED_NEAR := 0.5
 ## Gelegte Wege: Zelle (Vector2i, Raster PATH_CELL) -> {"art", "p"}. Auf Wegen läuft es sich schneller.
 var paths := {}
 ## Zählt jede Änderung an Schmuck und Wegen (die Ansicht baut dann neu; steht nicht im Stand).
@@ -137,6 +142,8 @@ var cell := 1.5
 var half := 0.0
 var play_r := 48.0
 var _h := PackedFloat32Array()
+## Höchster Punkt des Geländes (height() liegt nie darüber): Sehstrahlen überspringen alles oberhalb.
+var height_top := INF
 
 
 ## Alle Karten: {"reihe": [Namen in Menü-Reihenfolge], "karten": {Name: {name, info, map}}}. Fehlt die Datei, gibt es
@@ -476,6 +483,9 @@ func _build_ground() -> void:
 	for j in grid_n:
 		for i in grid_n:
 			_h[j * grid_n + i] = _gen_height(-half + i * cell, -half + j * cell)
+	height_top = -INF
+	for v in _h:
+		height_top = maxf(height_top, v)
 
 
 func _hash(ix: int, iz: int) -> float:
@@ -634,13 +644,18 @@ func _place_patches(rng: RandomNumberGenerator) -> void:
 					patches.append({"kind": str(order[k]), "x": at.x, "z": at.y, "r": r})
 					break
 	var extra := int(m.extra_patches)
+	# Weitere Landschaften tiefer im Wald: reihum alle Arten, oder (Karte mit map.extra_kinds) nur die genannten – etwa
+	# viel Kornaue und Heide im Kornland. Der Zufall läuft gleich: Karten ohne extra_kinds bleiben Bit für Bit dieselben.
+	var extra_kinds: Array = m.get("extra_kinds", kinds)
+	if extra_kinds.is_empty():
+		extra_kinds = kinds
 	var guard := 0
 	while extra > 0 and guard < 600:
 		guard += 1
 		var r2 := rng.randf_range(float(m.patch_r[0]), float(m.patch_r[1])) * 1.15
 		var at2 := Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * (play_r - r2 - 3.0)
 		if _near_start(at2) > clearing + r2 + 6.0 and _patch_fits(at2, r2, Vector2(1e6, 1e6)):
-			patches.append({"kind": str(kinds[extra % kinds.size()]), "x": at2.x, "z": at2.y, "r": r2})
+			patches.append({"kind": str(extra_kinds[extra % extra_kinds.size()]), "x": at2.x, "z": at2.y, "r": r2})
 			extra -= 1
 	# Weites Land: freie Wiesen als Bauplatz für ein großes Dorf, verstreut zwischen Wald und Rohstoffen.
 	var meadows := int(m.get("meadows", 0))
@@ -814,12 +829,38 @@ func btype(b: Dictionary) -> Dictionary:
 	return cfg.buildings[b.type]
 
 
+## Form je Gebäudeart für die heißen Schleifen (Laufen, Ausweichen): [Halbmesser, Mauer?]. Aus cfg, das sich nach dem
+## Laden nicht mehr ändert; eine neue cfg legt den Speicher neu an. Spart je Gebäude und Schritt mehrere Nachschläge.
+var _shapes := {}
+var _shapes_of: Dictionary = {}
+
+
+func _shape(type: String) -> Array:
+	if not is_same(_shapes_of, cfg.buildings):
+		_shapes_of = cfg.buildings
+		_shapes = {}
+	var sh = _shapes.get(type)
+	if sh == null:
+		var bt: Dictionary = cfg.buildings.get(type, {})
+		sh = [float(bt.get("radius", 0.0)), bool(bt.get("wall", false))]
+		_shapes[type] = sh
+	return sh
+
+
 # --- Befestigung und Hilfsbauten -----------------------------------------------------
 # Mauern und Tore (wall) sind Abschnitte: Sie sperren als Kapsel entlang ihrer Mittellinie. Tore (gate) lassen das
 # eigene Volk durch, Fremde (Räuber, Wächter anderer Dörfer) nicht. Türme (joins) dürfen in Mauern stehen.
 
 func is_wall(type: String) -> bool:
 	return bool((cfg.buildings.get(type, {}) as Dictionary).get("wall", false))
+
+
+## Turm, der auf dem Mauerabschnitt wall_id steht ({} = keiner; „on_wall“ am Turm, Kern 6).
+func tower_on(wall_id: int) -> Dictionary:
+	for b in buildings:
+		if int(b.get("on_wall", -1)) == wall_id:
+			return b
+	return {}
 
 
 func is_gate(b: Dictionary) -> bool:
@@ -1040,7 +1081,7 @@ func _wall_reach(type: String) -> float:
 ## Mauer oder Kappe vorbei (am Rand entlang gleitet _move ohnehin).
 func _wall_between(p: int, a: Vector2, b: Vector2) -> bool:
 	for w in buildings:
-		if not bool(w.done) or not is_wall(str(w.type)) or (int(w.p) == p and is_gate(w)):
+		if not _shape(w.type)[1] or not bool(w.done) or (int(w.p) == p and is_gate(w)):
 			continue
 		var e := wall_ends(str(w.type), float(w.x), float(w.z), int(w.rot))
 		var ab: Vector2 = (e[1] as Vector2) - (e[0] as Vector2)
@@ -1981,11 +2022,13 @@ func why_not(p: int, name: String, args: Array) -> String:
 			if site.is_empty() or int(site.p) != p or bool(site.done):
 				return "nothing"
 		"tower":
-			# Mauer → Turm: ein fertiger eigener Mauerabschnitt (kein Tor) weicht einem Turm an seiner Stelle.
+			# Mauer → Turm: Auf einen fertigen eigenen Mauerabschnitt (kein Tor, noch ohne Turm) kommt ein Turm. Der
+			# Abschnitt bleibt darunter, die Mauer läuft durch den Turm (Mattis 26.12.2026: kein Loch in der Mauer).
 			if args.size() != 2 or not _is_num(args[0]) or not (args[1] is String):
 				return "args"
 			var wall := building(int(args[0]))
-			if wall.is_empty() or int(wall.p) != p or not bool(wall.done) or not is_wall(str(wall.type)) or is_gate(wall):
+			if wall.is_empty() or int(wall.p) != p or not bool(wall.done) or not is_wall(str(wall.type)) or is_gate(wall) \
+					or not tower_on(int(wall.id)).is_empty():
 				return "nothing"
 			if not is_tower(str(args[1])):
 				return "type"
@@ -1996,7 +2039,8 @@ func why_not(p: int, name: String, args: Array) -> String:
 			if args.size() != 2 or not _is_num(args[0]) or not (args[1] is String):
 				return "args"
 			var wall := building(int(args[0]))
-			if wall.is_empty() or int(wall.p) != p or not bool(wall.done) or not is_wall(str(wall.type)) or is_gate(wall):
+			if wall.is_empty() or int(wall.p) != p or not bool(wall.done) or not is_wall(str(wall.type)) or is_gate(wall) \
+					or not tower_on(int(wall.id)).is_empty():
 				return "nothing"
 			if not bool((cfg.buildings.get(str(args[1]), {}) as Dictionary).get("gate", false)):
 				return "type"
@@ -2035,11 +2079,23 @@ func why_not(p: int, name: String, args: Array) -> String:
 				var house := building(int(args[1]))
 				if args.size() != 2 or house.is_empty() or int(house.p) != p or not bool(house.done) or str(house.type) == "dorfplatz":
 					return "nothing"
+				# Ein Mauerabschnitt unter einem Turm bleibt, solange der Turm steht.
+				if not tower_on(int(house.id)).is_empty():
+					return "nothing"
 			elif str(args[0]) == "w":
 				if args.size() != 3 or not _is_num(args[2]):
 					return "args"
 				var cell_ := Vector2i(int(args[1]), int(args[2]))
 				if not paths.has(cell_) or int(paths[cell_].p) != p:
+					return "nothing"
+			elif str(args[0]) == "p":
+				# ["p", x, z]: Beiwerk der Landschaft an dieser Stelle räumen (erkundet, auf der Karte, noch nicht geräumt).
+				if args.size() != 3 or not _is_num(args[2]):
+					return "args"
+				var at := Vector2(float(args[1]), float(args[2]))
+				if at.length() > play_r or not explored(p, at.x, at.y):
+					return "nothing"
+				if is_cleared(at.x, at.y) or cleared.size() >= CLEARED_MAX:
 					return "nothing"
 			else:
 				return "args"
@@ -2050,6 +2106,11 @@ func why_not(p: int, name: String, args: Array) -> String:
 
 # --- Befehle ----------------------------------------------------------------------
 
+## Zählt jede Änderung des Spiels (Schritt, Befehl, Laden): Die Oberfläche zeichnet nur neu, wenn er weiterläuft.
+## Kein Teil des Spielstands (nicht in to_dict, nicht in der Prüfsumme).
+var rev := 0
+
+
 func cmd(p: int, name: String, args: Array) -> bool:
 	if journal != null:
 		args = _wire_args(args)
@@ -2057,6 +2118,7 @@ func cmd(p: int, name: String, args: Array) -> bool:
 		return false
 	if journal != null:
 		journal.append(["c", p, name, args])
+	rev += 1
 	match name:
 		"send":
 			_send(p, str(args[0]), int(args[1]))
@@ -2231,12 +2293,8 @@ func cmd(p: int, name: String, args: Array) -> bool:
 		"tower":
 			var wall := building(int(args[0]))
 			_pay(p, cost_of(str(args[1])))
-			for isl in islanders:
-				if str(isl.tk) == "b" and int(isl.t) == int(wall.id):
-					_idle(isl)
-			buildings.erase(wall)
-			event.emit("razed", {"p": p, "b": int(args[0])})
 			var tw := _add_building(str(args[1]), p, float(wall.x), float(wall.z), int(wall.rot), false)
+			tw["on_wall"] = int(wall.id)
 			tw.work = maxi(1, roundi(int(tw.work) * stone_boost(p, tw)))
 			event.emit("placed", {"b": int(tw.id), "p": p})
 			if idle_count(p) > 0:
@@ -2271,6 +2329,11 @@ func cmd(p: int, name: String, args: Array) -> bool:
 						_idle(isl)
 				buildings.erase(house)
 				event.emit("razed", {"p": p, "b": int(args[1])})
+				return true
+			if str(args[0]) == "p":
+				cleared.append([snappedf(float(args[1]), 0.01), snappedf(float(args[2]), 0.01)])
+				decor_rev += 1
+				event.emit("razed", {"p": p})
 				return true
 			if str(args[0]) == "d":
 				var gone := decor_by_id(int(args[1]))
@@ -2603,6 +2666,7 @@ func regrow_free(nd: Dictionary, in_village := false) -> bool:
 # --- Zeit -------------------------------------------------------------------------
 
 func step() -> void:
+	rev += 1
 	if journal != null:
 		journal.append(["s"])
 	if phase != "run":
@@ -2634,6 +2698,9 @@ func step() -> void:
 			_scout(p)
 	if tick % REGROW_EVERY == 0:
 		_regrow()
+	var every := int((cfg.get("stock", {}) as Dictionary).get("upkeep_every", 0))
+	if every > 0 and tick % every == 0:
+		_upkeep()
 	_towers_shoot()
 	if winner < 0 and goal != "frei":
 		var w := _goal_winner()
@@ -2841,8 +2908,11 @@ func _gather(isl: Dictionary) -> void:
 			if _move(isl, Vector2(store.x, store.z), int(store.id)) <= float(btype(store).radius) + REACH:
 				var p := int(isl.p)
 				if int(isl.n) > 0:
-					players[p].res[int(isl.res)] = int(players[p].res[int(isl.res)]) + int(isl.n) + _bonus_yield(p, int(isl.n))
-					event.emit("stored", {"p": p, "res": int(isl.res), "n": int(isl.n), "x": float(isl.x), "z": float(isl.z)})
+					# Lagerplatz (stock_cap): Was nicht mehr hineinpasst, verdirbt.
+					var got := int(isl.n) + _bonus_yield(p, int(isl.n))
+					var room := maxi(0, stock_cap(p, int(isl.res)) - int(players[p].res[int(isl.res)]))
+					players[p].res[int(isl.res)] = int(players[p].res[int(isl.res)]) + mini(got, room)
+					event.emit("stored", {"p": p, "res": int(isl.res), "n": int(isl.n), "x": float(isl.x), "z": float(isl.z), "full": got > room})
 				isl.n = 0
 				isl.res = -1
 				if bool(isl.quit):
@@ -2899,10 +2969,12 @@ func _outside(to: Vector2, skip: int) -> Vector2:
 	for pass_no in 3:
 		var moved := false
 		for b in buildings:
-			if int(b.id) == skip or is_wall(str(b.type)):
+			var sh := _shape(b.type)
+			var r: float = float(sh[0]) * 0.9 + 0.25
+			# Grob vorab (mit Rand, damit das genaue Maß unten allein entscheidet): weit weg in x oder z → nichts.
+			if sh[1] or absf(to.x - float(b.x)) > r + 0.01 or absf(to.y - float(b.z)) > r + 0.01 or int(b.id) == skip:
 				continue
 			var c := Vector2(b.x, b.z)
-			var r := float(btype(b).radius) * 0.9 + 0.25
 			var off := to - c
 			var ln := off.length()
 			if ln < r:
@@ -2980,9 +3052,15 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 	var dir := (aim - at) / da
 	at += dir * pace
 	for b in buildings:
+		var sh := _shape(b.type)
+		if not sh[1]:
+			# Grob vorab mit Rand; das genaue Maß unten entscheidet.
+			var rr: float = float(sh[0]) * 0.9 + 0.01
+			if absf(at.x - float(b.x)) > rr or absf(at.y - float(b.z)) > rr:
+				continue
 		if int(b.id) == skip:
 			continue
-		if is_wall(str(b.type)):
+		if sh[1]:
 			# Mauer: Kapsel um die Mittellinie; Baustellen sperren nicht, das eigene Tor auch nicht.
 			if not bool(b.done) or (own == int(b.p) and is_gate(b)):
 				continue
@@ -3004,7 +3082,7 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 					isl["hit"] = int(b.id)
 			continue
 		var c := Vector2(b.x, b.z)
-		var r := float(btype(b).radius) * 0.9
+		var r: float = float(sh[0]) * 0.9
 		var off := at - c
 		var ln := off.length()
 		if ln < r:
@@ -3205,7 +3283,92 @@ func work_ticks(p: int, spec: Dictionary, at := Vector2.INF) -> int:
 				n += 1
 		if n >= int(w.trees):
 			wild = float(w.f)
-	return maxi(1, roundi(float(spec.ticks) * float(f.get(str(spec.get("res", "")), 1.0)) * night * well * wild))
+	return maxi(1, roundi(float(spec.ticks) * float(f.get(str(spec.get("res", "")), 1.0)) * night * well * wild * field_factor(spec, at) * (float((cfg.get("stock", {}) as Dictionary).get("hungry", 1.0)) if hungry(p) else 1.0)))
+
+
+## Feld-Bonus (Kern 6): Ein Gebäude, das eine Ware herstellt (Acker, Pferch, Jägerhütte, Göpel), arbeitet auf der
+## passenden Landschaft schneller – Getreide in der Kornaue, Wolle auf der Heide (field_bonus in data/dorf.json: Ware →
+## Landschaft, f = Faktor auf die Arbeitstakte). Quellen (Bäume, Felsen …) zählen nicht. Hängt nur an Lage und Daten.
+func field_factor(spec: Dictionary, at: Vector2) -> float:
+	var fb: Dictionary = cfg.get("field_bonus", {})
+	if fb.is_empty() or at == Vector2.INF or not spec.has("cost") or not spec.has("res"):
+		return 1.0
+	var want := str((fb.get("res", {}) as Dictionary).get(str(spec.res), ""))
+	if want == "" or biome_at(at.x, at.y) != want:
+		return 1.0
+	return float(fb.get("f", 1.0))
+
+
+## Landschaft, auf der ein Gebäudetyp den Feld-Bonus bekommt ("" = keine).
+func field_biome(type: String) -> String:
+	var spec = cfg.buildings.get(type)
+	if not spec is Dictionary or not (spec as Dictionary).has("res"):
+		return ""
+	return str(((cfg.get("field_bonus", {}) as Dictionary).get("res", {}) as Dictionary).get(str(spec.res), ""))
+
+
+## Feld-Bonus eines Gebäudetyps an einer Stelle in Prozent mehr Ware (0 = keiner), für die Anzeige.
+func field_bonus_pct(type: String, at: Vector2) -> int:
+	var spec = cfg.buildings.get(type)
+	if not spec is Dictionary:
+		return 0
+	var f := field_factor(spec, at)
+	return roundi((1.0 / f - 1.0) * 100.0) if f > 0.0 and f < 1.0 else 0
+
+
+# --- Lager und Unterhalt (Kern 6, Balance Schritt 1) ----------------------------------------------------------
+
+## Lagerplatz je Ware: Grundwert, je Ausbaustufe des Dorfplatzes mehr, dazu jedes fertige Lagergebäude je Stufe
+## (stock in data/dorf.json; store_only begrenzt, welche Waren es aufnimmt). Gesammeltes darüber verdirbt beim Abliefern.
+## Ohne stock in den Daten: kein Deckel.
+func stock_cap(p: int, r: int) -> int:
+	var st: Dictionary = cfg.get("stock", {})
+	if st.is_empty():
+		return 1 << 30
+	var n := int(st.get("base", 0))
+	var key: String = Res.KEYS[r]
+	var per_type: Dictionary = st.get("store", {})
+	for b in buildings:
+		if int(b.p) != p or not bool(b.done):
+			continue
+		if str(b.type) == "dorfplatz":
+			n += int(st.get("hall", 0)) * (level(b) - 1)
+			continue
+		var per := int(per_type.get(str(b.type), 0))
+		if per > 0:
+			var only: Array = btype(b).get("store_only", [])
+			if only.is_empty() or only.has(key):
+				n += per * level(b)
+	return n
+
+
+## Unterhalt: alle upkeep_every Takte isst das Dorf Getreide, eins je upkeep_per Bewohner (aufgerundet). Reicht es nicht,
+## hungert es hunger_ticks lang: Die Arbeit dauert dann „hungry“-mal so lange.
+func _upkeep() -> void:
+	var st: Dictionary = cfg.stock
+	var g := Res.KEYS.find("grain")
+	for p in players.size():
+		var need := ceili(float(pop(p)) / maxf(1.0, float(st.get("upkeep_per", 5))))
+		if need <= 0:
+			continue
+		var take := mini(need, int(players[p].res[g]))
+		players[p].res[g] = int(players[p].res[g]) - take
+		if take < need:
+			players[p].hg = tick + int(st.get("hunger_ticks", 600))
+		event.emit("upkeep", {"p": p, "n": take, "short": need - take})
+
+
+## Hungert das Dorf gerade (Unterhalt nicht bezahlt)?
+func hungry(p: int) -> bool:
+	return p >= 0 and p < players.size() and tick < int(players[p].get("hg", 0))
+
+
+## Getreide, das das Dorf beim nächsten Unterhalt isst.
+func upkeep_need(p: int) -> int:
+	var st: Dictionary = cfg.get("stock", {})
+	if int(st.get("upkeep_every", 0)) <= 0:
+		return 0
+	return ceili(float(pop(p)) / maxf(1.0, float(st.get("upkeep_per", 5))))
 
 
 ## Wie viel ein Bewohner auf einmal trägt.
@@ -4038,13 +4201,27 @@ static func _wire_args(args: Array) -> Array:
 
 
 ## Prüfsumme des Stands aus ganzen Zahlen (Orte auf Tausendstel): gleich auf jedem Rechner mit gleichem Stand.
+## Ist an (x, z) Beiwerk geräumt (CLEARED_NEAR)?
+func is_cleared(x: float, z: float) -> bool:
+	for c in cleared:
+		if absf(float(c[0]) - x) < CLEARED_NEAR and absf(float(c[1]) - z) < CLEARED_NEAR:
+			return true
+	return false
+
+
 func checksum() -> int:
 	var a: Array = [tick, phase.hash(), _next_b, _next_i, _next_d, paths.size(), decor.size()]
+	# Geräumtes Beiwerk zählt erst, wenn es welches gibt: Prüfsummen ohne bleiben, wie sie waren.
+	if not cleared.is_empty():
+		a.append(hash(cleared))
 	for pl in players:
 		a.append_array(pl.res)
 		a.append_array([int(pl.arms), int(pl.rally), int(pl.auto)])
 		if int(pl.get("yb", 0)) > 0:
 			a.append_array([int(pl.yb), int(pl.yr)])
+		# Hunger zählt erst, wenn es einmal welchen gab: Prüfsummen ohne bleiben, wie sie waren.
+		if int(pl.get("hg", 0)) > 0:
+			a.append(int(pl.hg))
 		a.append_array(pl.offer)
 	for nd in nodes:
 		a.append(int(nd.left))
@@ -4074,12 +4251,18 @@ func to_dict() -> Dictionary:
 		ps.append({"people": pl.people, "res": (pl.res as Array).duplicate(), "sx": pl.start.x, "sz": pl.start.y,
 			"arms": int(pl.arms), "rally": bool(pl.rally), "rx": float(pl.rx), "rz": float(pl.rz), "auto": bool(pl.auto),
 			"offer": (pl.offer as Array).duplicate(), "yb": int(pl.get("yb", 0)), "yr": int(pl.get("yr", 0))})
+		if int(pl.get("hg", 0)) > 0:
+			ps[-1]["hg"] = int(pl.hg)
 	var ways: Array = []
 	for c in paths:
 		ways.append([c.x, c.y, str(paths[c].art), int(paths[c].p)])
-	return {"v": 1, "sv": SAVE_VERSION, "seed": seed_value, "tick": tick, "phase": phase, "players": ps, "patches": patches.duplicate(true), "nodes": nodes.duplicate(true),
+	var out := {"v": 1, "sv": SAVE_VERSION, "seed": seed_value, "tick": tick, "phase": phase, "players": ps, "patches": patches.duplicate(true), "nodes": nodes.duplicate(true),
 		"buildings": buildings.duplicate(true), "islanders": islanders.duplicate(true), "next_b": _next_b, "next_i": _next_i,
 		"decor": decor.duplicate(true), "paths": ways, "next_d": _next_d, "wild": wild, "fight": fight, "goal": goal, "goal_n": goal_n, "winner": winner, "sky0": sky0, "wx0": wx0, "wxs": wx_seeded, "camps": camps.duplicate(true), "seen": _fog_out(), "karte": karte}
+	# Geräumtes Beiwerk nur, wenn es welches gibt (Stände ohne bleiben gleich).
+	if not cleared.is_empty():
+		out["cleared"] = cleared.duplicate(true)
+	return out
 
 
 ## Baut eine Partie aus einem Stand (Spielstand, Anfangsstand für Gäste). false, wenn der Stand nicht passt.
@@ -4117,6 +4300,7 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 	if int(d.get("v", 0)) != 1 or not (d.get("players") is Array) or (d.players as Array).is_empty():
 		return false
 	d = _migrate(d.duplicate())
+	rev += 1
 	load_skipped = {}
 	for key in ["patches", "nodes", "buildings", "islanders"]:
 		if not (d.get(key) is Array):
@@ -4154,7 +4338,7 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 		players.append({"people": str(pl.people), "res": res, "start": Vector2(float(pl.sx), float(pl.sz)),
 			"arms": maxi(0, int(pl.get("arms", 0))), "rally": bool(pl.get("rally", false)), "rx": float(pl.get("rx", 0.0)), "rz": float(pl.get("rz", 0.0)),
 			"auto": bool(pl.get("auto", false)), "offer": [], "yb": clampi(int(pl.get("yb", 0)), 0, 100),
-			"yr": clampi(int(pl.get("yr", 0)), 0, 999)})
+			"yr": clampi(int(pl.get("yr", 0)), 0, 999), "hg": maxi(0, int(pl.get("hg", 0)))})
 		var o = pl.get("offer", [])
 		if o is Array and (o as Array).size() == 3:
 			var give := int(o[0])
@@ -4196,6 +4380,14 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 		# Laufender Ausbau (Rathaus) kommt mit; ist die Stufe schon die höchste, gibt es nichts mehr auszubauen.
 		if int(b.get("ut", 0)) > 0 and level(buildings[-1]) < max_level(str(b.type)):
 			buildings[-1].ut = int(b.ut)
+		if b.has("on_wall") and _is_num(b.on_wall):
+			buildings[-1].on_wall = int(b.on_wall)
+	# Turm auf der Mauer: nur, solange der Abschnitt darunter noch da ist.
+	for b in buildings:
+		if b.has("on_wall"):
+			var under := building(int(b.on_wall))
+			if under.is_empty() or not is_wall(str(under.type)):
+				b.erase("on_wall")
 	islanders = []
 	for i in d.islanders:
 		if int(i.p) < 0 or int(i.p) >= players.size():
@@ -4244,6 +4436,11 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 	# Schmuck und Wege (fehlen in älteren Ständen).
 	decor = []
 	paths = {}
+	cleared = []
+	if d.get("cleared", []) is Array:
+		for c in d.get("cleared", []):
+			if c is Array and (c as Array).size() == 2 and _is_num(c[0]) and _is_num(c[1]) and cleared.size() < CLEARED_MAX:
+				cleared.append([float(c[0]), float(c[1])])
 	var top_d := 0
 	if d.get("decor", []) is Array:
 		for piece in d.get("decor", []):

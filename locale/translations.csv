@@ -87,6 +87,12 @@ Wolle,Wool
 Getreide,Grain
 Erz,Ore
 Wald,Forest
+Drehen,Rotate
+Kornaue,Grain meadow
+Heide,Heath
+Felsland,Rocklands
+Lehmhügel,Clay hills
+Wiese,Meadow
 Hügel,Hills
 Weideland,Pasture
 Ackerland,Farmland
@@ -1036,6 +1042,8 @@ Nummer fehlt,Number missing
 Aktion fehlt,Action missing
 Ping ungültig,Invalid ping
 Zeiger ungültig,Invalid pointer
+Chat ungültig,Chat invalid
+Nachricht … (Enter schickt),Message … (Enter sends)
 Unbekannte Nachricht,Unknown message
 Unbekannte Aktion,Unknown action
 Ungültige Angaben,Invalid details
@@ -1603,4 +1611,98 @@ Weites Land,Wide Country
 Kleine Lichtung,Small Clearing
 Seenland,Lakeland
 Insel,Island
+Kornland,Grain Country
+Bergland,Highlands
+Tiefer Wald,Deep Forest
 Klassisches Brett,Classic Board
+Baum,Tree
+Fels,Rock
+Kornfeld,Grain field
+Schaf,Sheep
+Quelle,Source
+Ein Geschenk zum Start. Entfernen gibt nichts zurück.,A starting gift. Removing it returns nothing.
+Schmuck im Dorf. Entfernen gibt die Kosten zurück.,Village decoration. Removing it refunds the cost.
+Ein gelegter Weg. Entfernen gibt die Kosten zurück.,A laid path. Removing it refunds the cost.
+Gehört zur Landschaft. Räumen nimmt es weg.,Part of the landscape. Clearing removes it.
+Eine Quelle: Schicke Bewohner zum Abbauen.,A source: send villagers to gather here.
+Gehört einem Nachbarn.,Belongs to a neighbour.
+Auswahl,Selection
+Reh,Roe deer
+Rehbock,Roebuck
+Hirsch,Red deer
+Wildschwein,Wild boar
+Fuchs,Fox
+Ziege,Goat
+Kuh,Cow
+Schwein,Pig
+Esel,Donkey
+Kitz,Fawn
+Frischling,Boar piglet
+Dachs,Badger
+Steinbock,Ibex
+Widder,Ram
+Lamm,Lamb
+Heidschnucke,Heath sheep
+Rind,Cattle
+Kalb,Calf
+Fohlen,Foal
+Hund,Dog
+Katze,Cat
+Pferd,Horse
+Hausziege,Domestic goat
+Ziegenbock,Billy goat
+Zicklein,Kid
+Ferkel,Piglet
+Ochse,Ox
+Pony,Pony
+Hirschkuh,Hind
+Wolf,Wolf
+Hase,Hare
+Feldhase,Brown hare
+Kaninchen,Rabbit
+Eichhörnchen,Squirrel
+Murmeltier,Marmot
+Igel,Hedgehog
+Wiesel,Weasel
+Frosch,Frog
+Maus,Mouse
+Marder,Marten
+Biber,Beaver
+Otter,Otter
+Kröte,Toad
+Krähe,Crow
+Steinadler,Golden eagle
+Rebhuhn,Partridge
+Bussard,Buzzard
+Taube,Pigeon
+Fasan,Pheasant
+Storch,Stork
+Ente,Duck
+Erpel,Drake
+Gans,Goose
+Huhn,Chicken
+Hahn,Rooster
+Reiher,Heron
+Kranich,Crane
+Schwan,Swan
+Küken,Chick
+Eule,Owl
+Elster,Magpie
+Spatz,Sparrow
+Amsel,Blackbird
+Auerhahn,Capercaillie
+Falke,Falcon
+Schmetterling,Butterfly
+Weißling,Cabbage white
+Zitronenfalter,Brimstone
+Bläuling,Common blue
+Hummel,Bumblebee
+Biene,Bee
+Libelle,Dragonfly
+Marienkäfer,Ladybird
+Pfauenauge,Peacock butterfly
+Admiral,Red admiral
+Räuberlager,Bandit camp
+Räuber hausen hier. Wächter können das Lager ausheben.,Bandits live here. Guards can clear the camp.
+Lebt auf deinem Hof.,Lives on your farm.
+Ein wildes Tier. Es lebt hier frei.,A wild animal. It roams free here.

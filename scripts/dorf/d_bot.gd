@@ -221,6 +221,16 @@ func _stock(r: int) -> int:
 	return int(game.players[player].res[r])
 
 
+## Obergrenze und Sparschwelle je Ware (stock_max, stock_cap), höchstens bis kurz unter den Lagerplatz des Dorfs
+## (DGame.stock_cap): Darüber verdirbt Gesammeltes, Sammeln lohnt nicht.
+func _max_of(r: int) -> int:
+	return mini(int(_opt("stock_max", 90.0)), game.stock_cap(player, r) - 4)
+
+
+func _cap_of(r: int) -> int:
+	return mini(int(_opt("stock_cap", 40.0)), _max_of(r))
+
+
 func _hall() -> Vector2:
 	return game.players[player].start
 
@@ -660,14 +670,14 @@ func _need(r: int, extra: Array) -> float:
 	var lack := int(_goal_cost()[r]) - _stock(r)
 	if lack > 0:
 		w += 3.0 + lack
-	elif _stock(r) >= int(_opt("stock_cap", 40.0)):
+	elif _stock(r) >= _cap_of(r):
 		# Voller Vorrat: Einer bleibt dabei (das Dorf soll nicht stillstehen), mehr nicht.
-		if _stock(r) >= int(_opt("stock_max", 90.0)):
+		if _stock(r) >= _max_of(r):
 			return 0.0
 		return 0.05 if _gathering(r) + int(extra[r]) == 0 else 0.0
 	# Fehlt nur wenig bis zur Sparschwelle, gehen auch nur wenige: Sonst holen nach einer großen Ausgabe alle Freien
 	# zugleich denselben Rohstoff und der Vorrat schießt weit über die Obergrenze.
-	if lack <= 0 and (_gathering(r) + int(extra[r])) * 3 >= int(_opt("stock_cap", 40.0)) - _stock(r) + 3:
+	if lack <= 0 and (_gathering(r) + int(extra[r])) * 3 >= _cap_of(r) - _stock(r) + 3:
 		return 0.0
 	w /= 1.0 + _stock(r) / 14.0
 	return w / (1.0 + float(_gathering(r)) + float(extra[r]))
@@ -729,8 +739,8 @@ func _staff(actions: int) -> void:
 		actions -= 1
 	# Volle Vorräte: Wer daran noch sammelt, hört auf (einer je Nachdenken); an der Obergrenze auch der Letzte.
 	for r in Res.COUNT:
-		var keep := 0 if _stock(r) >= int(_opt("stock_max", 90.0)) else 1
-		if _stock(r) >= int(_opt("stock_cap", 40.0)) + 4 and int(_goal_cost()[r]) <= _stock(r) and _gathering(r) > keep and _recall_from(r):
+		var keep := 0 if _stock(r) >= _max_of(r) else 1
+		if _stock(r) >= _cap_of(r) + 4 and int(_goal_cost()[r]) <= _stock(r) and _gathering(r) > keep and _recall_from(r):
 			break
 	# Steht eine Baustelle still, weil alle sammeln: einen vom vollsten Vorrat abziehen.
 	if game.idle_count(player) == 0:

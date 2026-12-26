@@ -35,7 +35,8 @@ var slots: Array = []
 ## Toren und Türmen; Wahrzeichen und Zier), rechts das Raster der gewählten Art, je Platz Bild und Preis der Gebäude aus
 ## dorf.json (build_menu). Festes Raster (BM_COLS × BM_ROWS je Art), öffnet und schließt, verschiebt nichts.
 const BM_KINDS: Array = ["zivil", "arbeit", "militaer", "befestigung", "wahrzeichen"]
-const BM_COLS := 8
+## 6 Spalten (Kern 6, Steuerung: Mattis „eigene Welt beim Bauen rechts sichtbar“): Die größte Art hat 18 Gebäude.
+const BM_COLS := 6
 const BM_ROWS := 3
 ## Plätze je Art: Ein Platz im Bau-Panel ist Art * BM_PAGE + Platz im Raster.
 const BM_PAGE := BM_COLS * BM_ROWS
@@ -62,8 +63,10 @@ var bm_hover := -1:
 ## Reiter unter dem Mauszeiger (-1 = keiner).
 var bm_tab_hover := -1
 var _deny_bm := -1
-## Tooltip im Bau-Panel (Name und Wirkung des Gebäudes): Maus beim Überfahren, Controller auf der Wahl, Finger bei
-## langem Drücken – jeweils erst nach kurzer Ruhe. bm_tip ist der Platz, der gerade erklärt wird (-1 = keiner);
+## Erklärung im Bau-Panel: Maus beim Überfahren, Controller auf der Wahl, Finger bei langem Drücken – jeweils erst
+## nach kurzer Ruhe. Gezeigt wird sie nur in der Infozeile oben im Panel (Name, Zweck, Wirkung); einen schwebenden
+## Tooltip gibt es nicht mehr (Mattis 26.12.2026: er verdeckte die Beschreibung). bm_tip ist der Platz, der gerade
+## erklärt wird (-1 = keiner);
 ## bm_press der Platz, auf dem ein Finger liegt (Bauen erst beim Heben, nach langem Drücken gar nicht).
 const BM_TIP_DELAY := 0.45
 const BM_TIP_LONG := 0.5
@@ -99,7 +102,8 @@ var lasso := false
 ## Mauern, Garten und Hof, Markt und Licht, Fest und Prunk), rechts ein festes Raster 9 × 4 der Gruppe ("" = leer),
 ## zuletzt in jeder Gruppe der Abriss. palette hält alle Seiten hintereinander (Seite k ab k * PAL_PAGE). Sie passt
 ## auch in 1152 × 648 zwischen Vorrat und Fingerknöpfe.
-const PAL_COLS := 9
+## 7 Spalten (Kern 6): Die größte Gruppe hat 24 Teile, dazu der Abriss.
+const PAL_COLS := 7
 const PAL_ROWS := 4
 const PAL_PAGE := PAL_COLS * PAL_ROWS
 const PAL_SLOT := Vector2(62, 62)
@@ -159,6 +163,9 @@ var bar_hover := -1
 ## Gerade gesetztes Gebäude ("" = keins) und ob es am Zeiger stehen kann.
 var ghost := ""
 var ghost_ok := true
+## Feld-Bonus des Bauteils an seiner Stelle in Prozent (0 = keiner; DGame.field_bonus_pct): grün über dem Bauteil und in
+## der Plakette.
+var ghost_bonus := 0
 ## Wo der Grundriss des Bauteils im Bild liegt (DScreen._anchor_ghost); Häkchen und ✕ schweben darunter.
 var ghost_box := Rect2()
 ## Ziel unter dem Zeiger und sein Ort im Bild.
@@ -186,6 +193,7 @@ var _shown: Array = []
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_layers()
 	slots = ["bauen"]
 	var rows: Dictionary = game.cfg.get("build_menu", {})
 	for kind in BM_KINDS:
@@ -362,7 +370,7 @@ func _process(delta: float) -> void:
 	else:
 		_tip_t += delta
 	bm_tip = _tip_at if _tip_at >= 0 and bm_kind(_tip_at) != "" and _tip_t >= (BM_TIP_LONG if bm_press >= 0 else BM_TIP_DELAY) else -1
-	queue_redraw()
+	_maybe_redraw()
 
 
 func bar_rect(i: int) -> Rect2:
@@ -390,6 +398,8 @@ var _map_base: PackedColorArray
 var _map_rev := -1
 ## Nie Gesehenes: der beige Nebel wie in der Welt.
 const MAP_FOG := Color("#cbbd9c")
+## Namen der Landschaften (Feld-Bonus).
+const BIOME_NAMES := {"korn": "Kornaue", "heide": "Heide", "fels": "Felsland", "lehm": "Lehmhügel", "wald": "Wald", "wiese": "Wiese"}
 const MAP_COLORS := {"wald": Color("#6f8f4e"), "fels": Color("#b9b6ae"), "lehm": Color("#c58a70"), "korn": Color("#e3c87a"),
 	"heide": Color("#a9b878"), "wiese": Color("#a9c46a")}
 
@@ -468,8 +478,8 @@ func _alarm() -> void:
 	# Siegel mit Ausrufezeichen, wie am scharfen Abriss: pocht, solange der Alarm frisch ist.
 	var c := r.position + Vector2(24, r.size.y * 0.5)
 	var beat := 1.0 + 0.12 * sin(float(alarm.t) * 9.0)
-	draw_circle(c, 13.0 * beat, UITheme.GOLD, true, -1.0, true)
-	draw_circle(c, 11.0 * beat, UITheme.LACQUER, true, -1.0, true)
+	_cv.draw_circle(c, 13.0 * beat, UITheme.GOLD, true, -1.0, true)
+	_cv.draw_circle(c, 11.0 * beat, UITheme.LACQUER, true, -1.0, true)
 	_txt(UITheme.font_bold(), c + Vector2(-4, 7), "!", 20, UITheme.PARCHMENT)
 	_txt(UITheme.font_bold(), r.position + Vector2(46, 30), tr("Räuber greifen an!"), 17, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 56.0)
 
@@ -481,34 +491,36 @@ func _minimap() -> void:
 	var r := map_rect()
 	_map_refresh()
 	_box("tafel", r.grow(5.0))
-	draw_texture_rect(_map_tex, r, false)
+	_cv.draw_texture_rect(_map_tex, r, false)
 	for b in game.buildings:
 		var at := Vector2(float(b.x), float(b.z))
 		if int(b.p) != me and not game.explored(me, at.x, at.y):
 			continue
 		var col: Color = UITheme.GOLD_LIGHT if int(b.p) == me else UITheme.LACQUER_LINE
 		var d := 5.0 if str(b.type) == "dorfplatz" else 3.0
-		draw_rect(Rect2(world_to_map(at) - Vector2(d, d) * 0.5, Vector2(d, d)), col)
+		_cv.draw_rect(Rect2(world_to_map(at) - Vector2(d, d) * 0.5, Vector2(d, d)), col)
 	for cp in game.camps:
 		if bool(cp.get("gone", false)) or not game.explored(me, float(cp.x), float(cp.z)):
 			continue
-		draw_circle(world_to_map(Vector2(cp.x, cp.z)), 3.5, Color("#7a2a22"))
-	var v := world_to_map(map_view)
-	if r.has_point(v):
-		draw_circle(v, 9.0, UITheme.PARCHMENT, false, 1.6, true)
-	# Wo gekämpft wird: ein pochender roter Ring.
+		_cv.draw_circle(world_to_map(Vector2(cp.x, cp.z)), 3.5, Color("#7a2a22"))
+	# Der Blickring und der pochende Alarm liegen auf der Ebene _top (sie ändern sich jedes Bild).
+
+
+## Wo gekämpft wird: ein pochender roter Ring auf der Karte (Ebene _top).
+func _alarm_ring() -> void:
+	var r := map_rect()
 	if alarm_on():
 		var a := world_to_map(alarm.at)
 		if r.grow(-2.0).has_point(a):
 			var pulse := 6.0 + 3.0 * absf(sin(float(alarm.t) * 4.0))
-			draw_circle(a, pulse, UITheme.LACQUER, false, 2.4, true)
-			draw_circle(a, 2.6, UITheme.LACQUER, true, -1.0, true)
+			_cv.draw_circle(a, pulse, UITheme.LACQUER, false, 2.4, true)
+			_cv.draw_circle(a, 2.6, UITheme.LACQUER, true, -1.0, true)
 
 
 ## Liegt der Punkt auf einer Tafel der Oberfläche? (Dann gilt ein Klick nicht der Welt.)
 func covers(pos: Vector2) -> bool:
 	return map_rect().grow(5.0).has_point(pos) or hit(pos) >= 0 or finger_hit(pos) >= 0 or STOCK.has_point(pos) or FOLK.has_point(pos) or WEHR.has_point(pos) or WAPPEN.has_point(pos) or PAUSE.has_point(pos) or (pal_open and pal_panel().has_point(pos)) \
-		or (bm_open and bm_panel().has_point(pos)) or ((not selected().is_empty() or not units.is_empty()) and prof_panel().has_point(pos)) \
+		or (bm_open and bm_panel().has_point(pos)) or ((not selected().is_empty() or not units.is_empty() or not picked().is_empty()) and prof_panel().has_point(pos)) \
 		or (tr_open and tr_panel().has_point(pos)) or (won >= 0 and won_panel().has_point(pos)) or (alarm_on() and ALARM.has_point(pos))
 
 
@@ -534,18 +546,18 @@ func won_hit(pos: Vector2) -> int:
 
 ## Siegertafel: großes Wappen des Siegers, darunter sein Name (Computer ohne Namen), zwei feste Knöpfe.
 func _won_panel() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.04, 0.02, 0.35))
+	_cv.draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.04, 0.02, 0.35))
 	var p := won_panel()
 	_box("tafel", p)
 	var id := str(game.players[won].people)
 	var c := Vector2(p.get_center().x, p.position.y + 100.0)
-	KtArt.draw(self, KtArt.shield(id, 110.0), Rect2(c - Vector2(55, 55), Vector2(110, 110)))
+	KtArt.draw(_cv, KtArt.shield(id, 110.0), Rect2(c - Vector2(55, 55), Vector2(110, 110)))
 	# Lorbeer: zwei Bögen aus Blättern um das Wappen.
 	for side in [-1.0, 1.0]:
 		for k in 6:
 			var a: float = PI * 0.5 + side * (0.55 + k * 0.32)
 			var at := c + Vector2(cos(a), sin(a)) * 74.0
-			draw_circle(at, 7.0 - k * 0.5, UITheme.GOLD_LIGHT, true, -1.0, true)
+			_cv.draw_circle(at, 7.0 - k * 0.5, UITheme.GOLD_LIGHT, true, -1.0, true)
 	var fb := UITheme.font_bold()
 	var name := str(names[won]) if won < names.size() else ""
 	if name != "":
@@ -591,7 +603,7 @@ func finger_shown(i: int) -> bool:
 		return false
 	match FINGER_CMDS[i]:
 		&"back":
-			return ghost != "" or bar_sel >= 0 or pal_open or tr_open or bm_open or not selected().is_empty() or not units.is_empty() or lasso
+			return ghost != "" or bar_sel >= 0 or pal_open or tr_open or bm_open or not selected().is_empty() or not picked().is_empty() or not units.is_empty() or lasso
 		&"rb":
 			return ghost != "" and ghost != "abriss"
 		&"x":
@@ -661,11 +673,16 @@ func _finger_buttons() -> void:
 				_person(c + Vector2(6, 3), 16.0, col)
 
 
-## Fläche der ganzen Schmucktafel (fest über der Bauleiste, mittig).
+## Linker Rand von Bau-Panel und Schmucktafel (Kern 6: links verankert, rechts bleibt die eigene Welt frei, dort
+## setzt man das Teil).
+const PANEL_LEFT := 14.0
+
+
+## Fläche der ganzen Schmucktafel (fest über der Bauleiste, links).
 func pal_panel() -> Rect2:
 	var inner := Vector2(PAL_HEAD + PAL_COLS * PAL_SLOT.x + (PAL_COLS - 1) * PAL_GAP, PAL_ROWS * PAL_SLOT.y + (PAL_ROWS - 1) * PAL_GAP)
 	var full := inner + Vector2(PAL_PAD, PAL_PAD) * 2.0
-	return Rect2(Vector2((size.x - full.x) * 0.5, size.y - SLOT.y - 14.0 - 10.0 - full.y), full)
+	return Rect2(Vector2(PANEL_LEFT, size.y - SLOT.y - 14.0 - 10.0 - full.y), full)
 
 
 ## Fläche eines Platzes; die Seite (i / PAL_PAGE) zählt nicht: Jeder Reiter nutzt dieselben Plätze.
@@ -722,7 +739,7 @@ func pal_hit(pos: Vector2) -> int:
 func bm_panel() -> Rect2:
 	var inner := Vector2(BM_HEAD + BM_COLS * BM_SLOT.x + (BM_COLS - 1) * PAL_GAP, BM_ROWS * BM_SLOT.y + (BM_ROWS - 1) * PAL_GAP)
 	var full := inner + Vector2(PAL_PAD, PAL_PAD) * 2.0 + Vector2(0, BM_INFO)
-	return Rect2(Vector2((size.x - full.x) * 0.5, size.y - SLOT.y - 14.0 - 10.0 - full.y), full)
+	return Rect2(Vector2(PANEL_LEFT, size.y - SLOT.y - 14.0 - 10.0 - full.y), full)
 
 
 ## Feste Infozeile oben im Bau-Panel: Name und Zweck des Gebäudes, auf dem Zeiger, Wahl oder Finger liegen. Sie wächst
@@ -897,8 +914,8 @@ func prof_portrait() -> Rect2:
 ## Rahmen des Bildnisses: Pergament-Feld mit Goldkante.
 func _portrait_frame() -> Rect2:
 	var r := prof_portrait()
-	draw_style_box(UITheme.kt("pergfeld"), r)
-	draw_rect(r.grow(-1.0), UITheme.GOLD_SHADE, false, 1.5)
+	_cv.draw_style_box(UITheme.kt("pergfeld"), r)
+	_cv.draw_rect(r.grow(-1.0), UITheme.GOLD_SHADE, false, 1.5)
 	return r
 
 
@@ -913,7 +930,7 @@ func prof_rect(k: int) -> Rect2:
 func prof_hit(pos: Vector2) -> int:
 	if not units.is_empty():
 		return PROF_CLOSE if prof_rect(PROF_CLOSE).has_point(pos) else -1
-	if selected().is_empty():
+	if selected().is_empty() and picked().is_empty():
 		return -1
 	for k in 4:
 		if prof_rect(k).has_point(pos):
@@ -937,7 +954,7 @@ func prof_act(k: int) -> String:
 		return "close" if k == PROF_CLOSE else ""
 	var b := selected()
 	if b.is_empty():
-		return ""
+		return _pick_act(k)
 	match k:
 		0:
 			if str(b.type) == "kaserne" and bool(b.done):
@@ -978,7 +995,255 @@ func prof_locked(k: int) -> bool:
 			return game.why_not(me, "raze", ["b", int(b.id)]) != ""
 		"close":
 			return false
+		"remove", "clear", "send_n", "recall_n":
+			return game.why_not(me, pick_cmd(prof_act(k))[0], pick_cmd(prof_act(k))[1]) != ""
 	return true
+
+
+# --- Auswahl-System (Kern 6): alles anwählbar, mit eigener Karte ---------------------------------------------
+## Angewählt, was kein eigenes Gebäude ist: {"k": "d"} Schmuck (id), {"k": "w"} Wegkachel (c), {"k": "p"} Beiwerk der
+## Landschaft (x, z, typ), {"k": "n"} Quelle (id = Nummer), {"k": "f"} Gebäude eines Nachbarn (id). Leer = nichts.
+var pick := {}
+## Namen der Tiere (Arten der Tier-Bibliothek, TierArt.arten()).
+const ANIMAL_NAMES := {
+	"reh": "Reh", "rehbock": "Rehbock", "hirsch": "Hirsch", "wildschwein": "Wildschwein", "fuchs": "Fuchs", "ziege": "Ziege", "kuh": "Kuh", "schwein": "Schwein",
+	"esel": "Esel", "kitz": "Kitz", "frischling": "Frischling", "dachs": "Dachs", "steinbock": "Steinbock", "schaf": "Schaf", "widder": "Widder", "lamm": "Lamm",
+	"heidschnucke": "Heidschnucke", "rind": "Rind", "kalb": "Kalb", "fohlen": "Fohlen", "hund": "Hund", "katze": "Katze", "pferd": "Pferd", "hausziege": "Hausziege",
+	"ziegenbock": "Ziegenbock", "zicklein": "Zicklein", "ferkel": "Ferkel", "ochse": "Ochse", "pony": "Pony", "hirschkuh": "Hirschkuh", "wolf": "Wolf", "hase": "Hase",
+	"feldhase": "Feldhase", "kaninchen": "Kaninchen", "eichhoernchen": "Eichhörnchen", "murmeltier": "Murmeltier", "igel": "Igel", "wiesel": "Wiesel", "frosch": "Frosch", "maus": "Maus",
+	"marder": "Marder", "biber": "Biber", "otter": "Otter", "kroete": "Kröte", "kraehe": "Krähe", "steinadler": "Steinadler", "rebhuhn": "Rebhuhn", "bussard": "Bussard",
+	"taube": "Taube", "fasan": "Fasan", "storch": "Storch", "ente": "Ente", "erpel": "Erpel", "gans": "Gans", "huhn": "Huhn", "hahn": "Hahn",
+	"reiher": "Reiher", "kranich": "Kranich", "schwan": "Schwan", "kueken": "Küken", "eule": "Eule", "elster": "Elster", "spatz": "Spatz", "amsel": "Amsel",
+	"auerhahn": "Auerhahn", "falke": "Falke", "schmetterling": "Schmetterling", "weissling": "Weißling", "zitronenfalter": "Zitronenfalter", "blaeuling": "Bläuling", "hummel": "Hummel", "biene": "Biene",
+	"libelle": "Libelle", "marienkaefer": "Marienkäfer", "pfauenauge": "Pfauenauge", "admiral": "Admiral",
+}
+## Namen der Quellen (Arten aus data/dorf.json „nodes“).
+const NODE_NAMES := {"tree": "Baum", "rock": "Fels", "clay": "Lehmgrube", "grain": "Kornfeld", "schaf": "Schaf"}
+
+
+## Die Auswahl, solange es sie noch gibt (sonst leer: abgerissen, geräumt, gefällt).
+func picked() -> Dictionary:
+	if pick.is_empty() or game == null:
+		return {}
+	match str(pick.get("k", "")):
+		"d":
+			return pick if not game.decor_by_id(int(pick.id)).is_empty() else {}
+		"w":
+			return pick if game.paths.has(pick.c) else {}
+		"p":
+			return pick if not game.is_cleared(float(pick.x), float(pick.z)) else {}
+		"n":
+			var t := int(pick.id)
+			return pick if t >= 0 and t < game.nodes.size() and int(game.nodes[t].left) > 0 else {}
+		"f":
+			var b := game.building(int(pick.id))
+			return pick if not b.is_empty() and int(b.p) != me else {}
+		"c":
+			var c := game.camp(int(pick.id))
+			return pick if not c.is_empty() and not bool(c.gone) else {}
+		"t":
+			# Ob das Tier noch lebt, prüft der Bildschirm (die Tafel kennt die Welt nicht).
+			return pick
+	return {}
+
+
+## Was die Knöpfe der Auswahl-Karte tun: Schmuck und Wege entfernen (Knopf 2), Beiwerk räumen (2), an Quellen
+## Bewohner schicken (1) oder abrufen (0). Nachbarn: nur ansehen.
+func _pick_act(k: int) -> String:
+	var pk := picked()
+	if pk.is_empty():
+		return ""
+	if k == PROF_CLOSE:
+		return "close"
+	match str(pk.k):
+		"d", "w":
+			return "remove" if k == 2 else ""
+		"p":
+			return "clear" if k == 2 else ""
+		"n":
+			return "send_n" if k == 1 else ("recall_n" if k == 0 else "")
+	return ""
+
+
+## Spielbefehl hinter einer Aktion der Auswahl-Karte: [Name, Angaben].
+func pick_cmd(act: String) -> Array:
+	var pk := picked()
+	if pk.is_empty():
+		return ["", []]
+	match act:
+		"remove":
+			if str(pk.k) == "d":
+				return ["raze", ["d", int(pk.id)]]
+			return ["raze", ["w", (pk.c as Vector2i).x, (pk.c as Vector2i).y]]
+		"clear":
+			return ["raze", ["p", float(pk.x), float(pk.z)]]
+		"send_n":
+			return ["send", ["n", int(pk.id)]]
+		"recall_n":
+			return ["recall", ["n", int(pk.id)]]
+	return ["", []]
+
+
+## Art des Teils der Auswahl (Schmuck, Weg, Beiwerk; sonst "").
+func pick_type(pk: Dictionary) -> String:
+	match str(pk.get("k", "")):
+		"d":
+			return str(game.decor_by_id(int(pk.id)).get("type", ""))
+		"w":
+			return str((game.paths.get(pk.c, {}) as Dictionary).get("art", ""))
+		"p":
+			return str(pk.typ)
+	return ""
+
+
+## Name auf der Auswahl-Karte.
+func pick_name(pk: Dictionary) -> String:
+	match str(pk.get("k", "")):
+		"d", "w", "p":
+			return tr(Dekor.name_von(pick_type(pk)))
+		"n":
+			return tr(str(NODE_NAMES.get(str(game.nodes[int(pk.id)].kind), "Quelle")))
+		"f":
+			var b := game.building(int(pk.id))
+			return tr(Gebaeude.name_von(str(b.type))) if Gebaeude.ARTEN.has(str(b.type)) else str(b.type)
+		"c":
+			return tr("Räuberlager")
+		"t":
+			return tr(str(ANIMAL_NAMES.get(str(pk.art), str(pk.art).capitalize())))
+	return ""
+
+
+## Ein Satz zur Auswahl.
+func pick_info(pk: Dictionary) -> String:
+	match str(pk.get("k", "")):
+		"d":
+			if bool(game.decor_by_id(int(pk.id)).get("gift", false)):
+				return tr("Ein Geschenk zum Start. Entfernen gibt nichts zurück.")
+			return tr("Schmuck im Dorf. Entfernen gibt die Kosten zurück.")
+		"w":
+			return tr("Ein gelegter Weg. Entfernen gibt die Kosten zurück.")
+		"p":
+			return tr("Gehört zur Landschaft. Räumen nimmt es weg.")
+		"n":
+			return tr("Eine Quelle: Schicke Bewohner zum Abbauen.")
+		"f":
+			return tr("Gehört einem Nachbarn.")
+		"c":
+			return tr("Räuber hausen hier. Wächter können das Lager ausheben.")
+		"t":
+			return tr("Lebt auf deinem Hof.") if bool(pk.get("hof", false)) else tr("Ein wildes Tier. Es lebt hier frei.")
+	return ""
+
+
+## Pfotenabdruck (Bildnis eines Tiers auf der Auswahl-Karte), Größe k.
+func _paw(c: Vector2, k: float, col: Color) -> void:
+	_cv.draw_circle(c + Vector2(0, 8) * k, 9.0 * k, col, true, -1.0, true)
+	for o in [Vector2(-11, -4), Vector2(-4, -11), Vector2(4, -11), Vector2(11, -4)]:
+		_cv.draw_circle(c + o * k, 4.2 * k, col, true, -1.0, true)
+
+
+## Fordert das Bild eines Teils für die Auswahl-Karte an (einmal, im Hintergrund; ohne Fenster nie).
+func want_thumb(type: String) -> void:
+	var key := thumb_key(type, true)
+	if type == "" or _thumbs.has(key) or DisplayServer.get_name() == "headless":
+		return
+	for e in _thumb_todo:
+		if str(e.key) == key:
+			return
+	var idle := _thumb_todo.is_empty() and _thumb_vps.is_empty()
+	_thumb_todo.append({"type": type, "key": key, "house": false})
+	if idle:
+		_thumb_batch()
+
+
+## Auswahl-Karte für alles, was kein eigenes Gebäude ist: Bild, Name, ein Satz, Kernwerte, Knöpfe (wie die
+## Gebäudekarte an derselben festen Stelle).
+func _pick_panel() -> void:
+	var pk := picked()
+	if pk.is_empty():
+		return
+	var p := prof_panel()
+	_box("tafel", p)
+	var fb := UITheme.font_bold()
+	var id := str(game.players[me].people)
+	var light := Color(str(KtArt.PEOPLE_LIGHT.get(id, "#ecd08f")))
+	var pr := _portrait_frame()
+	var type := pick_type(pk)
+	var key := thumb_key(type, true)
+	var k := str(pk.k)
+	if type != "" and _thumbs.has(key):
+		_cv.draw_texture_rect(_thumbs[key], pr.grow(-6.0), false)
+	elif k == "n":
+		var r := Res.KEYS.find(str(game.cfg.nodes[game.nodes[int(pk.id)].kind].res))
+		if r >= 0:
+			ResCoin.draw_coin(_cv, pr.get_center(), 30.0, r, false, 0.0)
+	elif k == "f":
+		var owner := str(game.players[int(game.building(int(pk.id)).p)].people)
+		KtArt.draw(_cv, KtArt.shield(owner, 64.0), Rect2(pr.get_center() - Vector2(32, 32), Vector2(64, 64)))
+	elif k == "c":
+		_shield(pr.get_center(), 26.0, UITheme.LACQUER_LINE)
+	elif k == "t":
+		_paw(pr.get_center(), 1.6, UITheme.GOLD_SHADE)
+	else:
+		KtArt.draw(_cv, KtArt.shield(id, 64.0), Rect2(pr.get_center() - Vector2(32, 32), Vector2(64, 64)))
+	var tx := PROF_PORTRAIT.x + 26.0
+	_txt(fb, p.position + Vector2(tx, 36), pick_name(pk), 20, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_LEFT, p.size.x - tx - 60.0)
+	_lines(Rect2(p.position.x + tx, p.position.y + 56, p.size.x - tx - 12, 50), pick_info(pk), 13, UITheme.PARCHMENT)
+	var y := p.position.y + 128.0
+	var x := p.position.x + 16.0
+	match k:
+		"n":
+			var nd: Dictionary = game.nodes[int(pk.id)]
+			var r := Res.KEYS.find(str(game.cfg.nodes[nd.kind].res))
+			if r >= 0:
+				_cv.draw_texture_rect(Res.icon(r), Rect2(x, y - 11, 22, 22), false)
+				_txt(fb, Vector2(x + 28, y + 7), str(int(nd.left)), 17, UITheme.GOLD_LIGHT)
+				x += 70.0
+			var total := game.slots_at("n", int(pk.id))
+			var busy := game.workers_at("n", int(pk.id), me)
+			for j in total:
+				_person(Vector2(x + 8 + j * 20, y + 1), 20.0, light if j < busy else UITheme.GOLD_SHADE, j >= busy)
+		"f":
+			var owner := str(game.players[int(game.building(int(pk.id)).p)].people)
+			KtArt.draw(_cv, KtArt.shield(owner, 30.0), Rect2(Vector2(x, y - 15), Vector2(30, 30)))
+		"c":
+			# Wie viele Räuber im Lager sind.
+			var men := int(game.camp(int(pk.id)).men)
+			for j in mini(men, 12):
+				_person(Vector2(x + 8 + j * 20, y + 1), 20.0, UITheme.LACQUER_LINE)
+	# Knöpfe (feste Plätze wie in der Gebäudekarte; ohne Aufgabe bleibt ein Platz leer).
+	for kb in 4:
+		var act := prof_act(kb)
+		if act == "":
+			continue
+		var rect := prof_rect(kb)
+		var locked := prof_locked(kb)
+		var state := ""
+		if kb == prof_sel or kb == prof_hover:
+			state = "focus"
+		elif locked:
+			state = "disabled"
+		_box("neutral", rect, state)
+		var col := UITheme.ASH_TEXT if locked else UITheme.GOLD_LIGHT
+		var c := rect.get_center() + Vector2(0, -8 if kb != PROF_CLOSE else 0)
+		var alarm := _deny if kb == _deny_prof else 0.0
+		match act:
+			"remove":
+				_glyph("abriss", c, col)
+				var back: Array = [] if (k == "d" and bool(game.decor_by_id(int(pk.id)).get("gift", false))) else game.decor_cost(type)
+				_small_costs(rect, back, alarm)
+			"clear":
+				_glyph("abriss", c, col)
+			"send_n":
+				_person(c + Vector2(-6, 2), 26.0, col)
+				_line([c + Vector2(8, -4), c + Vector2(18, -4)], col, 2.4)
+				_line([c + Vector2(13, -9), c + Vector2(13, 1)], col, 2.4)
+			"recall_n":
+				_person(c + Vector2(-6, 2), 26.0, col)
+				_line([c + Vector2(8, -4), c + Vector2(18, -4)], col, 2.4)
+			"close":
+				_line([c + Vector2(-8, -8), c + Vector2(8, 8)], col, 2.6)
+				_line([c + Vector2(8, -8), c + Vector2(-8, 8)], col, 2.6)
 
 
 ## Befehlsangaben für die Ausbildung der gewählten Truppe ([] = Wächter).
@@ -1004,7 +1269,8 @@ func deny_prof(k: int) -> void:
 func tr_panel() -> Rect2:
 	var inner := Vector2(TR_COLS * PAL_SLOT.x + (TR_COLS - 1) * PAL_GAP, TR_ROWS * PAL_SLOT.y + (TR_ROWS - 1) * PAL_GAP)
 	var full := inner + Vector2(PAL_PAD, PAL_PAD) * 2.0
-	return Rect2(Vector2((size.x - full.x) * 0.5, size.y - SLOT.y - 14.0 - 10.0 - full.y), full)
+	# Am selben Ort wie die Schmucktafel: links verankert.
+	return Rect2(Vector2(PANEL_LEFT, size.y - SLOT.y - 14.0 - 10.0 - full.y), full)
 
 
 func tr_rect(i: int) -> Rect2:
@@ -1200,8 +1466,8 @@ func deny(i: int) -> void:
 
 
 func _txt(font: Font, pos: Vector2, s: String, fsize: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
-	draw_string(font, pos + Vector2(0, 1), s, align, width, fsize, Color(0.04, 0.03, 0.01, 0.7))
-	draw_string(font, pos, s, align, width, fsize, col)
+	_cv.draw_string(font, pos + Vector2(0, 1), s, align, width, fsize, Color(0.04, 0.03, 0.01, 0.7))
+	_cv.draw_string(font, pos, s, align, width, fsize, col)
 
 
 ## Text in höchstens zwei Zeilen, senkrecht mittig im Feld (mit leichtem Schatten wie _txt).
@@ -1209,60 +1475,89 @@ func _lines(r: Rect2, s: String, fsize: int, col: Color) -> void:
 	var font := UITheme.font_body()
 	var h := font.get_multiline_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, fsize, 2).y
 	var pos := Vector2(r.position.x, r.get_center().y - h * 0.5 + font.get_ascent(fsize))
-	draw_multiline_string(font, pos + Vector2(0, 1), s, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, fsize, 2, Color(0.04, 0.03, 0.01, 0.7))
-	draw_multiline_string(font, pos, s, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, fsize, 2, col)
+	_cv.draw_multiline_string(font, pos + Vector2(0, 1), s, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, fsize, 2, Color(0.04, 0.03, 0.01, 0.7))
+	_cv.draw_multiline_string(font, pos, s, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, fsize, 2, col)
 
 
 func _box(preset: String, rect: Rect2, state := "") -> void:
-	UITheme.kt(preset, state).draw(get_canvas_item(), rect)
+	UITheme.kt(preset, state).draw(_cv.get_canvas_item(), rect)
 
 
 func _person(c: Vector2, s: float, col: Color, hollow := false) -> void:
 	var body := PackedVector2Array([c + Vector2(-s * 0.16, -s * 0.12), c + Vector2(s * 0.16, -s * 0.12),
 		c + Vector2(s * 0.3, s * 0.5), c + Vector2(-s * 0.3, s * 0.5)])
 	if hollow:
-		draw_circle(c + Vector2(0, -s * 0.36), s * 0.2, col, false, 1.6, true)
+		_cv.draw_circle(c + Vector2(0, -s * 0.36), s * 0.2, col, false, 1.6, true)
 		body.append(body[0])
-		draw_polyline(body, col, 1.6, true)
+		_cv.draw_polyline(body, col, 1.6, true)
 	else:
-		draw_circle(c + Vector2(0, -s * 0.36), s * 0.2, col, true, -1.0, true)
-		draw_colored_polygon(body, col)
+		_cv.draw_circle(c + Vector2(0, -s * 0.36), s * 0.2, col, true, -1.0, true)
+		_cv.draw_colored_polygon(body, col)
 
 
 func _line(pts: Array, col: Color, width := 2.0) -> void:
-	draw_polyline(PackedVector2Array(pts), col, width, true)
+	_cv.draw_polyline(PackedVector2Array(pts), col, width, true)
 
 
-## Bildzeichen eines Platzes der Bauleiste, in Goldlinie gestochen wie die Münzen.
+## Bildzeichen eines Platzes der Bauleiste, in Goldlinie gestochen wie die Münzen. Kern 6 (Symbole): Jedes Zeichen
+## wirft einen weichen Schatten nach rechts unten – es liegt erhaben auf dem Knopf wie eine Prägung.
+const GLYPH_SHADOW := Color(0.02, 0.015, 0.005, 0.55)
+var _glyph_shadow := false
+
+
 func _glyph(kind: String, c: Vector2, col: Color) -> void:
+	if not _glyph_shadow and col.a > 0.3:
+		_glyph_shadow = true
+		_glyph_raw(kind, c + Vector2(1.2, 1.8), GLYPH_SHADOW)
+		_glyph_shadow = false
+	_glyph_raw(kind, c, col)
+
+
+func _glyph_raw(kind: String, c: Vector2, col: Color) -> void:
 	match kind:
 		"huette":
 			_line([c + Vector2(-13, 12), c + Vector2(-13, -2), c + Vector2(13, -2), c + Vector2(13, 12), c + Vector2(-13, 12)], col)
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-17, -2), c + Vector2(0, -15), c + Vector2(17, -2)]), col)
-			draw_rect(Rect2(c + Vector2(-4, 2), Vector2(8, 10)), col)
+			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(-17, -2), c + Vector2(0, -15), c + Vector2(17, -2)]), col)
+			_cv.draw_rect(Rect2(c + Vector2(-4, 2), Vector2(8, 10)), col)
 		"lager":
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-17, -8), c + Vector2(17, -13), c + Vector2(17, -8), c + Vector2(-17, -3)]), col)
-			_line([c + Vector2(-14, -4), c + Vector2(-14, 12)], col)
-			_line([c + Vector2(14, -9), c + Vector2(14, 12)], col)
-			for k in 3:
-				draw_circle(c + Vector2(-6 + k * 6, 8), 3.4, col, false, 1.6, true)
-			draw_circle(c + Vector2(-3, 2.5), 3.4, col, false, 1.6, true)
-			draw_circle(c + Vector2(3, 2.5), 3.4, col, false, 1.6, true)
+			# Offener Schuppen mit Pultdach, darunter eine Kiste und ein Fass.
+			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(-18, -6), c + Vector2(18, -14), c + Vector2(18, -9), c + Vector2(-18, -1)]), col)
+			_line([c + Vector2(-15, -2), c + Vector2(-15, 13)], col, 2.2)
+			_line([c + Vector2(15, -10), c + Vector2(15, 13)], col, 2.2)
+			_line([c + Vector2(-19, 13), c + Vector2(19, 13)], col, 1.8)
+			_line([c + Vector2(-11, 12), c + Vector2(-11, 2), c + Vector2(0, 2), c + Vector2(0, 12)], col, 1.8)
+			_line([c + Vector2(-11, 2), c + Vector2(0, 12)], col, 1.4)
+			_line([c + Vector2(4, 12), c + Vector2(3, 6), c + Vector2(4, 0), c + Vector2(10, 0), c + Vector2(11, 6), c + Vector2(10, 12), c + Vector2(4, 12)], col, 1.8)
+			_line([c + Vector2(3.3, 4), c + Vector2(10.7, 4)], col, 1.2)
+			_line([c + Vector2(3.3, 8), c + Vector2(10.7, 8)], col, 1.2)
 		"acker":
-			for k in 4:
-				var y := -9.0 + k * 7.0
-				_line([c + Vector2(-16, y + 3), c + Vector2(-8, y - 2), c + Vector2(0, y + 3), c + Vector2(8, y - 2), c + Vector2(16, y + 3)], col, 1.8)
+			# Feld mit Furchen (zur Ferne enger), darüber eine Ähre.
+			_line([c + Vector2(-18, 13), c + Vector2(-10, -1), c + Vector2(10, -1), c + Vector2(18, 13), c + Vector2(-18, 13)], col, 1.8)
+			for k in 3:
+				var t := (k + 1) / 4.0
+				_line([c + Vector2(-18.0 + t * 36.0, 13), c + Vector2(-10.0 + t * 20.0, -1)], col, 1.4)
+			_line([c + Vector2(0, -2), c + Vector2(0, -19)], col, 1.8)
+			for k in 3:
+				var y := -16.0 + k * 4.5
+				_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(0, y + 2), c + Vector2(-5, y - 1), c + Vector2(-3, y + 3.5)]), col)
+				_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(0, y + 2), c + Vector2(5, y - 1), c + Vector2(3, y + 3.5)]), col)
 		"pferch":
+			# Schaf (Wollwolke mit Kopf) vor einem Zaun.
 			for k in 4:
-				_line([c + Vector2(-15 + k * 10, -8), c + Vector2(-15 + k * 10, 12)], col, 2.2)
-			_line([c + Vector2(-18, -2), c + Vector2(18, -2)], col, 1.8)
-			_line([c + Vector2(-18, 6), c + Vector2(18, 6)], col, 1.8)
+				_line([c + Vector2(-16 + k * 10.7, 13), c + Vector2(-16 + k * 10.7, -3)], col, 1.8)
+			_line([c + Vector2(-19, 1), c + Vector2(19, 1)], col, 1.4)
+			_line([c + Vector2(-19, 8), c + Vector2(19, 8)], col, 1.4)
+			for d in [Vector2(-8, -9), Vector2(-3, -12), Vector2(3, -12), Vector2(8, -9), Vector2(5, -5), Vector2(-1, -5), Vector2(-7, -5)]:
+				_cv.draw_circle(c + d, 4.2, col, true, -1.0, true)
+			_cv.draw_circle(c + Vector2(13, -10), 3.4, col, true, -1.0, true)
+			_line([c + Vector2(-5, -2), c + Vector2(-5, 3)], col, 1.8)
+			_line([c + Vector2(5, -2), c + Vector2(5, 3)], col, 1.8)
 		"schmiede":
 			# Amboss mit Hammer.
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-16, -3), c + Vector2(12, -3), c + Vector2(17, 1), c + Vector2(4, 3),
+			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(-16, -3), c + Vector2(12, -3), c + Vector2(17, 1), c + Vector2(4, 3),
 				c + Vector2(4, 8), c + Vector2(10, 12), c + Vector2(-10, 12), c + Vector2(-4, 8), c + Vector2(-4, 3), c + Vector2(-12, 3)]), col)
 			_line([c + Vector2(-2, -7), c + Vector2(9, -16)], col, 2.2)
-			draw_rect(Rect2(c + Vector2(-9, -13), Vector2(9, 6)), col)
+			_cv.draw_rect(Rect2(c + Vector2(-9, -13), Vector2(9, 6)), col)
 		"kaserne":
 			# Schild vor gekreuzten Speeren.
 			_line([c + Vector2(-16, 12), c + Vector2(14, -15)], col, 2.0)
@@ -1281,18 +1576,18 @@ func _glyph(kind: String, c: Vector2, col: Color) -> void:
 			# Mensch mit langem Speer und rundem Schild.
 			_person(c + Vector2(-5, 2), 30.0, col)
 			_line([c + Vector2(13, 15), c + Vector2(13, -19)], col, 2.2)
-			draw_colored_polygon(PackedVector2Array([c + Vector2(10, -17), c + Vector2(13, -25), c + Vector2(16, -17)]), col)
-			draw_circle(c + Vector2(5, 5), 6.5, col, false, 2.0, true)
+			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(10, -17), c + Vector2(13, -25), c + Vector2(16, -17)]), col)
+			_cv.draw_circle(c + Vector2(5, 5), 6.5, col, false, 2.0, true)
 		"spaeher":
 			# Mensch mit Feder am Hut und Fernblick (Auge).
 			_person(c + Vector2(-6, 2), 30.0, col)
 			_line([c + Vector2(-4, -12), c + Vector2(4, -20), c + Vector2(6, -16)], col, 1.8)
 			_line([c + Vector2(6, -2), c + Vector2(12, -6), c + Vector2(18, -2), c + Vector2(12, 2), c + Vector2(6, -2)], col, 1.6)
-			draw_circle(c + Vector2(12, -2), 2.0, col)
+			_cv.draw_circle(c + Vector2(12, -2), 2.0, col)
 		"waechter":
 			_person(c + Vector2(-4, 2), 30.0, col)
 			_line([c + Vector2(11, 13), c + Vector2(11, -15)], col, 2.0)
-			draw_colored_polygon(PackedVector2Array([c + Vector2(8, -13), c + Vector2(11, -20), c + Vector2(14, -13)]), col)
+			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(8, -13), c + Vector2(11, -20), c + Vector2(14, -13)]), col)
 		"schmuck":
 			# Zaun mit Blume: alles, was das Dorf schmückt.
 			for k in 3:
@@ -1300,39 +1595,47 @@ func _glyph(kind: String, c: Vector2, col: Color) -> void:
 			_line([c + Vector2(-18, 5), c + Vector2(6, 5)], col, 1.8)
 			_line([c + Vector2(13, 12), c + Vector2(13, -6)], col, 1.8)
 			for k in 5:
-				draw_circle(c + Vector2(13, -10) + Vector2.from_angle(TAU * k / 5.0 - PI * 0.5) * 4.6, 2.6, col, true, -1.0, true)
+				_cv.draw_circle(c + Vector2(13, -10) + Vector2.from_angle(TAU * k / 5.0 - PI * 0.5) * 4.6, 2.6, col, true, -1.0, true)
 		"abriss":
 			# Spitzhacke.
 			_line([c + Vector2(-11, 12), c + Vector2(8, -9)], col, 2.4)
-			draw_polyline(PackedVector2Array([c + Vector2(-6, -12), c + Vector2(4, -13), c + Vector2(12, -6), c + Vector2(14, 4)]), col, 3.0, true)
+			_cv.draw_polyline(PackedVector2Array([c + Vector2(-6, -12), c + Vector2(4, -13), c + Vector2(12, -6), c + Vector2(14, 4)]), col, 3.0, true)
 		"wahrzeichen", "wahrzeichen_art":
 			# Turm mit Stern: das Wahrzeichen des Volks.
 			_line([c + Vector2(-9, 13), c + Vector2(-7, -5), c + Vector2(7, -5), c + Vector2(9, 13), c + Vector2(-9, 13)], col)
 			_line([c + Vector2(-10, -5), c + Vector2(10, -5)], col, 2.4)
-			draw_rect(Rect2(c + Vector2(-3, 4), Vector2(6, 9)), col)
+			_cv.draw_rect(Rect2(c + Vector2(-3, 4), Vector2(6, 9)), col)
 			var star := PackedVector2Array()
 			for k in 10:
 				star.append(c + Vector2(0, -13) + Vector2.from_angle(TAU * k / 10.0 - PI * 0.5) * (6.5 if k % 2 == 0 else 2.8))
-			draw_colored_polygon(star, col)
+			_cv.draw_colored_polygon(star, col)
 		"bauen":
 			# Hammer über einem Giebel: das Bau-Panel.
 			_line([c + Vector2(-16, 13), c + Vector2(-16, 1), c + Vector2(-4, -9), c + Vector2(8, 1), c + Vector2(8, 13), c + Vector2(-16, 13)], col)
-			draw_rect(Rect2(c + Vector2(-8, 4), Vector2(7, 9)), col)
+			_cv.draw_rect(Rect2(c + Vector2(-8, 4), Vector2(7, 9)), col)
 			_line([c + Vector2(3, -2), c + Vector2(16, -15)], col, 2.6)
-			draw_colored_polygon(PackedVector2Array([c + Vector2(9, -19), c + Vector2(17, -11), c + Vector2(20, -14), c + Vector2(12, -22)]), col)
+			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(9, -19), c + Vector2(17, -11), c + Vector2(20, -14), c + Vector2(12, -22)]), col)
 		"zivil":
-			# Garbe: Wohnen, Lager, Rohstoffe.
-			for k in 5:
-				_line([c + Vector2(0, 11), c + Vector2(-8 + k * 4, -11)], col, 1.8)
-			_line([c + Vector2(-6, 2), c + Vector2(6, 2)], col, 2.4)
+			# Wohnhaus mit rauchendem Schornstein: Wohnen und Lager.
+			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(-15, -1), c + Vector2(0, -13), c + Vector2(15, -1)]), col)
+			_line([c + Vector2(-11, -1), c + Vector2(-11, 13), c + Vector2(11, 13), c + Vector2(11, -1)], col, 2.0)
+			_cv.draw_rect(Rect2(c + Vector2(-3, 5), Vector2(6, 8)), col)
+			_cv.draw_rect(Rect2(c + Vector2(6, -13), Vector2(4, 7)), col)
+			_line([c + Vector2(8, -15), c + Vector2(6, -18), c + Vector2(9, -21), c + Vector2(7, -24)], col, 1.4)
 		"arbeit":
-			# Spitzhacke über einer Garbe: Felder, Jagd, Ziegel – was Rohstoffe bringt.
-			_line([c + Vector2(-12, 12), c + Vector2(10, -10)], col, 2.4)
-			_line([c + Vector2(-2, -15), c + Vector2(10, -10), c + Vector2(16, 2)], col, 2.4)
-			for k in 3:
-				_line([c + Vector2(6, 13), c + Vector2(1 + k * 5, 3)], col, 1.6)
+			# Hammer und Spitzhacke gekreuzt: Werkstätten und Rohstoffe.
+			_line([c + Vector2(-13, 13), c + Vector2(11, -11)], col, 2.4)
+			_cv.draw_polyline(PackedVector2Array([c + Vector2(1, -15), c + Vector2(10, -12), c + Vector2(15, -2)]), col, 2.8, true)
+			_line([c + Vector2(13, 13), c + Vector2(-9, -9)], col, 2.4)
+			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(-16, -9), c + Vector2(-9, -16), c + Vector2(-4, -11), c + Vector2(-11, -4)]), col)
 		"militaer":
-			_shield(c, 10.0, col)
+			# Schild vor gekreuzten Schwertern.
+			for sx in [-1.0, 1.0]:
+				_line([c + Vector2(-14 * sx, 14), c + Vector2(13 * sx, -15)], col, 2.0)
+				_line([c + Vector2(-15 * sx, 9), c + Vector2(-9 * sx, 15)], col, 2.0)
+			_shield(c + Vector2(0, 1), 10.0, col)
+			if col != GLYPH_SHADOW:
+				_shield(c + Vector2(0, 1), 6.0, UITheme.TUSCHE.lerp(col, 0.35))
 		"befestigung":
 			# Mauer mit Zinnen.
 			_line([c + Vector2(-12, 11), c + Vector2(-12, -9), c + Vector2(-7, -9), c + Vector2(-7, -4), c + Vector2(-2, -4), c + Vector2(-2, -9),
@@ -1341,12 +1644,18 @@ func _glyph(kind: String, c: Vector2, col: Color) -> void:
 		"handel":
 			# Zwei Pfeile gegeneinander: geben und nehmen.
 			_line([c + Vector2(-15, -6), c + Vector2(13, -6)], col, 2.2)
-			draw_colored_polygon(PackedVector2Array([c + Vector2(11, -12), c + Vector2(18, -6), c + Vector2(11, 0)]), col)
+			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(11, -12), c + Vector2(18, -6), c + Vector2(11, 0)]), col)
 			_line([c + Vector2(15, 7), c + Vector2(-13, 7)], col, 2.2)
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-11, 1), c + Vector2(-18, 7), c + Vector2(-11, 13)]), col)
+			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(-11, 1), c + Vector2(-18, 7), c + Vector2(-11, 13)]), col)
+		"ausbauen":
+			# Giebel, darüber ein kräftiger Pfeil nach oben (Ausbaustufe).
+			_line([c + Vector2(-15, 13), c + Vector2(-15, 3), c + Vector2(-6, -4)], col, 2.0)
+			_line([c + Vector2(6, -4), c + Vector2(15, 3), c + Vector2(15, 13), c + Vector2(-15, 13)], col, 2.0)
+			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(-3, 10), c + Vector2(-3, -6), c + Vector2(-9, -6), c + Vector2(0, -18),
+				c + Vector2(9, -6), c + Vector2(3, -6), c + Vector2(3, 10)]), col)
 		"banner":
 			_line([c + Vector2(-9, 13), c + Vector2(-9, -16)], col, 2.2)
-			draw_colored_polygon(PackedVector2Array([c + Vector2(-7, -15), c + Vector2(14, -15), c + Vector2(8, -7), c + Vector2(14, 1), c + Vector2(-7, 1)]), col)
+			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(-7, -15), c + Vector2(14, -15), c + Vector2(8, -7), c + Vector2(14, 1), c + Vector2(-7, 1)]), col)
 		_:
 			_person(c + Vector2(0, 2), 30.0, col)
 
@@ -1356,15 +1665,15 @@ func _shield(c: Vector2, s: float, col: Color, hollow := false) -> void:
 		c + Vector2(0, s), c + Vector2(-s * 0.8, s * 0.1)])
 	if hollow:
 		pts.append(pts[0])
-		draw_polyline(pts, col, 1.6, true)
+		_cv.draw_polyline(pts, col, 1.6, true)
 	else:
-		draw_colored_polygon(pts, col)
+		_cv.draw_colored_polygon(pts, col)
 
 
 ## Waffe als Zeichen (Speerspitze am Schaft).
 func _arm(c: Vector2, s: float, col: Color) -> void:
 	_line([c + Vector2(-s * 0.5, s * 0.6), c + Vector2(s * 0.25, -s * 0.3)], col, 2.0)
-	draw_colored_polygon(PackedVector2Array([c + Vector2(s * 0.05, -s * 0.38), c + Vector2(s * 0.6, -s * 0.75), c + Vector2(s * 0.36, -s * 0.12)]), col)
+	_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(s * 0.05, -s * 0.38), c + Vector2(s * 0.6, -s * 0.75), c + Vector2(s * 0.36, -s * 0.12)]), col)
 
 
 func _wehr() -> void:
@@ -1399,7 +1708,7 @@ func _costs(c: Vector2, cost: Array, alarm: float) -> void:
 		if n <= 0:
 			continue
 		var lack: bool = int(game.players[me].res[r]) < n
-		draw_texture_rect(Res.icon(r), Rect2(x, c.y - 9, 18, 18), false, Color(1, 1, 1, 0.55) if lack else Color.WHITE)
+		_cv.draw_texture_rect(Res.icon(r), Rect2(x, c.y - 9, 18, 18), false, Color(1, 1, 1, 0.55) if lack else Color.WHITE)
 		var col := UITheme.LACQUER_LINE if lack else UITheme.GOLD_LIGHT
 		if lack and alarm > 0.0:
 			col = col.lerp(Color("#ffd9cc"), alarm)
@@ -1413,8 +1722,28 @@ func _stock() -> void:
 	var res: Array = game.players[me].res
 	for r in Res.COUNT:
 		var c := Vector2(STOCK.position.x + 30 + r * 70, STOCK.get_center().y)
-		ResCoin.draw_coin(self, c, 14.0, r, int(res[r]) <= 0, float(_flash[r]))
-		_txt(fb, c + Vector2(19, 7), str(int(res[r])), 19, UITheme.GOLD_LIGHT if int(res[r]) > 0 else UITheme.ASH_TEXT)
+		# Das Aufleuchten einer geänderten Münze zeichnet die Ebene _top darüber (_stock_flash).
+		ResCoin.draw_coin(_cv, c, 14.0, r, int(res[r]) <= 0, 0.0)
+		# Stand und Lagerplatz (Kern 6): die Zahl, darunter klein „/120“. Volles Lager und Hunger (Getreide) in Rot.
+		var cap := game.stock_cap(me, r)
+		var full := int(res[r]) >= cap
+		var col := UITheme.GOLD_LIGHT if int(res[r]) > 0 else UITheme.ASH_TEXT
+		if full or (r == Res.GRAIN and game.hungry(me)):
+			col = UITheme.LACQUER_LINE
+		if cap >= (1 << 30):
+			_txt(fb, c + Vector2(19, 7), str(int(res[r])), 19, col)
+			continue
+		_txt(fb, c + Vector2(19, 3), str(int(res[r])), 17, col)
+		_txt(UITheme.font_body(), c + Vector2(20, 16), "/%d" % cap, 11, UITheme.LACQUER_LINE if full else UITheme.ASH_TEXT)
+
+
+## Aufleuchtende Münzen (Ebene _top): Die ganze Tafel zeichnet dafür nicht jedes Bild neu.
+func _stock_flash() -> void:
+	var res: Array = game.players[me].res
+	for r in Res.COUNT:
+		if float(_flash[r]) > 0.0:
+			var c := Vector2(STOCK.position.x + 30 + r * 70, STOCK.get_center().y)
+			ResCoin.draw_coin(_cv, c, 14.0, r, int(res[r]) <= 0, float(_flash[r]))
 
 
 ## Pause-Knopf: zwei goldene Balken auf der Tafel.
@@ -1422,7 +1751,7 @@ func _pause_button() -> void:
 	_box("tafel", PAUSE, "focus" if pause_hover else "")
 	var c := PAUSE.get_center()
 	for dx in [-6.0, 6.0]:
-		draw_rect(Rect2(c + Vector2(dx - 3.0, -10.0), Vector2(6, 20)), UITheme.GOLD_LIGHT if pause_hover else UITheme.OLD_GOLD)
+		_cv.draw_rect(Rect2(c + Vector2(dx - 3.0, -10.0), Vector2(6, 20)), UITheme.GOLD_LIGHT if pause_hover else UITheme.OLD_GOLD)
 
 
 ## Wappen des eigenen Volks und die Nachbarn (Wappen, Bewohner): Wer wohnt auf dieser Karte?
@@ -1430,7 +1759,7 @@ func _crests() -> void:
 	_pause_button()
 	_box("tafel", WAPPEN)
 	var own := str(game.players[me].people)
-	KtArt.draw(self, KtArt.shield(own, 34.0), Rect2(WAPPEN.get_center() - Vector2(17, 17), Vector2(34, 34)))
+	KtArt.draw(_cv, KtArt.shield(own, 34.0), Rect2(WAPPEN.get_center() - Vector2(17, 17), Vector2(34, 34)))
 	var fb := UITheme.font_bold()
 	var others := neighbours()
 	for k in others.size():
@@ -1438,7 +1767,7 @@ func _crests() -> void:
 		var rect := neighbour_rect(k)
 		_box("tafel", rect)
 		var id := str(game.players[p].people)
-		KtArt.draw(self, KtArt.shield(id, 30.0), Rect2(rect.position + Vector2(8, 8), Vector2(30, 30)))
+		KtArt.draw(_cv, KtArt.shield(id, 30.0), Rect2(rect.position + Vector2(8, 8), Vector2(30, 30)))
 		_txt(fb, rect.position + Vector2(46, 30), str(game.pop(p)), 19, Color(str(KtArt.PEOPLE_LIGHT.get(id, "#ecd08f"))))
 
 
@@ -1483,7 +1812,7 @@ func _bar() -> void:
 			var n := tr_offers().size()
 			if n > 0:
 				var bc := rect.position + Vector2(SLOT.x - 13, 13)
-				draw_circle(bc, 9.0, UITheme.LACQUER_LINE, true, -1.0, true)
+				_cv.draw_circle(bc, 9.0, UITheme.LACQUER_LINE, true, -1.0, true)
 				_txt(UITheme.font_bold(), bc + Vector2(-9, 5), str(n), 13, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER, 18.0)
 			continue
 		var cost_c := rect.position + Vector2(SLOT.x * 0.5, SLOT.y - 17)
@@ -1538,18 +1867,43 @@ func _ghost_info() -> void:
 	var nm := shown_name(ghost, ghost_pal)
 	var nw := fb.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 	_txt(fb, Vector2(r.position.x + 14, r.get_center().y + 5), nm, 15, UITheme.GOLD_LIGHT)
-	_lines(Rect2(r.position.x + 26 + nw, r.position.y + 3, r.size.x - 40 - nw, r.size.y - 6), info_of(ghost) if not ghost_pal else "", 12, UITheme.PARCHMENT)
+	# Feld-Bonus rechts in der Plakette: grün mit der Landschaft („+25 % Kornaue“).
+	var bw := 0.0
+	if ghost_bonus > 0:
+		var bt := "+%d %% %s" % [ghost_bonus, tr(BIOME_NAMES.get(game.field_biome(ghost), ""))]
+		bw = fb.get_string_size(bt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 16.0
+		_txt(fb, Vector2(r.end.x - bw, r.get_center().y + 5), bt, 14, UITheme.OK)
+	_lines(Rect2(r.position.x + 26 + nw, r.position.y + 3, r.size.x - 40 - nw - bw, r.size.y - 6), info_of(ghost) if not ghost_pal else "", 12, UITheme.PARCHMENT)
+
+
+## Grünes „+25 %“ mit der Ware über dem Bauteil am Zeiger, wenn es auf seiner Landschaft steht (Feld-Bonus).
+func bonus_tag_rect() -> Rect2:
+	if ghost == "" or ghost_bonus <= 0 or ghost_box.size == Vector2.ZERO:
+		return Rect2()
+	var w := 86.0
+	return Rect2(ghost_box.get_center().x - w * 0.5, ghost_box.position.y - 34.0, w, 26.0)
+
+
+func _bonus_tag() -> void:
+	var r := bonus_tag_rect()
+	if r.size == Vector2.ZERO:
+		return
+	_box("plakette", r)
+	var res := Res.KEYS.find(str(game.cfg.buildings.get(ghost, {}).get("res", "")))
+	if res >= 0:
+		_cv.draw_texture_rect(Res.icon(res), Rect2(r.position + Vector2(7, 4), Vector2(18, 18)), false)
+	_txt(UITheme.font_bold(), Vector2(r.position.x + 28, r.position.y + 19), "+%d %%" % ghost_bonus, 16, UITheme.OK)
 
 
 ## Ein Tausch auf einem Platz der Handelstafel: Wappen des Anbieters, darunter Gabe und Wunsch (je trade_lot Stück).
 func _deal(rect: Rect2, p: int, give: int, want: int, dim: bool) -> void:
 	var tint := Color(1, 1, 1, 0.5) if dim else Color.WHITE
-	KtArt.draw(self, KtArt.shield(str(game.players[p].people), 20.0), Rect2(rect.position + Vector2(rect.size.x * 0.5 - 10, 4), Vector2(20, 20)))
-	draw_texture_rect(Res.icon(give), Rect2(rect.position + Vector2(4, 27), Vector2(20, 20)), false, tint)
+	KtArt.draw(_cv, KtArt.shield(str(game.players[p].people), 20.0), Rect2(rect.position + Vector2(rect.size.x * 0.5 - 10, 4), Vector2(20, 20)))
+	_cv.draw_texture_rect(Res.icon(give), Rect2(rect.position + Vector2(4, 27), Vector2(20, 20)), false, tint)
 	var col := UITheme.ASH_TEXT if dim else UITheme.GOLD_LIGHT
 	_line([rect.position + Vector2(25, 37), rect.position + Vector2(34, 37)], col, 1.8)
-	draw_colored_polygon(PackedVector2Array([rect.position + Vector2(33, 33), rect.position + Vector2(38, 37), rect.position + Vector2(33, 41)]), col)
-	draw_texture_rect(Res.icon(want), Rect2(rect.position + Vector2(38, 27), Vector2(20, 20)), false, tint)
+	_cv.draw_colored_polygon(PackedVector2Array([rect.position + Vector2(33, 33), rect.position + Vector2(38, 37), rect.position + Vector2(33, 41)]), col)
+	_cv.draw_texture_rect(Res.icon(want), Rect2(rect.position + Vector2(38, 27), Vector2(20, 20)), false, tint)
 	_txt(UITheme.font_bold(), Vector2(rect.position.x, rect.end.y - 3), str(game.trade_lot()), 14, col, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x)
 
 
@@ -1586,16 +1940,16 @@ func _trade() -> void:
 			continue
 		var r := (i - TR_COLS) % TR_COLS
 		var alarm := _deny if i == _deny_tr else 0.0
-		ResCoin.draw_coin(self, rect.get_center() + Vector2(0, -6), 15.0, r, locked, 0.0)
+		ResCoin.draw_coin(_cv, rect.get_center() + Vector2(0, -6), 15.0, r, locked, 0.0)
 		# Reihe „ich gebe“: Pfeil hinaus (nach oben), Reihe „ich will“: Pfeil hinein (nach unten).
 		var col := UITheme.ASH_TEXT if locked else UITheme.GOLD_LIGHT
 		if locked and alarm > 0.0:
 			col = UITheme.LACQUER_LINE.lerp(Color("#ffd9cc"), alarm)
 		var ac := rect.get_center() + Vector2(-6, 20)
 		if i < TR_COLS * 2:
-			draw_colored_polygon(PackedVector2Array([ac + Vector2(-5, 3), ac + Vector2(0, -3), ac + Vector2(5, 3)]), col)
+			_cv.draw_colored_polygon(PackedVector2Array([ac + Vector2(-5, 3), ac + Vector2(0, -3), ac + Vector2(5, 3)]), col)
 		else:
-			draw_colored_polygon(PackedVector2Array([ac + Vector2(-5, -3), ac + Vector2(0, 3), ac + Vector2(5, -3)]), col)
+			_cv.draw_colored_polygon(PackedVector2Array([ac + Vector2(-5, -3), ac + Vector2(0, 3), ac + Vector2(5, -3)]), col)
 		_txt(fb, ac + Vector2(8, 5), str(game.trade_lot()), 14, col)
 
 
@@ -1611,7 +1965,7 @@ func _palette() -> void:
 		var icon := str(PAL_TAB_ICON.get(str(pal_tabs[row]), ""))
 		var ir := Rect2(head.get_center() - Vector2(18, 18), Vector2(36, 36))
 		if _thumbs.has(thumb_key(icon, true)):
-			draw_texture_rect(_thumbs[thumb_key(icon, true)], ir, false, Color.WHITE if open else Color(1, 1, 1, 0.6))
+			_cv.draw_texture_rect(_thumbs[thumb_key(icon, true)], ir, false, Color.WHITE if open else Color(1, 1, 1, 0.6))
 		else:
 			_glyph("schmuck", ir.get_center(), UITheme.GOLD_LIGHT if open else UITheme.GOLD_SHADE)
 	for k in PAL_PAGE:
@@ -1637,7 +1991,7 @@ func _palette() -> void:
 			paid = paid or int(cost[r]) > 0
 		var art := Rect2(rect.position + Vector2(9, 3 if paid else 9), Vector2(44, 44))
 		if _thumbs.has(thumb_key(kind, true)):
-			draw_texture_rect(_thumbs[thumb_key(kind, true)], art, false, Color(1, 1, 1, 0.5) if locked else Color.WHITE)
+			_cv.draw_texture_rect(_thumbs[thumb_key(kind, true)], art, false, Color(1, 1, 1, 0.5) if locked else Color.WHITE)
 		else:
 			_glyph(kind if kind == "abriss" else "schmuck", art.get_center() + Vector2(0, 2), UITheme.ASH_TEXT if locked else UITheme.GOLD_LIGHT)
 		if pal_stage(i) > 0:
@@ -1654,7 +2008,7 @@ func _palette() -> void:
 			if n <= 0:
 				continue
 			var lack: bool = int(game.players[me].res[r]) < n
-			draw_texture_rect(Res.icon(r), Rect2(x, rect.end.y - 17, 13, 13), false, Color(1, 1, 1, 0.55) if lack else Color.WHITE)
+			_cv.draw_texture_rect(Res.icon(r), Rect2(x, rect.end.y - 17, 13, 13), false, Color(1, 1, 1, 0.55) if lack else Color.WHITE)
 			var col := UITheme.LACQUER_LINE if lack else UITheme.GOLD_LIGHT
 			if lack and alarm > 0.0:
 				col = col.lerp(Color("#ffd9cc"), alarm)
@@ -1674,7 +2028,13 @@ func _menu() -> void:
 		var nm := tr(Gebaeude.name_von(it)) if Gebaeude.ARTEN.has(it) else it
 		var nw := fb0.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 		_txt(fb0, Vector2(ir.position.x + 12, ir.get_center().y + 5), nm, 15, UITheme.GOLD_LIGHT)
-		_lines(Rect2(ir.position.x + 24 + nw, ir.position.y + 2, ir.size.x - 36 - nw, ir.size.y - 4), info_of(it), 12, UITheme.PARCHMENT)
+		# Rechts die Wirkung als Zeichen (früher im Tooltip über dem Platz, der diese Zeile verdeckte; Mattis
+		# 26.12.2026: Tooltip weg, die Beschreibung im Panel zählt). Gesperrt: ab welcher Rathaus-Stufe.
+		var mw := 0.0 if game.locked(me, it) else _effect_marks(it, ir.end.x - 8.0, ir.get_center().y)
+		var say := info_of(it)
+		if game.locked(me, it):
+			say = (tr("ab Rathaus Stufe %d") % game.stage_of(it)) + " – " + say
+		_lines(Rect2(ir.position.x + 24 + nw, ir.position.y + 2, ir.size.x - 36 - nw - mw, ir.size.y - 4), say, 12, UITheme.PARCHMENT)
 	# Reiter links: der offene hell hinterlegt, unter dem Zeiger hervorgehoben; Leeres bekommt keinen.
 	for row in menu.size():
 		if (menu[row] as Array).is_empty():
@@ -1701,7 +2061,7 @@ func _menu() -> void:
 			_box("neutral", rect, state)
 			var art := Rect2(rect.position + Vector2((rect.size.x - 46.0) * 0.5, 3), Vector2(46, 46))
 			if _thumbs.has(thumb_key(type, false)):
-				draw_texture_rect(_thumbs[thumb_key(type, false)], art, false, Color(1, 1, 1, 0.5) if locked else Color.WHITE)
+				_cv.draw_texture_rect(_thumbs[thumb_key(type, false)], art, false, Color(1, 1, 1, 0.5) if locked else Color.WHITE)
 			else:
 				_glyph(type, art.get_center() + Vector2(0, 2), UITheme.ASH_TEXT if locked else UITheme.GOLD_LIGHT)
 			_small_costs(rect, game.cost_of(type), _deny if i == _deny_bm else 0.0, true)
@@ -1709,27 +2069,9 @@ func _menu() -> void:
 				_stage_mark(rect, game.stage_of(type))
 
 
-## Tooltip über einem Platz des Bau-Panels: Name, darunter, was das Gebäude bringt (Ware, Schlafplätze, Abwehr,
-## Waffen, Lagern) – nur mit Zeichen, ohne Erklärtext. Liegt über dem Platz (der Finger verdeckt ihn nicht).
-func bm_tip_rect(i: int) -> Rect2:
-	var slot := bm_rect(i)
-	var w := 200.0
-	var r := Rect2(slot.get_center().x - w * 0.5, slot.position.y - 74.0 - 6.0, w, 74.0)
-	r.position.x = clampf(r.position.x, 8.0, size.x - w - 8.0)
-	r.position.y = maxf(r.position.y, 8.0)
-	return r
-
-
-func _bm_tip() -> void:
-	var type := bm_kind(bm_tip)
+## Was ein Gebäude bringt (Ware, Schlafplätze, Waffen, Abwehr, Lagern) als Zeichen: [art, wert], höchstens fünf.
+func effect_marks(type: String) -> Array:
 	var bt: Dictionary = game.cfg.buildings.get(type, {})
-	var r := bm_tip_rect(bm_tip)
-	_box("plakette", r)
-	var fb := UITheme.font_bold()
-	var name := tr(Gebaeude.name_von(type)) if Gebaeude.ARTEN.has(type) else type
-	_txt(fb, Vector2(r.position.x, r.position.y + 26), name, 16, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
-	var light := Color(str(KtArt.PEOPLE_LIGHT.get(str(game.players[me].people), "#ecd08f")))
-	# Wirkung als Zeichen nebeneinander, mittig.
 	var marks: Array = []
 	var res := Res.KEYS.find(str(bt.get("res", "")))
 	if res >= 0:
@@ -1751,27 +2093,34 @@ func _bm_tip() -> void:
 		var rk := Res.KEYS.find(str(k))
 		if rk >= 0 and marks.size() < 5:
 			marks.append(["res", rk])
-	var y := r.position.y + 52.0
-	if game.locked(me, type):
-		# Noch gesperrt: statt der Wirkung, ab welcher Rathaus-Stufe es geht.
-		_txt(UITheme.font_body(), Vector2(r.position.x, y + 5), tr("ab Rathaus Stufe %d") % game.stage_of(type), 14, UITheme.PARCHMENT,
-			HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
-		return
-	var x := r.get_center().x - marks.size() * 22.0
+	return marks
+
+
+## Breite der Wirkungs-Zeichen in der Infozeile (Bildpunkte).
+const MARK_W := 34.0
+
+
+## Zeichnet die Wirkung rechtsbündig bis right, mittig auf Höhe y; gibt die belegte Breite zurück.
+func _effect_marks(type: String, right: float, y: float) -> float:
+	var marks := effect_marks(type)
+	var fb := UITheme.font_bold()
+	var light := Color(str(KtArt.PEOPLE_LIGHT.get(str(game.players[me].people), "#ecd08f")))
+	var x := right - marks.size() * MARK_W
 	for m in marks:
 		match str(m[0]):
 			"res":
-				draw_texture_rect(Res.icon(int(m[1])), Rect2(x + 10, y - 10, 20, 20), false)
+				_cv.draw_texture_rect(Res.icon(int(m[1])), Rect2(x + 7, y - 9, 18, 18), false)
 			"beds":
-				_person(Vector2(x + 14, y + 1), 20.0, light)
-				_txt(fb, Vector2(x + 24, y + 7), str(m[1]), 15, UITheme.GOLD_LIGHT)
+				_person(Vector2(x + 10, y + 1), 18.0, light)
+				_txt(fb, Vector2(x + 19, y + 6), str(m[1]), 13, UITheme.GOLD_LIGHT)
 			"arm":
-				_arm(Vector2(x + 18, y), 16.0, UITheme.GOLD_LIGHT)
+				_arm(Vector2(x + 16, y), 14.0, UITheme.GOLD_LIGHT)
 			"shield":
-				_shield(Vector2(x + 16, y), 8.0, light)
+				_shield(Vector2(x + 12, y), 7.0, light)
 				if int(m[1]) > 0:
-					_txt(fb, Vector2(x + 26, y + 7), str(m[1]), 15, UITheme.GOLD_LIGHT)
-		x += 44.0
+					_txt(fb, Vector2(x + 21, y + 6), str(m[1]), 13, UITheme.GOLD_LIGHT)
+		x += MARK_W
+	return marks.size() * MARK_W
 
 
 ## Preis klein unten in einem Platz des Bau-Panels; fehlt etwas, steht die Zahl rot. stacked (Bau-Panel): Ab drei
@@ -1800,7 +2149,7 @@ func _cost_line(rect: Rect2, cost: Array, parts: Array, alarm: float) -> void:
 	for r in parts:
 		var n := int(cost[r])
 		var lack: bool = int(game.players[me].res[r]) < n
-		draw_texture_rect(Res.icon(r), Rect2(x, rect.end.y - 18, 13, 13), false, Color(1, 1, 1, 0.55) if lack else Color.WHITE)
+		_cv.draw_texture_rect(Res.icon(r), Rect2(x, rect.end.y - 18, 13, 13), false, Color(1, 1, 1, 0.55) if lack else Color.WHITE)
 		var col := UITheme.LACQUER_LINE if lack else UITheme.GOLD_LIGHT
 		if lack and alarm > 0.0:
 			col = col.lerp(Color("#ffd9cc"), alarm)
@@ -1831,7 +2180,7 @@ func _unit_panel() -> void:
 	# Bildnis: der Anführer als Wappen, sonst eine große Figur; daneben, was gewählt ist.
 	var pr := _portrait_frame()
 	if hero:
-		KtArt.draw(self, KtArt.shield(id, 64.0), Rect2(pr.get_center() - Vector2(32, 32), Vector2(64, 64)))
+		KtArt.draw(_cv, KtArt.shield(id, 64.0), Rect2(pr.get_center() - Vector2(32, 32), Vector2(64, 64)))
 	elif guards > 0 and workers == 0:
 		_shield(pr.get_center(), 26.0, light)
 	else:
@@ -1846,7 +2195,7 @@ func _unit_panel() -> void:
 	_txt(fb, Vector2(x + 18, y + 9), str(guards), 24, UITheme.GOLD_LIGHT if guards > 0 else UITheme.ASH_TEXT)
 	x += 70.0
 	if hero:
-		KtArt.draw(self, KtArt.shield(id, 34.0), Rect2(Vector2(x - 17, y - 19), Vector2(34, 34)))
+		KtArt.draw(_cv, KtArt.shield(id, 34.0), Rect2(Vector2(x - 17, y - 19), Vector2(34, 34)))
 	# Darunter Stärke (Angriff zusammen) und Leben (zusammen, als Balken).
 	var atk := 0
 	var hp := 0
@@ -1865,9 +2214,9 @@ func _unit_panel() -> void:
 	_arm(Vector2(x2 + 8, y2), 18.0, UITheme.GOLD_LIGHT)
 	_txt(fb, Vector2(x2 + 22, y2 + 7), str(atk), 18, UITheme.GOLD_LIGHT)
 	var bar := Rect2(x2 + 64, y2 - 5, p.end.x - 16.0 - (x2 + 64), 10)
-	draw_rect(bar, Color(0.05, 0.04, 0.02, 0.55))
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(float(hp) / maxf(1.0, float(hp_max)), 0.0, 1.0), bar.size.y)), UITheme.GOLD_LIGHT)
-	draw_rect(bar, UITheme.GOLD_SHADE, false, 1.0)
+	_cv.draw_rect(bar, Color(0.05, 0.04, 0.02, 0.55))
+	_cv.draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(float(hp) / maxf(1.0, float(hp_max)), 0.0, 1.0), bar.size.y)), UITheme.GOLD_LIGHT)
+	_cv.draw_rect(bar, UITheme.GOLD_SHADE, false, 1.0)
 	# Unten je gewählte Figur eine kleine, mit ihrem Leben darunter.
 	var k := 0
 	var fits := int((p.size.x - 40.0) / 32.0)
@@ -1880,14 +2229,14 @@ func _unit_panel() -> void:
 		var fx := p.position.x + 32.0 + k * 32.0
 		var fy := p.position.y + 160.0
 		if bool(isl.get("hero", false)):
-			KtArt.draw(self, KtArt.shield(id, 30.0), Rect2(Vector2(fx - 15, fy - 17), Vector2(30, 30)))
+			KtArt.draw(_cv, KtArt.shield(id, 30.0), Rect2(Vector2(fx - 15, fy - 17), Vector2(30, 30)))
 		elif str(isl.task) == "guard":
 			_shield(Vector2(fx, fy), 12.0, light)
 		else:
 			_person(Vector2(fx, fy), 32.0, light)
 		var f := clampf(float(isl.get("hp", 0)) / float(game.max_hp(isl)), 0.0, 1.0)
-		draw_rect(Rect2(fx - 12, fy + 22, 24, 4), Color(0.05, 0.04, 0.02, 0.55))
-		draw_rect(Rect2(fx - 12, fy + 22, 24 * f, 4), UITheme.GOLD_LIGHT if f > 0.4 else UITheme.LACQUER_LINE)
+		_cv.draw_rect(Rect2(fx - 12, fy + 22, 24, 4), Color(0.05, 0.04, 0.02, 0.55))
+		_cv.draw_rect(Rect2(fx - 12, fy + 22, 24 * f, 4), UITheme.GOLD_LIGHT if f > 0.4 else UITheme.LACQUER_LINE)
 		k += 1
 	var rect := prof_rect(PROF_CLOSE)
 	_box("neutral", rect, "focus" if prof_hover == PROF_CLOSE else "")
@@ -1903,6 +2252,7 @@ func _profile() -> void:
 		return
 	var b := selected()
 	if b.is_empty():
+		_pick_panel()
 		return
 	var p := prof_panel()
 	_box("tafel", p)
@@ -1912,11 +2262,11 @@ func _profile() -> void:
 	# Bildnis: das Haus selbst (wie im Bau-Panel), das Wappen des Volks klein in der Ecke.
 	var pr := _portrait_frame()
 	if _thumbs.has(thumb_key(str(b.type), false)):
-		draw_texture_rect(_thumbs[thumb_key(str(b.type), false)], pr.grow(-6.0), false)
-		KtArt.draw(self, KtArt.shield(id, 26.0), Rect2(pr.end - Vector2(24, 24), Vector2(26, 26)))
+		_cv.draw_texture_rect(_thumbs[thumb_key(str(b.type), false)], pr.grow(-6.0), false)
+		KtArt.draw(_cv, KtArt.shield(id, 26.0), Rect2(pr.end - Vector2(24, 24), Vector2(26, 26)))
 	else:
 		# Ohne Bild (Dorfplatz): das Wappen groß.
-		KtArt.draw(self, KtArt.shield(id, 64.0), Rect2(pr.get_center() - Vector2(32, 32), Vector2(64, 64)))
+		KtArt.draw(_cv, KtArt.shield(id, 64.0), Rect2(pr.get_center() - Vector2(32, 32), Vector2(64, 64)))
 	var tx := PROF_PORTRAIT.x + 26.0
 	# Der Name folgt der Stufe (ausgebaute Hütte: Wohnhaus mittel, groß).
 	var looks: Array = (game.btype(b).get("up", {}) as Dictionary).get("look", [])
@@ -1928,9 +2278,9 @@ func _profile() -> void:
 	for k in top:
 		var c := p.position + Vector2(tx + 6 + k * 15, 54)
 		if k < game.level(b):
-			draw_circle(c, 4.5, UITheme.GOLD_LIGHT, true, -1.0, true)
+			_cv.draw_circle(c, 4.5, UITheme.GOLD_LIGHT, true, -1.0, true)
 		else:
-			draw_circle(c, 4.5, UITheme.GOLD_SHADE, false, 1.4, true)
+			_cv.draw_circle(c, 4.5, UITheme.GOLD_SHADE, false, 1.4, true)
 	# Zweck in einem Satz (data/dorf.json), bei jedem Gebäude an derselben Stelle.
 	_lines(Rect2(p.position.x + tx, p.position.y + 66, p.size.x - tx - 12, 40), info_of(str(b.type)), 13, UITheme.PARCHMENT)
 	# Zustand: Baufortschritt, Ertrag mit Arbeitern, Schlafplätze, Wächter, Waffen.
@@ -1942,14 +2292,19 @@ func _profile() -> void:
 		var grown := clampf(1.0 - float(b.work) / full, 0.0, 1.0)
 		_glyph("bauen", Vector2(x + 12, y), UITheme.GOLD_LIGHT)
 		var bar := Rect2(x + 34, y - 5, 150, 10)
-		draw_rect(bar, Color(0.05, 0.04, 0.02, 0.55))
-		draw_rect(Rect2(bar.position, Vector2(bar.size.x * grown, bar.size.y)), UITheme.GOLD_LIGHT)
+		_cv.draw_rect(bar, Color(0.05, 0.04, 0.02, 0.55))
+		_cv.draw_rect(Rect2(bar.position, Vector2(bar.size.x * grown, bar.size.y)), UITheme.GOLD_LIGHT)
 		x += 200.0
 	else:
 		var r := Res.KEYS.find(str(game.btype(b).get("res", "")))
 		if r >= 0:
-			draw_texture_rect(Res.icon(r), Rect2(x, y - 11, 22, 22), false)
+			_cv.draw_texture_rect(Res.icon(r), Rect2(x, y - 11, 22, 22), false)
 			x += 32.0
+			# Feld-Bonus: Das Gebäude steht auf seiner Landschaft.
+			var bonus := game.field_bonus_pct(str(b.type), Vector2(b.x, b.z))
+			if bonus > 0:
+				_txt(fb, Vector2(x - 4, y + 7), "+%d %%" % bonus, 17, UITheme.OK)
+				x += 58.0
 		if game.btype(b).has("craft"):
 			_arm(Vector2(x + 8, y), 18.0, UITheme.GOLD_LIGHT)
 			_txt(fb, Vector2(x + 20, y + 6), str(game.arms(me)), 17, UITheme.GOLD_LIGHT)
@@ -1974,22 +2329,22 @@ func _profile() -> void:
 			# Mauer: wie viel sie noch aushält.
 			_shield(Vector2(x + 8, y), 9.0, light)
 			var hbar := Rect2(x + 22, y - 5, 140, 10)
-			draw_rect(hbar, Color(0.05, 0.04, 0.02, 0.55))
-			draw_rect(Rect2(hbar.position, Vector2(hbar.size.x * clampf(float(b.get("hp", hp_max)) / float(hp_max), 0.0, 1.0), hbar.size.y)), UITheme.GOLD_LIGHT)
+			_cv.draw_rect(hbar, Color(0.05, 0.04, 0.02, 0.55))
+			_cv.draw_rect(Rect2(hbar.position, Vector2(hbar.size.x * clampf(float(b.get("hp", hp_max)) / float(hp_max), 0.0, 1.0), hbar.size.y)), UITheme.GOLD_LIGHT)
 			x += 176.0
 		if bool(game.btype(b).get("store", false)) and str(b.type) != "dorfplatz":
 			# Lager und Speicher: die Waren, die sie annehmen.
 			for k in (game.btype(b).get("store_only", Res.KEYS) as Array):
 				var rk := Res.KEYS.find(str(k))
 				if rk >= 0:
-					draw_texture_rect(Res.icon(rk), Rect2(x, y - 10, 20, 20), false)
+					_cv.draw_texture_rect(Res.icon(rk), Rect2(x, y - 10, 20, 20), false)
 					x += 26.0
 	# Ausbildung (Dorfplatz: Neue, Kaserne: Rekruten): je ein Balken unter der Zeile, der weiteste zuerst.
 	var trains: Array = game.training(b) if bool(b.done) else []
 	for k in mini(trains.size(), 4):
 		var tb := Rect2(p.position.x + 16.0 + k * 68.0, y + 10.0, 60.0, 5.0)
-		draw_rect(tb, Color(0.05, 0.04, 0.02, 0.55))
-		draw_rect(Rect2(tb.position, Vector2(tb.size.x * float(trains[k]), tb.size.y)), UITheme.GOLD_LIGHT)
+		_cv.draw_rect(tb, Color(0.05, 0.04, 0.02, 0.55))
+		_cv.draw_rect(Rect2(tb.position, Vector2(tb.size.x * float(trains[k]), tb.size.y)), UITheme.GOLD_LIGHT)
 	var total := game.slots_at("b", int(b.id))
 	var busy := game.workers_at("b", int(b.id), me)
 	for k in total:
@@ -2019,17 +2374,14 @@ func _profile() -> void:
 				var kinds := game.troop_kinds()
 				for j in kinds.size():
 					var dot := Vector2(rect.get_center().x + (j - (kinds.size() - 1) * 0.5) * 10.0, rect.end.y - 10.0)
-					draw_circle(dot, 3.0 if str(kinds[j]) == troop else 2.0, col if str(kinds[j]) == troop else UITheme.GOLD_SHADE)
+					_cv.draw_circle(dot, 3.0 if str(kinds[j]) == troop else 2.0, col if str(kinds[j]) == troop else UITheme.GOLD_SHADE)
 			0 when act == "tower":
 				# Turm: schmaler Schaft mit Zinnen, darüber der Ausbaupfeil.
 				_line([c + Vector2(-8, 12), c + Vector2(-8, -6), c + Vector2(8, -6), c + Vector2(8, 12)], col)
 				_line([c + Vector2(-11, -6), c + Vector2(-11, -12), c + Vector2(-5, -12), c + Vector2(-5, -9), c + Vector2(5, -9), c + Vector2(5, -12), c + Vector2(11, -12), c + Vector2(11, -6)], col)
 				_small_costs(rect, game.cost_of(tower_of(b)), alarm)
 			0:
-				# Pfeil nach oben über einem Giebel.
-				_line([c + Vector2(-14, 12), c + Vector2(-14, 4), c + Vector2(0, -6), c + Vector2(14, 4), c + Vector2(14, 12)], col)
-				_line([c + Vector2(0, 10), c + Vector2(0, -16)], col, 2.4)
-				_line([c + Vector2(-6, -10), c + Vector2(0, -16), c + Vector2(6, -10)], col, 2.4)
+				_glyph("ausbauen", c, col)
 				if act != "":
 					_small_costs(rect, game.upgrade_cost(b), alarm)
 			1 when act == "gate":
@@ -2065,8 +2417,8 @@ func _profile() -> void:
 				# Scharf nicht nur an der Farbe: ein Ausrufezeichen-Siegel oben rechts.
 				if prof_armed:
 					var seal := rect.position + Vector2(rect.size.x - 12, 12)
-					draw_circle(seal, 10.0, UITheme.GOLD_LIGHT)
-					draw_circle(seal, 8.5, UITheme.LACQUER_LINE)
+					_cv.draw_circle(seal, 10.0, UITheme.GOLD_LIGHT)
+					_cv.draw_circle(seal, 8.5, UITheme.LACQUER_LINE)
 					_txt(UITheme.font_bold(), seal + Vector2(-10, 6), "!", 17, Color("#3b2216"), HORIZONTAL_ALIGNMENT_CENTER, 20.0)
 			PROF_CLOSE:
 				_line([c + Vector2(-8, -8), c + Vector2(8, 8)], col, 2.6)
@@ -2097,7 +2449,7 @@ func _hover() -> void:
 	_box("plakette", rect)
 	var y := rect.position.y + 15
 	if r >= 0:
-		draw_texture_rect(Res.icon(r), Rect2(rect.get_center().x - (22 if left >= 0 else 10), y - 10, 20, 20), false)
+		_cv.draw_texture_rect(Res.icon(r), Rect2(rect.get_center().x - (22 if left >= 0 else 10), y - 10, 20, 20), false)
 		if left >= 0:
 			_txt(UITheme.font_bold(), Vector2(rect.get_center().x + 2, y + 6), str(left), 16, UITheme.GOLD_LIGHT)
 		y += 24
@@ -2118,45 +2470,94 @@ func _keys(pairs: Array) -> void:
 		var tw := f.get_string_size(pairs[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x
 		x -= tw
 		_txt(f, Vector2(x, y), pairs[i][1], fsz, UITheme.PARCHMENT)
-		var kw := maxf(22.0, fb.get_string_size(pairs[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 10.0)
+		var mouse_key := str(pairs[i][0]).begins_with("m:")
+		var kw := (34.0 if str(pairs[i][0]) == "m:drag" else 18.0) if mouse_key else maxf(22.0, fb.get_string_size(pairs[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 10.0)
 		x -= kw + 6
-		draw_style_box(UITheme.kt("pergfeld"), Rect2(x, y - 16, kw, 21))
-		draw_string(fb, Vector2(x, y - 1), pairs[i][0], HORIZONTAL_ALIGNMENT_CENTER, kw, 13, UITheme.TUSCHE)
+		if mouse_key:
+			# Maus-Symbol statt „Linksklick“ (Kern 6, Mattis): Die Taste ist im Bild gefüllt.
+			_mouse_glyph(Vector2(x + kw * 0.5, y - 6), str(pairs[i][0]))
+		else:
+			_cv.draw_style_box(UITheme.kt("pergfeld"), Rect2(x, y - 16, kw, 21))
+			_cv.draw_string(fb, Vector2(x, y - 1), pairs[i][0], HORIZONTAL_ALIGNMENT_CENTER, kw, 13, UITheme.TUSCHE)
 		x -= 16
 
 
+## Kleine Maus um c: "m:lmb" linke, "m:rmb" rechte Taste gefüllt, "m:wheel" das Rad, "m:drag" linke Taste mit Pfeilen.
+func _mouse_glyph(c: Vector2, kind: String) -> void:
+	var hw := 7.0
+	var hh := 10.5
+	# Körper: Kapsel (oben und unten rund), Pergament mit Tuschekante.
+	var pts := PackedVector2Array()
+	for k in 9:
+		pts.append(c + Vector2(-hw, -hh + hw) + Vector2.from_angle(PI + PI * k / 8.0) * hw + Vector2(hw, 0))
+	for k in 9:
+		pts.append(c + Vector2(-hw, hh - hw) + Vector2.from_angle(PI * k / 8.0) * hw + Vector2(hw, 0))
+	_cv.draw_colored_polygon(pts, UITheme.PARCHMENT)
+	var top := c.y - hh
+	var split := c.y - 1.5
+	# Gefüllte Taste: die obere Hälfte links oder rechts.
+	if kind in ["m:lmb", "m:drag", "m:rmb"]:
+		var side := -1.0 if kind != "m:rmb" else 1.0
+		var fill := PackedVector2Array([Vector2(c.x, split), Vector2(c.x, top)])
+		for k in 5:
+			var ang := -PI * 0.5 + side * (PI * 0.5) * k / 4.0
+			fill.append(c + Vector2(0, -hh + hw) + Vector2.from_angle(ang) * hw)
+		fill.append(Vector2(c.x + side * hw, split))
+		_cv.draw_colored_polygon(fill, UITheme.TUSCHE)
+	var outline := pts.duplicate()
+	outline.append(pts[0])
+	_cv.draw_polyline(outline, UITheme.TUSCHE, 1.4, true)
+	_cv.draw_line(Vector2(c.x - hw, split), Vector2(c.x + hw, split), UITheme.TUSCHE, 1.2)
+	_cv.draw_line(Vector2(c.x, top), Vector2(c.x, split), UITheme.TUSCHE, 1.2)
+	if kind == "m:wheel":
+		_cv.draw_rect(Rect2(c.x - 1.8, top + 2.5, 3.6, 6.0), UITheme.TUSCHE)
+	if kind == "m:drag":
+		for dx in [-1.0, 1.0]:
+			var tip := Vector2(c.x + dx * 13, c.y)
+			_line([tip + Vector2(-dx * 3, -3), tip, tip + Vector2(-dx * 3, 3)], UITheme.PARCHMENT, 1.8)
+
+
 func _hints() -> void:
+	var pairs := hint_pairs()
+	if not pairs.is_empty():
+		_keys(pairs)
+
+
+## Tastenhinweise unten rechts: Paare [Taste, Wort]; Taste "m:lmb" usw. zeichnet ein Maus-Symbol (_mouse_glyph).
+func hint_pairs() -> Array:
 	var ok := _key(&"accept")
 	var back := _key(&"back")
 	# Mit der Maus: die Maustasten statt der Tasten (Klick wählt, Ziehen zieht den Rahmen, Rechtsklick schickt).
 	if mouse and device_kind == "keyboard":
-		var lk := tr("Linksklick")
-		var rk := tr("Rechtsklick")
+		var lk := "m:lmb"
+		var rk := "m:rmb"
 		if ghost == "abriss":
-			_keys([[lk, tr("Abreißen")], [rk, tr("Zurück")]])
+			return [[lk, tr("Abreißen")], [rk, tr("Zurück")]]
+		elif ghost == "banner":
+			return [[lk, tr("Setzen")], [rk, tr("Zurück")]]
 		elif ghost != "":
-			_keys([[lk, tr("Setzen")], [rk, tr("Zurück")]])
-		elif bar_sel >= 0 or pal_open or tr_open or bm_open or sel >= 0:
-			_keys([[lk, tr("Wählen")], [back, tr("Zurück")]])
+			# Mausrad dreht das Teil.
+			return [[lk, tr("Setzen")], ["m:wheel", tr("Drehen")], [rk, tr("Zurück")]]
+		elif bar_sel >= 0 or pal_open or tr_open or bm_open or sel >= 0 or not pick.is_empty():
+			return [[lk, tr("Wählen")], [back, tr("Zurück")]]
 		elif not units.is_empty():
-			_keys([[rk, tr("Schicken")], [back, tr("Zurück")]])
+			return [[rk, tr("Schicken")], [back, tr("Zurück")]]
 		else:
-			_keys([[lk, tr("Wählen")], [tr("Ziehen"), tr("Rahmen")], [_key(&"y"), tr("Bauen")]])
-		return
+			return [[lk, tr("Wählen")], ["m:drag", tr("Rahmen")], [_key(&"y"), tr("Bauen")]]
 	if ghost == "abriss":
-		_keys([[ok, tr("Abreißen")], [back, tr("Zurück")]])
+		return [[ok, tr("Abreißen")], [back, tr("Zurück")]]
 	elif ghost != "":
-		_keys([[ok, tr("Setzen")], [back, tr("Zurück")]])
+		return [[ok, tr("Setzen")], [back, tr("Zurück")]]
 	elif bar_sel >= 0 or (pal_open and pal_sel >= 0) or (tr_open and tr_sel >= 0) or (bm_open and bm_sel >= 0) or prof_sel >= 0:
-		_keys([[ok, tr("Wählen")], [back, tr("Zurück")]])
+		return [[ok, tr("Wählen")], [back, tr("Zurück")]]
 	elif not units.is_empty():
-		_keys([[ok, tr("Befehlen")], [back, tr("Zurück")]])
-	elif not selected().is_empty():
-		_keys([[_key(&"up"), tr("Gebäude")], [back, tr("Zurück")], [_key(&"y"), tr("Bauen")]])
+		return [[ok, tr("Befehlen")], [back, tr("Zurück")]]
+	elif not selected().is_empty() or not picked().is_empty():
+		return [[_key(&"up"), tr("Gebäude") if not selected().is_empty() else tr("Auswahl")], [back, tr("Zurück")], [_key(&"y"), tr("Bauen")]]
 	elif not hover.is_empty():
-		_keys([[ok, tr("Schicken")], [_key(&"x"), tr("Abrufen")], [_key(&"y"), tr("Bauen")]])
+		return [[ok, tr("Schicken")], [_key(&"x"), tr("Abrufen")], [_key(&"y"), tr("Bauen")]]
 	else:
-		_keys([[_key(&"y"), tr("Bauen")]])
+		return [[_key(&"y"), tr("Bauen")]]
 
 
 ## Name einer Taste auf dem Gerät in der Hand (wie im übrigen Spiel: ControllerType).
@@ -2166,37 +2567,130 @@ func _key(cmd: StringName) -> String:
 	return ControllerType.button_text(pad_kind, cmd)
 
 
+## Ruhiges Zeichnen (Kern 6, Perf): Die ganze Tafel neu zu zeichnen kostet ~6 ms. Sie zeichnet deshalb nur neu, wenn
+## sich etwas zeigt (eigene Felder, Spielstand, Sprache, Größe) und sonst spätestens alle REDRAW_MAX Bilder. Was
+## jedes Bild wandert (Fadenkreuz, Plakette über dem Ziel, Rahmen, Blickring der Karte), liegt auf zwei eigenen,
+## kleinen Ebenen: _low unter der Tafel (wie früher zuerst gezeichnet), _top über ihr.
+const REDRAW_MAX := 30
+## Felder, die nicht ins Gesicht der Tafel gehen: jedes Bild neu (Ebenen), reine Zähler oder große Zwischenspeicher.
+const SIG_SKIP := ["hover_px", "map_view", "box", "_tip_t", "_map_base", "_map_tex", "_sig", "_sig_n", "_sig_names",
+	"_cv", "_low", "_top", "redraws", "alarm", "_flash", "_rev", "_rev_wait", "_rev_last"]
+var _cv: CanvasItem = self
+var _low: Control
+var _top: Control
+var _sig := 0
+var _sig_n := 0
+var _sig_names: Array = []
+## Wie oft die Tafel neu gezeichnet hat (Tests, Messung).
+var redraws := 0
+
+
+func _layers() -> void:
+	_low = Control.new()
+	_low.name = "Unten"  # i18n: aus
+	_low.show_behind_parent = true
+	_top = Control.new()
+	_top.name = "Oben"  # i18n: aus
+	for layer in [_low, _top]:
+		layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(layer)
+		layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_low.draw.connect(_draw_low)
+	_top.draw.connect(_draw_top)
+
+
+## Fingerabdruck von allem, was die Tafel zeigt.
+func _signature() -> int:
+	if _sig_names.is_empty():
+		for pr in get_script().get_script_property_list():
+			var nm := str(pr.name)
+			if int(pr.usage) & PROPERTY_USAGE_SCRIPT_VARIABLE and not (nm in SIG_SKIP):
+				_sig_names.append(nm)
+	var vals: Array = [size, TranslationServer.get_locale(), InputRouter.touch_mode, alarm_on()]
+	for nm in _sig_names:
+		vals.append(get(nm))
+	return hash(vals)
+
+
+## Spielstand, den die Tafel zuletzt gezeigt hat, und wie viele Bilder ein Neuzeichnen nur wegen des Spiels schon
+## wartet: Es kommt im ersten Bild ohne neuen Spielschritt (sonst fielen Schritt und Tafel in dasselbe Bild).
+var _rev := -1
+var _rev_wait := 0
+var _rev_last := -1
+
+
+func _maybe_redraw() -> void:
+	if _low != null:
+		_low.queue_redraw()
+		_top.queue_redraw()
+	_sig_n += 1
+	var sg := _signature()
+	var rv: int = game.rev if game != null else -1
+	var stepped := rv != _rev_last
+	_rev_last = rv
+	var now := sg != _sig or _sig_n >= REDRAW_MAX
+	if not now and rv != _rev:
+		_rev_wait += 1
+		now = not stepped or _rev_wait >= 3
+	if now:
+		_sig = sg
+		_sig_n = 0
+		_rev = rv
+		_rev_wait = 0
+		queue_redraw()
+
+
+func _draw_low() -> void:
+	if game == null or waiting:
+		return
+	_cv = _low
+	if reticle and not paused:
+		var c := size * 0.5
+		var col := UITheme.GOLD_LIGHT if ghost == "" or ghost_ok else UITheme.LACQUER_LINE
+		_cv.draw_circle(c + Vector2(0, 1), 9.0, Color(0.04, 0.03, 0.01, 0.4), false, 3.0, true)
+		_cv.draw_circle(c, 9.0, col, false, 1.8, true)
+		_cv.draw_circle(c, 1.6, col, true, -1.0, true)
+	_hover()
+	_bonus_tag()
+	if box.size.x > 4.0 or box.size.y > 4.0:
+		var rb := box.abs()
+		_cv.draw_rect(rb, Color(0.93, 0.82, 0.56, 0.12))
+		_cv.draw_rect(rb, UITheme.GOLD_LIGHT, false, 2.0)
+	_cv = self
+
+
+func _draw_top() -> void:
+	if game == null or waiting:
+		return
+	_cv = _top
+	var v := world_to_map(map_view)
+	if map_rect().has_point(v):
+		_cv.draw_circle(v, 9.0, UITheme.PARCHMENT, false, 1.6, true)
+	_alarm_ring()
+	_alarm()
+	_stock_flash()
+	_cv = self
+
+
 func _draw() -> void:
+	_cv = self
+	redraws += 1
 	if game == null:
 		return
 	if waiting:
 		_join_sign()
 		return
-	if reticle and not paused:
-		var c := size * 0.5
-		var col := UITheme.GOLD_LIGHT if ghost == "" or ghost_ok else UITheme.LACQUER_LINE
-		draw_circle(c + Vector2(0, 1), 9.0, Color(0.04, 0.03, 0.01, 0.4), false, 3.0, true)
-		draw_circle(c, 9.0, col, false, 1.8, true)
-		draw_circle(c, 1.6, col, true, -1.0, true)
-	_hover()
-	if box.size.x > 4.0 or box.size.y > 4.0:
-		var rb := box.abs()
-		draw_rect(rb, Color(0.93, 0.82, 0.56, 0.12))
-		draw_rect(rb, UITheme.GOLD_LIGHT, false, 2.0)
 	_stock()
 	_folk()
 	_wehr()
 	_crests()
 	_minimap()
-	_alarm()
 	_profile()
 	_bar()
 	if finger:
 		_finger_buttons()
 	elif not paused:
 		_hints()
-	if bm_open and bm_tip >= 0:
-		_bm_tip()
 	if won >= 0:
 		_won_panel()
 
@@ -2211,8 +2705,8 @@ func _join_sign() -> void:
 	_line([c + Vector2(22, -22), c + Vector2(46, -22)], UITheme.GOLD_LIGHT, 3.0)
 	_line([c + Vector2(34, -34), c + Vector2(34, -10)], UITheme.GOLD_LIGHT, 3.0)
 	var key := Rect2(c + Vector2(-18, 22), Vector2(36, 30))
-	draw_style_box(UITheme.kt("pergfeld"), key)
-	draw_string(UITheme.font_bold(), key.position + Vector2(0, 22), "A", HORIZONTAL_ALIGNMENT_CENTER, key.size.x, 18, UITheme.TUSCHE)
+	_cv.draw_style_box(UITheme.kt("pergfeld"), key)
+	_cv.draw_string(UITheme.font_bold(), key.position + Vector2(0, 22), "A", HORIZONTAL_ALIGNMENT_CENTER, key.size.x, 18, UITheme.TUSCHE)
 
 
 ## Prüft die festen Flächen (Tests, Layout-Matrix): nichts ragt aus dem Bild, nichts überlappt.

@@ -10,6 +10,17 @@ const Res = preload("res://scripts/core/res.gd")
 const ErrorGuard = preload("res://tests/error_guard.gd")
 
 const KB := -1
+const NetChat = preload("res://scripts/net/net_chat.gd")
+
+
+## Stellvertreter des Hosts für den Chat-Test.
+class ChatHost:
+	extends RefCounted
+	signal remote_chat(gid: int, seat: int, text: String)
+	var out: Array = []
+
+	func broadcast(msg: Dictionary) -> void:
+		out.append(msg)
 
 var _fails := 0
 var _checks := 0
@@ -143,9 +154,15 @@ func _run() -> void:
 		var idle := g.idle_count(0)
 		press(&"accept")
 		eq(g.idle_count(0), idle, "A ins Leere schickt niemanden")
-	# Der fertige Dorfplatz ist kein Ziel.
+	# Das Rathaus ist ein Ziel zum Anwählen (Mattis 26.12.2026), hingeschickt wird niemand.
 	look_at(g.players[0].start)
-	eq(scr.hud.hover, {}, "am Dorfplatz gibt es nichts zu schicken")
+	var hall0: Dictionary = g.buildings.filter(func(b): return str(b.type) == "dorfplatz")[0]
+	eq(scr.hud.hover, {"tk": "b", "t": int(hall0.id)}, "das Fadenkreuz zeigt aufs Rathaus")
+	var idle0 := g.idle_count(0)
+	press(&"accept")
+	eq(scr.hud.sel, int(hall0.id), "A wählt das Rathaus")
+	eq(g.idle_count(0), idle0, "am Rathaus gibt es nichts zu schicken")
+	scr._deselect()
 
 	# Bauleiste mit Tasten: Y öffnet (vorn: Bauen), A öffnet das Bau-Panel, rechts wählt, A nimmt das Gebäude an den
 	# Zeiger, B legt es weg und führt zurück ins Panel.
@@ -162,7 +179,8 @@ func _run() -> void:
 	eq(scr.hud.bm_tip, -1, "Tooltip erst nach kurzer Ruhe")
 	await get_tree().create_timer(DHud.BM_TIP_DELAY + 0.2).timeout
 	eq(scr.hud.bm_tip, 0, "Controller: Tooltip zur Wahl")
-	check(not scr.hud.bm_tip_rect(0).intersects(scr.hud.bm_rect(0)), "der Tooltip verdeckt den Platz nicht")
+	eq(scr.hud.bm_info_type(), scr.hud.bm_kind(0), "die Infozeile erklärt die Wahl (kein Tooltip darüber)")
+	check(not scr.hud.has_method("bm_tip_rect"), "kein schwebender Tooltip über dem Bau-Panel")
 	var panel: Rect2 = scr.hud.bm_panel()
 	press(&"right")
 	eq(scr.hud.bm_sel, 1, "rechts: nächstes Gebäude")
@@ -355,6 +373,12 @@ func _run() -> void:
 	await _wall_icons()
 	await _tap_feel()
 	await _hall_menu()
+	await _ausbau_models()
+	await _quiet_hud()
+	await _trails_spread()
+	await _pick_cards()
+	await _steuerung()
+	await _chat_view()
 	await _plate_menu()
 	await _way_night()
 	await _farm_animals()
@@ -371,6 +395,8 @@ func _run() -> void:
 	await _walls()
 	await _living_world()
 	await _decor()
+	await _click_close()
+	await _sea_sound()
 	await _music()
 	await _neighbours()
 	await _sofa()
@@ -664,7 +690,12 @@ func _living_world() -> void:
 	var kinds := {}
 	for id in w.leben.ids():
 		kinds[w.leben.art_von(id)] = true
-	check(kinds.has("reh") and kinds.has("ziege"), "Wild im Wald und am Fels")
+	# Welche Art, würfelt die Tier-Bibliothek (TierArt.DICHTE): irgendein Wild des Walds und irgendeins des Felslands,
+	# ohne die Arten, die auch fest in der Lehmgrube stehen.
+	var wild := {}
+	for raum in ["wald", "fels"]:
+		wild[raum] = (w.TierArt.LEBENSRAUM[raum] as Array).any(func(e): return kinds.has(e[0]) and not (e[0] in w.TierArt.BIOM.lehm))
+	check(wild.wald and wild.fels, "Wild im Wald und am Fels")
 	check(not kinds.has("huhn"), "ohne Acker keine Hühner")
 	eq(w.path_tiles(), 0, "ohne Gebäude keine Pfade")
 	g.players[0].res = [60, 60, 60, 60, 60]
@@ -1134,6 +1165,41 @@ func _neighbours() -> void:
 				at = c
 	g.players[1].res = [50, 50, 50, 50, 50]
 	check(g.cmd(1, "build", ["huette", at.x, at.y, 0]), "der Mensch baut in seinem Dorf")
+	# Nebel: Fremde Gebäude im nie gesehenen Land sind ganz ausgeblendet (auch die Spitzen hoher Bauten), im
+	# erkundeten sichtbar; die eigenen immer (Mattis 26.12.2026).
+	scr.world.sync()
+	scr.world._veil_seen = []
+	scr.world._veil_update()
+	var hidden := 0
+	var shown := 0
+	for b in g.buildings:
+		var root = scr.world._built.get(int(b.id), {}).get("root")
+		if root == null:
+			continue
+		var fc := g.fog_cell(float(b.x), float(b.z))
+		var open := (g.seen[1] as PackedByteArray)[fc.y * g.fog_n + fc.x] != 0
+		if int(b.p) == 1:
+			check(root.visible, "eigenes Gebäude sichtbar")
+		elif open:
+			shown += 1
+			check(root.visible, "fremdes Gebäude im erkundeten Land sichtbar")
+		else:
+			hidden += 1
+			check(not root.visible, "fremdes Gebäude im Nebel ausgeblendet (%s)" % str(b.type))
+	check(hidden > 0, "es gibt fremde Gebäude im Nebel (%d)" % hidden)
+	var far: Dictionary = {}
+	for b in g.buildings:
+		var fc2 := g.fog_cell(float(b.x), float(b.z))
+		if int(b.p) == 0 and (g.seen[1] as PackedByteArray)[fc2.y * g.fog_n + fc2.x] == 0:
+			far = b
+	if not far.is_empty():
+		var fc3 := g.fog_cell(float(far.x), float(far.z))
+		var seen1: PackedByteArray = g.seen[1]
+		seen1[fc3.y * g.fog_n + fc3.x] = 1
+		g.seen[1] = seen1
+		g.seen_rev[1] = int(g.seen_rev[1]) + 1
+		scr.world._veil_update()
+		check(scr.world._built[int(far.id)].root.visible, "erkundet: das fremde Gebäude erscheint")
 	await _trade_screen()
 	await _peoples()
 
@@ -1433,6 +1499,101 @@ func _empty_spot(center: Vector2) -> Vector2:
 				continue
 			return p
 	return Vector2.INF
+## Maus wie echt: erst hinfahren (die Ziele unter dem Zeiger stellen sich ein), dann drücken und ohne Ziehen loslassen.
+func _mouse_click(pos: Vector2) -> void:
+	InputRouter.mouse_active = true
+	InputRouter.mouse_pos = pos
+	InputRouter.pointer_moved.emit(pos)
+	await frames(2)
+	InputRouter.mouse_active = true
+	click(pos)
+	scr._on_click(pos)
+
+
+## Freier Boden vor einer Stelle (zur Kamera hin), den kein Ziel, keine Tafel und kein hohes Gebäude im Bild deckt.
+func _free_ground(center: Vector2) -> Vector2:
+	for r in [8.0, 10.0, 12.0, 14.0, 17.0, 20.0]:
+		for k in 16:
+			var p: Vector2 = center + Vector2.from_angle(PI * 0.5 + (k - 8) * TAU / 16.0) * r
+			var px: Vector2 = scr.world.screen_of(p, 0.0)
+			if not Rect2(Vector2(40, 90), scr.hud.size - Vector2(80, 260)).has_point(px) or scr.hud.covers(px):
+				continue
+			var at = scr.world.ground_at(px)
+			if at == null or not scr._tall_pick(px, at, scr.world.target_at(at, 1.6)).is_empty() or scr.world.unit_at(at, 0, 2.0) >= 0:
+				continue
+			return px
+	return Vector2.INF
+
+
+## Meeresrauschen nur nah am Wasser (Mattis 26.12.2026): auf der Lichtung still, auf der Insel am Strand voll, mitten im
+## Land leise; beim Verlassen wieder voll (Menü, Archipel).
+func _sea_sound() -> void:
+	await open()
+	scr._sea_tick(1.0)
+	eq(Audio.sea_level, 0.0, "Lichtung ohne Wasser: kein Meeresrauschen")
+	scr.queue_free()
+	await frames(2)
+	scr = DScreen.new()
+	scr.settings = {"bot_speed": "normal", "reduce_motion": false}
+	add_child(scr)
+	scr.start([{"device": KB, "people": "waldlaeufer", "bot": false, "name": "Test"}], {"test": true, "karte": "insel"}, 7)
+	await frames(3)
+	var g: DGame = scr.game
+	eq(g.karte, "insel", "Insel-Karte")
+	var coast: Vector2 = Vector2.RIGHT * g.coast_at(1.0, 0.0)
+	eq(scr.sea_near(coast), 1.0, "am Strand: Meeresrauschen voll")
+	check(scr.sea_near(Vector2.ZERO) < scr.sea_near(coast), "in der Inselmitte leiser als am Strand")
+	look_at(coast)
+	scr._sea_tick(1.0)
+	eq(Audio.sea_level, 1.0, "Blick auf den Strand: Meeresrauschen an")
+	scr.queue_free()
+	scr = null
+	await frames(2)
+	eq(Audio.sea_level, 1.0, "nach dem Aufbau wieder voll (Menü, Archipel)")
+	await open()
+
+
+## Linksklick ins Leere schließt jede offene Tafel – Bauen, Schmuck, Handel, Gebäudekarte –, Ziehen nicht; das
+## Rathaus ist per Linksklick anwählbar, auch oben am Dach (Mattis 26.12.2026).
+func _click_close() -> void:
+	await open()
+	var g: DGame = scr.game
+	var hud = scr.hud
+	var hall: Dictionary = g.buildings.filter(func(b): return str(b.type) == "dorfplatz")[0]
+	var c := Vector2(hall.x, hall.z)
+	look_at(c + Vector2(0, 6))
+	scr._mouse = true
+	await frames(2)
+	for h in [0.5, 3.0, 6.0]:
+		scr._deselect()
+		await _mouse_click(scr.world.screen_of(c, h))
+		eq(hud.sel, int(hall.id), "Linksklick aufs Rathaus wählt es (%.1f m hoch)" % h)
+	check(hud.prof_panel().size.x > 0.0 and not hud.selected().is_empty(), "die Karte des Rathauses ist offen")
+	var empty := _free_ground(c)
+	if check(empty.x < INF, "freier Boden vor dem Rathaus"):
+		await _mouse_click(empty)
+		eq(hud.sel, -1, "Linksklick ins Leere schließt die Karte des Rathauses")
+		for which in ["bauen", "schmuck", "handel"]:
+			await _mouse_click(hud.bar_rect(hud.slots.find(which)).get_center())
+			var open_now: bool = hud.bm_open if which == "bauen" else (hud.pal_open if which == "schmuck" else hud.tr_open)
+			check(open_now, "%s: Tafel offen" % which)
+			var spot := _free_ground(c)
+			if check(spot.x < INF, "%s: freier Boden neben der Tafel" % which):
+				await _mouse_click(spot)
+				check(not hud.bm_open and not hud.pal_open and not hud.tr_open, "%s: Linksklick ins Leere schließt die Tafel" % which)
+				eq(hud.ghost, "", "%s: nichts in der Hand" % which)
+	# Ziehen (Kamera schieben) ist kein Klick: Die Tafel bleibt offen.
+	await _mouse_click(hud.bar_rect(hud.slots.find("bauen")).get_center())
+	var spot2 := _free_ground(c)
+	if spot2.x < INF:
+		InputRouter.mouse_active = true
+		InputRouter.pointer_moved.emit(spot2)
+		InputRouter.mouse_active = false
+		check(hud.bm_open, "nur Zeigen (ohne Loslassen ohne Ziehen) lässt die Tafel offen")
+	scr._close_menu()
+	InputRouter.mouse_active = false
+
+
 ## Rechtsklick wie die Maus: erst die Markierung unter dem Zeiger, dann gilt „Zurück“ oder der Ersatz dort.
 func rclick(pos: Vector2) -> void:
 	InputRouter.mouse_active = true
@@ -2284,7 +2445,13 @@ func _pad_play() -> void:
 	press(&"accept", 0)
 	check(scr.hud.bm_open, "A auf Bauen öffnet das Bau-Panel")
 	# Runter: Reihe für Reihe durch das Raster, nach der letzten Reihe in den nächsten Reiter.
-	var down_to := ["reihenhaus", "gildenhalle", "acker", "weberei", "brauerei", "schmiede", "palisade", "signalturm", "wahrzeichen", "huette"]
+	# Erwartet: der erste Platz jeder Reihe jeder Art (aus dem Raster berechnet), am Ende wieder die Hütte.
+	var down_to := []
+	for row in DHud.BM_KINDS.size():
+		var items: Array = scr.hud.menu[row]
+		for rr in range(0, items.size(), DHud.BM_COLS):
+			down_to.append(str(items[rr]))
+	down_to = down_to.slice(1) + [down_to[0]]
 	for want in down_to:
 		press(&"down", 0)
 		eq(scr.hud.bm_kind(scr.hud.bm_sel), want, "runter: %s" % want)
@@ -2295,7 +2462,8 @@ func _pad_play() -> void:
 	scr.hud.menu[fi] = []
 	press(&"up", 0)
 	press(&"up", 0)
-	eq(scr.hud.bm_kind(scr.hud.bm_sel), "schmiede", "leere Reihen werden übersprungen")
+	var mil: Array = scr.hud.menu[DHud.BM_KINDS.find("militaer")]
+	eq(scr.hud.bm_kind(scr.hud.bm_sel), str(mil[(mil.size() - 1) / DHud.BM_COLS * DHud.BM_COLS]), "leere Reihen werden übersprungen")
 	scr.hud.menu[fi] = fest
 	for k in 4:
 		press(&"down", 0)
@@ -2957,6 +3125,382 @@ func _hall_menu() -> void:
 	await frames(2)
 	check(not hud.bm_locked(idx), "Stufe 2: Schmiede frei")
 	hall.lvl = 1
+
+
+## Ausbau-Stufen sichtbar (Gebäude-Bibliothek mesh_ausbau): Jede Stufe zeigt ihr eigenes Modell am selben Platz, ohne
+## Verkleinern; das Rathaus baut mit Bauzeit um (die neue Stufe wächst sichtbar), Rauch und Turmspitze folgen.
+## Ruhige Tafel (Kern 6, Perf): Die Tafel zeichnet nur neu, wenn sich etwas zeigt; das Aufleuchten einer Münze,
+## Blickring, Fadenkreuz und Alarm liegen auf eigenen Ebenen. Der Zähler der Spieländerungen gehört nicht zum Spielstand.
+func _quiet_hud() -> void:
+	await open(7, true)
+	var g: DGame = scr.game
+	var hud = scr.hud
+	check(hud._low != null and hud._top != null and hud._low.get_parent() == hud and hud._top.get_parent() == hud, "Tafel hat zwei Ebenen")
+	check(hud._low.show_behind_parent and not hud._top.show_behind_parent, "Ebene unten liegt unter der Tafel, oben darüber")
+	check(not g.to_dict().has("rev"), "Änderungszähler nicht im Spielstand")
+	var rev0 := g.rev
+	g.step()
+	check(g.rev > rev0, "ein Schritt zählt als Änderung")
+	# Spiel und Zeiger angehalten: nichts ändert sich, die Tafel zeichnet nicht neu (nach den Vorschaubildern).
+	scr.set_process(false)
+	for k in 240:
+		if hud.thumbs_ready():
+			break
+		await frames(1)
+	await frames(2)
+	var n0: int = hud.redraws
+	await frames(10)
+	check(hud.redraws - n0 <= 1, "ohne Änderung kein Neuzeichnen (%d in 10 Bildern)" % (hud.redraws - n0))
+	# Der Vorrat ändert sich: einmal neu, das Aufleuchten danach ohne Neuzeichnen.
+	g.players[0].res[0] = int(g.players[0].res[0]) + 5
+	await frames(1)
+	check(float(hud._flash[0]) > 0.0, "die Münze leuchtet auf")
+	await frames(1)
+	var n1: int = hud.redraws
+	check(n1 > n0, "neuer Vorrat zeichnet die Tafel neu")
+	await frames(4)
+	check(hud.redraws - n1 <= 1, "das Aufleuchten zeichnet die Tafel nicht neu (%d)" % (hud.redraws - n1))
+	# Sicherheitsnetz: spätestens alle REDRAW_MAX Bilder einmal.
+	var n2: int = hud.redraws
+	await frames(hud.REDRAW_MAX + 4)
+	check(hud.redraws > n2, "spätestens nach %d Bildern neu" % hud.REDRAW_MAX)
+	# Ein eigenes Feld der Tafel ändert sich: gleich im nächsten Bild neu.
+	var n3: int = hud.redraws
+	hud.bm_open = not hud.bm_open
+	await frames(2)
+	check(hud.redraws > n3, "geändertes Feld zeichnet neu")
+	hud.bm_open = not hud.bm_open
+	scr.set_process(true)
+
+
+## Pfade über mehrere Bilder (Kern 6, Perf): Mit Budget rechnet ein Bild nur einen Teil der neuen Pfade, das alte Netz
+## bleibt stehen, bis alle da sind; am Ende liegen genau dieselben Pfade wie sofort gerechnet.
+func _trails_spread() -> void:
+	await open(7, true)
+	var g: DGame = scr.game
+	var w = scr.world
+	var s: Vector2 = g.players[0].start
+	for k in 5:
+		var at := s + Vector2.from_angle(TAU * k / 5.0 + 0.3) * 16.0
+		g._add_building("huette", 0, at.x, at.y, k, true)
+	w.sync()
+	var full: Array = w.trail_lines.duplicate()
+	check(full.size() >= 5, "Pfade zu den Hütten (%d)" % full.size())
+	var node0 = w._trail_node
+	w._trail_cache = {}
+	w._path_key = ""
+	w._sync_paths(1)
+	check(w._trail_pending, "über dem Budget: Pfade folgen später")
+	check(w._trail_node == node0 and w.trail_lines.size() == full.size(), "bis dahin bleibt das alte Netz")
+	var rounds := 1
+	while w._trail_pending and rounds < 200:
+		w._sync_paths(1)
+		rounds += 1
+	check(not w._trail_pending and rounds > 2, "über mehrere Bilder fertig (%d)" % rounds)
+	eq(w.trail_lines, full, "am Ende dieselben Pfade wie sofort gerechnet")
+	check(w._trail_node != node0, "das Netz ist neu gebaut")
+
+
+## Auswahl-System (Kern 6): Schmuck, Beiwerk der Landschaft und Quellen haben eine eigene Karte an der Stelle der
+## Gebäudekarte. Schmuck entfernen (Kosten zurück), Beiwerk räumen (Spielstand), an Quellen schicken und abrufen.
+func _pick_cards() -> void:
+	await open(7, true)
+	var g: DGame = scr.game
+	var w = scr.world
+	var hud = scr.hud
+	g.players[0].res = [500, 500, 500, 500, 500]
+	var s: Vector2 = g.players[0].start
+	# Schmuck: Laterne setzen, anwählen, entfernen.
+	var at := Vector2(INF, INF)
+	for ring in range(6, 16):
+		for k in 12:
+			var c := s + Vector2.from_angle(TAU * k / 12.0) * ring
+			if at.x == INF and g.why_not_decor(0, "laterne", c.x, c.y, 0) == "":
+				at = c
+	check(g.cmd(0, "decor", ["laterne", at.x, at.y, 0]), "Laterne gesetzt")
+	w.sync()
+	var pk: Dictionary = w.pick_at(at, 0)
+	eq(str(pk.get("k", "")), "d", "Klick auf die Laterne findet Schmuck")
+	scr._pick_at = at
+	scr._on_pressed(InputRouter.KEYBOARD, &"d_pick")
+	eq(hud.picked(), pk, "die Laterne ist gewählt")
+	check(scr._open_panel() and hud.covers(hud.prof_panel().get_center()), "ihre Karte steht und deckt den Boden darunter")
+	eq(hud.pick_name(pk), tr("Laterne"), "Name auf der Karte")
+	eq(hud.prof_act(2), "remove", "Knopf: Entfernen")
+	eq(hud.prof_act(0), "", "Schmuck hat sonst keine Aufgabe")
+	await frames(2)
+	var res0: Array = (g.players[0].res as Array).duplicate()
+	scr._choose_prof(2)
+	check(g.decor_by_id(int(pk.id)).is_empty(), "Laterne entfernt")
+	var back := 0
+	for r in 5:
+		back += int(g.players[0].res[r]) - int(res0[r])
+	check(back > 0, "Kosten zurück (%d)" % back)
+	check(hud.picked().is_empty(), "Karte zu")
+	# Klick ins Leere schließt die Karte.
+	check(g.cmd(0, "decor", ["laterne", at.x, at.y, 0]), "Laterne neu")
+	w.sync()
+	scr._pick(w.pick_at(at, 0))
+	check(not hud.picked().is_empty(), "wieder gewählt")
+	scr._on_pressed(InputRouter.KEYBOARD, &"d_unsel")
+	check(hud.picked().is_empty(), "Klick ins Leere schließt die Karte")
+	# Beiwerk der Landschaft räumen.
+	var prop: Dictionary = {}
+	for pr in w.props:
+		if bool(pr.get("free", true)) and prop.is_empty():
+			prop = pr
+	check(not prop.is_empty(), "es gibt Beiwerk")
+	if not prop.is_empty():
+		var pa: Vector2 = prop.at
+		g._reveal(0, pa, 10.0)
+		w.update(0.0, 0.016, false)
+		await frames(3)
+		var pp: Dictionary = w.pick_at(pa, 0)
+		eq(str(pp.get("k", "")), "p", "Klick auf Beiwerk findet es")
+		scr._pick(pp)
+		eq(hud.prof_act(2), "clear", "Knopf: Räumen")
+		check(hud.pick_name(pp) != "", "Beiwerk hat einen Namen")
+		await frames(2)
+		scr._choose_prof(2)
+		check(g.is_cleared(pa.x, pa.y), "geräumt (im Spielstand)")
+		check(not (prop.node as MeshInstance3D).visible, "das Beiwerk ist weg")
+		check(w.pick_at(pa, 0).get("k", "") != "p", "Geräumtes ist nicht mehr anwählbar")
+	# Quelle: Karte mit Rest und Arbeitsplätzen, Schicken und Abrufen.
+	var t := -1
+	for i in g.nodes.size():
+		if t < 0 and int(g.nodes[i].left) > 0 and Vector2(g.nodes[i].x, g.nodes[i].z).distance_to(s) < 30.0 and g.explored(0, float(g.nodes[i].x), float(g.nodes[i].z)):
+			t = i
+	check(t >= 0, "Quelle in der Nähe")
+	if t >= 0:
+		scr._pick_target({"tk": "n", "t": t})
+		eq(str(hud.picked().get("k", "")), "n", "Quelle gewählt")
+		eq(hud.prof_act(1), "send_n", "Knopf: Schicken")
+		eq(hud.prof_act(0), "recall_n", "Knopf: Abrufen")
+		await frames(2)
+		var busy0 := g.islanders.filter(func(i): return str(i.tk) == "n" and int(i.t) == t).size()
+		scr._choose_prof(1)
+		var busy1 := g.islanders.filter(func(i): return str(i.tk) == "n" and int(i.t) == t).size()
+		eq(busy1, busy0 + 1, "ein Bewohner geht hin")
+		scr._choose_prof(0)
+		var busy2 := g.islanders.filter(func(i): return str(i.tk) == "n" and int(i.t) == t).size()
+		eq(busy2, busy0, "abgerufen")
+		check(not hud.picked().is_empty(), "die Karte bleibt nach Schicken und Abrufen")
+	# Tier: Karte mit Namen, nur zum Ansehen; ist es fort, schließt sie.
+	var aid := -1
+	for id in w.leben.ids():
+		var o: Vector3 = w.leben.ort(id)
+		if aid < 0 and o.y < w.ground(o.x, o.z) + 1.0 and not w._sheep_life.values().has(id) and not str(w.TierArt.modul(str(w.leben.art_von(id))).resource_path).ends_with("tier_insekt.gd"):
+			aid = id
+	check(aid >= 0, "es gibt Tiere am Boden")
+	if aid >= 0:
+		var o: Vector3 = w.leben.ort(aid)
+		g._reveal(0, Vector2(o.x, o.z), 6.0)
+		var ta: Dictionary = w.animal_at(Vector2(o.x, o.z), 0)
+		eq(str(ta.get("k", "")), "t", "Klick auf ein Tier findet es")
+		scr._pick(ta)
+		check(hud.pick_name(ta) != "" and hud.pick_name(ta) != str(ta.art), "das Tier hat einen Namen (%s)" % hud.pick_name(ta))
+		eq(hud.prof_act(0) + hud.prof_act(1) + hud.prof_act(2), "", "Tiere: nur ansehen")
+		await frames(2)
+		w.leben.entferne(int(ta.id))
+		await frames(2)
+		check(hud.pick.is_empty(), "Tier fort: Karte zu")
+	# Ein Schaf, das Wolle gibt, ist eine Quelle: Es zeigt die Karte der Quelle, nicht die eines Tiers.
+	for sid in w._sheep_life:
+		var so: Vector3 = w.leben.ort(int(w._sheep_life[sid]))
+		check(w.animal_at(Vector2(so.x, so.z), 0).get("id", -1) != int(w._sheep_life[sid]), "Woll-Schaf ist kein Tier der Auswahl")
+		break
+	for a in w.TierArt.arten():
+		check(hud.ANIMAL_NAMES.has(a), "Name für %s" % a)
+	# Räuberlager: Karte mit den Räubern.
+	if not g.camps.is_empty():
+		var c: Dictionary = g.camps[0]
+		g._reveal(0, Vector2(c.x, c.z), 6.0)
+		var cp: Dictionary = w.pick_at(Vector2(c.x, c.z), 0)
+		eq(str(cp.get("k", "")), "c", "Klick aufs Räuberlager")
+		scr._pick(cp)
+		eq(hud.pick_name(cp), tr("Räuberlager"), "Name des Lagers")
+		await frames(2)
+	# Ein eigenes Gebäude wählen ersetzt die Auswahl.
+	var hall: Dictionary = g.buildings.filter(func(b): return int(b.p) == 0 and str(b.type) == "dorfplatz")[0]
+	scr._select(int(hall.id))
+	check(hud.picked().is_empty() and hud.sel == int(hall.id), "Gebäude statt Auswahl")
+	scr._deselect()
+
+
+## Online-Chat (Kern 6): offline gibt es keinen; online öffnet T oder der Knopf die Eingabe, beim Tippen bekommt das
+## Dorf keine Taste (WASD, Leertaste), Enter schickt, Esc schließt; Zeilen anderer erscheinen mit Namen.
+func _key(code: Key, uni := 0, down := true) -> void:
+	var ev := InputEventKey.new()
+	ev.keycode = code
+	ev.physical_keycode = code
+	ev.unicode = uni
+	ev.pressed = down
+	Input.parse_input_event(ev)
+	await frames(1)
+
+
+func _type(text: String) -> void:
+	for ch in text:
+		var code: Key = OS.find_keycode_from_string(ch.to_upper()) if ch != " " else KEY_SPACE
+		await _key(code, ch.unicode_at(0))
+		await _key(code, 0, false)
+
+
+func _chat_view() -> void:
+	await open(7, true)
+	check(scr.chat == null and scr.chat_view == null, "offline kein Chat")
+	var h := ChatHost.new()
+	scr.net_host = h
+	scr._chat_setup()
+	var cv = scr.chat_view
+	check(cv != null and scr.chat != null, "online: Chat-Tafel da")
+	await frames(2)
+	var got := {"n": 0}
+	var on_press := func(_d, _c): got.n += 1
+	InputRouter.pressed.connect(on_press)
+	await _key(KEY_T, 116)
+	await _key(KEY_T, 0, false)
+	check(cv.open, "T öffnet die Eingabe")
+	got.n = 0
+	await _type("wasd ok")
+	eq(cv.draft, "wasd ok", "getippt")
+	eq(got.n, 0, "das Dorf bekommt beim Tippen keine Taste")
+	await _key(KEY_BACKSPACE)
+	eq(cv.draft, "wasd o", "Rücktaste löscht")
+	await _key(KEY_ENTER)
+	check(not cv.open, "Enter schickt und schließt")
+	eq(scr.chat.lines.size(), 1, "Zeile im Protokoll")
+	eq(h.out, [{"t": "chat", "p": scr.me, "m": "wasd o"}], "an alle verteilt")
+	eq(got.n, 0, "auch Enter ging nicht ans Dorf")
+	# Zeile eines Gastes, Knopf mit der Maus.
+	h.remote_chat.emit(3, 1, "Gruß vom Nachbarn")
+	eq(scr.chat.lines.size(), 2, "Zeile des Nachbarn")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = get_tree().root.get_final_transform() * cv.BUTTON.get_center()
+	Input.parse_input_event(click)
+	await frames(2)
+	check(cv.open, "Knopf öffnet")
+	await _key(KEY_ESCAPE)
+	check(not cv.open, "Esc schließt")
+	check(not scr.is_paused(), "Esc im Chat öffnet nicht die Pause")
+	eq(scr.game.journal, null, "nichts im Spiel")
+	InputRouter.pressed.disconnect(on_press)
+	scr.chat.close()
+	scr.net_host = null
+
+
+## Steuerung (Kern 6): Bau-Panel und Schmucktafel stehen links (rechts bleibt die eigene Welt frei); das Mausrad
+## dreht ein Bauteil am Zeiger, ohne zu zoomen; die Hinweise zeigen Maus-Symbole statt „Linksklick“.
+func _steuerung() -> void:
+	await open(7, true)
+	var hud = scr.hud
+	for panel in [hud.bm_panel(), hud.pal_panel()]:
+		eq((panel as Rect2).position.x, hud.PANEL_LEFT, "Tafel links verankert")
+		check((panel as Rect2).end.x < hud.size.x * 0.5, "die rechte Bildhälfte bleibt frei (%s)" % str(panel))
+	for row in hud.menu.size():
+		check((hud.menu[row] as Array).size() <= hud.BM_PAGE, "jede Art passt ins schmalere Raster")
+	await frames(2)
+	# Mausrad mit Bauteil: dreht, zoomt nicht.
+	hud.ghost = "huette"
+	var rot0: int = scr._ghost_rot
+	var dist0: float = scr.steuerung.kam.dist
+	scr._on_wheel(1, hud.size * 0.5)
+	eq(scr._ghost_rot, posmod(rot0 + 1, 8), "Mausrad dreht das Teil")
+	scr._on_wheel(-1, hud.size * 0.5)
+	scr._on_wheel(-1, hud.size * 0.5)
+	eq(scr._ghost_rot, posmod(rot0 - 1, 8), "zurück und weiter")
+	await frames(3)
+	eq(scr.steuerung.kam.dist, dist0, "dabei kein Zoom")
+	# Hinweise mit der Maus: Symbole, das Rad heißt „Drehen“.
+	hud.mouse = true
+	hud.device_kind = "keyboard"
+	var keys: Array = hud.hint_pairs().map(func(pr): return str(pr[0]))
+	check("m:lmb" in keys and "m:wheel" in keys and "m:rmb" in keys, "Maus-Symbole beim Setzen (%s)" % str(keys))
+	check(not keys.has(tr("Linksklick")), "kein Wort „Linksklick“ mehr")
+	scr._stop_ghost()
+	keys = hud.hint_pairs().map(func(pr): return str(pr[0]))
+	check("m:drag" in keys, "ohne Teil: Ziehen zieht den Rahmen (%s)" % str(keys))
+	# Ohne Bauteil zoomt das Rad wie bisher.
+	scr._on_wheel(1, hud.size * 0.5)
+	await frames(20)
+	check(absf(scr.steuerung.kam.dist - dist0) > 0.01, "ohne Teil zoomt das Rad")
+
+
+func _ausbau_models() -> void:
+	await open(7, true)
+	var g: DGame = scr.game
+	var w = scr.world
+	var Gebaeude = load("res://scripts/aufbau/inhalt/gebaeude/gebaeude.gd")
+	g.players[0].res = [5000, 5000, 5000, 5000, 5000]
+	var hall: Dictionary = g.buildings.filter(func(b): return int(b.p) == 0 and str(b.type) == "dorfplatz")[0]
+	var col: Color = w._colors[0]
+	w.sync()
+	var e: Dictionary = w._built[int(hall.id)]
+	check((e.body as MeshInstance3D).mesh == Gebaeude.mesh_ausbau("dorfplatz", col, 1), "Rathaus Stufe 1: heutiges Modell")
+	eq(Gebaeude.max_ausbau("dorfplatz"), g.max_level("dorfplatz"), "so viele Rathaus-Modelle wie Stufen")
+	# Ausbau mit Bauzeit: die nächste Stufe wächst als eigenes Modell mit Gerüst.
+	check(g.cmd(0, "upgrade", [int(hall.id)]), "Rathaus baut aus")
+	check(g.upgrading(hall) > 0, "der Ausbau braucht Zeit")
+	w.sync()
+	await frames(1)
+	var um: MeshInstance3D = e.get("umbau")
+	check(um != null, "Umbau steht")
+	if um != null:
+		check(um.mesh == Gebaeude.mesh_ausbau("dorfplatz", col, 2), "der Umbau zeigt Stufe 2")
+		var cut0: float = (um.material_override as ShaderMaterial).get_shader_parameter("cut")
+		for k in g.upgrade_ticks(hall) / 2:
+			g.step()
+		w.update(0.0, 0.016, false)
+		var cut1: float = (um.material_override as ShaderMaterial).get_shader_parameter("cut")
+		check(cut1 > cut0 + 0.5, "der Umbau wächst (%.2f → %.2f)" % [cut0, cut1])
+		check(cut1 < Gebaeude.hoehe_ausbau("dorfplatz", col, 2), "halb fertig: noch nicht ganz oben")
+		check((e.scaf as MeshInstance3D).visible, "Gerüst beim Umbau")
+	while g.upgrading(hall) > 0:
+		g.step()
+	w.update(0.0, 0.016, false)
+	eq(g.level(hall), 2, "Rathaus Stufe 2")
+	check((e.body as MeshInstance3D).mesh == Gebaeude.mesh_ausbau("dorfplatz", col, 2), "Rathaus zeigt Stufe 2")
+	eq(float(e.get("k", 1.0)), 1.0, "Stufe 2 ohne Verkleinern/Wachsen (up.scale gilt nicht mehr)")
+	check(e.get("umbau") == null, "Umbau weg")
+	check(not (e.scaf as MeshInstance3D).visible, "Gerüst weg")
+	check(w.level_height(hall) > Gebaeude.hoehe_ausbau("dorfplatz", col, 1) + 0.5, "Stufe 2 ist höher")
+	# Sofortiger Ausbau (Hütte): Modell und Rauch der Stufe.
+	var spot := Vector2.ZERO
+	var s0: Vector2 = g.players[0].start
+	for a in 32:
+		var q := s0 + Vector2.from_angle(TAU * a / 32.0) * 11.0
+		if g.why_not_place(0, "huette", q.x, q.y, false) == "":
+			spot = q
+			break
+	check(spot != Vector2.ZERO, "Platz für eine Hütte")
+	check(g.cmd(0, "build", ["huette", spot.x, spot.y, 0]), "Hütte gesetzt")
+	var hut: Dictionary = g.buildings[g.buildings.size() - 1]
+	hut.done = true
+	hut.work = 0
+	w.sync()
+	for lvl in [2, 3]:
+		check(g.cmd(0, "upgrade", [int(hut.id)]), "Hütte auf Stufe %d" % lvl)
+		w.sync()
+		var he: Dictionary = w._built[int(hut.id)]
+		check((he.body as MeshInstance3D).mesh == Gebaeude.mesh_ausbau("huette", col, lvl), "Hütte zeigt Stufe %d" % lvl)
+		eq(float(he.get("k", 1.0)), 1.0, "Hütte Stufe %d am selben Platz ohne Verkleinern" % lvl)
+		var sm: Node3D = he.get("smoke")
+		var want: Vector3 = Gebaeude.rauch_ausbau("huette", lvl)
+		if want != Vector3.ZERO:
+			check(sm != null and sm.position.is_equal_approx(want), "Rauch am Kamin der Stufe %d" % lvl)
+	# Laden: Stufe 3 steht gleich richtig da.
+	var data: Dictionary = g.to_dict()
+	var g2 := DGame.new()
+	g2.from_dict(g.cfg, data)
+	var e2 := g2.buildings.filter(func(b): return int(b.id) == int(hut.id))
+	eq(g2.level(e2[0]) if not e2.is_empty() else 0, 3, "geladen: Hütte Stufe 3")
+	await open(7, true)
+	scr.game.from_dict(scr.game.cfg, data)
+	scr.world.sync()
+	var le: Dictionary = scr.world._built.get(int(hut.id), {})
+	check(not le.is_empty() and (le.body as MeshInstance3D).mesh == Gebaeude.mesh_ausbau("huette", scr.world._colors[0], 3), "geladen zeigt Stufe 3")
 
 
 ## Hoftiere an den Gebäuden: jede Art aus der Tier-Bibliothek und zahm (Lebensraum „hof“); am fertigen Lager steht

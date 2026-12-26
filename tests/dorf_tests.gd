@@ -6,6 +6,28 @@ extends SceneTree
 const DGame = preload("res://scripts/dorf/d_game.gd")
 const Res = preload("res://scripts/core/res.gd")
 const ErrorGuard = preload("res://tests/error_guard.gd")
+const NetChat = preload("res://scripts/net/net_chat.gd")
+const NetProto = preload("res://scripts/net/net_proto.gd")
+
+
+## Stellvertreter der Leitung für den Chat-Test: Host verteilt, Gast schickt.
+class FakeHost:
+	extends RefCounted
+	signal remote_chat(gid: int, seat: int, text: String)
+	var out: Array = []
+
+	func broadcast(msg: Dictionary) -> void:
+		out.append(msg)
+
+
+class FakeClient:
+	extends RefCounted
+	signal chat(seat: int, text: String)
+	var out: Array = []
+
+	func send_chat(text: String) -> bool:
+		out.append(text)
+		return true
 
 var _fails := 0
 var _checks := 0
@@ -24,7 +46,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props", "_test_field_bonus", "_test_stock_cap", "_test_map_kinds", "_test_chat",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -266,9 +288,14 @@ func _test_exhaust() -> void:
 			nd.left = 0
 	g2.nodes[grain].left = 3
 	var before := int(g2.players[0].res[Res.GRAIN])
+	# Unterhalt (Kern 6) isst mit: das Gegessene zählt mit.
+	var eaten := {"n": 0}
+	g2.event.connect(func(kind: String, d: Dictionary):
+		if kind == "upkeep":
+			eaten.n += int(d.n))
 	g2.cmd(0, "send", ["n", grain])
 	_run(g2, 60.0)
-	eq(int(g2.players[0].res[Res.GRAIN]), before + 3, "alles Korn eingelagert")
+	eq(int(g2.players[0].res[Res.GRAIN]) + int(eaten.n), before + 3, "alles Korn eingelagert")
 	eq(g2.idle_count(0), 4, "danach frei")
 
 
@@ -941,6 +968,8 @@ func _test_bandits() -> void:
 	h.event.connect(func(kind, data): log.append(kind))
 	_make_guards(h, 0, 2)
 	var before := (h.players[0].res as Array).duplicate()
+	# Unterhalt (Kern 6): Was das Dorf isst, ist nicht gestohlen.
+	h.event.connect(func(kind, data): if kind == "upkeep": before[Res.GRAIN] -= int(data.n))
 	for k in 6000:
 		h.step()
 		if "raid_repelled" in log or "raided" in log:
@@ -2294,11 +2323,40 @@ func _test_towers() -> void:
 	eq(h.why_not(0, "tower", [int(gate.id), "wachturm"]), "nothing", "ein Tor wird kein Turm")
 	eq(h.why_not(0, "tower", [int(wall.id), "lager"]), "type", "nur Türme")
 	var wood0 := int(h.players[0].res[0])
+	var joints0 := JSON.stringify(h.wall_joints())
 	check(h.cmd(0, "tower", [int(wall.id), "wachturm"]), "Mauer wird Turm")
-	check(h.building(int(wall.id)).is_empty(), "der Abschnitt ist weg")
+	check(not h.building(int(wall.id)).is_empty(), "der Abschnitt bleibt unter dem Turm (kein Loch in der Mauer)")
 	var nt: Array = h.buildings.filter(func(b): return str(b.type) == "wachturm" and Vector2(b.x, b.z).distance_to(wp) < 0.01)
 	check(nt.size() == 1 and not bool(nt[0].done), "an seiner Stelle die Baustelle des Turms")
 	eq(int(h.players[0].res[0]), wood0 - int(h.cost_of("wachturm")[0]), "bezahlt: der Turm")
+	eq(h.tower_on(int(wall.id)), nt[0], "der Turm steht auf dem Abschnitt")
+	eq(JSON.stringify(h.wall_joints()), joints0, "Mauer unverändert verbunden (keine neuen Enden am Turm)")
+	eq(h.why_not(0, "tower", [int(wall.id), "wachturm"]), "nothing", "kein zweiter Turm auf demselben Abschnitt")
+	eq(h.why_not(0, "gate", [int(wall.id), "palisadentor"]), "nothing", "unter einem Turm kein Tor")
+	eq(h.why_not(0, "raze", ["b", int(wall.id)]), "nothing", "der Abschnitt unter dem Turm bleibt stehen")
+	# Gerade Linie aus drei Abschnitten, die Mitte wird Turm, und eine Ecke: Die Mauer bleibt durchgehend.
+	var line := h.wall_line("palisade", wp + Vector2(0, 20), wp + Vector2(12, 20))
+	var parts: Array = []
+	for seg in line:
+		parts.append(h._add_building("palisade", 0, float(seg.x), float(seg.z), int(seg.rot), true))
+	var corner := h.wall_line("palisade", wp + Vector2(12, 20), wp + Vector2(12, 28))
+	for seg in corner:
+		parts.append(h._add_building("palisade", 0, float(seg.x), float(seg.z), int(seg.rot), true))
+	var joints1 := JSON.stringify(h.wall_joints())
+	h.players[0].res = [99, 99, 99, 99, 99]
+	check(h.cmd(0, "tower", [int(parts[1].id), "wachturm"]), "Mitte der Linie wird Turm")
+	check(h.cmd(0, "tower", [int(parts[3].id), "eckturm"]) or h.cmd(0, "tower", [int(parts[3].id), "wachturm"]), "Abschnitt an der Ecke wird Turm")
+	eq(JSON.stringify(h.wall_joints()), joints1, "gerade Linie und Ecke: gleiche Pfeiler wie vorher, kein Loch")
+	for b2 in parts:
+		check(not h.building(int(b2.id)).is_empty(), "jeder Abschnitt steht noch")
+	# Laden behält den Turm auf der Mauer; Abreißen des Turms lässt die Mauer stehen.
+	var h2 := DGame.new()
+	check(h2.from_dict(_cfg, JSON.parse_string(JSON.stringify(h.to_dict()))), "geladen")
+	eq(int(h2.tower_on(int(parts[1].id)).get("id", -1)), int(h.tower_on(int(parts[1].id)).id), "geladen: Turm auf dem Abschnitt")
+	var top: Dictionary = h.tower_on(int(parts[1].id))
+	top.done = true
+	check(h.cmd(0, "raze", ["b", int(top.id)]), "Turm abgerissen")
+	check(not h.building(int(parts[1].id)).is_empty() and h.tower_on(int(parts[1].id)).is_empty(), "die Mauer bleibt, der Abschnitt ist wieder frei")
 
 
 ## Mauer ziehen (Mattis 25.12.2026): Eine Linie von A nach B besteht aus bündigen 4-m-Abschnitten in einer der acht
@@ -3145,7 +3203,7 @@ func _world_sig(g: DGame) -> String:
 
 func _test_maps() -> void:
 	var all: Dictionary = DGame.maps()
-	eq(all.reihe, ["lichtung", "weite", "klein", "seen", "insel", "brett"], "sechs Karten in fester Reihenfolge")
+	eq(all.reihe, ["lichtung", "weite", "klein", "seen", "insel", "kornland", "bergland", "urwald", "brett"], "neun Karten in fester Reihenfolge")
 	for k in all.reihe:
 		check(str((all.karten[k] as Dictionary).get("name", "")) != "", "%s hat einen Namen" % k)
 	check(DGame.with_map(_cfg, "lichtung") == _cfg, "Lichtung: Regeln unverändert")
@@ -3195,6 +3253,92 @@ func _test_maps() -> void:
 
 ## Spielstand und Online: Die Karte steht im Stand; alte Stände (ohne Karte) sind die Lichtung, eine unbekannte Karte
 ## fällt auf die Lichtung zurück, statt den Stand abzulehnen.
+## K4 (Kern 6): Kornland hat mehr Kornaue und Heide, Bergland mehr Felsland und Hügel, Tiefer Wald mehr Bäume und
+## weniger Wiese als die Lichtung; jede Karte für 2 und 4 Dörfer spielbar (Dorf erreichbar, Quellen im Land).
+func _test_map_kinds() -> void:
+	var count := func(g: DGame, kinds: Array) -> int:
+		return g.patches.filter(func(pt): return str(pt.kind) in kinds).size()
+	for n in [2, 4]:
+		var lich := _map_game("lichtung", n, 11)
+		var korn := _map_game("kornland", n, 11)
+		var berg := _map_game("bergland", n, 11)
+		var wald := _map_game("urwald", n, 11)
+		check(count.call(korn, ["korn", "heide"]) > count.call(lich, ["korn", "heide"]) + 4, "%d: Kornland mit mehr Kornaue und Heide (%d gegen %d)" % [n, count.call(korn, ["korn", "heide"]), count.call(lich, ["korn", "heide"])])
+		eq(count.call(korn, ["fels"]), n, "%d: Kornland: Felsland nur am Dorf" % n)
+		check(count.call(berg, ["fels"]) > count.call(lich, ["fels"]) + 3, "%d: Bergland mit mehr Felsland" % n)
+		eq(count.call(berg, ["huegel"]), 10, "%d: Bergland mit zehn Hügeln" % n)
+		var trees := func(g: DGame) -> int:
+			return g.nodes.filter(func(nd): return str(nd.kind) == "tree").size()
+		check(trees.call(wald) > trees.call(lich) * 1.3, "%d: Tiefer Wald dichter (%d gegen %d Bäume)" % [n, trees.call(wald), trees.call(lich)])
+		check(count.call(wald, ["wiese"]) < count.call(lich, ["wiese"]), "%d: Tiefer Wald mit weniger Wiesen" % n)
+		for g in [korn, berg, wald]:
+			eq(g.players.size(), n, "%s: alle Dörfer gesetzt" % g.karte)
+			for p in n:
+				for r in [Res.WOOD, Res.BRICK, Res.GRAIN]:
+					var kind: String = {Res.WOOD: "tree", Res.BRICK: "clay", Res.GRAIN: "grain"}[r]
+					var near: int = g.nodes.filter(func(nd): return str(nd.kind) == kind and Vector2(nd.x, nd.z).distance_to(g.players[p].start) < 60.0).size()
+					check(near > 0, "%s, Dorf %d: %s in Laufweite" % [g.karte, p, kind])
+
+
+## Online-Chat (Kern 6): säubern, Drossel, Host verteilt an alle, Gast schickt nur Wünsche; die Leitung prüft die
+## Form; nichts davon berührt das Spiel (Mitschrift, Prüfsumme).
+func _test_chat() -> void:
+	eq(NetChat.clean("  Hallo\n\tWelt  "), "Hallo Welt", "Leerraum zusammengefasst")
+	eq(NetChat.clean("a\u0007b\u200Bc"), "a b c", "Steuerzeichen raus")
+	eq(NetChat.clean("x".repeat(500)).length(), NetChat.MAX_LEN, "gekürzt")
+	eq(NetChat.clean("   "), "", "nur Leerraum: nichts")
+	eq(NetChat.clean(42), "", "kein Text: nichts")
+	var now := {"t": 100000}
+	var h := FakeHost.new()
+	var hc := NetChat.new(h, null, 0)
+	hc.clock = func() -> int: return int(now.t)
+	var g := _new(2)
+	g.journal = []
+	var sum0 := g.checksum()
+	check(hc.say("Hallo"), "Host schreibt")
+	eq(h.out.size(), 1, "an alle verteilt")
+	eq(h.out[0], {"t": "chat", "p": 0, "m": "Hallo"}, "mit Platz und Text")
+	eq(hc.lines.size(), 1, "im eigenen Protokoll")
+	check(not hc.say("gleich nochmal"), "zu schnell: gedrosselt")
+	now.t += NetChat.GAP_MS
+	check(hc.say("zwei"), "nach der Pause wieder")
+	# Gast über die Leitung: gleiche Drossel je Platz, eigene Zeiten je Platz.
+	for k in NetChat.BURST + 2:
+		h.remote_chat.emit(5, 1, "Zeile %d" % k)
+		now.t += NetChat.GAP_MS
+	eq(hc.lines.filter(func(l): return int(l.p) == 1).size(), NetChat.BURST, "höchstens BURST je Fenster")
+	h.remote_chat.emit(5, 1, "")
+	check(hc.dropped >= 3, "Leeres und Gedrosseltes verworfen")
+	now.t += NetChat.WINDOW_MS
+	h.remote_chat.emit(5, 1, "wieder da")
+	eq(str(hc.lines[-1].m), "wieder da", "nach dem Fenster wieder")
+	eq(int(h.out[-1].p), 1, "der Host gibt den Platz des Gastes an")
+	# Gast: schickt nur, zeigt erst, was der Host verteilt.
+	var c := FakeClient.new()
+	var gc := NetChat.new(null, c, 1)
+	gc.clock = func() -> int: return int(now.t)
+	check(gc.say("Hi Host"), "Gast schickt")
+	eq(c.out, ["Hi Host"], "an den Host")
+	eq(gc.lines.size(), 0, "noch nicht im Protokoll")
+	c.chat.emit(1, "Hi Host")
+	eq(gc.lines.size(), 1, "erst das Echo des Hosts")
+	for k in NetChat.LOG_MAX + 5:
+		c.chat.emit(0, "z%d" % k)
+	eq(gc.lines.size(), NetChat.LOG_MAX, "Protokoll begrenzt")
+	# Leitung: Form der Gast-Nachricht.
+	eq(NetProto.check_client({"t": "chat", "m": "Hallo"}), "", "Chat ist eine erlaubte Nachricht")
+	check(NetProto.check_client({"t": "chat", "m": "x".repeat(NetProto.MAX_CHAT + 1)}) != "", "zu lang: Trennung")
+	check(NetProto.check_client({"t": "chat", "m": ""}) != "", "leer: Trennung")
+	check(NetProto.check_client({"t": "chat", "m": 5}) != "", "kein Text: Trennung")
+	check(NetProto.check_client({"t": "chat", "m": "a", "p": 3}) != "", "kein fremder Platz vom Gast")
+	# Das Spiel bleibt unberührt.
+	eq(g.checksum(), sum0, "Prüfsumme unverändert")
+	eq(g.journal.size(), 0, "nichts in der Mitschrift")
+	hc.close()
+	gc.close()
+	check(not h.remote_chat.is_connected(hc._on_guest_chat), "abgemeldet")
+
+
 func _test_map_save() -> void:
 	var g := _map_game("klein", 3)
 	for k in 200:
@@ -3388,3 +3532,142 @@ func _test_board() -> void:
 	eq(JSON.stringify(h2._hexes), JSON.stringify(g._hexes), "geladen: dasselbe Brett")
 	eq(h2.checksum(), g.checksum(), "geladen: gleiche Prüfsumme")
 	eq(h2.height(10.0, 20.0), g.height(10.0, 20.0), "geladen: gleiches Gelände")
+
+
+## Beiwerk räumen (Auswahl-System, Kern 6): ["p", x, z] merkt die Stelle im Spielstand; doppelt, im Nebel, außerhalb
+## der Karte oder mit falschen Angaben geht es nicht. Ohne Geräumtes bleiben Prüfsumme und Stand wie vorher.
+## Feld-Bonus (Kern 6): Acker in der Kornaue, Pferch auf der Heide arbeiten schneller; auf der Wiese nicht; Quellen und
+## andere Gebäude nie. Gleiche Lage, gleiche Zahl (nur Daten und Lage).
+func _test_field_bonus() -> void:
+	var g := _new(1)
+	var fb: Dictionary = _cfg.field_bonus
+	check(float(fb.f) > 0.0 and float(fb.f) < 1.0, "Faktor in data/dorf.json")
+	eq(g.field_biome("acker"), "korn", "Acker gehört in die Kornaue")
+	eq(g.field_biome("pferch"), "heide", "Pferch auf die Heide")
+	eq(g.field_biome("huette"), "", "Hütte ohne Feld-Bonus")
+	var spots := {}
+	for pt in g.patches:
+		if not spots.has(str(pt.kind)):
+			spots[str(pt.kind)] = Vector2(pt.x, pt.z)
+	check(spots.has("korn") and spots.has("heide"), "die Karte hat Kornaue und Heide (%s)" % str(spots.keys()))
+	var wiese: Vector2 = g.players[0].start + Vector2(4.0, 0.0)
+	eq(g.biome_at(wiese.x, wiese.y), "wiese", "am Dorf Wiese")
+	var acker: Dictionary = _cfg.buildings.acker
+	var plain := g.work_ticks(0, acker, wiese)
+	if spots.has("korn"):
+		var k: Vector2 = spots.korn
+		eq(g.biome_at(k.x, k.y), "korn", "Mitte der Kornaue")
+		check(g.work_ticks(0, acker, k) < plain, "Acker in der Kornaue schneller (%d < %d)" % [g.work_ticks(0, acker, k), plain])
+		eq(g.work_ticks(0, acker, k), maxi(1, roundi(float(acker.ticks) * float(fb.f))), "genau um den Faktor")
+		eq(g.field_bonus_pct("acker", k), 25, "+25 % in der Anzeige")
+		eq(g.field_bonus_pct("pferch", k), 0, "Pferch in der Kornaue: kein Bonus")
+		eq(g.work_ticks(0, _cfg.nodes.grain, k), g.work_ticks(0, _cfg.nodes.grain, wiese), "Quellen ohne Feld-Bonus")
+		eq(_new(1).work_ticks(0, acker, k), g.work_ticks(0, acker, k), "gleiche Karte, gleiche Zahl")
+	if spots.has("heide"):
+		var h: Vector2 = spots.heide
+		check(g.work_ticks(0, _cfg.buildings.pferch, h) < g.work_ticks(0, _cfg.buildings.pferch, wiese), "Pferch auf der Heide schneller")
+	eq(g.field_bonus_pct("acker", wiese), 0, "auf der Wiese kein Bonus")
+
+
+## Lager und Unterhalt (Kern 6, Balance Schritt 1): Lagerplatz aus Grundwert, Dorfplatz-Stufe und Lagerbauten;
+## Gesammeltes darüber verdirbt; das Dorf isst Getreide; ohne hungert es und arbeitet langsamer. Stand und Prüfsumme
+## ohne Hunger wie bisher.
+func _test_stock_cap() -> void:
+	var g := _new(1)
+	var st: Dictionary = _cfg.stock
+	for r in Res.COUNT:
+		eq(g.stock_cap(0, r), int(st.base), "Grundwert %s" % Res.KEYS[r])
+	var s: Vector2 = g.players[0].start
+	g._add_building("lager", 0, s.x + 10.0, s.y, 0, true)
+	eq(g.stock_cap(0, Res.WOOD), int(st.base) + int(st.store.lager), "Lager: mehr Platz für alles")
+	var ks := g._add_building("kornspeicher", 0, s.x - 10.0, s.y, 0, true)
+	eq(g.stock_cap(0, Res.GRAIN), int(st.base) + int(st.store.lager) + int(st.store.kornspeicher), "Kornspeicher: Getreide")
+	eq(g.stock_cap(0, Res.WOOD), int(st.base) + int(st.store.lager), "Kornspeicher: kein Holz")
+	ks.done = false
+	eq(g.stock_cap(0, Res.GRAIN), int(st.base) + int(st.store.lager), "Baustelle zählt nicht")
+	ks.done = true
+	ks.lvl = 2
+	eq(g.stock_cap(0, Res.GRAIN), int(st.base) + int(st.store.lager) + 2 * int(st.store.kornspeicher), "je Stufe mehr")
+	var hall: Dictionary = g.buildings[0]
+	hall.lvl = 3
+	eq(g.stock_cap(0, Res.ORE), int(st.base) + int(st.store.lager) + 2 * int(st.hall), "Dorfplatz je Stufe")
+	# Abliefern über den Lagerplatz: Der Rest verdirbt.
+	var g2 := _new(1)
+	var cap := g2.stock_cap(0, Res.WOOD)
+	g2.players[0].res[Res.WOOD] = cap - 2
+	var isl: Dictionary = g2.islanders[0]
+	var tree := -1
+	for i in g2.nodes.size():
+		if str(g2.nodes[i].kind) == "tree":
+			tree = i
+			break
+	var h0: Dictionary = g2.buildings[0]
+	isl.task = "gather"
+	isl.tk = "n"
+	isl.t = tree
+	isl.st = "back"
+	isl.res = Res.WOOD
+	isl.n = 4
+	isl.x = float(h0.x)
+	isl.z = float(h0.z)
+	g2._gather(isl)
+	eq(int(g2.players[0].res[Res.WOOD]), cap, "voll bis zum Lagerplatz, nicht darüber")
+	eq(int(isl.n), 0, "abgeliefert")
+	# Unterhalt: Getreide je Bewohner; ohne Getreide Hunger, dann langsamer.
+	var g3 := _new(1)
+	var sum0 := g3.checksum()
+	var every := int(st.upkeep_every)
+	var need := g3.upkeep_need(0)
+	eq(need, ceili(float(g3.pop(0)) / float(st.upkeep_per)), "Bedarf aus der Zahl der Bewohner")
+	check(need > 0, "das Dorf isst")
+	g3.players[0].res[Res.GRAIN] = need + 3
+	var tree_spec: Dictionary = _cfg.nodes.tree
+	var plain := g3.work_ticks(0, tree_spec)
+	g3.tick = every - 1
+	g3.step()
+	eq(int(g3.players[0].res[Res.GRAIN]), 3, "Unterhalt bezahlt")
+	check(not g3.hungry(0), "satt")
+	check(not g3.to_dict().players[0].has("hg"), "ohne Hunger kein Eintrag im Stand")
+	g3.players[0].res[Res.GRAIN] = 0
+	g3.tick = 2 * every - 1
+	g3.step()
+	check(g3.hungry(0), "ohne Getreide: Hunger")
+	check(g3.work_ticks(0, tree_spec) > plain, "hungrig dauert die Arbeit länger")
+	var d := g3.to_dict()
+	check(d.players[0].has("hg"), "Hunger im Stand")
+	var g4 := DGame.new()
+	check(g4.from_dict(_cfg, JSON.parse_string(JSON.stringify(d))), "Stand geladen")
+	check(g4.hungry(0), "Hunger nach dem Laden")
+	eq(g4.checksum(), g3.checksum(), "gleiche Prüfsumme nach dem Laden")
+	g3.tick = int(g3.players[0].hg)
+	check(not g3.hungry(0), "der Hunger vergeht")
+	check(sum0 != 0, "Prüfsumme")
+
+
+func _test_clear_props() -> void:
+	var g := _new(2)
+	var sum0 := g.checksum()
+	check(not g.to_dict().has("cleared"), "ohne Geräumtes kein Eintrag im Stand")
+	var at: Vector2 = g.players[0].start + Vector2(6.0, 2.0)
+	check(g.explored(0, at.x, at.y), "Stelle am Dorf erkundet")
+	eq(g.why_not(0, "raze", ["p", at.x]), "args", "ohne z")
+	eq(g.why_not(0, "raze", ["p", at.x, "z"]), "args", "z keine Zahl")
+	eq(g.why_not(0, "raze", ["p", g.play_r + 5.0, 0.0]), "nothing", "außerhalb der Karte")
+	var far: Vector2 = g.players[1].start
+	if not g.explored(0, far.x, far.y):
+		eq(g.why_not(0, "raze", ["p", far.x, far.y]), "nothing", "im Nebel nicht")
+	var res0: Array = (g.players[0].res as Array).duplicate()
+	check(g.cmd(0, "raze", ["p", at.x, at.y]), "Beiwerk geräumt")
+	eq(g.players[0].res, res0, "Räumen kostet nichts und bringt nichts")
+	check(g.is_cleared(at.x + 0.2, at.y - 0.2), "die Stelle gilt als geräumt")
+	check(not g.is_cleared(at.x + 3.0, at.y), "daneben nicht")
+	eq(g.why_not(0, "raze", ["p", at.x + 0.1, at.y]), "nothing", "dieselbe Stelle nicht zweimal")
+	check(g.checksum() != sum0, "Geräumtes zählt in der Prüfsumme")
+	var d: Dictionary = JSON.parse_string(JSON.stringify(g.to_dict()))
+	var h := DGame.new()
+	check(h.from_dict(_cfg, d), "Stand mit Geräumtem lädt")
+	eq(h.cleared.size(), 1, "Geräumtes überlebt Speichern und Laden")
+	eq(h.checksum(), g.checksum(), "gleiche Prüfsumme nach dem Laden")
+	# Ein Stand ohne Eintrag (älter) lädt ohne Geräumtes.
+	d.erase("cleared")
+	check(h.from_dict(_cfg, d) and h.cleared.is_empty(), "älterer Stand: nichts geräumt")
