@@ -2433,7 +2433,13 @@ func _pad_play() -> void:
 	press(&"accept", 0)
 	check(scr.hud.bm_open, "A auf Bauen öffnet das Bau-Panel")
 	# Runter: Reihe für Reihe durch das Raster, nach der letzten Reihe in den nächsten Reiter.
-	var down_to := ["reihenhaus", "gildenhalle", "acker", "weberei", "brauerei", "schmiede", "palisade", "signalturm", "wahrzeichen", "huette"]
+	# Erwartet: der erste Platz jeder Reihe jeder Art (aus dem Raster berechnet), am Ende wieder die Hütte.
+	var down_to := []
+	for row in DHud.BM_KINDS.size():
+		var items: Array = scr.hud.menu[row]
+		for rr in range(0, items.size(), DHud.BM_COLS):
+			down_to.append(str(items[rr]))
+	down_to = down_to.slice(1) + [down_to[0]]
 	for want in down_to:
 		press(&"down", 0)
 		eq(scr.hud.bm_kind(scr.hud.bm_sel), want, "runter: %s" % want)
@@ -2444,7 +2450,8 @@ func _pad_play() -> void:
 	scr.hud.menu[fi] = []
 	press(&"up", 0)
 	press(&"up", 0)
-	eq(scr.hud.bm_kind(scr.hud.bm_sel), "schmiede", "leere Reihen werden übersprungen")
+	var mil: Array = scr.hud.menu[DHud.BM_KINDS.find("militaer")]
+	eq(scr.hud.bm_kind(scr.hud.bm_sel), str(mil[(mil.size() - 1) / DHud.BM_COLS * DHud.BM_COLS]), "leere Reihen werden übersprungen")
 	scr.hud.menu[fi] = fest
 	for k in 4:
 		press(&"down", 0)
@@ -3334,11 +3341,11 @@ func _steuerung() -> void:
 	hud.mouse = true
 	hud.device_kind = "keyboard"
 	var keys: Array = hud.hint_pairs().map(func(pr): return str(pr[0]))
-	check("@lmb" in keys and "@wheel" in keys and "@rmb" in keys, "Maus-Symbole beim Setzen (%s)" % str(keys))
+	check("m:lmb" in keys and "m:wheel" in keys and "m:rmb" in keys, "Maus-Symbole beim Setzen (%s)" % str(keys))
 	check(not keys.has(tr("Linksklick")), "kein Wort „Linksklick“ mehr")
 	scr._stop_ghost()
 	keys = hud.hint_pairs().map(func(pr): return str(pr[0]))
-	check("@drag" in keys, "ohne Teil: Ziehen zieht den Rahmen (%s)" % str(keys))
+	check("m:drag" in keys, "ohne Teil: Ziehen zieht den Rahmen (%s)" % str(keys))
 	# Ohne Bauteil zoomt das Rad wie bisher.
 	scr._on_wheel(1, hud.size * 0.5)
 	await frames(20)

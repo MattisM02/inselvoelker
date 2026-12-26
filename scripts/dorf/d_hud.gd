@@ -1264,7 +1264,8 @@ func deny_prof(k: int) -> void:
 func tr_panel() -> Rect2:
 	var inner := Vector2(TR_COLS * PAL_SLOT.x + (TR_COLS - 1) * PAL_GAP, TR_ROWS * PAL_SLOT.y + (TR_ROWS - 1) * PAL_GAP)
 	var full := inner + Vector2(PAL_PAD, PAL_PAD) * 2.0
-	return Rect2(Vector2((size.x - full.x) * 0.5, size.y - SLOT.y - 14.0 - 10.0 - full.y), full)
+	# Am selben Ort wie die Schmucktafel: links verankert.
+	return Rect2(Vector2(PANEL_LEFT, size.y - SLOT.y - 14.0 - 10.0 - full.y), full)
 
 
 func tr_rect(i: int) -> Rect2:
@@ -2384,8 +2385,8 @@ func _keys(pairs: Array) -> void:
 		var tw := f.get_string_size(pairs[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x
 		x -= tw
 		_txt(f, Vector2(x, y), pairs[i][1], fsz, UITheme.PARCHMENT)
-		var mouse_key := str(pairs[i][0]).begins_with("@")
-		var kw := (34.0 if str(pairs[i][0]) == "@drag" else 18.0) if mouse_key else maxf(22.0, fb.get_string_size(pairs[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 10.0)
+		var mouse_key := str(pairs[i][0]).begins_with("m:")
+		var kw := (34.0 if str(pairs[i][0]) == "m:drag" else 18.0) if mouse_key else maxf(22.0, fb.get_string_size(pairs[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 10.0)
 		x -= kw + 6
 		if mouse_key:
 			# Maus-Symbol statt „Linksklick“ (Kern 6, Mattis): Die Taste ist im Bild gefüllt.
@@ -2396,7 +2397,7 @@ func _keys(pairs: Array) -> void:
 		x -= 16
 
 
-## Kleine Maus um c: "@lmb" linke, "@rmb" rechte Taste gefüllt, "@wheel" das Rad, "@drag" linke Taste mit Pfeilen.
+## Kleine Maus um c: "m:lmb" linke, "m:rmb" rechte Taste gefüllt, "m:wheel" das Rad, "m:drag" linke Taste mit Pfeilen.
 func _mouse_glyph(c: Vector2, kind: String) -> void:
 	var hw := 7.0
 	var hh := 10.5
@@ -2410,8 +2411,8 @@ func _mouse_glyph(c: Vector2, kind: String) -> void:
 	var top := c.y - hh
 	var split := c.y - 1.5
 	# Gefüllte Taste: die obere Hälfte links oder rechts.
-	if kind in ["@lmb", "@drag", "@rmb"]:
-		var side := -1.0 if kind != "@rmb" else 1.0
+	if kind in ["m:lmb", "m:drag", "m:rmb"]:
+		var side := -1.0 if kind != "m:rmb" else 1.0
 		var fill := PackedVector2Array([Vector2(c.x, split), Vector2(c.x, top)])
 		for k in 5:
 			var ang := -PI * 0.5 + side * (PI * 0.5) * k / 4.0
@@ -2423,9 +2424,9 @@ func _mouse_glyph(c: Vector2, kind: String) -> void:
 	_cv.draw_polyline(outline, UITheme.TUSCHE, 1.4, true)
 	_cv.draw_line(Vector2(c.x - hw, split), Vector2(c.x + hw, split), UITheme.TUSCHE, 1.2)
 	_cv.draw_line(Vector2(c.x, top), Vector2(c.x, split), UITheme.TUSCHE, 1.2)
-	if kind == "@wheel":
+	if kind == "m:wheel":
 		_cv.draw_rect(Rect2(c.x - 1.8, top + 2.5, 3.6, 6.0), UITheme.TUSCHE)
-	if kind == "@drag":
+	if kind == "m:drag":
 		for dx in [-1.0, 1.0]:
 			var tip := Vector2(c.x + dx * 13, c.y)
 			_line([tip + Vector2(-dx * 3, -3), tip, tip + Vector2(-dx * 3, 3)], UITheme.PARCHMENT, 1.8)
@@ -2437,27 +2438,27 @@ func _hints() -> void:
 		_keys(pairs)
 
 
-## Tastenhinweise unten rechts: Paare [Taste, Wort]; Taste "@lmb" usw. zeichnet ein Maus-Symbol (_mouse_glyph).
+## Tastenhinweise unten rechts: Paare [Taste, Wort]; Taste "m:lmb" usw. zeichnet ein Maus-Symbol (_mouse_glyph).
 func hint_pairs() -> Array:
 	var ok := _key(&"accept")
 	var back := _key(&"back")
 	# Mit der Maus: die Maustasten statt der Tasten (Klick wählt, Ziehen zieht den Rahmen, Rechtsklick schickt).
 	if mouse and device_kind == "keyboard":
-		var lk := "@lmb"
-		var rk := "@rmb"
+		var lk := "m:lmb"
+		var rk := "m:rmb"
 		if ghost == "abriss":
 			return [[lk, tr("Abreißen")], [rk, tr("Zurück")]]
 		elif ghost == "banner":
 			return [[lk, tr("Setzen")], [rk, tr("Zurück")]]
 		elif ghost != "":
 			# Mausrad dreht das Teil.
-			return [[lk, tr("Setzen")], ["@wheel", tr("Drehen")], [rk, tr("Zurück")]]
+			return [[lk, tr("Setzen")], ["m:wheel", tr("Drehen")], [rk, tr("Zurück")]]
 		elif bar_sel >= 0 or pal_open or tr_open or bm_open or sel >= 0 or not pick.is_empty():
 			return [[lk, tr("Wählen")], [back, tr("Zurück")]]
 		elif not units.is_empty():
 			return [[rk, tr("Schicken")], [back, tr("Zurück")]]
 		else:
-			return [[lk, tr("Wählen")], ["@drag", tr("Rahmen")], [_key(&"y"), tr("Bauen")]]
+			return [[lk, tr("Wählen")], ["m:drag", tr("Rahmen")], [_key(&"y"), tr("Bauen")]]
 	if ghost == "abriss":
 		return [[ok, tr("Abreißen")], [back, tr("Zurück")]]
 	elif ghost != "":
