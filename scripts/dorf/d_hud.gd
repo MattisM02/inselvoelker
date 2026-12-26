@@ -885,7 +885,15 @@ func pal_cost(i: int) -> Array:
 
 
 func pal_locked(i: int) -> bool:
-	return not Res.covers(game.players[me].res, pal_cost(i))
+	return pal_stage(i) > 0 or not Res.covers(game.players[me].res, pal_cost(i))
+
+
+## Rathaus-Stufe, die ein Platz der Schmucktafel noch braucht (Bodenplatten); 0 = frei.
+func pal_stage(i: int) -> int:
+	if i < 0 or i >= palette.size() or str(palette[i]) in ["", "abriss"]:
+		return 0
+	var need := int(game.decor_spec(str(palette[i])).get("stufe", 1))
+	return need if game.hall_level(me) < need else 0
 
 
 ## Schritt in der Schmucktafel mit den Richtungstasten; leere Plätze werden übersprungen.
@@ -1407,6 +1415,12 @@ func _palette() -> void:
 			draw_texture_rect(_thumbs[thumb_key(kind, true)], art, false, Color(1, 1, 1, 0.5) if locked else Color.WHITE)
 		else:
 			_glyph(kind if kind == "abriss" else "schmuck", art.get_center() + Vector2(0, 2), UITheme.ASH_TEXT if locked else UITheme.GOLD_LIGHT)
+		# Noch nicht freigeschaltet: die nötige Rathaus-Stufe als römische Ziffer oben rechts (wie am Rathaus-Wappen).
+		var need := pal_stage(i)
+		if need > 0:
+			var rn: String = ["", "I", "II", "III", "IV", "V"][clampi(need, 0, 5)]
+			var rw := fb.get_string_size(rn, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			_txt(fb, Vector2(rect.end.x - rw - 5.0, rect.position.y + 14.0), rn, 12, UITheme.ASH_TEXT)
 		# Preis klein unter dem Bild.
 		var shown := 0
 		for r in cost.size():

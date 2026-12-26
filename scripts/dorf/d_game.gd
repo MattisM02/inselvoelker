@@ -7,6 +7,7 @@ extends RefCounted
 signal event(kind: String, data: Dictionary)
 
 const Res = preload("res://scripts/core/res.gd")
+const Dekor = preload("res://scripts/aufbau/inhalt/dekor/dekor.gd")
 
 const TICKS_PER_SECOND := 10
 const CONFIG_PATH := "res://data/dorf.json"
@@ -568,8 +569,9 @@ func _room_for(type: String, x: float, z: float, rot: int, b: Dictionary) -> boo
 	return Vector2(x, z).distance_to(Vector2(b.x, b.z)) >= float(cfg.buildings[type].radius) + float(btype(b).radius) + GAP
 
 
-## Rastet eine Mauer an das Ende einer stehenden Mauer oder in die Mitte eines Turms ein; sonst bleibt die Stelle.
-func snap_wall(type: String, x: float, z: float, rot: int) -> Vector2:
+## Rastet eine Mauer an das Ende einer stehenden Mauer oder in die Mitte eines Turms ein; sonst an die Kante einer
+## eigenen Bodenplatte von p (p < 0: keine); sonst bleibt die Stelle.
+func snap_wall(type: String, x: float, z: float, rot: int, p := -1) -> Vector2:
 	if not is_wall(type):
 		return Vector2(x, z)
 	var mine := wall_ends(type, x, z, rot)
@@ -589,7 +591,41 @@ func snap_wall(type: String, x: float, z: float, rot: int) -> Vector2:
 				if dist < minf(best_d, reach) or (dist < reach and best_d >= 1.7 and dist < best_d):
 					best_d = dist
 					best = (e as Vector2) - (m as Vector2)
-	return Vector2(x, z) + best
+	if best != Vector2.ZERO or p < 0:
+		return Vector2(x, z) + best
+	return _snap_plate(p, x, z, rot)
+
+
+## Mauer an Bodenplatte (magnetisch, Mattis 26.12.2026): Steht die Mauer parallel zu einer Kante einer eigenen Platte
+## und liegt ihre Mitte höchstens so weit (m) von der Kanten-Mitte, rastet sie mit der Mittellinie auf die Kante
+## (Dekor.kanten). Platten liegen im Wege-Raster (PATH_CELL 4 = Dekor.RASTER), Mauern sind 4 lang: Eine gezogene
+## Linie läuft danach Kante für Kante weiter.
+const PLATE_SNAP := 1.6
+
+
+func _snap_plate(p: int, x: float, z: float, rot: int) -> Vector2:
+	var at := Vector2(x, z)
+	var best := at
+	var best_d := PLATE_SNAP
+	if paths.is_empty():
+		return best
+	var c0 := path_cell(x, z)
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var c := c0 + Vector2i(dx, dz)
+			var w: Dictionary = paths.get(c, {})
+			if w.is_empty() or int(w.p) != p or not bool(decor_spec(str(w.art)).get("plate", false)):
+				continue
+			for k in Dekor.kanten(str(w.art)):
+				var edge_rot := posmod(roundi(float(k.dreh) / (PI * 0.25)), 8)
+				if posmod(edge_rot - rot, 4) != 0:
+					continue
+				var mid: Vector2 = path_mid(c) + (k.mitte as Vector2)
+				var d := mid.distance_to(at)
+				if d < best_d:
+					best_d = d
+					best = mid
+	return best
 
 
 ## Mauer ziehen (Mattis 25.12.2026): Höchstens so viele Abschnitte setzt ein Zug auf einmal.
@@ -598,13 +634,13 @@ const WALL_LINE_MAX := 16
 
 ## Eine Mauerlinie von a (Anfang) Richtung b: Abschnitte in der nächsten der acht Richtungen, bündig hintereinander;
 ## der erste rastet an stehende Mauern und Türme an. [{"x", "z", "rot"}, …], mindestens einer.
-func wall_line(type: String, a: Vector2, b: Vector2) -> Array:
+func wall_line(type: String, a: Vector2, b: Vector2, p := -1) -> Array:
 	var span := float((cfg.buildings.get(type, {}) as Dictionary).get("len", 4.0))
 	var d := b - a
 	var rot := posmod(roundi(-atan2(d.y, d.x) / (PI * 0.25)), 8)
 	var dir: Vector2 = DIRS[rot]
 	var n := clampi(roundi(maxf(0.0, d.dot(dir)) / span), 1, WALL_LINE_MAX)
-	var first := snap_wall(type, a.x + dir.x * span * 0.5, a.y + dir.y * span * 0.5, rot)
+	var first := snap_wall(type, a.x + dir.x * span * 0.5, a.y + dir.y * span * 0.5, rot, p)
 	var out: Array = []
 	for k in n:
 		var c := first + dir * span * k
@@ -1346,6 +1382,9 @@ func why_not_path(p: int, art: String, cx: int, cz: int, check_cost := true) -> 
 		return "args"
 	var c := Vector2i(cx, cz)
 	var mid := path_mid(c)
+	# Bodenplatten tragen „stufe“ wie die Gebäude: erst mit dem Rathaus so weit.
+	if hall_level(p) < int(spec.get("stufe", 1)):
+		return "stufe"
 	if mid.length() > play_r - PATH_CELL:
 		return "edge"
 	if in_pond(mid.x, mid.y, PATH_CELL * 0.5):
@@ -1603,9 +1642,14 @@ func cmd(p: int, name: String, args: Array) -> bool:
 			_pay(p, cost_of(str(args[0])))
 			var b := _add_building(str(args[0]), p, float(args[1]), float(args[2]), posmod(int(args[3]), 8), false)
 			b.work = maxi(1, roundi(int(b.work) * stone_boost(p, b)))
-			# Wege unter dem neuen Haus weichen; unter einem Tor bleiben sie, der Weg läuft hindurch.
+			# Wege unter dem neuen Haus weichen; unter einem Tor bleiben sie, der Weg läuft hindurch. Eine Mauer ist schmal:
+			# Sie verdrängt nur Kacheln, durch deren Mitte sie läuft, nicht die Platten, an deren Kante sie steht.
+			var ends: Array = wall_ends(str(b.type), float(b.x), float(b.z), int(b.rot)) if is_wall(str(b.type)) else []
 			for c in paths.keys():
-				if not is_gate(b) and path_mid(c).distance_to(Vector2(b.x, b.z)) < float(btype(b).radius) + 0.4:
+				var hit := path_mid(c).distance_to(Vector2(b.x, b.z)) < float(btype(b).radius) + 0.4
+				if not ends.is_empty():
+					hit = _seg_point(ends[0], ends[1], path_mid(c)) < wall_thick(str(b.type)) * 0.5 + 0.4
+				if not is_gate(b) and hit:
 					paths.erase(c)
 					decor_rev += 1
 			event.emit("placed", {"b": int(b.id), "p": p})
