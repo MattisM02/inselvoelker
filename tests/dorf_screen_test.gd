@@ -350,14 +350,8 @@ func _run() -> void:
 	await _ghost_over_fog()
 	await _stones_under_paths()
 	await _trail_doors()
-
-
 	await _double_tap_stays()
-
-
 	await _wall_icons()
-
-
 	await _tap_feel()
 	await _hall_menu()
 	await _way_night()
@@ -2684,3 +2678,5 @@ func _hall_menu() -> void:
 	await frames(2)
 	check(not hud.bm_locked(idx), "Stufe 2: Schmiede frei")
 	hall.lvl = 1
+
+

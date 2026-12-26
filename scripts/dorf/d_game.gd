@@ -177,7 +177,7 @@ func setup(config: Dictionary, people_ids: Array, world_seed: int, wild_level :=
 		if n > 1:
 			at = Vector2.from_angle(TAU * i / n + 0.6) * float(m.start_ring)
 		players.append({"people": str(people_ids[i]), "res": Res.from_dict(cfg.start.res), "start": at,
-			"arms": int(cfg.start.get("arms", 0)), "rally": false, "rx": 0.0, "rz": 0.0, "auto": false, "offer": []})
+			"arms": int(cfg.start.get("arms", 0)), "rally": false, "rx": 0.0, "rz": 0.0, "auto": false, "offer": [], "yb": 0, "yr": 0})
 	var rng := RandomNumberGenerator.new()
 	rng.seed = world_seed
 	_place_patches(rng)
@@ -1069,6 +1069,15 @@ func guard_spot(p: int, k: int) -> Vector2:
 
 
 ## Computer-Dorf: Wer frei ist, steht nicht am Dorfplatz herum, sondern schlendert durchs Dorf (_leisure).
+## Ertragsvorteil eines Computer-Dorfs in Prozent (nur die Stufe Brutal, offen angesagt): Was seine Leute heimbringen,
+## zählt so viel mehr; Bruchteile sammeln sich (yr, Tausendstel) und kommen ganz dazu. Steht in der Mitschrift.
+func set_bonus(p: int, percent: int) -> void:
+	if p >= 0 and p < players.size():
+		players[p].yb = clampi(percent, 0, 100)
+		if journal != null:
+			journal.append(["y", p, int(players[p].yb)])
+
+
 ## Bei Menschen warten die Freien sichtbar am Dorfplatz, dort sucht man sie.
 func set_auto(p: int, on: bool) -> void:
 	if p >= 0 and p < players.size():
@@ -1469,6 +1478,12 @@ func why_not(p: int, name: String, args: Array) -> String:
 				return "args"
 			if Vector2(float(args[1]), float(args[2])).length() > play_r - 2.0:
 				return "edge"
+		"home":
+			# Banner einholen: Die Wächter kehren heim und schützen wieder das Dorf.
+			if not args.is_empty():
+				return "args"
+			if not bool(players[p].rally):
+				return "nothing"
 		"rally":
 			if args.size() != 2 or not (args[0] is float or args[0] is int) or not (args[1] is float or args[1] is int):
 				return "args"
@@ -1689,6 +1704,11 @@ func cmd(p: int, name: String, args: Array) -> bool:
 				isl.hx = spot.x
 				isl.hz = spot.y
 			event.emit("ordered", {"p": p, "n": units.size()})
+		"home":
+			for isl in guards(p):
+				isl.post = false
+			players[p].rally = false
+			event.emit("rally_home", {"p": p})
 		"rally":
 			for isl in guards(p):
 				isl.post = false
@@ -2297,7 +2317,7 @@ func _gather(isl: Dictionary) -> void:
 			if _move(isl, Vector2(store.x, store.z), int(store.id)) <= float(btype(store).radius) + REACH:
 				var p := int(isl.p)
 				if int(isl.n) > 0:
-					players[p].res[int(isl.res)] = int(players[p].res[int(isl.res)]) + int(isl.n)
+					players[p].res[int(isl.res)] = int(players[p].res[int(isl.res)]) + int(isl.n) + _bonus_yield(p, int(isl.n))
 					event.emit("stored", {"p": p, "res": int(isl.res), "n": int(isl.n), "x": float(isl.x), "z": float(isl.z)})
 				isl.n = 0
 				isl.res = -1
@@ -2956,6 +2976,16 @@ func _plunder() -> void:
 				_lose_guard(p, squad)
 
 
+## Zusatz aus dem Ertragsvorteil (set_bonus) für n heimgebrachte Stück: ganze Stück jetzt, der Rest wartet.
+func _bonus_yield(p: int, n: int) -> int:
+	var yb := int(players[p].get("yb", 0))
+	if yb <= 0:
+		return 0
+	var acc := int(players[p].get("yr", 0)) + n * yb * 10
+	players[p].yr = acc % 1000
+	return acc / 1000
+
+
 ## Marktmeister: Ein Bau, der in seiner Nähe fertig wird, gibt einen Teil der Kosten zurück.
 func _builder_bonus(b: Dictionary) -> void:
 	var p := int(b.p)
@@ -3435,6 +3465,8 @@ func checksum() -> int:
 	for pl in players:
 		a.append_array(pl.res)
 		a.append_array([int(pl.arms), int(pl.rally), int(pl.auto)])
+		if int(pl.get("yb", 0)) > 0:
+			a.append_array([int(pl.yb), int(pl.yr)])
 		a.append_array(pl.offer)
 	for nd in nodes:
 		a.append(int(nd.left))
@@ -3460,7 +3492,7 @@ func to_dict() -> Dictionary:
 	for pl in players:
 		ps.append({"people": pl.people, "res": (pl.res as Array).duplicate(), "sx": pl.start.x, "sz": pl.start.y,
 			"arms": int(pl.arms), "rally": bool(pl.rally), "rx": float(pl.rx), "rz": float(pl.rz), "auto": bool(pl.auto),
-			"offer": (pl.offer as Array).duplicate()})
+			"offer": (pl.offer as Array).duplicate(), "yb": int(pl.get("yb", 0)), "yr": int(pl.get("yr", 0))})
 	var ways: Array = []
 	for c in paths:
 		ways.append([c.x, c.y, str(paths[c].art), int(paths[c].p)])
@@ -3532,7 +3564,8 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 			res.append(int(pl.res[r]))
 		players.append({"people": str(pl.people), "res": res, "start": Vector2(float(pl.sx), float(pl.sz)),
 			"arms": maxi(0, int(pl.get("arms", 0))), "rally": bool(pl.get("rally", false)), "rx": float(pl.get("rx", 0.0)), "rz": float(pl.get("rz", 0.0)),
-			"auto": bool(pl.get("auto", false)), "offer": []})
+			"auto": bool(pl.get("auto", false)), "offer": [], "yb": clampi(int(pl.get("yb", 0)), 0, 100),
+			"yr": clampi(int(pl.get("yr", 0)), 0, 999)})
 		var o = pl.get("offer", [])
 		if o is Array and (o as Array).size() == 3:
 			var give := int(o[0])

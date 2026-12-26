@@ -7,6 +7,7 @@ const DGame = preload("res://scripts/dorf/d_game.gd")
 const DBot = preload("res://scripts/dorf/d_bot.gd")
 const Res = preload("res://scripts/core/res.gd")
 const ErrorGuard = preload("res://tests/error_guard.gd")
+const Sim = preload("res://tests/dorf_sim.gd")
 
 const LEVELS: Array = ["easy", "medium", "hard"]
 const PEOPLES: Array = ["bergvolk", "handelsliga", "waldlaeufer", "seefahrerbund"]
@@ -19,7 +20,8 @@ var _cfg := {}
 func _initialize() -> void:
 	ErrorGuard.install()
 	_cfg = DGame.load_config()
-	for t in ["_test_values", "_test_levels", "_test_same_moves", "_test_save", "_test_wish", "_test_four", "_test_feierabend"]:
+	for t in ["_test_values", "_test_levels", "_test_same_moves", "_test_save", "_test_wish", "_test_four", "_test_feierabend",
+			"_test_easy_passive", "_test_raids", "_test_ladder", "_test_bonus", "_test_weights", "_test_sim"]:
 		var before := _fails
 		call(t)
 		print("%s %s" % ["ok  " if _fails == before else "FEHL", t])
@@ -78,10 +80,25 @@ func _test_values() -> void:
 		if check(bot.has(key), "Wert bot.%s" % key):
 			for lv in LEVELS:
 				check((bot[key] as Dictionary).has(lv), "bot.%s.%s" % [key, lv])
+	var four: Array = LEVELS + ["brutal"]
+	for key in bot:
+		for lv in four:
+			check((bot[key] as Dictionary).has(lv), "bot.%s.%s" % [key, lv])
 	for key in ["max_pop", "actions", "reach", "guards", "stock_cap", "stock_max", "ausbau"]:
-		check(float(bot[key].easy) <= float(bot[key].medium) and float(bot[key].medium) <= float(bot[key].hard), "%s steigt mit der Stufe" % key)
+		for k in 3:
+			check(float(bot[key][four[k]]) <= float(bot[key][four[k + 1]]), "%s steigt mit der Stufe (%s → %s)" % [key, four[k], four[k + 1]])
 	for key in ["think_seconds", "grow_seconds"]:
-		check(float(bot[key].easy) > float(bot[key].medium) and float(bot[key].medium) > float(bot[key].hard), "%s sinkt mit der Stufe" % key)
+		for k in 3:
+			check(float(bot[key][four[k]]) > float(bot[key][four[k + 1]]), "%s sinkt mit der Stufe (%s → %s)" % [key, four[k], four[k + 1]])
+	eq(float(bot.raid_gap.easy), 0.0, "Leicht greift nie an")
+	for k in range(1, 3):
+		check(float(bot.raid_gap[four[k]]) > float(bot.raid_gap[four[k + 1]]), "Angriffe häufiger mit der Stufe (%s)" % four[k + 1])
+		check(float(bot.raid_margin[four[k]]) >= float(bot.raid_margin[four[k + 1]]), "mutiger mit der Stufe (%s)" % four[k + 1])
+	for lv in LEVELS:
+		eq(int(bot.yield_bonus[lv]), 0, "%s: kein Ertragsvorteil" % lv)
+	check(int(bot.yield_bonus.brutal) > 0 and int(bot.yield_bonus.brutal) <= 25, "Brutal: kleiner Ertragsvorteil")
+	eq(DBot.LEVELS.size(), 4, "vier Stufen zur Wahl")
+	check(DBot.is_level("brutal") and not DBot.is_level("unsinn"), "Stufen erkannt")
 	eq(int(bot.guards.easy), 0, "Leicht stellt keine Wächter")
 	for lv in LEVELS:
 		check(float(bot.stock_max[lv]) > float(bot.stock_cap[lv]), "%s: Obergrenze über der Sparschwelle" % lv)
@@ -258,3 +275,151 @@ func _test_feierabend() -> void:
 		h.step()
 	for isl in h.islanders:
 		check((home[int(isl.id)] as Vector2).distance_to(Vector2(isl.x, isl.z)) < 0.1, "Mensch: Freie bleiben am Dorfplatz")
+
+## Eine Partie mit Kampf „alle“, Räubern und Ziel „dorf“: Stufen je Platz. Gibt [Spiel, Computer].
+func _war(levels: Array, seed_value: int, goal_n := 20) -> Array:
+	var g := DGame.new()
+	g.setup(_cfg, PEOPLES.slice(0, levels.size()), seed_value, "mittel", "dorf", goal_n, "alle")
+	var bots: Array = []
+	for p in levels.size():
+		bots.append(DBot.new(g, p, str(levels[p])))
+	return [g, bots]
+
+
+## Leicht greift nie an (kein Banner, kein Räuberlager) und baut langsamer als Mittel.
+func _test_easy_passive() -> void:
+	for seed_value in [7, 19]:
+		var made := _war(["easy", "medium"], seed_value, 40)
+		var g: DGame = made[0]
+		var flag := [false]
+		_run(g, made[1], 10.0)
+		var mid := [g.pop(0), g.pop(1)]
+		for k in int(15.0 * 60.0 * DGame.TICKS_PER_SECOND):
+			g.step()
+			for b in made[1]:
+				b.tick()
+			flag[0] = flag[0] or bool(g.players[0].rally)
+		eq(int(made[1][0].raids), 0, "Welt %d: Leicht greift nie an" % seed_value)
+		check(not flag[0], "Welt %d: Leicht stellt nie ein Banner" % seed_value)
+		check(mid[0] < mid[1], "Welt %d: Leicht baut langsamer (%s)" % [seed_value, str(mid)])
+		eq(int(made[1][0].refused), 0, "Welt %d: kein abgelehnter Befehl" % seed_value)
+
+
+## Ab Mittel greift er an: Schwer plündert oder räumt ein Lager, holt danach die Wächter heim, ohne abgelehnten Befehl.
+func _test_raids() -> void:
+	for seed_value in [7, 19]:
+		var made := _war(["hard", "easy"], seed_value, 40)
+		var g: DGame = made[0]
+		var loot := [0]
+		g.event.connect(func(kind: String, data: Dictionary):
+			if kind == "plundered" and int(data.p) == 0:
+				loot[0] += int(data.n))
+		var home_again := false
+		var was_out := false
+		for k in int(30.0 * 60.0 * DGame.TICKS_PER_SECOND):
+			g.step()
+			for b in made[1]:
+				b.tick()
+			if bool(g.players[0].rally):
+				was_out = true
+			elif was_out:
+				home_again = true
+		print("  Welt %d: Schwer %d Angriffe, %d geplündert" % [seed_value, int(made[1][0].raids), loot[0]])
+		check(int(made[1][0].raids) >= 2, "Welt %d: Schwer greift an (%d mal)" % [seed_value, int(made[1][0].raids)])
+		check(loot[0] > 0, "Welt %d: Schwer plündert bei Leicht (%d)" % [seed_value, loot[0]])
+		check(home_again, "Welt %d: und holt die Wächter wieder heim" % seed_value)
+		eq(int(made[1][0].refused), 0, "Welt %d: kein abgelehnter Befehl" % seed_value)
+
+
+## Rangliste: In der Partie gegeneinander gewinnt die höhere Stufe (Ziel 20 Bewohner, Kampf „alle“), Plätze getauscht.
+func _test_ladder() -> void:
+	var four: Array = LEVELS + ["brutal"]
+	for k in 3:
+		var wins := 0
+		var games := 0
+		for seed_value in [3, 14, 25]:
+			for swap in [false, true]:
+				var lv: Array = [four[k], four[k + 1]] if swap else [four[k + 1], four[k]]
+				var made := _war(lv, seed_value)
+				var g: DGame = made[0]
+				for t in int(40.0 * 60.0 * DGame.TICKS_PER_SECOND):
+					g.step()
+					for b in made[1]:
+						b.tick()
+					if g.winner >= 0:
+						break
+				games += 1
+				if g.winner >= 0 and str(lv[g.winner]) == str(four[k + 1]):
+					wins += 1
+		print("  Rangliste %s gegen %s: %d von %d" % [four[k + 1], four[k], wins, games])
+		check(wins >= games - 1, "%s schlägt %s zuverlässig (%d von %d)" % [four[k + 1], four[k], wins, games])
+
+
+## Brutal bringt etwas mehr heim; der Vorteil steht im Stand und in der Prüfsumme.
+func _test_bonus() -> void:
+	var made := _new(["brutal", "hard"], 5)
+	var g: DGame = made[0]
+	eq(int(g.players[0].yb), int(_cfg.bot.yield_bonus.brutal), "Brutal: Vorteil gesetzt")
+	eq(int(g.players[1].yb), 0, "Schwer: kein Vorteil")
+	var before := g.checksum()
+	g.set_bonus(1, 10)
+	check(g.checksum() != before, "Vorteil zählt in der Prüfsumme")
+	g.set_bonus(1, 0)
+	eq(g.checksum(), before, "ohne Vorteil wie vorher")
+	_run(g, made[1], 3.0)
+	var g2 := DGame.new()
+	check(g2.from_dict(_cfg, JSON.parse_string(JSON.stringify(g.to_dict()))), "Stand lädt")
+	eq(int(g2.players[0].yb), int(g.players[0].yb), "Vorteil kommt mit")
+	eq(int(g2.players[0].yr), int(g.players[0].yr), "angesammelter Rest kommt mit")
+	eq(g2.checksum(), g.checksum(), "gleiche Prüfsumme nach dem Laden")
+	var g3 := DGame.new()
+	g3.setup(_cfg, PEOPLES.slice(0, 1), 9)
+	g3.set_bonus(0, 20)
+	var got := 0
+	for n in [1, 1, 1, 1, 1, 2, 3]:
+		got += g3._bonus_yield(0, n)
+	eq(got, 2, "20 Prozent von 10 Stück: zwei mehr")
+
+
+## Gewichte der Stufe Brutal: Standard = wie ohne Gewichte; Grenzen halten; fehlende Datei = Standard; sie wirken.
+func _test_weights() -> void:
+	var d := DBot.default_weights()
+	for k in DBot.WEIGHT_SPEC:
+		eq(float(d[k]), float(DBot.WEIGHT_SPEC[k][0]), "Standard %s" % k)
+		check(float(DBot.WEIGHT_SPEC[k][1]) <= float(DBot.WEIGHT_SPEC[k][0]) and float(DBot.WEIGHT_SPEC[k][0]) <= float(DBot.WEIGHT_SPEC[k][2]), "Spanne %s" % k)
+	var c := DBot.clamp_weights({"guards": 99.0, "reach": "x", "fremd": 3.0})
+	eq(float(c.guards), float(DBot.WEIGHT_SPEC.guards[2]), "zu groß wird begrenzt")
+	eq(float(c.reach), 1.0, "Unlesbares = Standard")
+	check(not c.has("fremd"), "fremde Schlüssel fallen weg")
+	eq(DBot.load_weights("res://data/gibt_es_nicht.json"), {}, "fehlende Datei: Standard")
+	check(not DBot.WEIGHT_SPEC.has("yield_bonus"), "Ertragsvorteil nicht trainierbar")
+	# Ohne Gewichte und mit lauter Standard-Gewichten: dieselben Züge.
+	var a := _new(["brutal", "hard"], 5)
+	var g2 := DGame.new()
+	g2.setup(_cfg, PEOPLES.slice(0, 2), 5)
+	var b := [g2, [DBot.new(g2, 0, "brutal", DBot.default_weights()), DBot.new(g2, 1, "hard")]]
+	_run(a[0], a[1], 4.0)
+	_run(b[0], b[1], 4.0)
+	check(JSON.stringify(a[0].to_dict()) == JSON.stringify(b[0].to_dict()), "Standard-Gewichte spielen wie ohne")
+	# Gewichte wirken, aber nur bei Brutal.
+	var g3 := DGame.new()
+	g3.setup(_cfg, PEOPLES.slice(0, 2), 5)
+	var w := DBot.default_weights()
+	w.guards = 0.5
+	var br := DBot.new(g3, 0, "brutal", w)
+	var hd := DBot.new(g3, 1, "hard", w)
+	eq(int(br._opt("guards", 0.0)), int(_cfg.bot.guards.brutal) / 2, "Brutal: Gewicht halbiert die Wächter")
+	eq(int(hd._opt("guards", 0.0)), int(_cfg.bot.guards.hard), "Schwer: Gewichte gelten nicht")
+
+
+## dorf_sim: Partien laufen ohne Fenster durch, ohne Fehler, gleich bei gleichen Angaben; Brutal schlägt Leicht.
+func _test_sim() -> void:
+	var r1 := Sim.run_games(_cfg, 2, 3, ["brutal", "easy"], [{}, {}], 20, 30.0)
+	var r2 := Sim.run_games(_cfg, 2, 3, ["brutal", "easy"], [{}, {}], 20, 30.0)
+	eq(r1.errors, [], "keine Fehler")
+	eq(int(r1.finished), 2, "beide Partien entschieden")
+	eq(int(r1.wins[0]), 2, "Brutal gewinnt beide (Plätze getauscht)")
+	eq(JSON.stringify(r1), JSON.stringify(r2), "gleiche Angaben, gleiche Ergebnisse")
+	var one := Sim.play(_cfg, ["hard", "medium"], [{}, {}], 4, 20, 30.0)
+	eq(int(one.refused), 0, "kein abgelehnter Befehl")
+	check(int(one.winner) >= 0 and float(one.minutes) > 1.0, "Sieger mit Dauer (%s)" % str(one))

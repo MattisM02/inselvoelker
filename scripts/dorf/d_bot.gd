@@ -1,8 +1,9 @@
 extends RefCounted
-## Aufbau NEU („Dorf“): Computer, der sein EIGENES Dorf aufbaut – sammeln, bauen, wachsen. Noch ohne Kampf und
-## ohne Blick auf die Nachbarn. Er spielt über dieselben Befehle wie ein Mensch (d_game.gd cmd) und prüft jeden
-## Wunsch vorher mit why_not; er kennt keinen Zufall (gleiche Partie, gleiche Züge).
-## Die drei Stufen unterscheiden sich nur in Werten aus dorf.json (bot.<Wert>.<Stufe>), geprüft in tests/dorf_bot_test.gd:
+## Aufbau NEU („Dorf“): Computer, der sein EIGENES Dorf aufbaut – sammeln, bauen, wachsen – und ab Mittel auch
+## angreift. Er spielt über dieselben Befehle wie ein Mensch (d_game.gd cmd) und prüft jeden Wunsch vorher mit why_not;
+## er kennt keinen Zufall (gleiche Partie, gleiche Züge).
+## Vier Stufen (LEVELS: Leicht, Mittel, Schwer, Brutal) unterscheiden sich nur in Werten aus dorf.json
+## (bot.<Wert>.<Stufe>), geprüft in tests/dorf_bot_test.gd:
 ##   think_seconds  wie oft er nachdenkt
 ##   grow_seconds   Abstand zwischen zwei neuen Bewohnern (sein Tempo: Leicht wächst gemächlich)
 ##   max_pop        so groß wird sein Dorf höchstens
@@ -21,6 +22,43 @@ extends RefCounted
 ##                  an jeder Hütte, Marktstände und Vorräte am Platz (so viele Teile; 0 = nie)
 ##   offer_gap      Abstand zwischen zwei eigenen Angeboten an die Nachbarn (0 = bietet nie an). Angebote der
 ##                  Nachbarn nimmt jede Stufe an, wenn ihr das Gebotene fehlt und das Verlangte reichlich da ist.
+##   raid_gap       Sekunden zwischen zwei Angriffen (0 = greift nie an: Leicht). Ein Angriff ist entweder Plündern
+##                  bei einem Nachbarn (nur mit Kampf „alle“: Banner an dessen Dorfplatz) oder ein Räuberlager räumen.
+##   raid_men       so viele Wächter braucht er mindestens für einen Angriff
+##   raid_margin    so viel stärker als die Abwehr des Ziels muss er sein (1,5 = vorsichtig, 1,0 = wagt es knapp)
+##   raid_seconds   so lange steht sein Banner beim Nachbarn, dann holt er die Wächter heim
+##   yield_bonus    Ertragsvorteil in Prozent (nur Brutal; in der Wahl der Stufe genannt)
+
+## Trainierbare Gewichte der stärksten Stufe (Brutal): Name → [Standard, kleinster, größter Wert]. Jedes Gewicht ist
+## ein Faktor auf den gleichnamigen Stufenwert aus dorf.json (bot.<Wert>.brutal); need_* gewichten den Grundbedarf je
+## Rohstoff (BASE_NEED). Alle 1,0 = spielt genau wie ohne Gewichte. Trainiert mit tests/dorf_evolve.gd, gespielt mit
+## tests/dorf_sim.gd; die besten stehen in WEIGHTS_PATH (fehlt die Datei: Standard). Der Ertragsvorteil
+## (yield_bonus) ist bewusst nicht trainierbar: Er bleibt so, wie die Wahl der Stufe ihn ansagt.
+const WEIGHT_SPEC := {
+	"need_wood": [1.0, 0.2, 3.0], "need_clay": [1.0, 0.2, 3.0], "need_wool": [1.0, 0.2, 3.0],
+	"need_grain": [1.0, 0.2, 3.0], "need_ore": [1.0, 0.2, 3.0],
+	"grow_seconds": [1.0, 0.6, 1.5],
+	"max_pop": [1.0, 0.8, 1.3],
+	"farm_pop": [1.0, 0.5, 2.0],
+	"craft_pop": [1.0, 0.5, 2.0],
+	"guards": [1.0, 0.5, 2.0],
+	"stock_cap": [1.0, 0.5, 2.0],
+	"stock_max": [1.0, 0.6, 2.0],
+	"reach": [1.0, 0.7, 1.3],
+	"ausbau": [1.0, 0.0, 1.5],
+	"raid_gap": [1.0, 0.4, 3.0],
+	"raid_men": [1.0, 0.5, 2.0],
+	"raid_margin": [1.0, 0.6, 2.0],
+	"raid_seconds": [1.0, 0.5, 2.0],
+}
+const NEED_KEYS: Array = ["need_wood", "need_clay", "need_wool", "need_grain", "need_ore"]
+const WEIGHTS_PATH := "res://data/dorf_bot_weights.json"
+static var _file_weights = null
+
+## Längster Marsch zum Banner beim Nachbarn (Sekunden), danach kehren sie um.
+const RAID_MARCH := 180
+## Stufen mit Namen für die Wahl (Aufbau): leicht bis brutal.
+const LEVELS: Array = [["easy", "Leicht"], ["medium", "Mittel"], ["hard", "Schwer"], ["brutal", "Brutal"]]
 
 const DGame = preload("res://scripts/dorf/d_game.gd")
 const Res = preload("res://scripts/core/res.gd")
@@ -55,6 +93,14 @@ var act := Callable()
 var _next := 0
 var _grow_next := 0
 var _offer_next := 0
+## Gewichte (WEIGHT_SPEC), nur für Brutal; leer = Standard.
+var weights := {}
+## Wie oft er angegriffen hat (Banner beim Nachbarn oder Wächter an ein Räuberlager; Tests).
+var raids := 0
+var _raid_next := 0
+var _raid_home := 0
+## Räuberlager, das seine Wächter gerade räumen (-1 = keins).
+var _camp := -1
 ## Was er als Nächstes bauen will und noch nicht bezahlen kann ("" = nichts): Dafür sammelt er gezielt.
 var goal := ""
 ## Zählt abgelehnte Befehle (Tests: muss 0 bleiben, er fragt vorher).
@@ -63,17 +109,63 @@ var refused := 0
 var _skipped := 0
 
 
-func _init(g: DGame, p: int, lv := "medium") -> void:
+func _init(g: DGame, p: int, lv := "medium", w := {}) -> void:
 	game = g
 	player = p
-	level = lv
+	level = lv if is_level(lv) else "medium"
+	if level == "brutal":
+		weights = clamp_weights(w if not w.is_empty() else load_weights())
 	if not bool(game.players[p].get("auto", false)):
 		game.set_auto(p, true)
+	var yb := int(_opt("yield_bonus", 0.0))
+	if yb != int(game.players[p].get("yb", 0)):
+		game.set_bonus(p, yb)
+	# Der erste Angriff kommt frühestens nach einer vollen Pause (niemand wird in den ersten Minuten überrannt).
+	_raid_next = game.tick + int(_opt("raid_gap", 0.0) * DGame.TICKS_PER_SECOND)
+
+
+static func is_level(lv: String) -> bool:
+	return LEVELS.any(func(e): return e[0] == lv)
+
+
+static func default_weights() -> Dictionary:
+	var out := {}
+	for k in WEIGHT_SPEC:
+		out[k] = float(WEIGHT_SPEC[k][0])
+	return out
+
+
+## In die Grenzen von WEIGHT_SPEC; fehlende oder unlesbare Schlüssel = Standard, fremde fallen weg.
+static func clamp_weights(w: Dictionary) -> Dictionary:
+	var out := default_weights()
+	for k in out:
+		var v = w.get(k)
+		if v is float or v is int:
+			out[k] = clampf(float(v), float(WEIGHT_SPEC[k][1]), float(WEIGHT_SPEC[k][2]))
+	return out
+
+
+## Gewichte aus WEIGHTS_PATH ({"weights": {Name: Wert}}); fehlt die Datei oder ist sie unlesbar: {} (= Standard).
+## Einmal gelesen und gemerkt.
+static func load_weights(path := WEIGHTS_PATH) -> Dictionary:
+	if path == WEIGHTS_PATH and _file_weights != null:
+		return _file_weights
+	var out := {}
+	if FileAccess.file_exists(path):
+		var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if data is Dictionary and data.get("weights") is Dictionary:
+			out = clamp_weights(data.weights)
+		else:
+			push_warning("Aufbau-Bot-Gewichte unlesbar: " + path)
+	if path == WEIGHTS_PATH:
+		_file_weights = out
+	return out
 
 
 ## Wert der Stufe aus dorf.json (bot.<key>.<Stufe>).
 func _opt(key: String, fallback: float) -> float:
-	return float((game.cfg.get("bot", {}) as Dictionary).get(key, {}).get(level, fallback))
+	var v := float((game.cfg.get("bot", {}) as Dictionary).get(key, {}).get(level, fallback))
+	return v * float(weights.get(key, 1.0))
 
 
 func _do(name: String, args: Array) -> bool:
@@ -96,6 +188,7 @@ func tick() -> void:
 	_plan()
 	_trade()
 	_military()
+	_offense()
 	_staff(int(_opt("actions", 2.0)))
 
 
@@ -474,12 +567,94 @@ func _military() -> void:
 		_do("enlist", [])
 
 
+# --- Angriff ----------------------------------------------------------------------
+
+## Leicht greift nie an. Ab Mittel alle raid_gap Sekunden: Plündern beim schwächsten Nachbarn, den er sicher schlägt
+## (Kampf „alle“), sonst ein Räuberlager räumen, dem seine Wächter gewachsen sind. Danach holt er sie heim.
+func _offense() -> void:
+	var gap := _opt("raid_gap", 0.0)
+	if gap <= 0.0:
+		return
+	var pl: Dictionary = game.players[player]
+	if bool(pl.rally):
+		# Die Zeit beim Nachbarn zählt erst, wenn die Wächter am Banner stehen (der Weg ist weit); kommen sie nicht an
+		# (RAID_MARCH), holt er sie trotzdem heim.
+		if _raid_home < 0:
+			var flag := Vector2(pl.rx, pl.rz)
+			var near := float(game.cfg.guard.ring) + 4.0
+			if game.guards(player).any(func(i): return Vector2(i.x, i.z).distance_to(flag) <= near):
+				_raid_home = game.tick + int(_opt("raid_seconds", 40.0) * DGame.TICKS_PER_SECOND)
+			elif game.tick >= _raid_next - int(gap * DGame.TICKS_PER_SECOND) + RAID_MARCH * DGame.TICKS_PER_SECOND:
+				_raid_home = game.tick
+		if _raid_home >= 0 and game.tick >= _raid_home:
+			_do("home", [])
+		return
+	if _camp >= 0:
+		var c: Dictionary = game.camps[_camp]
+		if bool(c.get("gone", false)) or int(c.men) <= 0:
+			_camp = -1
+			_bring_home()
+		return
+	if game.tick < _raid_next:
+		return
+	var squad := game.guards(player)
+	if squad.size() < int(_opt("raid_men", 3.0)):
+		return
+	var margin := _opt("raid_margin", 1.5)
+	if game.fight == "alle":
+		var atk := game._power(squad, "ansturm")
+		var best := -1
+		var best_d := INF
+		for q in game.players.size():
+			if q == player:
+				continue
+			var dfn := game.defense(q)
+			if float(atk) > float(dfn) * margin + 0.5:
+				var d := _hall().distance_to(game.players[q].start)
+				if d < best_d:
+					best_d = d
+					best = q
+		if best >= 0:
+			var at: Vector2 = game.players[best].start
+			if _do("rally", [at.x, at.y]):
+				raids += 1
+				_raid_home = -1
+				_raid_next = game.tick + int(gap * DGame.TICKS_PER_SECOND)
+				return
+	if game.fight != "friedlich":
+		var ids: Array = squad.map(func(i): return int(i.id))
+		var pick := -1
+		var pick_d := INF
+		for k in game.camps.size():
+			var c: Dictionary = game.camps[k]
+			if bool(c.get("gone", false)) or int(c.men) <= 0:
+				continue
+			if float(squad.size()) < float(game.camp_fighters(c)) * margin + 1.0:
+				continue
+			var d := _hall().distance_to(Vector2(c.x, c.z))
+			if d < pick_d:
+				pick_d = d
+				pick = k
+		if pick >= 0 and _do("order", [ids, "c", pick]):
+			raids += 1
+			_camp = pick
+			_raid_next = game.tick + int(gap * DGame.TICKS_PER_SECOND)
+
+
+## Wächter nach dem Räumen wieder ans Dorf.
+func _bring_home() -> void:
+	var ids: Array = game.guards(player).map(func(i): return int(i.id))
+	if not ids.is_empty():
+		var h := _hall()
+		_do("move", [ids, h.x, h.y + 6.0])
+
+
 # --- Leute einteilen --------------------------------------------------------------
 
 ## Wie dringend der Rohstoff ist: Grundbedarf, mehr für das wartende Ziel, weniger bei vollem Vorrat und wenn
 ## schon viele daran arbeiten.
 func _need(r: int, extra: Array) -> float:
-	var w := float(BASE_NEED[r])
+	var w := float(BASE_NEED[r]) * float(weights.get(NEED_KEYS[r], 1.0))
 	if r == Res.ORE and _count("schmiede") > 0 and _opt("guards", 0.0) > 0.0:
 		w = 1.2
 	var lack := int(_goal_cost()[r]) - _stock(r)

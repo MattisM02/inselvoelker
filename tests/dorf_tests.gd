@@ -2796,3 +2796,5 @@ func _test_hall() -> void:
 	check(g3.locked(0, "testhaus"), "neue Art mit Stufe 3 gesperrt")
 	check(not g3.locked(0, "ohnestufe"), "ohne Angabe: Stufe 1")
 	eq(g3.stage_of("gibtsnicht"), 1, "unbekannt: Stufe 1")
+
+
