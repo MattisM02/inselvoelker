@@ -24,7 +24,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -3127,3 +3127,130 @@ func _test_content() -> void:
 		check(st >= 1 and st <= DGame.MAX_HALL, "%s: Stufe 1 bis 5" % t)
 		if Dekor.ARTEN.has(str(t)) and float(Dekor.laenge(str(t))) > 0.0 and not bool((_staged.decor[t] as Dictionary).get("path", false)):
 			eq(float((_staged.decor[t] as Dictionary).get("len", 0.0)), float(Dekor.laenge(str(t))), "%s: Abschnitt so lang wie das Modell" % t)
+
+
+## Karten (Kern 6): Karten sind Daten (data/dorf_karten.json). Die Lichtung ist die Welt wie immer (dieselben Regeln,
+## dieselbe Prüfsumme), gleiche Karte und gleicher Seed geben dieselbe Welt, jede Karte hält ihre Größe und Startplätze.
+func _map_game(name: String, players := 2, seed_value := 7) -> DGame:
+	var g := DGame.new()
+	g.setup(_cfg, ["bergvolk", "handelsliga", "waldlaeufer", "seefahrerbund"].slice(0, players), seed_value, "aus", "frei", 0,
+		"raeuber", false, name)
+	return g
+
+
+func _world_sig(g: DGame) -> String:
+	var d := g.to_dict()
+	return JSON.stringify([d.patches, d.nodes, d.players, g._h.size(), g.height(10.0, -20.0), g.height(-40.0, 33.0)])
+
+
+func _test_maps() -> void:
+	var all: Dictionary = DGame.maps()
+	eq(all.reihe, ["lichtung", "weite", "klein"], "drei Karten in fester Reihenfolge")
+	for k in all.reihe:
+		check(str((all.karten[k] as Dictionary).get("name", "")) != "", "%s hat einen Namen" % k)
+	check(DGame.with_map(_cfg, "lichtung") == _cfg, "Lichtung: Regeln unverändert")
+	check(is_same(DGame.with_map(_cfg, "gibtsnicht"), _cfg), "unbekannte Karte: Regeln unverändert")
+	eq(float(_cfg.map.size), 250.0, "dorf.json bleibt unberührt")
+	# Ohne Kartenwahl (wie das Training) dieselbe Welt und Prüfsumme wie mit „lichtung“.
+	var plain := _new(3)
+	var lich := _map_game("lichtung", 3)
+	eq(plain.karte, "lichtung", "Standard: Lichtung")
+	eq(_world_sig(plain), _world_sig(lich), "Lichtung = Welt ohne Kartenwahl")
+	eq(plain.checksum(), lich.checksum(), "Lichtung: gleiche Prüfsumme")
+	for k in all.reihe:
+		for n in [2, 4]:
+			var a := _map_game(k, n, 11)
+			var b := _map_game(k, n, 11)
+			eq(_world_sig(a), _world_sig(b), "%s, %d Dörfer: gleiche Karte + Seed = gleiche Welt" % [k, n])
+			eq(a.checksum(), b.checksum(), "%s, %d Dörfer: gleiche Prüfsumme" % [k, n])
+			var c := _map_game(k, n, 12)
+			check(_world_sig(a) != _world_sig(c), "%s: anderer Seed, andere Welt" % k)
+			var want := float(DGame.with_map(_cfg, k).map.size) * 0.5
+			eq(a.play_r, want, "%s: Größe aus der Karte" % k)
+			var ring := float(DGame.with_map(_cfg, k).map.start_ring)
+			var out := 0
+			for nd in a.nodes:
+				# Bäume stehen auch im Randwald, alle anderen Quellen im Spielland; nichts jenseits des Weltrands.
+				var lim := a.half if str(nd.kind) == "tree" else a.play_r
+				if absf(float(nd.x)) > lim or absf(float(nd.z)) > lim:
+					out += 1
+			eq(out, 0, "%s, %d Dörfer: alle Quellen im Land" % [k, n])
+			for pl in a.players:
+				check(absf((pl.start as Vector2).length() - ring) < 0.01, "%s: Dorf auf dem Startring" % k)
+				check(not a.in_pond(pl.start.x, pl.start.y, 4.0), "%s: kein Dorf im Teich" % k)
+				# Jedes Dorf hat alle Quellen in Laufweite (wie auf der Lichtung).
+				var kinds := {}
+				for nd in a.nodes:
+					if (pl.start as Vector2).distance_to(Vector2(nd.x, nd.z)) < 60.0:
+						kinds[str(nd.kind)] = true
+				for kind in ["tree", "rock", "clay", "grain", "schaf"]:
+					check(kinds.has(kind), "%s, %d Dörfer: %s in Laufweite" % [k, n, kind])
+	var big := _map_game("weite", 4)
+	var small := _map_game("klein", 2)
+	check(big.play_r > lich.play_r and small.play_r < lich.play_r, "Weites Land größer, Kleine Lichtung kleiner")
+	check(big.checksum() != _map_game("lichtung", 4).checksum(), "die Karte zählt in der Prüfsumme")
+
+
+## Spielstand und Online: Die Karte steht im Stand; alte Stände (ohne Karte) sind die Lichtung, eine unbekannte Karte
+## fällt auf die Lichtung zurück, statt den Stand abzulehnen.
+func _test_map_save() -> void:
+	var g := _map_game("klein", 3)
+	for k in 200:
+		g.step()
+	var d: Dictionary = JSON.parse_string(JSON.stringify(g.to_dict()))
+	eq(str(d.karte), "klein", "Karte im Stand")
+	var h := DGame.new()
+	check(h.from_dict(_cfg, d), "Stand mit Karte lädt")
+	eq(h.karte, "klein", "Karte zurück")
+	eq(h.play_r, g.play_r, "Größe zurück")
+	eq(h.height(20.0, -30.0), g.height(20.0, -30.0), "Gelände zurück")
+	eq(h.checksum(), g.checksum(), "gleiche Prüfsumme nach dem Laden")
+	var old: Dictionary = JSON.parse_string(JSON.stringify(_new(2).to_dict()))
+	old.erase("karte")
+	var o := DGame.new()
+	check(o.from_dict(_cfg, old), "alter Stand ohne Karte lädt")
+	eq(o.karte, "lichtung", "alter Stand: Lichtung")
+	check(not o.load_skipped.has("karte"), "nichts übersprungen")
+	d.karte = "kommtnoch"
+	var u := DGame.new()
+	check(u.from_dict(_cfg, d), "unbekannte Karte: Stand lädt trotzdem")
+	eq(u.karte, "lichtung", "unbekannte Karte: Lichtung")
+	eq(int(u.load_skipped.get("karte", 0)), 1, "unbekannte Karte gemeldet")
+	# Online: Der Gast baut die Karte aus dem Anfangsstand des Hosts nach und rechnet dieselbe Prüfsumme.
+	var NetDorf = load("res://scripts/net/net_dorf.gd")
+	var NetProto = load("res://scripts/net/net_proto.gd")
+	var host := _map_game("weite", 3)
+	var kit = NetDorf.new(host)
+	var guest = NetDorf.mirror_from(_wire(NetProto, NetDorf.full_of(host)))[0]
+	if check(guest != null, "Gast aus dem Anfangsstand"):
+		eq(guest.karte, "weite", "Gast: Karte des Hosts")
+		eq(guest.play_r, host.play_r, "Gast: Größe des Hosts")
+		for k in 420:
+			host.step()
+			if k % 7 == 6:
+				guest.apply_state(_wire(NetProto, kit.state_for(kit.snap(), 0, true)))
+				while guest.play_next():
+					pass
+		check(not guest.desync and guest.checked > 5, "Gast rechnet dieselbe Prüfsumme (%d)" % guest.checked)
+	var bad: Dictionary = JSON.parse_string(JSON.stringify(host.to_dict()))
+	bad.karte = 5
+	check(not NetDorf.state_ok(_cfg, bad), "Karte ohne Text abgelehnt")
+
+
+## Computer auf jeder Karte: zwei Dörfer bauen fünf Minuten, ohne zu stocken.
+func _test_map_bots() -> void:
+	var DBot = load("res://scripts/dorf/d_bot.gd")
+	for k in DGame.maps().reihe:
+		var g := _map_game(str(k), 2, 5)
+		var bots := [DBot.new(g, 0, "hard", {}), DBot.new(g, 1, "medium", {})]
+		var start := [g.pop(0), g.pop(1)]
+		for t in 5 * 60 * DGame.TICKS_PER_SECOND:
+			g.step()
+			for b in bots:
+				b.tick()
+		var built := [0, 0]
+		for b in g.buildings:
+			if bool(b.done) and int(b.p) >= 0:
+				built[int(b.p)] += 1
+		for p in 2:
+			check(g.pop(p) > int(start[p]) and built[p] >= 5, "%s: Dorf %d wächst (%d Bewohner, %d Gebäude)" % [k, p, g.pop(p), built[p]])

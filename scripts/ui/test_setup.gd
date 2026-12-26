@@ -31,8 +31,10 @@ const LABELS := {
 }
 ## Aufbau (kind = "dorf"): eigene, kürzere Tafel – Nachbarn (0–3 Computer-Dörfer), ihre Stufe, Volk, Tempo.
 ## „Spieler“: 1 oder 2 Menschen an diesem Rechner (zu zweit mit geteiltem Bildschirm, d_screen.gd).
-const DORF_ROWS: Array = ["resume", "humans", "opponents", "level", "fight", "wild", "goal", "people", "speed", "start"]
-const DORF_LABELS := {"resume": "Dorf fortsetzen", "humans": "Spieler", "opponents": "Nachbarn", "level": "Stufe der Nachbarn", "fight": "Kampf", "wild": "Räuber", "goal": "Ziel", "start": "Neues Dorf gründen"}
+## „Landkarte“: Welt der Partie (data/dorf_karten.json, d_game.gd maps), Lichtung vorgewählt.
+const DORF_ROWS: Array = ["resume", "humans", "opponents", "level", "map", "fight", "wild", "goal", "people", "speed", "start"]
+const DORF_LABELS := {"resume": "Dorf fortsetzen", "humans": "Spieler", "opponents": "Nachbarn", "level": "Stufe der Nachbarn", "map": "Landkarte", "fight": "Kampf", "wild": "Räuber", "goal": "Ziel", "start": "Neues Dorf gründen"}
+const DGameScript = preload("res://scripts/dorf/d_game.gd")
 ## Räuberlager im Aufbau (d_game.gd wild).
 const WILDS: Array = [["aus", "Keine"], ["leicht", "Leicht"], ["mittel", "Mittel"], ["schwer", "Schwer"]]
 ## Kampf-Schalter im Aufbau (d_game.gd fight): friedlich, nur Räuber, Räuber und Nachbarn.
@@ -93,6 +95,7 @@ func setup(current: Dictionary) -> void:
 		values["fight"] = "raeuber"
 		values["opponents"] = 1
 		values["humans"] = 1
+		values["karte"] = DGameScript.MAP_DEFAULT
 		_head.text = "Aufbau (Vorschau)"
 	for k in current:
 		if values.has(k):
@@ -101,6 +104,8 @@ func setup(current: Dictionary) -> void:
 		values.mode = "dorf"
 		values.opponents = clampi(int(values.opponents), 0, 3)
 		values.humans = clampi(int(values.get("humans", 1)), 1, 2)
+		if not DGameScript.has_map(str(values.karte)):
+			values.karte = DGameScript.MAP_DEFAULT
 	_index = rows().find("resume" if kind == "dorf" and can_resume else "start")
 	_render()
 
@@ -220,6 +225,8 @@ func _change(step: int) -> void:
 			values.goal = _next(GOALS, str(values.get("goal", "frei")), step)
 		"fight":
 			values.fight = _next(FIGHTS, str(values.get("fight", "raeuber")), step)
+		"map":
+			values.karte = _next(map_choices(), str(values.get("karte", DGameScript.MAP_DEFAULT)), step)
 		"humans":
 			values.humans = 3 - clampi(int(values.humans), 1, 2)
 		"name", "name2":
@@ -267,6 +274,8 @@ func value_text(key: String) -> String:
 			return "⯇ %s ⯈" % tr(_name_of(WILDS, str(values.get("wild", "mittel"))))
 		"fight":
 			return "⯇ %s ⯈" % tr(_name_of(FIGHTS, str(values.get("fight", "raeuber"))))
+		"map":
+			return "⯇ %s ⯈" % tr(_name_of(map_choices(), str(values.get("karte", DGameScript.MAP_DEFAULT))))
 		"goal":
 			var g := str(values.get("goal", "frei"))
 			var shown := tr(_name_of(GOALS, g))
@@ -320,6 +329,15 @@ func _render() -> void:
 		var sep := float(_list.get_theme_constant("separation"))
 		pad.custom_minimum_size.y = (most - shown.size()) * (ROW_H + sep) - sep  # der Platzhalter bringt eine Lücke selbst mit
 		_list.add_child(pad)
+
+
+## Karten zur Wahl wie die übrigen Schalter: [[Name, Anzeige], …] in der Reihenfolge der Kartendatei.
+static func map_choices() -> Array:
+	var out: Array = []
+	var all: Dictionary = DGameScript.maps()
+	for k in all.reihe:
+		out.append([k, str((all.karten[k] as Dictionary).get("name", k))])
+	return out
 
 
 # --- Plätze zusammenstellen ------------------------------------------------------
@@ -389,4 +407,5 @@ static func build(device: int, v: Dictionary, rng: RandomNumberGenerator = null)
 		options["wild"] = str(v.get("wild", "mittel"))
 		options["goal"] = str(v.get("goal", "frei"))
 		options["fight"] = str(v.get("fight", "raeuber"))
+		options["karte"] = str(v.get("karte", DGameScript.MAP_DEFAULT))
 	return [seats, options]

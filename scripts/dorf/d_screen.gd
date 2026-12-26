@@ -155,7 +155,8 @@ func start(seat_list: Array, opts: Dictionary, seed_value := -1) -> void:
 		var goal := str(options.get("goal", "frei"))
 		var fight := str(options.get("fight", "raeuber"))
 		game.setup(DGame.load_config(), peoples, seed_value if seed_value >= 0 else int(randi()), str(options.get("wild", "mittel")),
-			goal.get_slice(":", 0), int(goal.get_slice(":", 1)) if ":" in goal else 0, fight, fight != "friedlich")
+			goal.get_slice(":", 0), int(goal.get_slice(":", 1)) if ":" in goal else 0, fight, fight != "friedlich",
+			str(options.get("karte", DGame.MAP_DEFAULT)))
 	me = 0
 	bots = {}
 	for p in mini(seats.size(), game.players.size()):

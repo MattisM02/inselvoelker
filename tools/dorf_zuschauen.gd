@@ -5,6 +5,8 @@ extends Node
 ## Aufruf mit Fenster:
 ##   godot --audio-driver Dummy --screen 1 --path . res://tools/dorf_zuschauen.tscn -- [--stufen=brutal,brutal]
 ##     [--seed=7] [--zeitraffer=1] [--rundgang=0] [--ziel=frei] [--kampf=alle] [--raeuber=mittel] [--minuten=0]
+##     [--karte=lichtung]
+## --karte: Landkarte aus data/dorf_karten.json (lichtung, weite, klein, …).
 ## --stufen: je Platz easy|medium|hard|brutal (auch leicht|mittel|schwer), 2 bis 4 Plätze.
 ## --ziel: frei (Vorgabe, läuft offen), dorf:20 (wer zuerst 20 Bewohner hat), reich:N, wahrzeichen, raeuber.
 ## --zeitraffer: Faktor auf die Spielzeit (2 = doppelt so schnell). --rundgang=N: alle N Sekunden fährt die Kamera
@@ -51,6 +53,8 @@ func _ready() -> void:
 			_opts.fight = v
 		elif a.begins_with("--raeuber="):
 			_opts.wild = v
+		elif a.begins_with("--karte="):
+			_opts["karte"] = v
 		elif a.begins_with("--bild="):
 			_shot = v
 	_levels = _levels.slice(0, 4)

@@ -152,6 +152,8 @@ static func state_ok(cfg: Dictionary, d: Dictionary) -> bool:
 				return false
 		if pl.has("offer") and not pl.offer is Array:
 			return false
+	if d.has("karte") and (not d.karte is String or str(d.karte).length() > 32):
+		return false
 	for pt in d.patches:
 		if not _fields(pt, ["x", "z", "r"], ["kind"]):
 			return false
