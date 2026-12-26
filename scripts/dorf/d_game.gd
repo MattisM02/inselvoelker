@@ -57,6 +57,17 @@ const COAST_WOBBLE := 0.09
 ## (kleine Teiche bleiben Mulden wie immer). _lake_w: Spiegel je Landschaft (Index in patches), sonst NAN.
 const LAKE_R := 9.0
 var _lake_w: Array = []
+## Klassisches Brett (Karte mit map.board): 19 Waben in Reihen 3-4-5-4-3 (Spitze nach oben), Halbmesser _hex_r (m).
+## _hexes: [{q, r, c: Mitte, kind}] – Landschaften wie im Brettspiel (4 Wald, 4 Heide, 4 Korn, 3 Lehm, 3 Fels), in der
+## Mitte Wiese statt Wüste; die Verteilung kommt aus dem Startwert. Meer rundum, die Küste folgt dem Umriss der Waben.
+var _hex_r := 0.0
+## Zahl der Dörfer (für faire Waben rund um die Startecken).
+var _board_n := 0
+var _hexes: Array = []
+var _hex_at: Dictionary = {}
+const HEX_KINDS := ["wald", "wald", "wald", "wald", "heide", "heide", "heide", "heide", "korn", "korn", "korn", "korn",
+	"lehm", "lehm", "lehm", "fels", "fels", "fels"]
+const HEX_DIRS := [Vector2i(1, 0), Vector2i(1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(0, 1)]
 var tick := 0
 var phase := "run"
 ## Online (scripts/net/net_dorf.gd): Mitschrift des Hosts – jeder ausgeführte Befehl ["c", p, name, args] und jeder
@@ -151,6 +162,137 @@ static func maps() -> Dictionary:
 func _set_coast() -> void:
 	play_r = float(cfg.map.size) * 0.5
 	_coast = clampf(float(cfg.map.get("coast", 0.0)), 0.0, 1.0) * play_r
+	_set_board()
+
+
+func _set_board() -> void:
+	_hexes = []
+	_hex_at = {}
+	var b = cfg.map.get("board", null)
+	_hex_r = float(b.get("hex", 0.0)) if b is Dictionary else 0.0
+	if _hex_r <= 0.0:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value * 53 + 11
+	var cells: Array = []
+	for r in range(-2, 3):
+		for q in range(maxi(-2, -r - 2), mini(2, -r + 2) + 1):
+			_hex_at[Vector2i(q, r)] = cells.size()
+			cells.append(Vector2i(q, r))
+	# Gemischt wie im Brettspiel, aber fair: Jede Startecke hat in den Waben ringsum (bis zwei Waben weit) Fels, Lehm,
+	# Korn und Heide. Sonst neu mischen (fest aus dem Startwert).
+	var starts: Array = hex_starts(_board_n) if _board_n > 1 else []
+	var kinds: Array = HEX_KINDS.duplicate()
+	var best: Array = []
+	var best_miss := 1e18
+	for attempt in 4000:
+		for i in range(kinds.size() - 1, 0, -1):
+			var j := rng.randi_range(0, i)
+			var t = kinds[i]
+			kinds[i] = kinds[j]
+			kinds[j] = t
+		var miss := _board_miss(cells, kinds, starts)
+		if miss < best_miss:
+			best_miss = miss
+			best = kinds.duplicate()
+		if miss <= 0.0:
+			break
+	kinds = best
+	var k := 0
+	for c in cells:
+		var kind := "wiese"
+		if c != Vector2i.ZERO:
+			kind = str(kinds[k])
+			k += 1
+		_hexes.append({"q": c.x, "r": c.y, "c": hex_center(c.x, c.y), "kind": kind})
+	# Das Brett ist die Küste: _coast > 0 schaltet Meer, Strand und Ufergleiten ein (Abstand zum Ufer aus shore()).
+	_coast = play_r
+
+
+## Wie unfair eine Mischung ist: je Startecke und Rohstoff-Landschaft, wie weit die nächste solche Wabe über zwei
+## Wabenbreiten hinaus liegt (m; 0 = fair).
+func _board_miss(cells: Array, kinds: Array, starts: Array) -> float:
+	var miss := 0.0
+	for st in starts:
+		var near := {}
+		var k := 0
+		for c in cells:
+			if c == Vector2i.ZERO:
+				continue
+			var d := hex_center(c.x, c.y).distance_to(st)
+			var kind := str(kinds[k])
+			near[kind] = minf(float(near.get(kind, 1e9)), d)
+			k += 1
+		for need in ["fels", "lehm", "korn", "heide"]:
+			miss += maxf(0.0, float(near.get(need, 1e9)) - _hex_r * 2.05)
+	return miss
+
+
+func hex_center(q: int, r: int) -> Vector2:
+	return Vector2(_hex_r * sqrt(3.0) * (q + r * 0.5), _hex_r * 1.5 * r)
+
+
+## Wabe unter einer Stelle (Index in _hexes) oder -1 außerhalb des Bretts.
+func hex_of(x: float, z: float) -> int:
+	if _hex_r <= 0.0:
+		return -1
+	var fq := (sqrt(3.0) / 3.0 * x - z / 3.0) / _hex_r
+	var fr := (2.0 / 3.0 * z) / _hex_r
+	var fs := -fq - fr
+	var rq := roundi(fq)
+	var rr := roundi(fr)
+	var rs := roundi(fs)
+	var dq := absf(rq - fq)
+	var dr := absf(rr - fr)
+	var ds := absf(rs - fs)
+	if dq > dr and dq > ds:
+		rq = -rr - rs
+	elif dr > ds:
+		rr = -rq - rs
+	return int(_hex_at.get(Vector2i(rq, rr), -1))
+
+
+## Abstand einer Stelle zum Rand der Wabe (q, r) (positiv innen, m; außen etwa der Abstand).
+func _hex_inside(q: int, r: int, x: float, z: float) -> float:
+	var o: Vector2 = (Vector2(x, z) - hex_center(q, r)).abs()
+	return _hex_r * sqrt(3.0) * 0.5 - maxf(o.x, o.x * 0.5 + o.y * sqrt(3.0) * 0.5)
+
+
+## Abstand zum Ufer (m): positiv im Land, negativ im Meer; ohne Küste sehr groß.
+func shore(x: float, z: float) -> float:
+	if _coast <= 0.0:
+		return 1e9
+	if _hex_r <= 0.0:
+		return coast_at(x, z) - Vector2(x, z).length()
+	# Brett: im Land der Abstand zur nächsten Meereswabe, im Meer der zur nächsten Landwabe; leicht ausgefranst.
+	var fq := (sqrt(3.0) / 3.0 * x - z / 3.0) / _hex_r
+	var fr := (2.0 / 3.0 * z) / _hex_r
+	var fs := -fq - fr
+	var rq := roundi(fq)
+	var rr := roundi(fr)
+	var rs := roundi(fs)
+	if absf(rq - fq) > absf(rr - fr) and absf(rq - fq) > absf(rs - fs):
+		rq = -rr - rs
+	elif absf(rr - fr) > absf(rs - fs):
+		rr = -rq - rs
+	var home := Vector2i(rq, rr)
+	var land := _hex_at.has(home)
+	var best := 1e9 if land else -1e9
+	# Nur die Nachbarwaben: Weiter als eine Wabe vom Ufer zählt nur „weit“ (Höhe und Abstände brauchen höchstens 10 m).
+	for d in [Vector2i.ZERO] + HEX_DIRS:
+		var h: Vector2i = home + d
+		if _hex_at.has(h) == land:
+			continue
+		var v := _hex_inside(h.x, h.y, x, z)
+		if land:
+			best = minf(best, -v)
+		else:
+			best = maxf(best, v)
+	if land and best > 1e8:
+		best = _hex_r * sqrt(3.0) * 0.5
+	elif not land and best < -1e8:
+		best = -(Vector2(x, z).length() - _hex_r * 4.4)
+	return best + (_noise(x * 0.09 + 13.0, z * 0.09 + 29.0) - 0.5) * 2.4
 
 
 ## Halbmesser des Lands in Richtung der Stelle: weich ein- und ausgebuchtet (Buchten, Landzungen), aus dem Startwert.
@@ -164,7 +306,31 @@ func coast_at(x: float, z: float) -> float:
 
 ## Liegt die Stelle im Meer (mit Abstand pad zum Strand)?
 func at_sea(x: float, z: float, pad := 0.0) -> bool:
-	return _coast > 0.0 and Vector2(x, z).length() > coast_at(x, z) - pad
+	return _coast > 0.0 and shore(x, z) < pad
+
+
+## Startplätze auf dem Brett: Ecken, an denen drei Waben zusammenstoßen (wie Siedlungen), so weit außen wie möglich,
+## gleichmäßig verteilt.
+func hex_starts(n: int) -> Array:
+	var count := {}
+	for cell in _hex_at:
+		for k in 6:
+			var v: Vector2 = hex_center(cell.x, cell.y) + Vector2.from_angle(deg_to_rad(30.0 + 60.0 * k)) * _hex_r
+			var key := Vector2i(roundi(v.x * 10.0), roundi(v.y * 10.0))
+			count[key] = int(count.get(key, 0)) + 1
+	var far := 0.0
+	for key in count:
+		if int(count[key]) == 3:
+			far = maxf(far, (Vector2(key) / 10.0).length())
+	var ring: Array = []
+	for key in count:
+		if int(count[key]) == 3 and (Vector2(key) / 10.0).length() > far - 0.5:
+			ring.append(Vector2(key) / 10.0)
+	ring.sort_custom(func(a, b): return a.angle() < b.angle())
+	var out: Array = []
+	for i in n:
+		out.append(ring[int(floor(float(i) * ring.size() / n)) % ring.size()])
+	return out
 
 
 ## Gibt es diese Karte?
@@ -244,8 +410,9 @@ func setup(config: Dictionary, people_ids: Array, world_seed: int, wild_level :=
 		return
 	karte = map_name if has_map(map_name) else MAP_DEFAULT
 	cfg = with_map(config, karte)
-	_set_coast()
 	seed_value = world_seed
+	_board_n = people_ids.size()
+	_set_coast()
 	fight = fight_mode if fight_mode in FIGHTS else "raeuber"
 	wild = wild_level if not bandit_level(wild_level).is_empty() and fight != "friedlich" else "aus"
 	var m: Dictionary = cfg.map
@@ -255,6 +422,8 @@ func setup(config: Dictionary, people_ids: Array, world_seed: int, wild_level :=
 		var at := Vector2.ZERO
 		if n > 1:
 			at = Vector2.from_angle(TAU * i / n + 0.6) * float(m.start_ring)
+			if _hex_r > 0.0:
+				at = hex_starts(n)[i]
 		players.append({"people": str(people_ids[i]), "res": Res.from_dict(cfg.start.res), "start": at,
 			"arms": int(cfg.start.get("arms", 0)), "rally": false, "rx": 0.0, "rz": 0.0, "auto": false, "offer": [], "yb": 0, "yr": 0})
 	var rng := RandomNumberGenerator.new()
@@ -379,10 +548,10 @@ func _gen_land(x: float, z: float) -> float:
 		var land := 2.0 + base * (0.25 + 0.75 * flat)
 		# Genau auf der Küstenlinie erreicht der Boden den Meeresspiegel: Die sichtbare Wasserlinie ist die Grenze,
 		# an der Bauen, Quellen und Laufen enden.
-		var c := coast_at(x, z)
-		if d < c:
-			return lerpf(maxf(land, SEA_LEVEL + 0.35), SEA_LEVEL, smoothstep(c - 10.0, c, d))
-		return lerpf(SEA_LEVEL, 0.2, smoothstep(c, c + 6.0, d))
+		var sh := shore(x, z)
+		if sh > 0.0:
+			return lerpf(maxf(land, SEA_LEVEL + 0.35), SEA_LEVEL, 1.0 - smoothstep(0.0, 10.0, sh))
+		return lerpf(SEA_LEVEL, 0.2, smoothstep(0.0, 6.0, -sh))
 	var rise := smoothstep(play_r * 0.86, half, d)
 	var ridge := (_noise(x * 0.07 + 9.0, z * 0.07 + 3.0) - 0.3) * 7.0
 	# Nie unter null: Teiche sind Mulden im Land, kein Meer.
@@ -433,6 +602,14 @@ func _add_node(kind: String, at: Vector2, rng: RandomNumberGenerator) -> void:
 ## Legt die Landschaften: Jeder Dorfplatz bekommt Felsland, Lehmhügel, Kornaue und Heide in Laufweite rings um
 ## seine Wiese, weitere liegen tiefer im Wald (wer dorthin will, baut ein Lager).
 func _place_patches(rng: RandomNumberGenerator) -> void:
+	if _hex_r > 0.0:
+		# Brett: je Wabe eine Landschaft (Wald bleibt ohne, wie überall), so groß wie die Wabe.
+		for h in _hexes:
+			if str(h.kind) != "wald":
+				patches.append({"kind": str(h.kind), "x": snappedf((h.c as Vector2).x, 0.001), "z": snappedf((h.c as Vector2).y, 0.001),
+					"r": _hex_r * 0.86})
+		_place_relief()
+		return
 	var m: Dictionary = cfg.map
 	var clearing := float(m.clearing)
 	var kinds: Array = (cfg.biomes as Dictionary).keys()
@@ -543,6 +720,12 @@ func _patch_fits(at: Vector2, r: float, own: Vector2) -> bool:
 func biome_at(x: float, z: float) -> String:
 	var at := Vector2(x, z)
 	var wobble := 0.82 + 0.36 * _noise(x * 0.11 + 31.0, z * 0.11 + 17.0)
+	if _hex_r > 0.0:
+		# Brett: Die Landschaft ist die der Wabe (Kanten nur leicht ausgefranst), um die Dörfer Wiese.
+		if _near_start(at) < float(cfg.map.clearing) * wobble:
+			return "wiese"
+		var h := hex_of(x + (_noise(x * 0.3 + 3.0, z * 0.3) - 0.5) * 1.6, z + (_noise(x * 0.3, z * 0.3 + 5.0) - 0.5) * 1.6)
+		return str(_hexes[h].kind) if h >= 0 else "wald"
 	for pt in patches:
 		if str(pt.kind) in RELIEF:
 			continue
@@ -563,7 +746,9 @@ func _scatter(rng: RandomNumberGenerator) -> void:
 		var kind := str(spec.node)
 		var made := 0
 		var tries := 0
-		while made < int(spec.count) and tries < 300:
+		# Große Landschaften (Waben des Bretts) tragen mehr Quellen: map.patch_nodes (Standard 1).
+		var want_n := int(round(float(spec.count) * float(cfg.map.get("patch_nodes", 1.0))))
+		while made < want_n and tries < 300 * maxi(1, want_n / maxi(1, int(spec.count))):
 			tries += 1
 			var at := Vector2(pt.x, pt.z) + Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * float(pt.r) * 0.72
 			if at.length() < play_r - 3.0 and _free_spot(at, float(spec.get("keep", 2.0))) and not in_pond(at.x, at.y, 1.5):
@@ -585,10 +770,8 @@ func _scatter(rng: RandomNumberGenerator) -> void:
 				chance = 0.05
 			"lehm":
 				chance = 0.03
-		if rng.randf() > chance or not _free_spot(at3, 1.6) or in_pond(at3.x, at3.y, 1.2):
-			continue
-		# Am Strand stehen keine Bäume.
-		if _coast > 0.0 and at_sea(at3.x, at3.y, 6.0):
+		# Wasser und Strand (keine Bäume) vor dem teuren Abstand zu allen Quellen; der Zufall läuft gleich.
+		if rng.randf() > chance or in_pond(at3.x, at3.y, 1.2) or (_coast > 0.0 and at_sea(at3.x, at3.y, 6.0)) or not _free_spot(at3, 1.6):
 			continue
 		# Mindestabstand über ein grobes Raster (schnell auch bei vielen Bäumen).
 		var cx := int(floor(at3.x / 2.0))
@@ -2850,14 +3033,20 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 				ps = -ps
 			at = pc + po / pl * pr + ps * pace * 0.6
 	if _coast > 0.0:
-		# Am Strand entlang, wie am Teichufer: nie ins Meer.
-		var cr := coast_at(at.x, at.y) - 0.6
-		var cl := at.length()
-		if cl > cr and cl > 0.001:
-			var cs := Vector2(-at.y, at.x) / cl
+		# Am Strand entlang, wie am Teichufer: nie ins Meer. Zurück entlang des Gefälles zum Land, dazu ein Stück quer.
+		var sh := shore(at.x, at.y) - 0.6
+		if sh < 0.0:
+			var e := 0.4
+			var gr := Vector2(shore(at.x + e, at.y) - shore(at.x - e, at.y), shore(at.x, at.y + e) - shore(at.x, at.y - e))
+			if gr.length() < 0.0001:
+				gr = -at
+			gr = gr.normalized()
+			var cs := Vector2(-gr.y, gr.x)
 			if cs.dot(dir) < 0.0:
 				cs = -cs
-			at = at / cl * cr + cs * pace * 0.6
+			at += gr * (-sh) + cs * pace * 0.6
+			if shore(at.x, at.y) < 0.3:
+				at = Vector2(isl.x, isl.z)
 	isl.x = at.x
 	isl.z = at.y
 	return at.distance_to(to)
@@ -3955,6 +4144,7 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 	tick = int(d.get("tick", 0))
 	phase = str(d.get("phase", "run"))
 	play_r = float(cfg.map.size) * 0.5
+	_board_n = (d.players as Array).size()
 	_set_coast()
 	players = []
 	for pl in d.players:
