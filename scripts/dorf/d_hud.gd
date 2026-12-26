@@ -31,21 +31,36 @@ var pause_hover := false
 const NACHBAR := Vector2(92, 46)
 ## Plätze der Bauleiste: Bauen (öffnet das Bau-Panel), Insulaner, Wächter, Sammelbanner, Handel und Schmuck.
 var slots: Array = []
-## Bau-Panel über der Leiste: je Reihe eine Art (zivil; Arbeit mit Acker, Pferch, Jägerhütte, Ziegelei; Militär mit Schmiede, Kaserne, Türmen; Befestigung mit
-## Mauern und Toren; Wahrzeichen; links ihr Zeichen), je Platz Bild und Preis der Gebäude aus dorf.json
-## (build_menu). Festes Raster, öffnet und schließt, verschiebt nichts.
+## Bau-Panel über der Leiste: links je Art ein Reiter mit ihrem Zeichen (zivil; Arbeit; Militär; Befestigung mit Mauern,
+## Toren und Türmen; Wahrzeichen und Zier), rechts das Raster der gewählten Art, je Platz Bild und Preis der Gebäude aus
+## dorf.json (build_menu). Festes Raster (BM_COLS × BM_ROWS je Art), öffnet und schließt, verschiebt nichts.
 const BM_KINDS: Array = ["zivil", "arbeit", "militaer", "befestigung", "wahrzeichen"]
 const BM_COLS := 8
-const BM_SLOT := Vector2(64, 74)
-const BM_HEAD := 34.0
+const BM_ROWS := 3
+## Plätze je Art: Ein Platz im Bau-Panel ist Art * BM_PAGE + Platz im Raster.
+const BM_PAGE := BM_COLS * BM_ROWS
+## Höhe 88 (vorher 74): Platz für zwei Preiszeilen unter dem Bild.
+const BM_SLOT := Vector2(64, 88)
+const BM_HEAD := 52.0
+const BM_TAB_GAP := 3.0
 const BM_INFO := 40.0
 var menu: Array = []
 var bm_open := false
-## Mit Tasten gewählter Platz (Reihe * BM_COLS + Spalte; -1 = keiner) und der unter dem Mauszeiger.
-var bm_sel := -1
+## Reiter (Art), dessen Gebäude das Raster gerade zeigt. Folgt der Wahl und dem Zeiger.
+var bm_tab := 0
+## Mit Tasten gewählter Platz (Art * BM_PAGE + Platz; -1 = keiner) und der unter dem Mauszeiger.
+var bm_sel := -1:
+	set(v):
+		bm_sel = v
+		_follow_tab(v)
 ## Maus über den freien Insulanern der Kopfleiste.
 var idle_hover := false
-var bm_hover := -1
+var bm_hover := -1:
+	set(v):
+		bm_hover = v
+		_follow_tab(v)
+## Reiter unter dem Mauszeiger (-1 = keiner).
+var bm_tab_hover := -1
 var _deny_bm := -1
 ## Tooltip im Bau-Panel (Name und Wirkung des Gebäudes): Maus beim Überfahren, Controller auf der Wahl, Finger bei
 ## langem Drücken – jeweils erst nach kurzer Ruhe. bm_tip ist der Platz, der gerade erklärt wird (-1 = keiner);
@@ -159,7 +174,7 @@ func _ready() -> void:
 	for kind in BM_KINDS:
 		var row: Array = []
 		for type in rows.get(kind, game.cfg.get("build_order", []) if kind == "zivil" else []):
-			if game.cfg.buildings.has(str(type)) and str(type) != "dorfplatz" and row.size() < BM_COLS:
+			if game.cfg.buildings.has(str(type)) and str(type) != "dorfplatz" and row.size() < BM_PAGE:
 				row.append(str(type))
 		menu.append(row)
 	slots.append("insulaner")
@@ -206,10 +221,51 @@ func thumb_list() -> Array:
 	return out
 
 
-## Rendert je Schmuckteil und Gebäude einmal ein kleines Bild seines Modells (eigene kleine Welt je Bild).
+## Bilder je Frame: Alle (über hundert) auf einmal sprengten den Sampler-Speicher des Grafiktreibers (D3D12:
+## „not enough room in the SAMPLERS descriptors heap“, Kern 6). Gerendert wird THUMB_BATCH je Frame; danach wird jedes
+## Bild eine feste Textur und seine kleine Welt verschwindet (spart Speicher, auch auf dem iPad).
+const THUMB_BATCH := 12
+var _thumb_todo: Array = []
+var _thumb_vps: Array = []
+
+
+## Alle Bilder fertig (ohne Fenster: nie, dort gibt es keine).
+func thumbs_ready() -> bool:
+	return _thumb_todo.is_empty() and _thumb_vps.is_empty()
+
+
+## Rendert je Schmuckteil und Gebäude einmal ein kleines Bild seines Modells (eigene kleine Welt je Bild), in Paketen.
 func _build_thumbs() -> void:
+	_thumb_todo = thumb_list()
+	_thumb_batch()
+
+
+func _thumb_batch() -> void:
+	if _thumb_todo.is_empty():
+		return
+	var batch: Array = _thumb_todo.slice(0, THUMB_BATCH)
+	_thumb_todo = _thumb_todo.slice(THUMB_BATCH)
+	_render_thumbs(batch)
+	RenderingServer.frame_post_draw.connect(_bake_thumbs, CONNECT_ONE_SHOT)
+
+
+## Nach dem Zeichnen: Bilder der fertigen Welten übernehmen, die Welten freigeben, das nächste Paket.
+func _bake_thumbs() -> void:
+	if not is_inside_tree():
+		return
+	for e in _thumb_vps:
+		var vp: SubViewport = e[1]
+		var img := vp.get_texture().get_image()
+		if img != null and not img.is_empty():
+			_thumbs[e[0]] = ImageTexture.create_from_image(img)
+		vp.queue_free()
+	_thumb_vps.clear()
+	_thumb_batch()
+
+
+func _render_thumbs(entries: Array) -> void:
 	var col := Color(str((KtArt.PEOPLE.get(str(game.players[me].people), {}) as Dictionary).get("color", "#b9a27c")))
-	for entry in thumb_list():
+	for entry in entries:
 		var type: String = entry.type
 		var house: bool = entry.house
 		var key: String = entry.key
@@ -257,7 +313,7 @@ func _build_thumbs() -> void:
 		cam.size = maxf(maxf(box.size.x, box.size.z) * (1.05 if flat else 1.0), box.size.y * 1.15) + 0.3
 		vp.add_child(cam)
 		cam.look_at_from_position(mid + from.normalized() * 30.0, mid, Vector3.UP)
-		_thumbs[key] = vp.get_texture()
+		_thumb_vps.append([key, vp])
 
 
 func _process(delta: float) -> void:
@@ -601,8 +657,7 @@ func pal_hit(pos: Vector2) -> int:
 
 ## Fläche des Bau-Panels (fest über der Bauleiste, mittig; Größe hängt nie vom Inhalt ab).
 func bm_panel() -> Rect2:
-	var rows := BM_KINDS.size()
-	var inner := Vector2(BM_HEAD + BM_COLS * BM_SLOT.x + (BM_COLS - 1) * PAL_GAP, rows * BM_SLOT.y + (rows - 1) * PAL_GAP)
+	var inner := Vector2(BM_HEAD + BM_COLS * BM_SLOT.x + (BM_COLS - 1) * PAL_GAP, BM_ROWS * BM_SLOT.y + (BM_ROWS - 1) * PAL_GAP)
 	var full := inner + Vector2(PAL_PAD, PAL_PAD) * 2.0 + Vector2(0, BM_INFO)
 	return Rect2(Vector2((size.x - full.x) * 0.5, size.y - SLOT.y - 14.0 - 10.0 - full.y), full)
 
@@ -629,23 +684,31 @@ func info_of(type: String) -> String:
 	return tr(s) if s != "" else ""
 
 
+## Fläche eines Platzes im Raster; die Art (i / BM_PAGE) zählt nicht: Jeder Reiter nutzt dieselben Plätze.
 func bm_rect(i: int) -> Rect2:
 	var at := bm_panel().position + Vector2(PAL_PAD + BM_HEAD, PAL_PAD + BM_INFO)
-	return Rect2(at + Vector2((i % BM_COLS) * (BM_SLOT.x + PAL_GAP), (i / BM_COLS) * (BM_SLOT.y + PAL_GAP)), BM_SLOT)
+	var k := posmod(i, BM_PAGE)
+	return Rect2(at + Vector2((k % BM_COLS) * (BM_SLOT.x + PAL_GAP), (k / BM_COLS) * (BM_SLOT.y + PAL_GAP)), BM_SLOT)
 
 
-## Zeichen der Art links vor ihrer Reihe.
+## Reiter einer Art links neben dem Raster (untereinander, zusammen so hoch wie das Raster).
 func bm_head(row: int) -> Rect2:
-	var r := bm_rect(row * BM_COLS)
-	return Rect2(Vector2(bm_panel().position.x + PAL_PAD, r.position.y), Vector2(BM_HEAD - 4.0, BM_SLOT.y))
+	var top := bm_rect(0).position.y
+	var h := (BM_ROWS * BM_SLOT.y + (BM_ROWS - 1) * PAL_GAP - (BM_KINDS.size() - 1) * BM_TAB_GAP) / BM_KINDS.size()
+	return Rect2(Vector2(bm_panel().position.x + PAL_PAD, top + row * (h + BM_TAB_GAP)), Vector2(BM_HEAD - 6.0, h))
+
+
+## Art eines Platzes (Reiter); -1 für keinen.
+static func bm_row(i: int) -> int:
+	return -1 if i < 0 else i / BM_PAGE
 
 
 ## Gebäude auf diesem Platz des Bau-Panels ("" = leer).
 func bm_kind(i: int) -> String:
 	if i < 0:
 		return ""
-	var row := i / BM_COLS
-	var col := i % BM_COLS
+	var row := i / BM_PAGE
+	var col := i % BM_PAGE
 	if row >= menu.size() or col >= (menu[row] as Array).size():
 		return ""
 	return str(menu[row][col])
@@ -656,19 +719,44 @@ func bm_index(type: String) -> int:
 	for row in menu.size():
 		var col := (menu[row] as Array).find(type)
 		if col >= 0:
-			return row * BM_COLS + col
+			return row * BM_PAGE + col
 	return -1
 
 
+## Platz unter einem Bildpunkt – nur im Raster des offenen Reiters.
 func bm_hit(pos: Vector2) -> int:
+	if not bm_open or bm_tab < 0 or bm_tab >= menu.size():
+		return -1
+	for col in (menu[bm_tab] as Array).size():
+		var i: int = bm_tab * BM_PAGE + col
+		if bm_rect(i).has_point(pos):
+			return i
+	return -1
+
+
+## Reiter unter einem Bildpunkt (-1 = keiner; leere Arten haben keinen Reiter).
+func bm_tab_hit(pos: Vector2) -> int:
 	if not bm_open:
 		return -1
 	for row in menu.size():
-		for col in (menu[row] as Array).size():
-			var i: int = row * BM_COLS + col
-			if bm_rect(i).has_point(pos):
-				return i
+		if not (menu[row] as Array).is_empty() and bm_head(row).has_point(pos):
+			return row
 	return -1
+
+
+## Reiter wechseln (Maus, Finger): Das Raster zeigt die Gebäude dieser Art; eine Wahl mit Tasten springt mit.
+func bm_show_tab(row: int) -> void:
+	if row < 0 or row >= menu.size() or (menu[row] as Array).is_empty():
+		return
+	bm_tab = row
+	if bm_sel >= 0 and bm_row(bm_sel) != row:
+		bm_sel = row * BM_PAGE
+
+
+## Der Reiter folgt der Wahl und dem Zeiger: Ein Platz einer anderen Art schlägt deren Reiter auf.
+func _follow_tab(i: int) -> void:
+	if i >= 0 and i / BM_PAGE < menu.size():
+		bm_tab = i / BM_PAGE
 
 
 ## Gesperrt: zu teuer oder (Wahrzeichen) schon gebaut. Die Wahl darf trotzdem darauf stehen.
@@ -679,30 +767,35 @@ func bm_locked(i: int) -> bool:
 	return game.has_unique(me, type) or game.locked(me, type) or not Res.covers(game.players[me].res, game.cost_of(type))
 
 
-## Schritt im Bau-Panel mit den Richtungstasten: waagrecht innerhalb der Reihe, senkrecht in die nächste belegte
-## Reihe (auf die nächstgelegene Spalte).
+## Schritt im Bau-Panel mit den Richtungstasten: waagrecht innerhalb der Reihe des Rasters, senkrecht in die nächste
+## Reihe; über die letzte (erste) Reihe hinaus in den nächsten (vorigen) belegten Reiter, auf die nächstgelegene Spalte.
 func bm_move(dx: int, dy: int) -> void:
 	var i := bm_sel if bm_kind(bm_sel) != "" else bm_first()
 	if i < 0:
 		return
-	var row := i / BM_COLS
-	var col := i % BM_COLS
+	var row := i / BM_PAGE
+	var n := (menu[row] as Array).size()
+	var line := (i % BM_PAGE) / BM_COLS
+	var col := (i % BM_PAGE) % BM_COLS
 	if dx != 0:
-		col = posmod(col + dx, (menu[row] as Array).size())
+		col = posmod(col + dx, mini(BM_COLS, n - line * BM_COLS))
 	elif dy != 0:
-		for k in menu.size():
-			row = posmod(row + dy, menu.size())
-			if not (menu[row] as Array).is_empty():
-				break
-		col = mini(col, (menu[row] as Array).size() - 1)
-	bm_sel = row * BM_COLS + col
+		line += dy
+		if line < 0 or line * BM_COLS >= n:
+			for k in menu.size():
+				row = posmod(row + dy, menu.size())
+				if not (menu[row] as Array).is_empty():
+					break
+			n = (menu[row] as Array).size()
+			line = 0 if dy > 0 else (n - 1) / BM_COLS
+	bm_sel = row * BM_PAGE + mini(line * BM_COLS + col, n - 1)
 
 
 ## Erster belegter Platz (für die Wahl mit Tasten).
 func bm_first() -> int:
 	for row in menu.size():
 		if not (menu[row] as Array).is_empty():
-			return row * BM_COLS
+			return row * BM_PAGE
 	return -1
 
 
@@ -1500,14 +1593,19 @@ func _menu() -> void:
 		var nw := fb0.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 		_txt(fb0, Vector2(ir.position.x + 12, ir.get_center().y + 5), nm, 15, UITheme.GOLD_LIGHT)
 		_lines(Rect2(ir.position.x + 24 + nw, ir.position.y + 2, ir.size.x - 36 - nw, ir.size.y - 4), info_of(it), 12, UITheme.PARCHMENT)
+	# Reiter links: der offene hell hinterlegt, unter dem Zeiger hervorgehoben; Leeres bekommt keinen.
 	for row in menu.size():
-		var head := bm_head(row)
-		var kind := str(BM_KINDS[row])
 		if (menu[row] as Array).is_empty():
 			continue
-		_glyph("wahrzeichen_art" if kind == "wahrzeichen" else kind, head.get_center(), UITheme.GOLD_SHADE)
+		var head := bm_head(row)
+		var kind := str(BM_KINDS[row])
+		var open := row == bm_tab
+		_box("slot", head, "selected" if open else ("focus" if row == bm_tab_hover else ""))
+		_glyph("wahrzeichen_art" if kind == "wahrzeichen" else kind, head.get_center(), UITheme.GOLD_LIGHT if open else UITheme.GOLD_SHADE)
+	if bm_tab >= 0 and bm_tab < menu.size():
+		var row := bm_tab
 		for col in (menu[row] as Array).size():
-			var i: int = row * BM_COLS + col
+			var i: int = row * BM_PAGE + col
 			var type := str(menu[row][col])
 			var rect := bm_rect(i)
 			var locked := bm_locked(i)
@@ -1524,7 +1622,7 @@ func _menu() -> void:
 				draw_texture_rect(_thumbs[thumb_key(type, false)], art, false, Color(1, 1, 1, 0.5) if locked else Color.WHITE)
 			else:
 				_glyph(type, art.get_center() + Vector2(0, 2), UITheme.ASH_TEXT if locked else UITheme.GOLD_LIGHT)
-			_small_costs(rect, game.cost_of(type), _deny if i == _deny_bm else 0.0)
+			_small_costs(rect, game.cost_of(type), _deny if i == _deny_bm else 0.0, true)
 			if game.locked(me, type):
 				_stage_mark(rect, game.stage_of(type))
 
@@ -1594,22 +1692,31 @@ func _bm_tip() -> void:
 		x += 44.0
 
 
-## Preis klein unten in einem Platz des Bau-Panels; fehlt etwas, steht die Zahl rot.
-func _small_costs(rect: Rect2, cost: Array, alarm: float) -> void:
-	var fb := UITheme.font_bold()
-	var shown := 0
-	var wide := false
+## Preis klein unten in einem Platz des Bau-Panels; fehlt etwas, steht die Zahl rot. stacked (Bau-Panel): Ab drei
+## Waren zwei Zeilen (oben zwei, unten der Rest), damit sich zweistellige Zahlen nicht überlappen.
+func _small_costs(rect: Rect2, cost: Array, alarm: float, stacked := false) -> void:
+	var parts: Array = []
 	for r in cost.size():
 		if int(cost[r]) > 0:
-			shown += 1
-			wide = wide or int(cost[r]) >= 10
+			parts.append(r)
+	if stacked and parts.size() >= 3:
+		_cost_line(Rect2(rect.position, rect.size - Vector2(0, 18)), cost, parts.slice(0, 2), alarm)
+		_cost_line(rect, cost, parts.slice(2), alarm)
+		return
+	_cost_line(rect, cost, parts, alarm)
+
+
+func _cost_line(rect: Rect2, cost: Array, parts: Array, alarm: float) -> void:
+	var fb := UITheme.font_bold()
+	var shown := parts.size()
+	var wide := false
+	for r in parts:
+		wide = wide or int(cost[r]) >= 10
 	# Schrift 14 (vorher 12): lesbar auch am Finger.
 	var pitch := minf(28.0 if not wide else 33.0, (rect.size.x - 4.0) / maxf(1.0, shown))
 	var x := rect.get_center().x - shown * pitch * 0.5
-	for r in cost.size():
+	for r in parts:
 		var n := int(cost[r])
-		if n <= 0:
-			continue
 		var lack: bool = int(game.players[me].res[r]) < n
 		draw_texture_rect(Res.icon(r), Rect2(x, rect.end.y - 18, 13, 13), false, Color(1, 1, 1, 0.55) if lack else Color.WHITE)
 		var col := UITheme.LACQUER_LINE if lack else UITheme.GOLD_LIGHT

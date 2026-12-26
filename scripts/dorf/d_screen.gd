@@ -650,6 +650,7 @@ func _on_pointer(pos: Vector2) -> void:
 	if hud.pause_hover:
 		InputRouter.claim_pointer(&"start")
 		return
+	hud.bm_tab_hover = -1
 	var fb := hud.finger_hit(pos)
 	if fb >= 0:
 		# Häkchen bei ungültigem Platz: gesperrt.
@@ -673,6 +674,11 @@ func _on_pointer(pos: Vector2) -> void:
 		hud.bm_sel = -1
 		hud.bar_hover = -1
 		InputRouter.claim_pointer(&"d_bm")
+		return
+	hud.bm_tab_hover = hud.bm_tab_hit(pos)
+	if hud.bm_tab_hover >= 0:
+		hud.bar_hover = -1
+		InputRouter.claim_pointer(&"d_bmtab")
 		return
 	hud.pal_hover = hud.pal_hit(pos)
 	if hud.pal_hover >= 0:
@@ -886,9 +892,10 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	# Der Zeiger bleibt bei der Maus, solange sie klickt oder nur die Kamera geschwenkt wird; jede andere Taste und
 	# jeder Controller zeigt mit dem Fadenkreuz in der Bildmitte.
 	var by_mouse := device == InputRouter.KEYBOARD and (InputRouter.mouse_active or cmd in InputRouter.DIRECTIONS or cmd in [&"lb", &"rb", &"lt", &"rt"])
-	if not (cmd in [&"d_slot", &"d_none", &"d_pal", &"d_tr", &"d_bm", &"d_prof", &"d_unsel", &"d_unit", &"d_go", &"d_drop", &"d_map", &"d_idle", &"d_alarm"]) and not by_mouse:
+	if not (cmd in [&"d_slot", &"d_none", &"d_pal", &"d_tr", &"d_bm", &"d_bmtab", &"d_prof", &"d_unsel", &"d_unit", &"d_go", &"d_drop", &"d_map", &"d_idle", &"d_alarm"]) and not by_mouse:
 		_mouse = false
 		hud.bm_hover = -1
+		hud.bm_tab_hover = -1
 		hud.prof_hover = -1
 		hud.bar_hover = -1
 		hud.pal_hover = -1
@@ -910,6 +917,11 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 				hud.bm_press = hud.bm_hover
 			else:
 				_choose_bm(hud.bm_hover)
+		&"d_bmtab":
+			# Reiter des Bau-Panels: zeigt die Gebäude dieser Art.
+			if hud.bm_tab_hover >= 0 and hud.bm_tab_hover != hud.bm_tab:
+				hud.bm_show_tab(hud.bm_tab_hover)
+				Audio.play("ui_move")
 		&"d_prof":
 			_choose_prof(hud.prof_hover)
 		&"d_unsel":
@@ -1409,6 +1421,7 @@ func _close_menu() -> void:
 	hud.bm_open = false
 	hud.bm_sel = -1
 	hud.bm_hover = -1
+	hud.bm_tab_hover = -1
 
 
 ## Wo die Wahl steht, wenn das Bau-Panel mit Tasten aufgeht: beim zuletzt gewählten Gebäude, sonst vorn.
