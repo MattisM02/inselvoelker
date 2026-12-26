@@ -373,7 +373,7 @@ func _ground_color(x: float, z: float, i: int, j: int, k: int) -> Color:
 	var col: Color = (tones[0] as Color).lerp(tones[1], smoothstep(0.5, 0.72, fleck) if biome != "heide" else smoothstep(0.5, 0.6, game._noise(x * 0.3 + 3.0, z * 0.3 + 9.0)) * 0.8)
 	if game._coast > 0.0:
 		# Küste: heller Strand, darunter sandiger Grund (kein Waldhang am Rand).
-		var shore := game.coast_at(x, z) - at.length()
+		var shore := game.shore(x, z)
 		col = col.lerp(SAND, 1.0 - smoothstep(3.0, 8.0 + 2.5 * _jitter(i, j, k + 19), shore))
 		col = col.lerp(SEA_FLOOR, 1.0 - smoothstep(-6.0, 0.0, shore))
 	else:
