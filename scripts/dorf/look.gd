@@ -19,6 +19,9 @@ extends Node
 ##   Erde und Fels je ihr eigenes Korn, dazu ein sanftes Relief im Licht (look_boden.gdshader).
 ## - Kontaktschatten unter Gebäuden, Bäumen, Felsen und Zäunen (alles steht sichtbar auf dem Boden). Läuft auf jedem
 ##   Renderer (auch Web), weil die Schatten als kleine Textur auf dem Boden liegen statt aus einem Bildschirmeffekt.
+## - Figuren und Tiere bekommen einen eigenen kleinen Kontaktschatten, der mit ihnen läuft (ein flacher, weicher
+##   Fleck je Figur, look_fleck.gdshader). Auch im Web, wo es keine Sonnenschatten gibt, steht so niemand in der Luft.
+##   Kostet kein Skript je Figur: Die Flecken übernehmen den Lage-Puffer der Figuren, den Rest rechnet der Shader.
 ## - Mit Forward+ zusätzlich SSAO; im Mobile- und Web-Renderer übernimmt das die Bodentextur.
 ## - Eine leichte, warme Vignette unter der Oberfläche.
 ## - Farbstimmung: Schatten eine Spur kühler und tiefer, Lichter eine Spur wärmer und heller (Farbkurve je Kanal,
@@ -32,6 +35,7 @@ extends Node
 
 const BODEN := preload("res://scripts/dorf/look_boden.gdshader")
 const VIGNETTE := preload("res://scripts/dorf/look_vignette.gdshader")
+const FLECK := preload("res://scripts/dorf/look_fleck.gdshader")
 
 ## Werte je Stufe: Auflösung der Kontakttextur, Kantenlänge der Schattenkarte, Vignette, Unschärfe der Schatten.
 ## Schatten (Mattis 26.12.2026: „Die Schatten von Tieren und bewegenden Menschen sind immer noch sehr verpixelt“):
@@ -57,6 +61,16 @@ const SCHATTEN_ZUGABE := 8.0
 const SCHATTEN_AUSBLENDEN := 0.92
 const SCHATTEN_MIN := 40.0
 const SCHATTEN_MAX := 420.0
+## Kontaktschatten unter Figuren und Tieren: Stärke in der Mitte, Größe im Verhältnis zur Grundfläche der Figur,
+## Abstand über dem Boden (gegen Flimmern) und die Flughöhe, ab der ein Tier keinen Fleck mehr wirft (Vögel).
+const FLECK_STAERKE := 0.26
+## Ohne Sonnenschatten (Web, iPad) trägt der Fleck allein: dort etwas kräftiger.
+const FLECK_STAERKE_ALLEIN := 0.36
+const FLECK_GROESSE := 1.5
+const FLECK_MIN := 0.45
+const FLECK_MAX := 3.2
+const FLECK_HOCH := 0.05
+const FLECK_FLUG := 0.7
 const PROJEKT_ATLAS := "rendering/lights_and_shadows/directional_shadow/size"
 ## Wie oft (Sekunden) nachgesehen wird, ob neue Gebäude oder Bäume Kontaktschatten brauchen.
 const PRUEF_TAKT := 1.0
@@ -97,6 +111,15 @@ var _sig_viele := -1
 var _geglaettet := 0
 ## Dauer des Boden-Umbaus beim Einrichten (Messwert für Tests und Bilder).
 var glaetten_ms := 0.0
+## Kontaktschatten unter Figuren und Tieren: je MultiMesh der Figuren eines aus flachen Flecken mit denselben Lagen.
+var flecken: Node3D
+var fleck_material: ShaderMaterial
+## Höhe des Bodens je Rasterecke (für die Flecken: am Boden anliegen, Fliegende auslassen).
+var hoehenkarte: ImageTexture
+## Die MultiMeshes der Figuren und Tiere (alles, was der Figuren-Shader bewegt), alle PRUEF_TAKT neu gesucht.
+var _laeufer: Array = []
+## Kennung des Figuren-MultiMeshs -> sein Flecken-MultiMesh.
+var _fleck_von: Dictionary = {}
 ## Farbkarte des Bodens: eine Farbe je Rasterecke (leer, solange das Gelände kein Raster ist).
 var farbkarte: ImageTexture
 var _karte_ecken := Vector2.ZERO
@@ -172,6 +195,7 @@ func _anwenden() -> void:
 	_atlas_anlegen(atlas_fuer(stufe))
 	_boden_anlegen(int(s["kontakt"]))
 	_vignette_anlegen(float(s["vignette"]))
+	_flecken_anlegen()
 	if boden_material != null:
 		boden_material.set_shader_parameter("fein", float(s["fein"]))
 		boden_material.set_shader_parameter("relief", float(s["relief"]))
@@ -200,6 +224,7 @@ func _process(delta: float) -> void:
 	if welt == null:
 		return
 	_schatten_folgen()
+	_flecken_folgen()
 	_pruef -= delta
 	if _pruef <= 0.0:
 		_pruef = PRUEF_TAKT
@@ -325,6 +350,8 @@ func _boden_anlegen(n: int) -> void:
 	boden_material.set_shader_parameter("karte_ecken", _karte_ecken)
 	boden_material.set_shader_parameter("zelle", _zelle)
 	boden.material_override = boden_material
+	if fleck_material != null:
+		_fleck_werte()
 
 
 ## Baut das Gelände einmal um (das Raster der Welt mit fester Weite, zwei Dreiecke je Zelle, jede Ecke sechsfach):
@@ -406,6 +433,10 @@ func _boden_weich() -> void:
 	boden.mesh = am
 	_geglaettet = am.get_instance_id()
 	farbkarte = ImageTexture.create_from_image(Image.create_from_data(nx, nz, false, Image.FORMAT_RGB8, bytes))
+	# Halbe Genauigkeit reicht (Millimeter) und lässt sich auf jedem Gerät weich abtasten.
+	var hb := Image.create_from_data(nx, nz, false, Image.FORMAT_RF, hoch.to_byte_array())
+	hb.convert(Image.FORMAT_RH)
+	hoehenkarte = ImageTexture.create_from_image(hb)
 	_karte_ecken = Vector2(nx, nz)
 	_zelle = zelle
 
@@ -456,7 +487,9 @@ func _pruefe() -> void:
 		return
 	var viele: Array = []
 	var einzelne: Array = []
+	_laeufer.clear()
 	_sammle(welt, viele, einzelne)
+	_flecken_aufraeumen()
 	var sig_viele := viele.size()
 	for w in viele:
 		var mm := (w as MultiMeshInstance3D).multimesh
@@ -483,13 +516,16 @@ func _pruefe() -> void:
 
 func _sammle(n: Node, viele: Array, einzelne: Array) -> void:
 	for k in n.get_children():
-		if k == boden or k is CanvasLayer or k.name == &"Wetter":
+		if k == boden or k == flecken or k is CanvasLayer or k.name == &"Wetter":
 			continue
 		if k is GeometryInstance3D and k.visible:
 			var g := k as GeometryInstance3D
 			if g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 				if k is MultiMeshInstance3D:
-					if (k as MultiMeshInstance3D).multimesh != null and (k as MultiMeshInstance3D).multimesh.mesh != null:
+					if ist_laeufer(k):
+						# Figuren und Tiere laufen: Ihr Kontaktschatten ist der Fleck, der mitläuft, nicht die Textur.
+						_laeufer.append(k)
+					elif (k as MultiMeshInstance3D).multimesh != null and (k as MultiMeshInstance3D).multimesh.mesh != null:
 						viele.append(k)
 				elif k is MeshInstance3D and (k as MeshInstance3D).mesh != null:
 					var id := k.get_instance_id()
@@ -547,6 +583,119 @@ func _blob(daten: PackedByteArray, n: int, px: Vector2, t: Transform3D, box: AAB
 			var v := int(255.0 * (1.0 - tiefe * f))
 			if v < daten[zeile + x]:
 				daten[zeile + x] = v
+
+
+# --- Kontaktschatten unter Figuren und Tieren -------------------------------------------------
+
+## Figuren und Tiere erkennt das Modul am Figuren-Shader (Posen-Textur): ein MultiMesh, eine Instanz je Figur.
+static func ist_laeufer(k: MultiMeshInstance3D) -> bool:
+	var m := k.material_override as ShaderMaterial
+	return m != null and k.multimesh != null and k.multimesh.mesh != null \
+			and k.multimesh.transform_format == MultiMesh.TRANSFORM_3D and m.get_shader_parameter("posen") != null
+
+
+## Breite des Flecks zu einer Figur: ihre Grundfläche mit etwas Rand, in Grenzen (ein Huhn bekommt noch einen
+## sichtbaren Fleck, ein Ochse keinen Teppich).
+static func fleck_breite(box: AABB) -> float:
+	return clampf(maxf(box.size.x, box.size.z) * FLECK_GROESSE, FLECK_MIN, FLECK_MAX)
+
+
+func _flecken_anlegen() -> void:
+	if flecken != null:
+		return
+	flecken = Node3D.new()
+	flecken.name = &"LookFlecken"
+	add_child(flecken)
+	fleck_material = ShaderMaterial.new()
+	fleck_material.shader = FLECK
+	fleck_material.set_shader_parameter("staerke", FLECK_STAERKE_ALLEIN if RenderingServer.get_current_rendering_method() == "gl_compatibility" \
+			else FLECK_STAERKE)
+	fleck_material.set_shader_parameter("hoch", FLECK_HOCH)
+	fleck_material.set_shader_parameter("flug", FLECK_FLUG)
+	# Vor dem Nebel des Unerkundeten und allem anderen Durchsichtigen zeichnen.
+	fleck_material.render_priority = -8
+	_fleck_werte()
+
+
+func _fleck_werte() -> void:
+	fleck_material.set_shader_parameter("hoehen", hoehenkarte)
+	fleck_material.set_shader_parameter("ursprung", _ursprung)
+	fleck_material.set_shader_parameter("karte_ecken", _karte_ecken)
+	fleck_material.set_shader_parameter("zelle", _zelle)
+	# Ohne Höhenkarte (das Gelände ist kein Raster) lägen die Flecken falsch: dann lieber keine.
+	flecken.visible = hoehenkarte != null
+
+
+## Jedes Bild: Die Flecken übernehmen die Lagen ihrer Figuren – ein Puffer je MultiMesh, kein Skript je Figur.
+func _flecken_folgen() -> void:
+	if flecken == null or not flecken.visible:
+		return
+	for k in _laeufer:
+		if not is_instance_valid(k):
+			continue
+		var von := k as MultiMeshInstance3D
+		var quelle := von.multimesh
+		var id := von.get_instance_id()
+		var f: MultiMeshInstance3D = _fleck_von.get(id)
+		var zahl := 0
+		if quelle != null and quelle.mesh != null and von.is_visible_in_tree():
+			zahl = quelle.visible_instance_count if quelle.visible_instance_count >= 0 else quelle.instance_count
+		if zahl <= 0:
+			if f != null:
+				f.visible = false
+			continue
+		if f == null:
+			f = _fleck_neu(quelle)
+			_fleck_von[id] = f
+		var fm := f.multimesh
+		if fm.instance_count != quelle.instance_count or fm.use_colors != quelle.use_colors or fm.use_custom_data != quelle.use_custom_data:
+			fm.instance_count = 0
+			fm.use_colors = quelle.use_colors
+			fm.use_custom_data = quelle.use_custom_data
+			fm.instance_count = quelle.instance_count
+		var puffer := quelle.buffer
+		# Ohne Grafikkarte (Tests ohne Fenster) gibt es keinen Puffer: Dann bleibt nur der Aufbau.
+		if puffer.size() == fm.instance_count * (12 + (4 if fm.use_colors else 0) + (4 if fm.use_custom_data else 0)):
+			fm.buffer = puffer
+		fm.visible_instance_count = zahl
+		f.global_transform = von.global_transform
+		f.visible = true
+
+
+func _fleck_neu(quelle: MultiMesh) -> MultiMeshInstance3D:
+	var flach := PlaneMesh.new()
+	flach.size = Vector2.ONE * fleck_breite(quelle.mesh.get_aabb())
+	# Eine Unterteilung: Der Fleck knickt mit dem Hang, statt in ihn hineinzuschneiden.
+	flach.subdivide_width = 1
+	flach.subdivide_depth = 1
+	var fm := MultiMesh.new()
+	fm.transform_format = MultiMesh.TRANSFORM_3D
+	fm.use_colors = quelle.use_colors
+	fm.use_custom_data = quelle.use_custom_data
+	fm.mesh = flach
+	fm.instance_count = quelle.instance_count
+	fm.visible_instance_count = 0
+	var f := MultiMeshInstance3D.new()
+	f.multimesh = fm
+	f.material_override = fleck_material
+	f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Die Figuren stehen überall in der Welt: nie als Ganzes wegschneiden.
+	f.custom_aabb = AABB(Vector3(-4096, -64, -4096), Vector3(8192, 512, 8192))
+	flecken.add_child(f)
+	return f
+
+
+## Flecken, deren Figuren-MultiMesh es nicht mehr gibt, räumt die Prüfrunde weg.
+func _flecken_aufraeumen() -> void:
+	if _fleck_von.is_empty():
+		return
+	var da := {}
+	for k in _laeufer:
+		da[(k as Object).get_instance_id()] = true
+	for id in _fleck_von.keys():
+		if not da.has(id):
+			(_fleck_von[id] as Node).queue_free()
+			_fleck_von.erase(id)
 
 
 # --- Farbstimmung und Tiefe -------------------------------------------------------------------

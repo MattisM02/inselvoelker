@@ -167,6 +167,98 @@ func _run() -> void:
 	check("linear_srgb" in Look.BODEN.code, "Boden: Flecken auf jedem Renderer gleich stark (linear gerechnet)")
 	check("specular_disabled" in Look.BODEN.code, "Boden: matt, kein Glanz")
 
+	# Kontaktschatten unter Figuren und Tieren: je MultiMesh der Figuren eines aus flachen Flecken mit denselben Lagen
+	# (derselbe Puffer, kein Skript je Figur). Flach legen, an den Boden schmiegen und Fliegende auslassen macht der
+	# Shader über die Höhenkarte. Läuft auf jedem Renderer – auch im Web, wo es keine Sonnenschatten gibt.
+	await _frames(3)
+	look._pruefe()
+	look._flecken_folgen()
+	check(look.flecken != null and look.flecken.get_parent() == look and look.flecken.visible, "Flecken: hängen am Look-Modul")
+	check(look._laeufer.size() > 0, "Flecken: findet die Figuren und Tiere (%d MultiMeshes)" % look._laeufer.size())
+	var figuren := 0
+	var mit_fleck := 0
+	var passt := true
+	for k in look._laeufer:
+		var qm: MultiMesh = (k as MultiMeshInstance3D).multimesh
+		if qm.visible_instance_count <= 0:
+			continue
+		figuren += qm.visible_instance_count
+		var f: MultiMeshInstance3D = look._fleck_von.get(k.get_instance_id())
+		if f == null:
+			passt = false
+			continue
+		var fm: MultiMesh = f.multimesh
+		mit_fleck += fm.visible_instance_count
+		passt = passt and f.visible and fm.instance_count == qm.instance_count and fm.use_colors == qm.use_colors \
+				and fm.use_custom_data == qm.use_custom_data and fm.transform_format == qm.transform_format \
+				and f.material_override == look.fleck_material and f.global_transform.is_equal_approx((k as Node3D).global_transform) \
+				and f.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF \
+				and is_equal_approx((fm.mesh as PlaneMesh).size.x, Look.fleck_breite(qm.mesh.get_aabb()))
+	check(figuren >= g.islanders.size(), "Flecken: alle Insulaner sind dabei (%d Figuren und Tiere, %d Insulaner)" % [figuren, g.islanders.size()])
+	check(mit_fleck == figuren, "Flecken: einer je Figur (%d für %d)" % [mit_fleck, figuren])
+	check(passt, "Flecken: gleicher Aufbau wie das MultiMesh der Figuren (Puffer passt), eigenes Material, kein Schattenwurf")
+	var t_fleck := Time.get_ticks_usec()
+	for i in 50:
+		look._flecken_folgen()
+	var fleck_ms := (Time.get_ticks_usec() - t_fleck) / 50000.0
+	print("  Flecken setzen: %.3f ms je Bild (%d Flecken in %d MultiMeshes)" % [fleck_ms, mit_fleck, look._fleck_von.size()])
+	check(fleck_ms < 0.5, "Flecken: unter 0,5 ms je Bild (%.3f ms)" % fleck_ms)
+	# Größe: Grundfläche der Figur mit etwas Rand, in Grenzen.
+	check(is_equal_approx(Look.fleck_breite(AABB(Vector3.ZERO, Vector3(0.8, 1.7, 0.5))), 0.8 * Look.FLECK_GROESSE), "Fleck: so breit wie die Grundfläche mit etwas Rand")
+	check(is_equal_approx(Look.fleck_breite(AABB(Vector3.ZERO, Vector3(0.05, 0.1, 0.05))), Look.FLECK_MIN)
+			and is_equal_approx(Look.fleck_breite(AABB(Vector3.ZERO, Vector3(9.0, 3.0, 4.0))), Look.FLECK_MAX), "Fleck: Größe in Grenzen")
+	# Höhenkarte: die Höhen der Welt je Rasterecke; der Shader kennt Raster und Lage.
+	check(look.hoehenkarte != null and look.hoehenkarte.get_width() == gn and look.hoehenkarte.get_height() == gn, "Flecken: Höhenkarte je Rasterecke")
+	if look.hoehenkarte != null:
+		var hk: Image = look.hoehenkarte.get_image()
+		var hoehen_gut := true
+		for e in [[0, 0], [3, 1], [gn / 2, gn / 2], [gn / 3, gn - 2], [gn - 1, gn - 1]]:
+			hoehen_gut = hoehen_gut and absf(hk.get_pixel(e[0], e[1]).r - g.grid_height(e[0], e[1])) < 0.01
+		check(hoehen_gut, "Flecken: die Höhenkarte stimmt mit dem Gelände überein")
+	var fmat: ShaderMaterial = look.fleck_material
+	check(fmat.get_shader_parameter("hoehen") == look.hoehenkarte and fmat.get_shader_parameter("karte_ecken") == Vector2(gn, gn)
+			and is_equal_approx(float(fmat.get_shader_parameter("zelle")), g.cell)
+			and (fmat.get_shader_parameter("ursprung") as Vector2).is_equal_approx(Vector2(-g.half, -g.half)), "Flecken: der Shader kennt Raster und Lage des Geländes")
+	check(is_equal_approx(float(fmat.get_shader_parameter("flug")), Look.FLECK_FLUG) and "flug" in Look.FLECK.code, "Flecken: wer fliegt, wirft keinen")
+	check("blend_mix" in Look.FLECK.code and "unshaded" in Look.FLECK.code and not ("blend_mul" in Look.FLECK.code),
+			"Flecken: Schwarz mit wenig Deckkraft (im Mobile-Renderer dunkelt Malnehmen das ganze Viereck)")
+	var fs := float(fmat.get_shader_parameter("staerke"))
+	check(fs > 0.1 and fs <= 0.45, "Flecken: dezent (%.2f)" % fs)
+	# Die Figuren zählen nicht mehr zur festen Kontakttextur (dort blieben ihre Flecken am alten Platz stehen).
+	var viele: Array = []
+	var einzelne: Array = []
+	look._sammle(world, viele, einzelne)
+	var doppelt := false
+	for k in viele:
+		doppelt = doppelt or Look.ist_laeufer(k) or (k as Node).get_parent() == look.flecken
+	check(not doppelt, "Flecken: Figuren und Tiere stehen nicht zusätzlich in der festen Kontakttextur")
+	# Verschwindet ein MultiMesh der Figuren, räumt die Prüfrunde seine Flecken weg.
+	var probe := MultiMeshInstance3D.new()
+	var probe_mm := MultiMesh.new()
+	probe_mm.transform_format = MultiMesh.TRANSFORM_3D
+	probe_mm.mesh = BoxMesh.new()
+	probe_mm.instance_count = 3
+	probe.multimesh = probe_mm
+	var probe_mat := ShaderMaterial.new()
+	probe_mat.shader = (look._laeufer[0] as MultiMeshInstance3D).material_override.shader if not look._laeufer.is_empty() else null
+	if probe_mat.shader != null:
+		probe_mat.set_shader_parameter("posen", (look._laeufer[0] as MultiMeshInstance3D).material_override.get_shader_parameter("posen"))
+		probe.material_override = probe_mat
+		world.add_child(probe)
+		look._pruefe()
+		look._flecken_folgen()
+		var pid := probe.get_instance_id()
+		check(look._fleck_von.has(pid) and (look._fleck_von[pid] as MultiMeshInstance3D).multimesh.instance_count == 3, "Flecken: ein neues Figuren-MultiMesh bekommt seine Flecken")
+		probe_mm.instance_count = 8
+		look._flecken_folgen()
+		check((look._fleck_von[pid] as MultiMeshInstance3D).multimesh.instance_count == 8, "Flecken: wachsen mit, wenn Figuren dazukommen")
+		world.remove_child(probe)
+		probe.free()
+		look._pruefe()
+		check(not look._fleck_von.has(pid), "Flecken: verschwinden mit ihrem Figuren-MultiMesh")
+	else:
+		probe.free()
+
 	# Ein neuer Gegenstand auf freier Wiese dunkelt den Boden darunter; bewegt er sich, gilt er als unterwegs.
 	var spot: Vector2 = scr.game.players[0].start + Vector2(0.0, -30.0)
 	var vorher := _wert(look, spot.x, spot.y)
