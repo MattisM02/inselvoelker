@@ -88,6 +88,11 @@ Getreide,Grain
 Erz,Ore
 Wald,Forest
 Drehen,Rotate
+Kornaue,Grain meadow
+Heide,Heath
+Felsland,Rocklands
+Lehmhügel,Clay hills
+Wiese,Meadow
 Hügel,Hills
 Weideland,Pasture
 Ackerland,Farmland
@@ -1604,6 +1609,9 @@ Weites Land,Wide Country
 Kleine Lichtung,Small Clearing
 Seenland,Lakeland
 Insel,Island
+Kornland,Grain Country
+Bergland,Highlands
+Tiefer Wald,Deep Forest
 Klassisches Brett,Classic Board
 Baum,Tree
 Fels,Rock

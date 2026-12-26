@@ -24,7 +24,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props", "_test_field_bonus", "_test_stock_cap", "_test_map_kinds",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -266,9 +266,14 @@ func _test_exhaust() -> void:
 			nd.left = 0
 	g2.nodes[grain].left = 3
 	var before := int(g2.players[0].res[Res.GRAIN])
+	# Unterhalt (Kern 6) isst mit: das Gegessene zählt mit.
+	var eaten := {"n": 0}
+	g2.event.connect(func(kind: String, d: Dictionary):
+		if kind == "upkeep":
+			eaten.n += int(d.n))
 	g2.cmd(0, "send", ["n", grain])
 	_run(g2, 60.0)
-	eq(int(g2.players[0].res[Res.GRAIN]), before + 3, "alles Korn eingelagert")
+	eq(int(g2.players[0].res[Res.GRAIN]) + int(eaten.n), before + 3, "alles Korn eingelagert")
 	eq(g2.idle_count(0), 4, "danach frei")
 
 
@@ -941,6 +946,8 @@ func _test_bandits() -> void:
 	h.event.connect(func(kind, data): log.append(kind))
 	_make_guards(h, 0, 2)
 	var before := (h.players[0].res as Array).duplicate()
+	# Unterhalt (Kern 6): Was das Dorf isst, ist nicht gestohlen.
+	h.event.connect(func(kind, data): if kind == "upkeep": before[Res.GRAIN] -= int(data.n))
 	for k in 6000:
 		h.step()
 		if "raid_repelled" in log or "raided" in log:
@@ -3174,7 +3181,7 @@ func _world_sig(g: DGame) -> String:
 
 func _test_maps() -> void:
 	var all: Dictionary = DGame.maps()
-	eq(all.reihe, ["lichtung", "weite", "klein", "seen", "insel", "brett"], "sechs Karten in fester Reihenfolge")
+	eq(all.reihe, ["lichtung", "weite", "klein", "seen", "insel", "kornland", "bergland", "urwald", "brett"], "neun Karten in fester Reihenfolge")
 	for k in all.reihe:
 		check(str((all.karten[k] as Dictionary).get("name", "")) != "", "%s hat einen Namen" % k)
 	check(DGame.with_map(_cfg, "lichtung") == _cfg, "Lichtung: Regeln unverändert")
@@ -3224,6 +3231,33 @@ func _test_maps() -> void:
 
 ## Spielstand und Online: Die Karte steht im Stand; alte Stände (ohne Karte) sind die Lichtung, eine unbekannte Karte
 ## fällt auf die Lichtung zurück, statt den Stand abzulehnen.
+## K4 (Kern 6): Kornland hat mehr Kornaue und Heide, Bergland mehr Felsland und Hügel, Tiefer Wald mehr Bäume und
+## weniger Wiese als die Lichtung; jede Karte für 2 und 4 Dörfer spielbar (Dorf erreichbar, Quellen im Land).
+func _test_map_kinds() -> void:
+	var count := func(g: DGame, kinds: Array) -> int:
+		return g.patches.filter(func(pt): return str(pt.kind) in kinds).size()
+	for n in [2, 4]:
+		var lich := _map_game("lichtung", n, 11)
+		var korn := _map_game("kornland", n, 11)
+		var berg := _map_game("bergland", n, 11)
+		var wald := _map_game("urwald", n, 11)
+		check(count.call(korn, ["korn", "heide"]) > count.call(lich, ["korn", "heide"]) + 4, "%d: Kornland mit mehr Kornaue und Heide (%d gegen %d)" % [n, count.call(korn, ["korn", "heide"]), count.call(lich, ["korn", "heide"])])
+		eq(count.call(korn, ["fels"]), n, "%d: Kornland: Felsland nur am Dorf" % n)
+		check(count.call(berg, ["fels"]) > count.call(lich, ["fels"]) + 3, "%d: Bergland mit mehr Felsland" % n)
+		eq(count.call(berg, ["huegel"]), 10, "%d: Bergland mit zehn Hügeln" % n)
+		var trees := func(g: DGame) -> int:
+			return g.nodes.filter(func(nd): return str(nd.kind) == "tree").size()
+		check(trees.call(wald) > trees.call(lich) * 1.3, "%d: Tiefer Wald dichter (%d gegen %d Bäume)" % [n, trees.call(wald), trees.call(lich)])
+		check(count.call(wald, ["wiese"]) < count.call(lich, ["wiese"]), "%d: Tiefer Wald mit weniger Wiesen" % n)
+		for g in [korn, berg, wald]:
+			eq(g.players.size(), n, "%s: alle Dörfer gesetzt" % g.karte)
+			for p in n:
+				for r in [Res.WOOD, Res.BRICK, Res.GRAIN]:
+					var kind: String = {Res.WOOD: "tree", Res.BRICK: "clay", Res.GRAIN: "grain"}[r]
+					var near: int = g.nodes.filter(func(nd): return str(nd.kind) == kind and Vector2(nd.x, nd.z).distance_to(g.players[p].start) < 60.0).size()
+					check(near > 0, "%s, Dorf %d: %s in Laufweite" % [g.karte, p, kind])
+
+
 func _test_map_save() -> void:
 	var g := _map_game("klein", 3)
 	for k in 200:
@@ -3421,6 +3455,114 @@ func _test_board() -> void:
 
 ## Beiwerk räumen (Auswahl-System, Kern 6): ["p", x, z] merkt die Stelle im Spielstand; doppelt, im Nebel, außerhalb
 ## der Karte oder mit falschen Angaben geht es nicht. Ohne Geräumtes bleiben Prüfsumme und Stand wie vorher.
+## Feld-Bonus (Kern 6): Acker in der Kornaue, Pferch auf der Heide arbeiten schneller; auf der Wiese nicht; Quellen und
+## andere Gebäude nie. Gleiche Lage, gleiche Zahl (nur Daten und Lage).
+func _test_field_bonus() -> void:
+	var g := _new(1)
+	var fb: Dictionary = _cfg.field_bonus
+	check(float(fb.f) > 0.0 and float(fb.f) < 1.0, "Faktor in data/dorf.json")
+	eq(g.field_biome("acker"), "korn", "Acker gehört in die Kornaue")
+	eq(g.field_biome("pferch"), "heide", "Pferch auf die Heide")
+	eq(g.field_biome("huette"), "", "Hütte ohne Feld-Bonus")
+	var spots := {}
+	for pt in g.patches:
+		if not spots.has(str(pt.kind)):
+			spots[str(pt.kind)] = Vector2(pt.x, pt.z)
+	check(spots.has("korn") and spots.has("heide"), "die Karte hat Kornaue und Heide (%s)" % str(spots.keys()))
+	var wiese: Vector2 = g.players[0].start + Vector2(4.0, 0.0)
+	eq(g.biome_at(wiese.x, wiese.y), "wiese", "am Dorf Wiese")
+	var acker: Dictionary = _cfg.buildings.acker
+	var plain := g.work_ticks(0, acker, wiese)
+	if spots.has("korn"):
+		var k: Vector2 = spots.korn
+		eq(g.biome_at(k.x, k.y), "korn", "Mitte der Kornaue")
+		check(g.work_ticks(0, acker, k) < plain, "Acker in der Kornaue schneller (%d < %d)" % [g.work_ticks(0, acker, k), plain])
+		eq(g.work_ticks(0, acker, k), maxi(1, roundi(float(acker.ticks) * float(fb.f))), "genau um den Faktor")
+		eq(g.field_bonus_pct("acker", k), 25, "+25 % in der Anzeige")
+		eq(g.field_bonus_pct("pferch", k), 0, "Pferch in der Kornaue: kein Bonus")
+		eq(g.work_ticks(0, _cfg.nodes.grain, k), g.work_ticks(0, _cfg.nodes.grain, wiese), "Quellen ohne Feld-Bonus")
+		eq(_new(1).work_ticks(0, acker, k), g.work_ticks(0, acker, k), "gleiche Karte, gleiche Zahl")
+	if spots.has("heide"):
+		var h: Vector2 = spots.heide
+		check(g.work_ticks(0, _cfg.buildings.pferch, h) < g.work_ticks(0, _cfg.buildings.pferch, wiese), "Pferch auf der Heide schneller")
+	eq(g.field_bonus_pct("acker", wiese), 0, "auf der Wiese kein Bonus")
+
+
+## Lager und Unterhalt (Kern 6, Balance Schritt 1): Lagerplatz aus Grundwert, Dorfplatz-Stufe und Lagerbauten;
+## Gesammeltes darüber verdirbt; das Dorf isst Getreide; ohne hungert es und arbeitet langsamer. Stand und Prüfsumme
+## ohne Hunger wie bisher.
+func _test_stock_cap() -> void:
+	var g := _new(1)
+	var st: Dictionary = _cfg.stock
+	for r in Res.COUNT:
+		eq(g.stock_cap(0, r), int(st.base), "Grundwert %s" % Res.KEYS[r])
+	var s: Vector2 = g.players[0].start
+	g._add_building("lager", 0, s.x + 10.0, s.y, 0, true)
+	eq(g.stock_cap(0, Res.WOOD), int(st.base) + int(st.store.lager), "Lager: mehr Platz für alles")
+	var ks := g._add_building("kornspeicher", 0, s.x - 10.0, s.y, 0, true)
+	eq(g.stock_cap(0, Res.GRAIN), int(st.base) + int(st.store.lager) + int(st.store.kornspeicher), "Kornspeicher: Getreide")
+	eq(g.stock_cap(0, Res.WOOD), int(st.base) + int(st.store.lager), "Kornspeicher: kein Holz")
+	ks.done = false
+	eq(g.stock_cap(0, Res.GRAIN), int(st.base) + int(st.store.lager), "Baustelle zählt nicht")
+	ks.done = true
+	ks.lvl = 2
+	eq(g.stock_cap(0, Res.GRAIN), int(st.base) + int(st.store.lager) + 2 * int(st.store.kornspeicher), "je Stufe mehr")
+	var hall: Dictionary = g.buildings[0]
+	hall.lvl = 3
+	eq(g.stock_cap(0, Res.ORE), int(st.base) + int(st.store.lager) + 2 * int(st.hall), "Dorfplatz je Stufe")
+	# Abliefern über den Lagerplatz: Der Rest verdirbt.
+	var g2 := _new(1)
+	var cap := g2.stock_cap(0, Res.WOOD)
+	g2.players[0].res[Res.WOOD] = cap - 2
+	var isl: Dictionary = g2.islanders[0]
+	var tree := -1
+	for i in g2.nodes.size():
+		if str(g2.nodes[i].kind) == "tree":
+			tree = i
+			break
+	var h0: Dictionary = g2.buildings[0]
+	isl.task = "gather"
+	isl.tk = "n"
+	isl.t = tree
+	isl.st = "back"
+	isl.res = Res.WOOD
+	isl.n = 4
+	isl.x = float(h0.x)
+	isl.z = float(h0.z)
+	g2._gather(isl)
+	eq(int(g2.players[0].res[Res.WOOD]), cap, "voll bis zum Lagerplatz, nicht darüber")
+	eq(int(isl.n), 0, "abgeliefert")
+	# Unterhalt: Getreide je Bewohner; ohne Getreide Hunger, dann langsamer.
+	var g3 := _new(1)
+	var sum0 := g3.checksum()
+	var every := int(st.upkeep_every)
+	var need := g3.upkeep_need(0)
+	eq(need, ceili(float(g3.pop(0)) / float(st.upkeep_per)), "Bedarf aus der Zahl der Bewohner")
+	check(need > 0, "das Dorf isst")
+	g3.players[0].res[Res.GRAIN] = need + 3
+	var tree_spec: Dictionary = _cfg.nodes.tree
+	var plain := g3.work_ticks(0, tree_spec)
+	g3.tick = every - 1
+	g3.step()
+	eq(int(g3.players[0].res[Res.GRAIN]), 3, "Unterhalt bezahlt")
+	check(not g3.hungry(0), "satt")
+	check(not g3.to_dict().players[0].has("hg"), "ohne Hunger kein Eintrag im Stand")
+	g3.players[0].res[Res.GRAIN] = 0
+	g3.tick = 2 * every - 1
+	g3.step()
+	check(g3.hungry(0), "ohne Getreide: Hunger")
+	check(g3.work_ticks(0, tree_spec) > plain, "hungrig dauert die Arbeit länger")
+	var d := g3.to_dict()
+	check(d.players[0].has("hg"), "Hunger im Stand")
+	var g4 := DGame.new()
+	check(g4.from_dict(_cfg, JSON.parse_string(JSON.stringify(d))), "Stand geladen")
+	check(g4.hungry(0), "Hunger nach dem Laden")
+	eq(g4.checksum(), g3.checksum(), "gleiche Prüfsumme nach dem Laden")
+	g3.tick = int(g3.players[0].hg)
+	check(not g3.hungry(0), "der Hunger vergeht")
+	check(sum0 != 0, "Prüfsumme")
+
+
 func _test_clear_props() -> void:
 	var g := _new(2)
 	var sum0 := g.checksum()
