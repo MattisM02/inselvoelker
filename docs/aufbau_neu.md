@@ -143,6 +143,12 @@ Mattis: „vielfältige Animationen“ – Insulaner und Welt sollen leben, Low 
   anderthalb und wird nie schwarz; Fenster und Fackeln gehen in der Dämmerung an. Das Wetter wechselt in fester Folge
   (klar, wolkig, Regen, Nebel); Regen macht Boden und Dächer dunkel. Uhrzeit und Wetter stehen im Spielstand. Beides
   ist bisher Stimmung ohne Wirkung auf die Regeln.
+- Boden bei Nacht und Regen (26.12.2026, Mattis: „fast schon wie stillstehendes Wasser“): Der Boden trägt eine matte
+  Struktur in der Farbe selbst (Grasbüschel, Krumen), nachts kräftiger; das Relief im Licht gibt es nur bei hohem
+  Taglicht, nachts ist das Gras erdiger statt türkis, und nass dunkelt der Boden selbst ab (ohne Schimmer, die
+  Struktur bleibt). Richtwerte als Konstanten in `scripts/dorf/look.gd` (`STRUKTUR_TAG`, `STRUKTUR_NACHT`,
+  `FLECKEN_NACHT`, `RELIEF_NACHT`, `ERDIG_NACHT`, `NASS_HELL`, `LICHT_TIEF`, `LICHT_HOCH`). Vergleichsbilder und
+  Messwerte: `tools/dorf_boden_shots.tscn`, `tools/dorf_boden_bogen.py`.
 - Tiere (Tier-Bibliothek): Rehe, Hirsche, Wildschweine und Füchse im Wald, Ziegen, Murmeltiere und ein Adler am
   Fels, Hasen, Rebhühner, Bienen auf Wiese und Korn, Kaninchen und Krähen auf der Heide. Sie weichen den Insulanern
   und fliehen, wenn ein Baum fällt. Am fertigen Acker picken Hühner, am Pferch steht ein Esel.

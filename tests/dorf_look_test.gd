@@ -167,6 +167,58 @@ func _run() -> void:
 	check("linear_srgb" in Look.BODEN.code, "Boden: Flecken auf jedem Renderer gleich stark (linear gerechnet)")
 	check("specular_disabled" in Look.BODEN.code, "Boden: matt, kein Glanz")
 
+	# Boden bei Nacht und Regen: nie wie stehendes Wasser. Matte Struktur in der Farbe (auch im Web), nachts kräftiger;
+	# nachts kein Relief im Mondlicht (Kräuselwellen), weniger weiche Flecken, kein Türkis; nass dunkler, aber mit
+	# Struktur und ohne Schimmer (die Wetter-Decke lässt den Boden aus).
+	var bt: Dictionary = Look.boden_werte(0.0)
+	var bn: Dictionary = Look.boden_werte(1.0)
+	check(float(bt["struktur"]) > 0.0 and float(bn["struktur"]) > float(bt["struktur"]), "Boden: matte Struktur am Tag, nachts kräftiger")
+	check(is_equal_approx(float(bt["relief_licht"]), 1.0) and float(bn["relief_licht"]) <= 0.2, "Boden: nachts kein Kräuseln im Mondlicht")
+	check(is_equal_approx(float(bt["flecken"]), 1.0) and float(bn["flecken"]) < 0.7, "Boden: nachts weniger weiche Flecken")
+	check(float(Look.boden_werte(0.0, 0.0, 5.0)["relief_licht"]) <= 0.01 and float(Look.boden_werte(0.0, 0.0, 28.0)["relief_licht"]) >= 0.99,
+			"Boden: bei tiefer Sonne kein Kräuseln, mittags (auch im Winter) volles Relief")
+	check(is_zero_approx(float(bt["erdig"])) and float(bn["erdig"]) > 0.0, "Boden: nachts erdiger statt türkis, am Tag unverändert")
+	check(is_equal_approx(float(bt["nass_ton"]), 1.0), "Boden: trocken unverändert hell")
+	var bnass: Dictionary = Look.boden_werte(1.0, 1.0)
+	check(float(bnass["nass_ton"]) < 0.9 and float(bnass["nass_ton"]) >= 0.5, "Boden: nass dunkler, aber lesbar (%.2f)" % float(bnass["nass_ton"]))
+	check(is_equal_approx(float(bnass["struktur"]), float(bn["struktur"])), "Boden: nass bleibt die Struktur")
+	for wert in ["struktur", "flecken", "relief_licht", "erdig", "nass_ton"]:
+		check(("uniform float %s" % wert) in Look.BODEN.code, "Boden-Shader kennt „%s“" % wert)
+	var vor_struktur := Look.BODEN.code.find("float dicht")
+	check(vor_struktur > 0 and vor_struktur < Look.BODEN.code.find("#if CURRENT_RENDERER == RENDERER_COMPATIBILITY"),
+			"Boden: die Struktur gilt auf jedem Renderer (auch Web und iPad)")
+	check(ground.get_instance_shader_parameter(&"boden_eigen") == 1.0, "Boden: die Wetter-Decke lässt die Nässe dem Boden")
+	check("instance uniform float boden_eigen" in (load("res://scripts/aufbau/inhalt/wetter/we_decke.gdshader") as Shader).code,
+			"Wetter-Decke: kennt Böden mit eigener Nässe")
+	# Der Boden folgt der Sonne: mittags Tag, um Mitternacht Nacht; im Regen liest er die Nässe von der Decke.
+	world.wetter.setze("klar", 0.8, 0.0)
+	world.wetter.setze_zeit(12.5)
+	world.wetter.sofort()
+	look._boden_folgen()
+	check(look.nachtwert() < 0.05, "Boden: mittags Tag (%.2f)" % look.nachtwert())
+	check(look.sonnenhoehe() > 40.0 and look.sonnenhoehe() < 80.0, "Boden: mittags steht die Sonne hoch (%.0f Grad)" % look.sonnenhoehe())
+	check(is_equal_approx(float(look.boden_material.get_shader_parameter("relief_licht")), 1.0), "Boden: am Tag volles Relief")
+	check(is_zero_approx(look.naesse()) and is_equal_approx(float(look.boden_material.get_shader_parameter("nass_ton")), 1.0),
+			"Boden: bei klarem Wetter trocken")
+	world.wetter.setze_zeit(0.5)
+	world.wetter.sofort()
+	look._boden_folgen()
+	check(look.nachtwert() > 0.95, "Boden: um Mitternacht Nacht (%.2f)" % look.nachtwert())
+	check(float(look.boden_material.get_shader_parameter("relief_licht")) <= 0.2
+			and is_equal_approx(float(look.boden_material.get_shader_parameter("struktur")), Look.STRUKTUR_NACHT),
+			"Boden: nachts ohne Relief, mit kräftiger Struktur")
+	world.wetter.setze("regen", 0.8, 0.0)
+	world.wetter.sofort()
+	look._boden_folgen()
+	check(look.naesse() > 0.5, "Boden: im Regen nass (%.2f)" % look.naesse())
+	check(float(look.boden_material.get_shader_parameter("nass_ton")) < 0.9, "Boden: im Regen dunkelt er selbst ab")
+	check(ground.material_overlay != null and ground.material_override == look.boden_material,
+			"Boden: im Regen bleibt sein Material unter der Decke (Schnee und Jahreszeit gehen weiter)")
+	world.wetter.setze("klar", 0.8, 0.0)
+	world.wetter.setze_zeit(world.hour)
+	world.wetter.sofort()
+	look._boden_folgen()
+
 	# Kontaktschatten unter Figuren und Tieren: je MultiMesh der Figuren eines aus flachen Flecken mit denselben Lagen
 	# (derselbe Puffer, kein Skript je Figur). Flach legen, an den Boden schmiegen und Fliegende auslassen macht der
 	# Shader über die Höhenkarte. Läuft auf jedem Renderer – auch im Web, wo es keine Sonnenschatten gibt.
