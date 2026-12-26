@@ -57,9 +57,14 @@ func open(seed_value := 7, staged := false) -> void:
 	add_child(scr)
 	scr.start([{"device": KB, "people": "waldlaeufer", "bot": false, "name": "Test"}], {"test": true}, seed_value)
 	if not staged:
-		for t in scr.game.cfg.buildings:
-			(scr.game.cfg.buildings[t] as Dictionary).erase("stufe")
+		_unstage()
 	await frames(3)
+
+
+## Rathaus-Stufen aus: Die meisten Prüfungen bauen Kaserne, Schmiede, Wahrzeichen … gleich zu Beginn.
+func _unstage() -> void:
+	for t in scr.game.cfg.buildings:
+		(scr.game.cfg.buildings[t] as Dictionary).erase("stufe")
 
 
 ## Kamera so stellen, dass die Bildmitte (Fadenkreuz) auf einen Ort zeigt.
@@ -1078,6 +1083,7 @@ func _neighbours() -> void:
 	scr.start([{"device": -10, "people": "bergvolk", "bot": true, "level": "hard"},
 		{"device": KB, "people": "waldlaeufer", "bot": false, "name": "Test"},
 		{"device": -10, "people": "handelsliga", "bot": true, "level": "easy"}], {"test": true}, 7)
+	_unstage()
 	await frames(3)
 	var g: DGame = scr.game
 	eq(g.players.size(), 3, "drei Dörfer")
@@ -1305,6 +1311,7 @@ func _sofa() -> void:
 	scr.start([{"device": KB, "people": "waldlaeufer", "bot": false, "name": "Eins"},
 		{"device": KB, "people": "bergvolk", "bot": false, "name": "Zwei"},
 		{"device": -10, "people": "handelsliga", "bot": true, "level": "easy"}], {"test": true, "fresh": true}, 7)
+	_unstage()
 	await frames(3)
 	var g: DGame = scr.game
 	var pane = scr.pane
@@ -2081,6 +2088,7 @@ func _won_play() -> void:
 	add_child(scr)
 	scr.start([{"device": KB, "people": "waldlaeufer", "bot": false, "name": "Test"},
 		{"device": -10, "people": "bergvolk", "bot": true, "level": "medium"}], {"test": true, "goal": "reich:100", "wild": "aus"}, 7)
+	_unstage()
 	await frames(3)
 	var g: DGame = scr.game
 	eq([g.goal, g.goal_n], ["reich", 100], "Ziel aus dem Menü")
