@@ -95,18 +95,35 @@ var units: Array = []
 ## Auswahlrahmen, der gerade gezogen wird (leer: keiner), und ob der Fingerknopf „Rahmen“ scharf ist.
 var box := Rect2()
 var lasso := false
-## Schmucktafel über der Leiste: festes Raster, je Platz ein Teil aus dorf.json ("" = leer), zuletzt der Abriss.
-## 9 Spalten (vorher 8): Mit dem Mauerboden bleibt die Tafel 6 Reihen hoch; sie passt auch in 1152 × 648 zwischen
-## Vorrat und Fingerknöpfe.
+## Schmucktafel über der Leiste: links je Gruppe ein Reiter (dorf.json „decor_tabs“: Wege und Platten, Zäune und
+## Mauern, Garten und Hof, Markt und Licht, Fest und Prunk), rechts ein festes Raster 9 × 4 der Gruppe ("" = leer),
+## zuletzt in jeder Gruppe der Abriss. palette hält alle Seiten hintereinander (Seite k ab k * PAL_PAGE). Sie passt
+## auch in 1152 × 648 zwischen Vorrat und Fingerknöpfe.
 const PAL_COLS := 9
+const PAL_ROWS := 4
+const PAL_PAGE := PAL_COLS * PAL_ROWS
 const PAL_SLOT := Vector2(62, 62)
 const PAL_GAP := 6.0
 const PAL_PAD := 10.0
+const PAL_HEAD := 52.0
+## Bild des Reiters: ein typisches Teil der Gruppe.
+const PAL_TAB_ICON := {"wege": "platte_kopfstein", "zaun": "holzzaun", "garten": "blumenbeet", "markt": "marktstand",
+	"fest": "wimpelkette"}
 var palette: Array = []
+## Gruppen der Reiter in ihrer Reihenfolge und die gerade offene.
+var pal_tabs: Array = []
+var pal_tab := 0
+var pal_tab_hover := -1
 var pal_open := false
-## Mit Tasten gewählter Platz der Schmucktafel (-1 = keiner) und der unter dem Mauszeiger.
-var pal_sel := -1
-var pal_hover := -1
+## Mit Tasten gewählter Platz der Schmucktafel (-1 = keiner) und der unter dem Mauszeiger; der Reiter folgt ihnen.
+var pal_sel := -1:
+	set(v):
+		pal_sel = v
+		_follow_pal(v)
+var pal_hover := -1:
+	set(v):
+		pal_hover = v
+		_follow_pal(v)
 ## Siegertafel: Platz des Siegers (-1: keine Tafel), Wahl (0 Weiterbauen, 1 Hauptmenü), Zeiger darüber.
 var won := -1
 var won_sel := -1
@@ -182,10 +199,19 @@ func _ready() -> void:
 	slots.append("banner")
 	slots.append("handel")
 	slots.append("schmuck")
-	palette = (game.cfg.get("decor_order", []) as Array).duplicate()
-	while palette.size() % PAL_COLS != PAL_COLS - 1:
-		palette.append("")
-	palette.append("abriss")
+	var groups: Dictionary = game.cfg.get("decor_tabs", {})
+	if groups.is_empty():
+		groups = {"alle": game.cfg.get("decor_order", [])}
+	for k in groups:
+		var page: Array = []
+		for t in groups[k]:
+			if game.cfg.get("decor", {}).has(str(t)) and page.size() < PAL_PAGE - 1:
+				page.append(str(t))
+		while page.size() < PAL_PAGE - 1:
+			page.append("")
+		page.append("abriss")
+		pal_tabs.append(str(k))
+		palette.append_array(page)
 	_shown = (game.players[me].res as Array).duplicate()
 	if DisplayServer.get_name() != "headless":
 		_build_thumbs()
@@ -634,23 +660,57 @@ func _finger_buttons() -> void:
 
 ## Fläche der ganzen Schmucktafel (fest über der Bauleiste, mittig).
 func pal_panel() -> Rect2:
-	var rows := int(ceil(palette.size() / float(PAL_COLS)))
-	var inner := Vector2(PAL_COLS * PAL_SLOT.x + (PAL_COLS - 1) * PAL_GAP, rows * PAL_SLOT.y + (rows - 1) * PAL_GAP)
+	var inner := Vector2(PAL_HEAD + PAL_COLS * PAL_SLOT.x + (PAL_COLS - 1) * PAL_GAP, PAL_ROWS * PAL_SLOT.y + (PAL_ROWS - 1) * PAL_GAP)
 	var full := inner + Vector2(PAL_PAD, PAL_PAD) * 2.0
 	return Rect2(Vector2((size.x - full.x) * 0.5, size.y - SLOT.y - 14.0 - 10.0 - full.y), full)
 
 
+## Fläche eines Platzes; die Seite (i / PAL_PAGE) zählt nicht: Jeder Reiter nutzt dieselben Plätze.
 func pal_rect(i: int) -> Rect2:
-	var at := pal_panel().position + Vector2(PAL_PAD, PAL_PAD)
-	return Rect2(at + Vector2((i % PAL_COLS) * (PAL_SLOT.x + PAL_GAP), (i / PAL_COLS) * (PAL_SLOT.y + PAL_GAP)), PAL_SLOT)
+	var at := pal_panel().position + Vector2(PAL_PAD + PAL_HEAD, PAL_PAD)
+	var k := posmod(i, PAL_PAGE)
+	return Rect2(at + Vector2((k % PAL_COLS) * (PAL_SLOT.x + PAL_GAP), (k / PAL_COLS) * (PAL_SLOT.y + PAL_GAP)), PAL_SLOT)
+
+
+## Reiter einer Gruppe links neben dem Raster (untereinander, zusammen so hoch wie das Raster).
+func pal_head(row: int) -> Rect2:
+	var top := pal_rect(0).position.y
+	var n := maxi(1, pal_tabs.size())
+	var h := (PAL_ROWS * PAL_SLOT.y + (PAL_ROWS - 1) * PAL_GAP - (n - 1) * BM_TAB_GAP) / n
+	return Rect2(Vector2(pal_panel().position.x + PAL_PAD, top + row * (h + BM_TAB_GAP)), Vector2(PAL_HEAD - 6.0, h))
+
+
+## Reiter unter einem Bildpunkt (-1 = keiner).
+func pal_tab_hit(pos: Vector2) -> int:
+	if not pal_open:
+		return -1
+	for row in pal_tabs.size():
+		if pal_head(row).has_point(pos):
+			return row
+	return -1
+
+
+## Reiter wechseln (Maus, Finger); eine Wahl mit Tasten springt auf den ersten Platz der Gruppe.
+func pal_show_tab(row: int) -> void:
+	if row < 0 or row >= pal_tabs.size():
+		return
+	pal_tab = row
+	if pal_sel >= 0 and pal_sel / PAL_PAGE != row:
+		pal_sel = row * PAL_PAGE
+
+
+func _follow_pal(i: int) -> void:
+	if i >= 0 and i / PAL_PAGE < pal_tabs.size():
+		pal_tab = i / PAL_PAGE
 
 
 ## Platz der Schmucktafel unter einem Bildpunkt (-1 = keiner, auch wenn sie zu ist oder der Platz leer).
 func pal_hit(pos: Vector2) -> int:
 	if not pal_open:
 		return -1
-	for i in palette.size():
-		if str(palette[i]) != "" and pal_rect(i).has_point(pos):
+	for k in PAL_PAGE:
+		var i := pal_tab * PAL_PAGE + k
+		if i < palette.size() and str(palette[i]) != "" and pal_rect(i).has_point(pos):
 			return i
 	return -1
 
@@ -1039,14 +1099,19 @@ func pal_stage(i: int) -> int:
 	return need if game.hall_level(me) < need else 0
 
 
-## Schritt in der Schmucktafel mit den Richtungstasten; leere Plätze werden übersprungen.
+## Schritt in der Schmucktafel mit den Richtungstasten; leere Plätze werden übersprungen. Waagrecht bleibt die Wahl in
+## ihrer Reihe, senkrecht läuft sie über die letzte (erste) Reihe hinaus in den nächsten (vorigen) Reiter.
 func pal_move(dx: int, dy: int) -> void:
-	var rows := palette.size() / PAL_COLS
+	var pages := maxi(1, palette.size() / PAL_PAGE)
 	var i := maxi(pal_sel, 0)
 	for k in palette.size():
-		var col := posmod(i % PAL_COLS + dx, PAL_COLS)
-		var row := posmod(i / PAL_COLS + dy, rows)
-		i = row * PAL_COLS + col
+		var page := i / PAL_PAGE
+		var col := posmod((i % PAL_PAGE) % PAL_COLS + dx, PAL_COLS)
+		var row := (i % PAL_PAGE) / PAL_COLS + dy
+		if row < 0 or row >= PAL_ROWS:
+			page = posmod(page + dy, pages)
+			row = 0 if dy > 0 else PAL_ROWS - 1
+		i = page * PAL_PAGE + row * PAL_COLS + col
 		if str(palette[i]) != "":
 			break
 	pal_sel = i
@@ -1535,7 +1600,21 @@ func _trade() -> void:
 func _palette() -> void:
 	_box("tafel", pal_panel())
 	var fb := UITheme.font_bold()
-	for i in palette.size():
+	# Reiter links: der offene hell hinterlegt; sein Bild ist ein typisches Teil der Gruppe.
+	for row in pal_tabs.size():
+		var head := pal_head(row)
+		var open := row == pal_tab
+		_box("slot", head, "selected" if open else ("focus" if row == pal_tab_hover else ""))
+		var icon := str(PAL_TAB_ICON.get(str(pal_tabs[row]), ""))
+		var ir := Rect2(head.get_center() - Vector2(18, 18), Vector2(36, 36))
+		if _thumbs.has(thumb_key(icon, true)):
+			draw_texture_rect(_thumbs[thumb_key(icon, true)], ir, false, Color.WHITE if open else Color(1, 1, 1, 0.6))
+		else:
+			_glyph("schmuck", ir.get_center(), UITheme.GOLD_LIGHT if open else UITheme.GOLD_SHADE)
+	for k in PAL_PAGE:
+		var i := pal_tab * PAL_PAGE + k
+		if i >= palette.size():
+			break
 		var kind := str(palette[i])
 		if kind == "":
 			continue

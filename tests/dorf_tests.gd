@@ -3030,3 +3030,23 @@ func _test_content() -> void:
 	eq(int(g.bonus_of(0, "trade")), 2, "Zunfthaus: 2 Waren mehr je Handel")
 	var shield: Dictionary = g.buildings.filter(func(b): return str(b.type) == "schildmacherei")[0]
 	check(g.crafts(shield), "Schildmacherei fertigt Waffen")
+	# Schmuck: Jedes Teil der Dekor-Bibliothek steht im Spiel (ohne Brücke: Es gibt kein Wasser zu überqueren), mit
+	# Stufe 1 bis 5 und genau einem Reiter der Schmucktafel.
+	var Dekor = load("res://scripts/aufbau/inhalt/dekor/dekor.gd")
+	var tabbed: Array = []
+	for k in _staged.decor_tabs:
+		for t in _staged.decor_tabs[k]:
+			check(not tabbed.has(t), "%s nur in einem Reiter" % t)
+			tabbed.append(t)
+	for t in Dekor.ARTEN:
+		var n := str(t)
+		if n == "bruecke" or n.begins_with("pfad_") or n.begins_with("pflaster_") or n.begins_with("lager_") or n.begins_with("deko_"):
+			continue
+		check(_staged.decor.has(n), "Schmuck %s ist baubar" % n)
+	for t in _staged.decor:
+		check(tabbed.has(t), "%s steht in einem Reiter" % t)
+		check((_staged.decor_order as Array).has(t), "%s steht in decor_order" % t)
+		var st := int((_staged.decor[t] as Dictionary).get("stufe", 1))
+		check(st >= 1 and st <= DGame.MAX_HALL, "%s: Stufe 1 bis 5" % t)
+		if Dekor.ARTEN.has(str(t)) and float(Dekor.laenge(str(t))) > 0.0 and not bool((_staged.decor[t] as Dictionary).get("path", false)):
+			eq(float((_staged.decor[t] as Dictionary).get("len", 0.0)), float(Dekor.laenge(str(t))), "%s: Abschnitt so lang wie das Modell" % t)
