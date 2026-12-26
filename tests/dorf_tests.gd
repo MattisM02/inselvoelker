@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_gate_stuck", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1500,9 +1500,13 @@ func _test_walls() -> void:
 	var foe: Dictionary = h.islanders.filter(func(i): return int(i.p) == 1)[0]
 	foe.x = base.x
 	foe.z = base.y + 6.0
+	var through := false
 	for k in 400:
+		var before := float(foe.z)
 		h._move(foe, base + Vector2(0, -6.0), -1)
-	check(float(foe.z) > base.y, "fremde nicht")
+		if before > base.y and float(foe.z) <= base.y and absf(float(foe.x) - base.x) < 21.0:
+			through = true
+	check(not through, "fremde nicht durchs Tor (höchstens um das offene Ende herum)")
 	# Räuber schlagen ein: Die Mauer verliert, bis sie fällt.
 	var wall := h.building(int(raider.hit))
 	var hp := int(wall.hp)
@@ -2308,3 +2312,90 @@ func _test_regrow() -> void:
 	eq(int(g.cfg.nodes.tree.amount), 7, "Baum: 7 Holz")
 	eq(int(g.cfg.nodes.schaf.amount), 16, "Schaf: 16 Wolle")
 	eq(g.cfg.buildings.huette.cost, {"wood": 9, "brick": 5}, "Hütte kostet weiter 9 Holz, 5 Lehm")
+
+
+## Figuren bleiben nicht in Toren hängen (Mattis 26.12.2026): Von vielen Stellen beider Seiten, schräg und gerade, in
+## Holz und Stein, laufen eigene Leute durch das Tor ans Ziel, ohne hin und her zu pendeln, und gehen senkrecht hindurch.
+func _test_gate_stuck() -> void:
+	for kind in [["palisade", "palisadentor"], ["steinmauer", "steinmauertor"]]:
+		var h := _wild(1, "aus")
+		var base: Vector2 = h.players[0].start + Vector2(0, 26)
+		for k in range(-6, 7):
+			h._add_building(kind[1] if k == 2 else kind[0], 0, base.x + k * 4.0, base.y, 0, true)
+		var gate := base + Vector2(8.0, 0.0)
+		var walker: Dictionary = h.islanders.filter(func(i): return int(i.p) == 0 and not bool(i.hero))[0]
+		var fails := 0
+		var worst := 0
+		var through_ok := true
+		for side in [1.0, -1.0]:
+			for sx in [-14.0, -6.0, 0.0, 6.0, 8.0, 9.5, 14.0, 20.0]:
+				for gx in [-12.0, 2.0, 8.0, 18.0]:
+					walker.x = base.x + sx
+					walker.z = base.y + side * 7.0
+					var goal := base + Vector2(gx, -side * 8.0)
+					var n := 0
+					while n < 900 and h._move(walker, goal, -1) > 0.3:
+						n += 1
+						# Durch die Öffnung geht es senkrecht: Wer auf der Mauerlinie steht, steht im Tor.
+						if absf(float(walker.z) - base.y) < 0.3 and absf(float(walker.x) - gate.x) > 1.6 and absf(float(walker.x) - base.x) < 25.0:
+							through_ok = false
+					if n >= 900:
+						fails += 1
+					worst = maxi(worst, n)
+		eq(fails, 0, "%s: niemand bleibt hängen (längster Weg %d Takte)" % [kind[1], worst])
+		check(worst < 600, "%s: kein Umweg und kein Pendeln" % kind[1])
+		check(through_ok, "%s: die Mauerlinie wird nur im Tor gekreuzt" % kind[1])
+	# Geschlossener Ring (20 m) mit einem Tor, hinein und hinaus; dazu eine schräge Linie.
+	for kind in [["palisade", "palisadentor"], ["steinmauer", "steinmauertor"]]:
+		var h := _wild(1, "aus")
+		var c: Vector2 = h.players[0].start + Vector2(0, 40)
+		for k in 5:
+			var o := -8.0 + k * 4.0
+			h._add_building(kind[1] if k == 2 else kind[0], 0, c.x + o, c.y + 10.0, 0, true)
+			h._add_building(kind[0], 0, c.x + o, c.y - 10.0, 0, true)
+			h._add_building(kind[0], 0, c.x - 10.0, c.y + o, 2, true)
+			h._add_building(kind[0], 0, c.x + 10.0, c.y + o, 2, true)
+		var walker: Dictionary = h.islanders.filter(func(i): return int(i.p) == 0 and not bool(i.hero))[0]
+		var fails := 0
+		var worst := 0
+		var inside := [Vector2(0, 0), Vector2(-7, -7), Vector2(7, -7), Vector2(-7, 7), Vector2(7, 7), Vector2(0, 8.5), Vector2(-8.5, 0)]
+		var outside := [Vector2(0, 16), Vector2(-16, 16), Vector2(16, -4), Vector2(0, -16), Vector2(-14, -14), Vector2(12, 11)]
+		for a in inside:
+			for b in outside:
+				for way in 2:
+					var from: Vector2 = c + (a if way == 0 else b)
+					var goal: Vector2 = c + (b if way == 0 else a)
+					walker.x = from.x
+					walker.z = from.y
+					var n := 0
+					while n < 1500 and h._move(walker, goal, -1) > 0.3:
+						n += 1
+					if n >= 1500:
+						fails += 1
+					worst = maxi(worst, n)
+		eq(fails, 0, "%s im Ring: niemand bleibt hängen (längster Weg %d Takte)" % [kind[1], worst])
+	# Mitten auf dem Weg gespeichert: Geladen geht es genau gleich weiter.
+	var h2 := _wild(1, "aus")
+	var c2: Vector2 = h2.players[0].start + Vector2(0, 40)
+	for k in 5:
+		var o2 := -8.0 + k * 4.0
+		h2._add_building("palisadentor" if k == 2 else "palisade", 0, c2.x + o2, c2.y + 10.0, 0, true)
+		h2._add_building("palisade", 0, c2.x + o2, c2.y - 10.0, 0, true)
+		h2._add_building("palisade", 0, c2.x - 10.0, c2.y + o2, 2, true)
+		h2._add_building("palisade", 0, c2.x + 10.0, c2.y + o2, 2, true)
+	var w2: Dictionary = h2.islanders.filter(func(i): return int(i.p) == 0 and not bool(i.hero))[0]
+	w2.x = c2.x + 7.0
+	w2.z = c2.y - 7.0
+	var goal2 := c2 + Vector2(16, -4)
+	for k in 37:
+		h2._move(w2, goal2, -1)
+	check(w2.has("via"), "unterwegs mit geplanter Station")
+	var copy := DGame.new()
+	check(copy.from_dict(_cfg, JSON.parse_string(JSON.stringify(h2.to_dict()))), "Stand mitten auf dem Weg lädt")
+	var w3: Dictionary = copy.islander(int(w2.id))
+	check(w3.has("via") and Vector2(float(w3.via[0]), float(w3.via[1])).distance_to(Vector2(float(w2.via[0]), float(w2.via[1]))) < 0.0001, "die Station kommt mit")
+	for k in 200:
+		h2._move(w2, goal2, -1)
+		copy._move(w3, goal2, -1)
+	check(absf(float(w2.x) - float(w3.x)) < 0.0001 and absf(float(w2.z) - float(w3.z)) < 0.0001, "geladen derselbe Weg")
+	check(Vector2(w2.x, w2.z).distance_to(goal2) < 0.5, "und angekommen")
