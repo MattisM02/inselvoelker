@@ -27,11 +27,11 @@ const LEER := 2
 const STUFEN := 3
 
 ## Rohstoff-Arten und ihre Zahl an Varianten.
-const ROHSTOFFE := {"tree": 12, "rock": 2, "clay": 2, "grain": 2, "schaf": 2}
+const ROHSTOFFE := {"tree": 12, "rock": 4, "clay": 2, "grain": 2, "schaf": 2}
 ## Deko-Arten und ihre Zahl an Varianten. "saat" ist wachsendes Korn (Variante = Wuchsphase 0..2).
-const DEKO := {"busch": 7, "blume": 6, "stein": 6, "heidekraut": 4, "gras": 5, "farn": 4, "stumpf": 3,
-	"stamm": 1, "garbe": 1, "holzstapel": 1, "schlot": 1, "saat": 3, "pilz": 4, "findling": 3, "totholz": 3,
-	"jungbaum": 3, "wurzel": 2, "moos": 2}
+const DEKO := {"busch": 7, "blume": 6, "stein": 8, "heidekraut": 4, "gras": 5, "farn": 4, "stumpf": 3,
+	"stamm": 1, "garbe": 1, "holzstapel": 1, "schlot": 1, "saat": 3, "pilz": 4, "findling": 4, "totholz": 3,
+	"jungbaum": 3, "wurzel": 2, "moos": 2, "geroell": 2, "scholle": 2}
 
 const RINDE := Color("#6a4a33")
 const RINDE_HELL := Color("#735238")
@@ -168,6 +168,10 @@ static func mesh(art: String, stufe := VOLL, variante := 0) -> ArrayMesh:
 			_wurzel(st, variante)
 		"moos":
 			_moos(st, variante)
+		"geroell":
+			_geroell_art(st, variante)
+		"scholle":
+			_scholle(st, variante)
 		"stamm":
 			_stamm(st, 0.0, 2.6, 0.2, RINDE, 5)
 		"garbe":
@@ -825,8 +829,8 @@ static func _geroell(st: SurfaceTool, n: int, radius: float, salz: int, erz := 0
 
 static func _rock(st: SurfaceTool, v: int, stufe: int) -> void:
 	var s := v * 20
-	var erz_a := ERZ if v == 0 else ERZ_DUNKEL
-	var erz_b := ERZ_DUNKEL if v == 0 else ERZ
+	var erz_a := ERZ if v % 2 == 0 else ERZ_DUNKEL
+	var erz_b := ERZ_DUNKEL if v % 2 == 0 else ERZ
 	match stufe:
 		VOLL:
 			if v == 0:
@@ -837,6 +841,22 @@ static func _rock(st: SurfaceTool, v: int, stufe: int) -> void:
 				_fels(st, 0.6, Vector3(-0.28, 0.32, -0.95), Vector3(0.1, 0.8, 0.2), Vector3(1.2, 0.8, 1.0), STEIN[1], s + 4, 4, 7, 3, {}, 0.3)
 				_fels(st, 0.44, Vector3(0.28, 1.5, -0.12), Vector3(0.5, 0.3, 0.2), Vector3(1.05, 0.8, 0.95), STEIN[1], s + 5, 4, 6, 3)
 				_fels(st, 0.4, Vector3(0.95, 0.24, -0.78), Vector3(0.2, 2.0, 0.1), Vector3(1.15, 0.8, 0.9), STEIN[2], s + 9, 3, 6, 3, {}, 0.35)
+			elif v == 2:
+				# Felsnadeln: drei schlanke Zinnen ragen auf, das Erz zieht als Band schräg hindurch.
+				_fels(st, 1.0, Vector3(-0.05, 1.2, -0.05), Vector3(0.05, 0.6, 0.07), Vector3(0.62, 1.55, 0.6), STEIN[2], s + 1, 6, 9, 5, _ader(Vector3(0.5, 0.7, 0.3), 0.05, 0.13, erz_a), 0.15)
+				_fels(st, 0.85, Vector3(0.78, 0.85, 0.3), Vector3(0.0, 1.2, -0.16), Vector3(0.58, 1.35, 0.6), STEIN[0], s + 2, 5, 8, 4, _ader(Vector3(-0.4, 0.75, 0.4), -0.1, 0.12, erz_b))
+				_fels(st, 0.66, Vector3(-0.78, 0.6, 0.42), Vector3(0.08, 0.3, 0.18), Vector3(0.62, 1.25, 0.62), STEIN[1], s + 3, 4, 7, 4, _ader(Vector3(0.6, 0.6, -0.3), 0.15, 0.12, erz_a))
+				_fels(st, 0.5, Vector3(0.15, 0.3, -0.9), Vector3(0.1, 0.8, 0.2), Vector3(1.15, 0.8, 0.95), STEIN[1], s + 4, 4, 7, 3, {}, 0.3)
+				_fels(st, 0.38, Vector3(-0.25, 0.22, 0.98), Vector3(0.3, 0.2, 0.1), Vector3(1.1, 0.8, 1.0), STEIN[0], s + 5, 3, 6, 3, {}, 0.3)
+				_fels(st, 0.3, Vector3(1.2, 0.18, -0.55), Vector3(0.2, 1.6, 0.1), Vector3(1.1, 0.85, 1.0), STEIN[2], s + 9, 3, 6, 3)
+			elif v == 3:
+				# Tafelfels: breite, flache Platten liegen gestuft übereinander, das Erz als waagrechte Lage.
+				_fels(st, 1.3, Vector3(0.0, 0.38, 0.0), Vector3(0.0, 0.3, 0.03), Vector3(1.2, 0.4, 1.02), STEIN[0], s + 1, 6, 9, 5, _ader(Vector3(0.12, 1.0, 0.1), 0.1, 0.2, erz_a), 0.3)
+				_fels(st, 1.0, Vector3(0.2, 0.92, -0.08), Vector3(0.0, 1.1, -0.04), Vector3(1.15, 0.38, 1.0), STEIN[1], s + 2, 5, 8, 4, _ader(Vector3(-0.1, 1.0, 0.15), -0.05, 0.2, erz_b))
+				_fels(st, 0.64, Vector3(-0.15, 1.36, 0.1), Vector3(0.03, 2.0, 0.0), Vector3(1.1, 0.4, 1.0), STEIN[2], s + 3, 4, 7, 4, {}, 0.45)
+				_fels(st, 0.52, Vector3(1.38, 0.3, 0.62), Vector3(0.1, 0.5, 0.1), Vector3(1.1, 0.7, 1.0), STEIN[1], s + 4, 4, 7, 3, _ader(Vector3(0.3, 0.9, 0.2), 0.1, 0.14, erz_a))
+				_fels(st, 0.44, Vector3(-1.35, 0.26, -0.45), Vector3(0.2, 1.3, 0.1), Vector3(1.15, 0.7, 1.0), STEIN[2], s + 5, 4, 6, 3, {}, 0.3)
+				_fels(st, 0.34, Vector3(-0.9, 0.18, 0.95), Vector3(0.3, 0.7, 0.2), Vector3(1.2, 0.7, 1.0), STEIN[0], s + 9, 3, 6, 3)
 			else:
 				# Aufragende Platten: zwei schräge Schollen lehnen aneinander.
 				_fels(st, 1.0, Vector3(-0.2, 0.85, 0), Vector3(0.0, 0.7, 0.22), Vector3(0.82, 1.25, 1.05), STEIN[2], s + 1, 6, 9, 5, _ader(Vector3(0.75, 0.45, 0.3), 0.1, 0.14, erz_a))
@@ -865,8 +885,20 @@ static func _rock(st: SurfaceTool, v: int, stufe: int) -> void:
 			_geroell(st, 9, 1.45, s + 3, 4, erz_a)
 
 
-## Lesestein: 0 einzeln, 1 zwei, 2 drei, 3 bemooster Findling, 4 geschichtete Platten, 5 Stein im Gras.
+## Lesestein: 0 einzeln, 1 zwei, 2 drei, 3 bemooster Findling, 4 geschichtete Platten, 5 Stein im Gras,
+## 6 Kieselstreu (viele kleine), 7 Spitzstein (kleine aufrechte Stele mit Begleiter).
 static func _stein(st: SurfaceTool, v: int) -> void:
+	if v == 6:
+		for k in 7:
+			var a6 := k * 2.39996 + 0.7
+			var d6 := 0.12 + 0.42 * sqrt((k + 0.5) / 7.0)
+			var r6 := 0.06 + 0.07 * M.rausch(Vector3(k, 6, 1), 56)
+			_fels(st, r6, Vector3(cos(a6) * d6, r6 * 0.45, sin(a6) * d6), Vector3(a6, a6 * 0.7, 0), Vector3(1.25, 0.7, 1.0), STEIN[k % 3], 180 + k, 1, 4, 2)
+		return
+	if v == 7:
+		_fels(st, 0.32, Vector3(0, 0.34, 0), Vector3(0.08, 0.5, -0.1), Vector3(0.62, 1.4, 0.56), STEIN[2], 188, 4, 6, 3, {}, 0.25)
+		_fels(st, 0.14, Vector3(0.3, 0.08, 0.16), Vector3(0.4, 1.2, 0), Vector3(1.2, 0.75, 1.0), STEIN[0], 189, 2, 4, 2)
+		return
 	if v == 4:
 		_fels(st, 0.44, Vector3(0, 0.07, 0), Vector3(0.0, 0.3, 0.04), Vector3(1.25, 0.3, 1.0), STEIN[1], 75, 3, 6, 3)
 		_fels(st, 0.36, Vector3(0.05, 0.2, 0.03), Vector3(0.05, 1.1, 0.0), Vector3(1.2, 0.3, 0.95), STEIN[0], 76, 3, 6, 3)
@@ -1324,8 +1356,17 @@ static func _pilz(st: SurfaceTool, v: int) -> void:
 		_teil(st, M.ball(r, 6, 2), M.at(e[0], h + r * 0.12, e[1], Vector3((k - 1.5) * 0.1, k, 0), Vector3(1.0, 0.55 if v == 0 else 0.34, 1.0)), hut_u, hut_o, 0.0, r * 0.08, 0.05, 90 + k, 0.14)
 
 
-## Findling: 0 breiter, bemooster Block mit Begleiter, 1 aufrechter Stein, 2 gespaltener Block mit Gras im Spalt.
+## Findling: 0 breiter, bemooster Block mit Begleiter, 1 aufrechter Stein, 2 gespaltener Block mit Gras im Spalt,
+## 3 Steinmann (aufgeschichtete Wegmarke).
 static func _findling(st: SurfaceTool, v: int) -> void:
+	if v == 3:
+		var lagen: Array = [[0.4, 0.2, 0.0, 0.0], [0.31, 0.52, 0.04, -0.02], [0.23, 0.77, -0.03, 0.02], [0.16, 0.96, 0.02, 0.0], [0.09, 1.1, 0.0, 0.01]]
+		for k in lagen.size():
+			var e: Array = lagen[k]
+			_fels(st, e[0], Vector3(e[2], e[1], e[3]), Vector3(0.05 * (k % 2), k * 1.3, 0.04), Vector3(1.2, 0.55, 1.02), STEIN[k % 3], 190 + k, 3, 6, 3, {}, 0.3 if k == 0 else 0.0)
+		_fels(st, 0.2, Vector3(0.62, 0.1, 0.25), Vector3(0.3, 0.5, 0), Vector3(1.2, 0.7, 1.0), STEIN[1], 196, 2, 5, 2)
+		_fels(st, 0.15, Vector3(-0.55, 0.08, 0.38), Vector3(0.1, 1.4, 0.2), Vector3(1.1, 0.75, 1.0), STEIN[2], 197, 2, 4, 2)
+		return
 	if v == 2:
 		_fels(st, 0.85, Vector3(-0.5, 0.55, 0), Vector3(0.05, 0.3, 0.16), Vector3(0.7, 1.05, 1.0), STEIN[1], 107, 6, 9, 5, {}, 0.35)
 		_fels(st, 0.78, Vector3(0.52, 0.46, 0.08), Vector3(0.0, 1.9, -0.2), Vector3(0.72, 0.95, 1.05), STEIN[0], 108, 6, 8, 4, {}, 0.45)
@@ -1501,6 +1542,41 @@ static func _moos(st: SurfaceTool, v: int) -> void:
 	_fels(st, 0.08, Vector3(-0.2, 0.05, -0.12), Vector3(0.1, 1.9, 0.2), Vector3(1.1, 0.8, 1.0), STEIN[0], 172, 2, 4, 2)
 	for p: Vector3 in _plaetze(9, 0.5, 173):
 		_spitz(st, Vector3(p.x, 0.05, p.z), Vector3(p.x + (p.y - 0.5) * 0.04, 0.16 + p.y * 0.08, p.z), 0.012, MOOS_HELL, Color("#c2b98a"), 0.15, p.y * 6.0)
+
+
+## Geröll als Beiwerk (Saum des Felslands, Hangfuß): 0 Schuttfächer aus vielen kleinen Steinen, zum einen Ende
+## (+X) gröber, 1 Blockhalde aus wenigen kantigen Brocken.
+static func _geroell_art(st: SurfaceTool, v: int) -> void:
+	if v == 0:
+		for k in 13:
+			var t := (k + 0.5) / 13.0
+			var x := lerpf(-1.15, 1.15, t) + (M.rausch(Vector3(k, 0, 1), 57) - 0.5) * 0.3
+			var z := (M.rausch(Vector3(k, 0, 2), 58) - 0.5) * lerpf(0.5, 1.3, t)
+			var r := lerpf(0.07, 0.2, t) * (0.75 + 0.5 * M.rausch(Vector3(k, 0, 3), 59))
+			_fels(st, r, Vector3(x, r * 0.45, z), Vector3(k, k * 0.7, 0), Vector3(1.2, 0.75, 1.0), STEIN[k % 3], 200 + k, 2, 5 if r > 0.13 else 4, 2)
+		return
+	var bloecke: Array = [[0.46, 0.0, 0.0], [0.36, 0.72, 0.25], [0.3, -0.62, 0.4], [0.26, 0.2, -0.66], [0.22, -0.5, -0.45]]
+	for k in bloecke.size():
+		var e: Array = bloecke[k]
+		_fels(st, e[0], Vector3(e[1], float(e[0]) * 0.55, e[2]), Vector3(0.3 * k, k * 1.1, 0.2 * (k % 2)), Vector3(1.15, 0.85, 1.0), STEIN[k % 3], 215 + k, 4, 6, 3, {}, 0.3 if k == 0 else 0.0)
+	_geroell(st, 5, 1.05, 221)
+
+
+## Lehmland, brach: 0 aufgeworfene Erdschollen, 1 rissige Trockenplatten (aufgesprungene Lehmkruste).
+static func _scholle(st: SurfaceTool, v: int) -> void:
+	if v == 0:
+		for k in 6:
+			var a := k * 2.39996 + 0.4
+			var d := 0.1 + 0.5 * sqrt((k + 0.3) / 6.0)
+			var r := 0.13 + 0.12 * M.rausch(Vector3(k, 0, 4), 15)
+			_fels(st, r, Vector3(cos(a) * d, r * 0.4, sin(a) * d), Vector3(0.2 * (k % 3), a, 0.15), Vector3(1.3, 0.6, 1.0), LEHM[k % 3], 225 + k, 3, 5, 2)
+		return
+	# Platten im losen Wabenmuster; jede kippt ein wenig, die Ränder wölben sich hoch (heller), die Fugen sind dunkel.
+	var orte: Array = [[0.0, 0.0, 0.3], [0.52, 0.12, 0.26], [-0.5, 0.2, 0.25], [0.22, 0.5, 0.24], [-0.24, -0.48, 0.27], [0.36, -0.4, 0.2], [-0.3, 0.6, 0.17]]
+	for k in orte.size():
+		var e: Array = orte[k]
+		var kipp := Vector3((M.rausch(Vector3(k, 1, 1), 16) - 0.5) * 0.2, k * 1.1, (M.rausch(Vector3(k, 1, 2), 17) - 0.5) * 0.2)
+		_teil(st, M.cyl(float(e[2]) * 0.92, e[2], 0.07, 5 + k % 2), M.at(e[0], 0.035, e[1], kipp), LEHM[3], LEHM[k % 2], 0.0, 0.012, 0.07, 232 + k, 0.14)
 
 
 static func _holzstapel(st: SurfaceTool) -> void:
