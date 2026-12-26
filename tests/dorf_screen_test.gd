@@ -689,6 +689,20 @@ func _living_world() -> void:
 		if absf(v.y - w.ground(v.x, v.z)) > 0.3:
 			flat = false
 	check(flat and faces.size() > 0, "Pfade liegen auf dem Boden")
+	# Bündig (Kern 6): Jede Ecke des Bands liegt knapp über dem Boden, keine schwebt, keine steckt darin; die Mitte
+	# jeder Kante liegt ebenso dicht am Boden (das Band folgt Kuppen und Mulden).
+	var worst := 0.0
+	var below := 0.0
+	for k in faces.size():
+		var v: Vector3 = faces[k]
+		var nx: Vector3 = faces[k - k % 3 + (k + 1) % 3]
+		var m := (v + nx) * 0.5
+		for q in [v, m]:
+			var d: float = (q as Vector3).y - w.ground((q as Vector3).x, (q as Vector3).z)
+			worst = maxf(worst, d)
+			below = minf(below, d)
+	check(worst < 0.05, "Pfad bündig: höchstens 5 cm über dem Boden (%.3f)" % worst)
+	check(below > -0.03, "Pfad bündig: nirgends im Boden versunken (%.3f)" % below)
 	# Natürlich: der Pfad schwingt (nicht schnurgerade, kein Winkel aus zwei Geraden) und meidet Bäume.
 	var line: PackedVector2Array = w.trail_lines[0]
 	var off := 0.0
@@ -2736,10 +2750,22 @@ func _way_night() -> void:
 	w.sync()
 	await frames(2)
 	var trail := w.find_child("Trampelpfade", true, false) as MeshInstance3D
+	# Trampelpfad und Erdweg tragen das Material des Bodens (Kern 6: Wege liegen im Boden); es dunkelt nachts wie er.
 	if check(trail != null, "ein Trampelpfad zur Hütte"):
-		check(trail.material_override == w.way_material(), "Trampelpfad mit dem Wege-Material")
+		check(trail.material_override == w.trail_material(), "Trampelpfad mit dem Boden-Material")
+		if w.trail_material() is ShaderMaterial:
+			eq((w.trail_material() as ShaderMaterial).get_shader_parameter("karte_ecken"), Vector2.ZERO, "Farbe aus dem Pfad, nicht aus der Farbkarte")
+			check(w.trail_material() != w.look.boden_material, "eigene Kopie, der Boden bleibt unberührt")
 	var tiles: Array = w._paths.find_children("*", "MeshInstance3D", true, false) if w._paths != null else []
-	check(tiles.any(func(m): return m.material_override == w.way_material()), "gelegter Weg mit dem Wege-Material")
+	check(tiles.any(func(m): return m.material_override == w.trail_material()), "gelegter Erdweg mit dem Boden-Material")
+	# Pflaster bleibt beim Wege-Material.
+	var c2: Vector2i = c + Vector2i(3, 0)
+	g.paths[c2] = {"art": "pflaster", "p": 0}
+	g.decor_rev += 1
+	w.sync()
+	await frames(2)
+	tiles = w._paths.find_children("*", "MeshInstance3D", true, false)
+	check(tiles.any(func(m): return m.get_meta(&"zelle", Vector2i(-999, -999)) == c2 and m.material_override == w.way_material()), "Pflaster mit dem Wege-Material")
 	w.hour = 13.0
 	w.wetter.setze_zeit(13.0)
 	w.wetter.sofort()

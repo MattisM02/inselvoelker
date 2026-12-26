@@ -2029,7 +2029,7 @@ func _sync_paths() -> void:
 			dreh = float(k.dreh)
 		var mi := MeshInstance3D.new()
 		mi.mesh = Dekor.dekor_mesh(typ)
-		mi.material_override = way_material()
+		mi.material_override = trail_material() if art == "pfad" else way_material()
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.transform = tile_xf(mid, dreh)
 		mi.set_meta(&"zelle", c)
@@ -2044,18 +2044,48 @@ const WAY_NIGHT := Color(0.88, 0.92, 1.0)
 var _way_mat: StandardMaterial3D
 
 
-## Ein Material für Trampelpfade und gelegte Wege, nachts mit WAY_NIGHT getönt.
+## Ein Material für gelegtes Pflaster, nachts mit WAY_NIGHT getönt.
 func way_material() -> StandardMaterial3D:
 	if _way_mat == null:
 		_way_mat = (Dekor.material() as StandardMaterial3D).duplicate()
 	return _way_mat
 
 
+## Trampelpfade und Erdwege liegen im Boden (Mattis 26.12.2026: „Pfade sind plastisch draufgeklebt. Sie sollen wirklich
+## aussehen wie ein Pfad auf dem Boden“): Sie tragen das Material des Bodens (look.gd) mit derselben Krume, denselben
+## Rissen, Kontaktschatten und demselben Licht bei Tag und Nacht; nur die Farbe kommt aus den Ecken des Pfads statt aus
+## der Farbkarte des Geländes. Ohne Boden-Material (Stufe ohne Look) das Wege-Material.
+var _trail_mat: Material
+var _trail_src: Material
+const TRAIL_SHARED := ["kontakt", "ursprung", "spanne", "korn", "zellen", "zelle"]
+
+
+func trail_material() -> Material:
+	var src: Material = null
+	if look != null and is_instance_valid(look):
+		src = look.get("boden_material") as Material
+	if not (src is ShaderMaterial):
+		return way_material()
+	if _trail_src != src or _trail_mat == null:
+		_trail_src = src
+		_trail_mat = (src as ShaderMaterial).duplicate()
+	# Was der Boden nachträglich bekommt (Kontaktschatten neuer Stufe, Rauschen), übernimmt der Pfad.
+	for k in TRAIL_SHARED:
+		(_trail_mat as ShaderMaterial).set_shader_parameter(k, (src as ShaderMaterial).get_shader_parameter(k))
+	(_trail_mat as ShaderMaterial).set_shader_parameter("karte_ecken", Vector2.ZERO)
+	return _trail_mat
+
+
 const TRAIL_STEP := 1.2
 const TRAIL_HALF := 0.6
 const TRAIL_HALF_END := 0.38
 const TRAIL_SEAM := 0.34
-const TRAIL_TONE := Color("#b6976d")
+const TRAIL_TONE := Color("#ab8b62")
+## Band im Boden: Abstand der Reihen (m; dichter als das Raster des Geländes, damit es zwischen zwei Reihen nicht in
+## eine Mulde schneidet oder über eine Kuppe ragt), Höhe der Mitte und des Saums über dem Boden.
+const TRAIL_ROW := 0.45
+const TRAIL_LIFT := 0.022
+const TRAIL_LIFT_SEAM := 0.008
 ## Wege docken an der Tür an (Mattis 26.12.2026: „Wege würden an der Seite von Gebäuden entstehen“): Gebäude mit Tür
 ## (dorf.json "door", Standard ja; Eingang nach +Z, mit der Drehung) bekommen einen kurzen Stich gerade aus der Tür
 ## (TRAIL_STUB Meter); der Pfad läuft um die Grundfläche herum, nie durch sie. Ohne Tür (Platz, Acker, Pferch …): am Rand.
@@ -2105,11 +2135,10 @@ func _build_trails() -> MeshInstance3D:
 			todo.remove_at(bi)
 	if _trail_n == 0:
 		return null
-	st.generate_normals()
 	var mi := MeshInstance3D.new()
 	mi.name = "Trampelpfade"  # i18n: aus
 	mi.mesh = st.commit()
-	mi.material_override = way_material()
+	mi.material_override = trail_material()
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
@@ -2209,29 +2238,84 @@ func _trail(st: SurfaceTool, a: Dictionary, b: Dictionary) -> void:
 		n += 1
 	trail_lines.append(pts)
 	_trail_n += 1
-	# Band: Saum (zum Gras hin aufgehellt), Mitte festgetretene Erde; je Dreieck ein Ton (Low Poly).
-	var rows: Array = []
-	for k in n + 1:
-		var t := float(k) / n
-		var tan: Vector2 = (pts[mini(k + 1, n)] - pts[maxi(k - 1, 0)]).normalized()
-		var nrm := Vector2(-tan.y, tan.x)
-		var hw: float = lerpf(TRAIL_HALF_END, TRAIL_HALF, sin(PI * t)) * (0.88 + 0.24 * _jitter(seed_v, k, 1))
-		var sw := hw + TRAIL_SEAM * (0.7 + 0.6 * _jitter(seed_v, k, 2))
-		var row: Array = []
-		for o in [-sw, -hw, hw * (0.85 + 0.3 * _jitter(seed_v, k, 3)), sw * (0.85 + 0.3 * _jitter(seed_v, k, 4))]:
-			var q: Vector2 = pts[k] + nrm * float(o)
-			row.append(Vector3(q.x, ground(q.x, q.y) + 0.045, q.y))
-		rows.append(row)
+	# Band im Boden: Mitte festgetretene Erde, zum Rand hin unregelmäßig ausfransend in die Farbe des Bodens; weiche
+	# Normalen des Geländes (das Licht läuft ohne Kante über den Pfad), dicht genug, um jeder Kuppe zu folgen.
+	var dense := PackedVector2Array()
 	for k in n:
+		var q0: Vector2 = pts[k]
+		var q1: Vector2 = pts[k + 1]
+		var m := maxi(1, int(ceil(q0.distance_to(q1) / TRAIL_ROW)))
+		for j in m:
+			dense.append(q0.lerp(q1, float(j) / m))
+	dense.append(pts[n])
+	var dn := dense.size() - 1
+	var rows: Array = []
+	for k in dn + 1:
+		var t := float(k) / dn
+		var tan: Vector2 = (dense[mini(k + 1, dn)] - dense[maxi(k - 1, 0)]).normalized()
+		var nrm := Vector2(-tan.y, tan.x)
+		# Breite schwankt weich (zwei langsame Wellen statt Zufall je Reihe), der Saum je Seite für sich.
+		var wob := 0.88 + 0.12 * sin(t * 9.0 + float(seed_v % 17)) + 0.08 * sin(t * 23.0 + float(seed_v % 7))
+		var hw: float = lerpf(TRAIL_HALF_END, TRAIL_HALF, sin(PI * t)) * wob
+		var sl := hw + TRAIL_SEAM * (0.6 + 0.5 * _jitter(seed_v, k, 2))
+		var sr := hw + TRAIL_SEAM * (0.6 + 0.5 * _jitter(seed_v, k, 4))
+		var row: Array = []
+		var i := 0
+		for o in [-sl, -hw, hw * (0.92 + 0.16 * _jitter(seed_v, k, 3)), sr]:
+			var q: Vector2 = dense[k] + nrm * float(o)
+			var seam := i == 0 or i == 3
+			var ground_c := _ground_color(q.x, q.y, k, i, 0)
+			var col := TRAIL_TONE.darkened(0.06 * _jitter(seed_v, k, i + 10)).lerp(ground_c, 0.12 + 0.1 * _jitter(seed_v, k, i + 30))
+			if seam:
+				col = ground_c.lerp(TRAIL_TONE, 0.12)
+			row.append([Vector3(q.x, ground(q.x, q.y) + (TRAIL_LIFT_SEAM if seam else TRAIL_LIFT), q.y), col, _ground_normal(q)])
+			i += 1
+		rows.append(row)
+	for k in dn:
 		var r0: Array = rows[k]
 		var r1: Array = rows[k + 1]
 		for band in 3:
-			var mid: Vector3 = (r0[band] + r1[band + 1]) * 0.5
-			var col := TRAIL_TONE.darkened(0.04 * _jitter(seed_v, k, band + 10))
-			if band != 1:
-				col = col.lerp(_ground_color(mid.x, mid.z, k, band, 0), 0.5)
-			_tri(st, r0[band], r1[band], r0[band + 1], col.lightened(0.03 * _jitter(seed_v, k, band + 20)))
-			_tri(st, r1[band], r1[band + 1], r0[band + 1], col)
+			_tri_soft(st, r0[band], r1[band], r0[band + 1])
+			_tri_soft(st, r1[band], r1[band + 1], r0[band + 1])
+
+
+## Pfade, die vor dem Boden-Material entstanden sind, bekommen es nach (zweimal je Sekunde geprüft).
+var _trail_wait := 0.0
+
+
+func _trail_look(delta: float) -> void:
+	_trail_wait -= delta
+	if _trail_wait > 0.0 or _paths == null:
+		return
+	_trail_wait = 0.5
+	var mat := trail_material()
+	if _trail_node != null and is_instance_valid(_trail_node) and _trail_node.material_override != mat:
+		_trail_node.material_override = mat
+	for mi in _paths.get_children():
+		if mi is MeshInstance3D and mi != _trail_node and mi.has_meta(&"zelle"):
+			var c: Vector2i = mi.get_meta(&"zelle")
+			if game.paths.has(c) and str(game.paths[c].art) == "pfad" and mi.material_override != mat:
+				mi.material_override = mat
+
+
+## Normale des Geländes an einer Stelle (aus den Höhen ringsum), für weiches Licht auf Pfaden.
+func _ground_normal(q: Vector2) -> Vector3:
+	var e := 0.5
+	var dx := ground(q.x + e, q.y) - ground(q.x - e, q.y)
+	var dz := ground(q.x, q.y + e) - ground(q.x, q.y - e)
+	return Vector3(-dx, 2.0 * e, -dz).normalized()
+
+
+## Dreieck mit Farbe und Normale je Ecke ([Lage, Farbe, Normale]), Vorderseite nach oben.
+func _tri_soft(st: SurfaceTool, a: Array, b: Array, c: Array) -> void:
+	if ((b[0] as Vector3) - (a[0] as Vector3)).cross((c[0] as Vector3) - (a[0] as Vector3)).y > 0.0:
+		var t := b
+		b = c
+		c = t
+	for v in [a, b, c]:
+		st.set_color(v[1])
+		st.set_normal(v[2])
+		st.add_vertex(v[0])
 
 
 ## Dreieck mit einem Ton, Vorderseite nach oben (wie der Boden).
@@ -2989,6 +3073,7 @@ func update(alpha: float, delta: float, running: bool) -> void:
 	_sync_decor()
 	Dekor.material_abend().set_shader_parameter("abend", wetter.nacht())
 	way_material().albedo_color = Color.WHITE.lerp(WAY_NIGHT, wetter.nacht())
+	_trail_look(delta)
 	_alpha = alpha
 	_update_people(alpha, delta)
 	_update_camps(alpha, delta)
