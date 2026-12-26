@@ -340,6 +340,7 @@ func _run() -> void:
 	await _wall_drag()
 	await _ghost_over_fog()
 	await _stones_under_paths()
+	await _trail_doors()
 	await _pause_button()
 	await _building_info()
 	await _presence_card()
@@ -2464,3 +2465,45 @@ func _pause_button() -> void:
 	check(scr.pause_menu != null, "ein Mausklick öffnet sie auch")
 	scr.close_pause()
 	await frames(2)
+
+
+## Trampelpfade docken an der Tür an (Mattis 26.12.2026): Aus der Tür (Eingang nach +Z, mit der Drehung) ein kurzer
+## gerader Stich, dann um das Haus herum; kein Pfad läuft durch eine Grundfläche oder den Mittelpunkt eines Hauses.
+func _trail_doors() -> void:
+	await open(7)
+	var g: DGame = scr.game
+	var w = scr.world
+	var s: Vector2 = g.players[0].start
+	for nd in g.nodes:
+		if Vector2(nd.x, nd.z).distance_to(s) < 30.0:
+			nd.left = 0
+	# Zwei Hütten: eine mit der Tür zum Platz, eine mit der Tür vom Platz weg (der Pfad muss um sie herum).
+	var h1 := g._add_building("huette", 0, s.x + 12.0, s.y, 2, true)
+	var h2 := g._add_building("huette", 0, s.x - 12.0, s.y + 3.0, 4, true)
+	w.sync()
+	w._path_key = ""
+	w._sync_paths()
+	check(w.trail_count() >= 2, "Pfade zu beiden Hütten")
+	for h in [h1, h2]:
+		var c := Vector2(h.x, h.z)
+		var r := float(g.btype(h).radius)
+		var door: Vector2 = c + w.door_dir(h) * (r + 0.2)
+		var line: PackedVector2Array = PackedVector2Array()
+		for l in w.trail_lines:
+			if (l as PackedVector2Array)[0].distance_to(door) < 0.05 or (l as PackedVector2Array)[-1].distance_to(door) < 0.05:
+				line = l
+		if not check(line.size() > 0, "Hütte %d: der Pfad endet an der Tür" % int(h.id)):
+			continue
+		var inside := false
+		for l in w.trail_lines:
+			for q in l:
+				for b in g.buildings:
+					if not g.is_wall(str(b.type)) and q.distance_to(Vector2(b.x, b.z)) < float(g.btype(b).radius) - 0.1:
+						inside = true
+		check(not inside, "kein Pfad durch eine Grundfläche")
+		var near := line[1] if line[0].distance_to(door) < 0.05 else line[-2]
+		check((near - door).normalized().dot(w.door_dir(h)) > 0.95, "Hütte %d: gerader Stich aus der Tür" % int(h.id))
+	eq(w.door_dir({"type": "dorfplatz", "rot": 0}), Vector2.ZERO, "der Platz hat keine Tür: Pfad am Rand")
+	check(w.door_dir({"type": "huette", "rot": 0}).distance_to(Vector2(0, 1)) < 0.001, "Eingang nach +Z")
+	check(w.door_dir({"type": "huette", "rot": 2}).distance_to(Vector2(1, 0)) < 0.001, "gedreht: nach +X")
+	check(w.door_dir({"type": "neues_haus", "rot": 0}) != Vector2.ZERO, "neue Typen haben eine Tür (Standard)")
