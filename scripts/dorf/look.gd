@@ -30,11 +30,23 @@ const BODEN := preload("res://scripts/dorf/look_boden.gdshader")
 const VIGNETTE := preload("res://scripts/dorf/look_vignette.gdshader")
 
 ## Werte je Stufe: Auflösung der Kontakttextur, Schattenreichweite je Kameraabstand, Vignette, weiche Schatten-Übergänge.
+## Schatten (Mattis 26.12.2026: „Schatten deutlich verbessern“): „weich“ ist die Unschärfe der Sonnenschatten,
+## „bias“/„normal_bias“ halten sie sauber am Fuß (wenig Versatz, keine Streifen auf schrägen Dächern). Vorher galt
+## überall bias 0,06 und normal_bias 1,4: Die Schatten lösten sich sichtbar vom Fuß der Figuren.
 const STUFEN := {
-	"low": {"kontakt": 256, "schatten_faktor": 1.6, "vignette": 0.1, "uebergang": false, "splits": 2, "weich": 1.3, "fein": 0.05, "tiefe": 0.0},
-	"medium": {"kontakt": 384, "schatten_faktor": 1.8, "vignette": 0.12, "uebergang": true, "splits": 4, "weich": 1.6, "fein": 0.09, "tiefe": 0.0},
-	"high": {"kontakt": 512, "schatten_faktor": 1.9, "vignette": 0.12, "uebergang": true, "splits": 4, "weich": 1.8, "fein": 0.09, "tiefe": 0.035},
+	"low": {"kontakt": 256, "schatten_faktor": 1.6, "vignette": 0.1, "uebergang": false, "splits": 2, "weich": 1.5, "fein": 0.05, "tiefe": 0.0,
+			"bias": 0.04, "normal_bias": 1.1},
+	"medium": {"kontakt": 384, "schatten_faktor": 1.8, "vignette": 0.12, "uebergang": true, "splits": 4, "weich": 2.0, "fein": 0.09, "tiefe": 0.0,
+			"bias": 0.03, "normal_bias": 0.9},
+	"high": {"kontakt": 512, "schatten_faktor": 1.9, "vignette": 0.12, "uebergang": true, "splits": 4, "weich": 2.4, "fein": 0.09, "tiefe": 0.035,
+			"bias": 0.03, "normal_bias": 0.8},
 }
+## Mondschatten sind weicher als die der Sonne (diffuses Nachtlicht).
+const MOND_WEICH := 1.6
+## Erste Kaskade enger: Nahe Figuren und Häuser bekommen mehr Schattenauflösung.
+const SPLIT_1 := 0.06
+const SPLIT_2 := 0.18
+const SPLIT_3 := 0.45
 ## Wie oft (Sekunden) nachgesehen wird, ob neue Gebäude oder Bäume Kontaktschatten brauchen.
 const PRUEF_TAKT := 1.0
 ## Was größer ist (Grundfläche, Halbmesser), wirft keinen Kontaktschatten (Kulisse, Boden, Nebel).
@@ -94,6 +106,9 @@ static func setup(welt_: Node3D, stufe_ := "") -> Node:
 static func _selbst() -> String:
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility" or OS.has_feature("web"):
 		return "low"
+	# Tablets und Telefone (auch die eigene App aufs iPad): sparsamer, flüssig geht vor scharf.
+	if OS.has_feature("mobile"):
+		return "medium"
 	return "high"
 
 
@@ -129,12 +144,12 @@ func _anwenden() -> void:
 		l.directional_shadow_blend_splits = s["uebergang"]
 		l.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if int(s["splits"]) == 4 \
 				else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-		l.directional_shadow_split_1 = 0.08
-		l.directional_shadow_split_2 = 0.22
-		l.directional_shadow_split_3 = 0.5
-		l.shadow_normal_bias = 1.4
-		l.shadow_bias = 0.06
-		l.shadow_blur = float(s["weich"])
+		l.directional_shadow_split_1 = SPLIT_1
+		l.directional_shadow_split_2 = SPLIT_2
+		l.directional_shadow_split_3 = SPLIT_3
+		l.shadow_normal_bias = float(s["normal_bias"])
+		l.shadow_bias = float(s["bias"])
+		l.shadow_blur = float(s["weich"]) * (MOND_WEICH if l == mond else 1.0)
 	_boden_anlegen(int(s["kontakt"]))
 	_vignette_anlegen(float(s["vignette"]))
 	if boden_material != null:

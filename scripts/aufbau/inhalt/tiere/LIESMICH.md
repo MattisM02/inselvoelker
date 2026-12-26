@@ -10,9 +10,9 @@ Wolle, Knien, Ohren und dem ganzen Leben, und lösen das einfache Schaf der Figu
 | --- | --- |
 | `tier_art.gd` | Katalog: Art → Mesh, Gerüst, Material, Tätigkeiten, Tempo; Besetzung je Lebensraum |
 | `tier_vier.gd` | Vierbeiner: Reh, Rehbock, Kitz, Hirsch, Wildschwein, Frischling, Fuchs, Dachs, Ziege, Steinbock, Schaf, Widder, Lamm, Heidschnucke, Kuh, Rind, Kalb, Schwein, Esel, Pferd, Fohlen, Hund, Katze, Hausziege, Ziegenbock, Zicklein, Ferkel, Ochse, Pony, Hirschkuh, Wolf |
-| `tier_klein.gd` | Kleintiere: Hase, Feldhase, Kaninchen, Eichhörnchen, Murmeltier, Maus, Igel, Wiesel, Frosch |
-| `tier_vogel.gd` | Vögel: Krähe, Taube, Steinadler, Bussard, Rebhuhn, Fasan, Storch, Ente, Erpel, Gans, Huhn, Hahn |
-| `tier_insekt.gd` | Insekten: Schmetterling, Weißling, Zitronenfalter, Bläuling, Biene, Hummel, Libelle |
+| `tier_klein.gd` | Kleintiere: Hase, Feldhase, Kaninchen, Eichhörnchen, Murmeltier, Maus, Igel, Wiesel, Frosch, Marder, Biber, Otter, Kröte |
+| `tier_vogel.gd` | Vögel: Krähe, Taube, Steinadler, Bussard, Rebhuhn, Fasan, Storch, Ente, Erpel, Gans, Huhn, Hahn, Reiher, Kranich, Schwan, Küken, Eule, Elster, Spatz, Amsel, Auerhahn, Falke |
+| `tier_insekt.gd` | Insekten: Schmetterling, Weißling, Zitronenfalter, Bläuling, Biene, Hummel, Libelle, Marienkäfer, Pfauenauge, Admiral |
 | `tier_leben.gd` | Das Leben: Tiere ruhen, äsen, wandern, sichern, fliehen, fliegen auf und kreisen von selbst |
 | `demo_tiere.gd`, `scenes/aufbau/demo_tiere.tscn` | Vorschau je Lebensraum |
 | `tiere_test.gd` | Test |
@@ -82,6 +82,23 @@ Art auf etwa 0,55 skaliert.
 | Hof | Ochse | `ochse` | 1,36 | zahm | schwer, hellgrau mit dunklem Maul, weite Hörner; das Zugtier |
 | Hof | Pony | `pony` | 0,98 | zahm | falbfarben, helle Mähne und heller Schweif |
 | Wald, Bergwald | Hirschkuh | `hirschkuh` | 1,1 | 11 | ohne Geweih, heller als der Hirsch, lebt im Rudel |
+| Teich (jeder zweite), Weiher | Reiher | `reiher` | 0,9 | 10 | grau, steht lange reglos, stakst, fliegt auf; Frösche weichen ihm |
+| Wiese (selten), Weiher | Kranich | `kranich` | 1,0 | 11 | grau, dunkler Kopf mit roter Kappe, hängender Schwanzbusch |
+| Teich (selten), Weiher | Schwan | `schwan` | 0,9 | 3 | weiß, langer Hals; fliegt nicht, schwimmt |
+| Hof | Küken | `kueken` | 0,11 | 1,5 | gelb, winzig, rennt flatternd; läuft im Trupp |
+| Wald (selten), Bergwald | Eule | `eule` | 0,37 | 6 | sitzt aufrecht, großer Kopf, fliegt langsam; Mäuse weichen ihr |
+| Korn (selten), Hof | Elster | `elster` | 0,23 | 6 | schwarz-weiß, langer Schwanz |
+| Korn, Wiese, Hof | Spatz | `spatz` | 0,1 | 3 | kleiner brauner Trupp, fliegt schwirrend auf |
+| Wald, Bergwald | Amsel | `amsel` | 0,16 | 4 | schwarz, gelber Schnabel |
+| Wald (selten), Bergwald | Auerhahn | `auerhahn` | 0,5 | 8 | dunkel, grüne Brust, aufgestellter Fächerschwanz, fliegt flach auf |
+| Heide (selten), Bergwald | Falke | `falke` | Spannweite 0,74 | nie | rostrot, kreist in 4 bis 6 m Höhe; Mäuse und Spatzen weichen ihm |
+| Wald (selten), Bergwald | Marder | `marder` | 0,13 | 7 | dunkelbraun, gelber Kehlfleck, dicke Rute; Eichhörnchen und Mäuse weichen ihm |
+| Teich (selten), Weiher | Biber | `biber` | 0,32 | 6 | platte Kelle, nagt aufgerichtet |
+| Teich (selten), Weiher | Otter | `otter` | 0,2 | 7 | lang und geschmeidig, macht Männchen; Frösche und Kröten weichen ihm |
+| Teich (jeder zweite), Weiher | Kröte | `kroete` | 0,13 | 2 | braun, kriecht in kurzen Hüpfern |
+| Wiese, Hof | Marienkäfer | `marienkaefer` | 0,06 | 0,8 | rot mit dunklen Ringen, sitzt meist |
+| Heide, Bergwald | Pfauenauge | `pfauenauge` | Spannweite 0,2 | 1,2 | rostroter Schmetterling mit blauem Rand |
+| Wald, Bergwald | Admiral | `admiral` | Spannweite 0,2 | 1,2 | dunkler Schmetterling mit orangem Rand |
 | Wald (selten), Bergwald | Wolf | `wolf` | 0,68 | 12 | grau, buschiger Schwanz; Rehe, Hirschkühe, Frischlinge, Hasen und Murmeltiere weichen ihm |
 
 Zahme Tiere fliehen nie; kommt jemand näher als 3 m, heben sie nur den Kopf.
@@ -93,7 +110,7 @@ frei im Gelände stehen können, häufige zuerst. `Art.LEBENSRAUM` gibt dazu ein
 Rudel, zusätzlich für `hof` und `teich`.
 
 Das Spiel besiedelt `wald`, `fels`, `wiese`, `korn`, `heide` und `teich` aus `Art.LEBENSRAUM`; was dort steht,
-erscheint sofort im Spiel. `hof` und `bergwald` besiedelt bisher nur die Vorschau. Ein vierter Wert im Eintrag
+erscheint sofort im Spiel. `hof`, `bergwald` und `weiher` besiedelt bisher nur die Vorschau. Ein vierter Wert im Eintrag
 macht eine Art selten: `["wolf", 1, false, 0.2]` heißt, der Wolf kommt nur an jedem fünften Waldfleck vor
 (aus dem Keim des Lebens gewürfelt, also auf jedem Gerät gleich).
 
@@ -203,7 +220,7 @@ leben.boden = func(x, z): return welt.ground(x, z)       # optional
 leben.begehbar = func(x, z): return welt.frei(x, z)      # optional: keine Ziele in Häusern oder Bäumen
 leben.wasser = func(x, z): return welt.teich(x, z)       # optional: dort schwimmen Ente, Erpel und Gans
 add_child(leben)
-leben.besiedle("wald", mitte, 14.0)                       # übliche Besetzung: wald, fels, wiese, korn, heide, hof, teich, bergwald
+leben.besiedle("wald", mitte, 14.0)                       # übliche Besetzung: wald, fels, wiese, korn, heide, hof, teich, bergwald, weiher
 leben.rudel("reh", mitte, 8.0, 4)                         # oder gezielt: lebt und flieht zusammen
 leben.schwarm("biene", blumenfleck, 2.5, 6)               # Insekten um einen Fleck
 var id := leben.tier("fuchs", ort, 6.0)                   # ein einzelnes Tier mit Revier-Radius

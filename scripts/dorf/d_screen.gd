@@ -825,10 +825,13 @@ func _on_touch_gesture(from_center: Vector2, to_center: Vector2, scale: float, a
 		steuerung.on_gesture(_local(from_center), _local(to_center), scale, angle)
 
 
-## Zurück zum Dorf (Pos1, Doppelklick Mitte, LB halten, Doppeltippen). Mit einem Bauteil am Zeiger drehen
-## LB/RB das Bauteil: Dann fährt das Halten nicht heim.
+## Zurück zum Dorf (Pos1, Doppelklick Mitte, LB halten). Mit einem Bauteil am Zeiger drehen LB/RB das Bauteil: Dann
+## fährt das Halten nicht heim. Doppeltippen mit dem Finger fährt nicht mehr heim (Mattis 26.12.2026: beim Antippen
+## von Dingen sprang die Kamera ungewollt weg); der Router meldet es weiter, der Aufbau überhört es.
 func _on_camera_home(device: int) -> void:
 	if world == null or is_paused() or not _mine(device):
+		return
+	if InputRouter.touch_mode and not Input.is_key_pressed(KEY_HOME):
 		return
 	if hud.ghost != "" and steuerung._is_held(device, &"lb"):
 		return
@@ -1217,6 +1220,8 @@ func _toggle_unit(id: int) -> void:
 		Audio.play("ui_back")
 	else:
 		hud.units.append(id)
+		_feel_tap()
+		world.poke_figure(id)
 		ton.melde("bewohner_gewaehlt", {"p": me, "volk": str(game.players[me].people)})
 	world.show_units(hud.units, blick)
 
@@ -1300,6 +1305,15 @@ func _own_building(target: Dictionary) -> int:
 	return int(b.id) if not b.is_empty() and int(b.p) == me and not (bool(b.done) and str(b.type) == "dorfplatz") else -1
 
 
+## Kurzer Ruck in der Hand beim Antippen (nur mit dem Finger; Richtwert in Millisekunden).
+const TAP_BUZZ_MS := 12
+
+
+func _feel_tap() -> void:
+	if InputRouter.touch_mode:
+		Input.vibrate_handheld(TAP_BUZZ_MS)
+
+
 ## Wählt ein eigenes Gebäude: Das Profil erscheint links über der Leiste, offene Tafeln schließen.
 func _select(id: int) -> void:
 	if not hud.units.is_empty():
@@ -1307,6 +1321,8 @@ func _select(id: int) -> void:
 	if hud.sel != id:
 		hud.prof_armed = false
 		hud.prof_sel = -1
+		_feel_tap()
+		world.poke_building(id)
 	hud.sel = id
 	_close_menu()
 	_close_trade()

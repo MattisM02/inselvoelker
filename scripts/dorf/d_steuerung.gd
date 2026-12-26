@@ -10,7 +10,7 @@ extends Node
 ## Controller: linker Stick schwenkt (stufenlos), rechter Stick dreht (links/rechts) und neigt (hoch/runter),
 ##   LT/RT zoomen stufenlos, LB/RB zoomen in Stufen (wie im übrigen Spiel), LB halten: zurück zum Dorf.
 ## Einzelner Joy-Con (quer): SL/SR zoomen in Stufen; SR halten und Stick: drehen und neigen.
-## Finger: ein Finger zieht, zwei Finger zoomen und drehen, Doppeltippen: zurück zum Dorf.
+## Finger: ein Finger zieht, zwei Finger zoomen und drehen (Doppeltippen fährt nicht heim).
 
 const DKamera = preload("res://scripts/dorf/d_kamera.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")

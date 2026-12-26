@@ -27,6 +27,7 @@ const ORTE: Array = [
 	["hof", "Hof", Vector3(34, 0, 15), Color("#b9a67c")],  # i18n: aus
 	["teich", "Teich", Vector3(0, 0, 45), Color("#a3b878")],  # i18n: aus
 	["bergwald", "Bergwald", Vector3(-34, 0, 45), Color("#86996a")],  # i18n: aus
+	["weiher", "Weiher", Vector3(34, 0, 45), Color("#a8b97c")],  # i18n: aus
 ]
 ## Der Teich der Vorschau: Mitte (relativ zum Lebensraum) und Radius.
 const TEICH_MITTE := Vector3(1.5, 0, -1.0)
@@ -44,6 +45,10 @@ const TITEL := {
 	"gans": "Gans", "zitronenfalter": "Zitronenfalter", "blaeuling": "Bläuling", "hummel": "Hummel",  # i18n: aus
 	"hausziege": "Hausziege", "ziegenbock": "Ziegenbock", "zicklein": "Zicklein", "ferkel": "Ferkel",  # i18n: aus
 	"ochse": "Ochse", "pony": "Pony", "hirschkuh": "Hirschkuh", "wolf": "Wolf",  # i18n: aus
+	"reiher": "Reiher", "kranich": "Kranich", "schwan": "Schwan", "kueken": "Küken", "eule": "Eule",  # i18n: aus
+	"elster": "Elster", "spatz": "Spatz", "amsel": "Amsel", "auerhahn": "Auerhahn", "falke": "Falke",  # i18n: aus
+	"marder": "Marder", "biber": "Biber", "otter": "Otter", "kroete": "Kröte", "marienkaefer": "Marienkäfer",  # i18n: aus
+	"pfauenauge": "Pfauenauge", "admiral": "Admiral",  # i18n: aus
 }
 ## Tätigkeiten, die der Bogen in der Luft zeigt.
 const IN_DER_LUFT: Array = ["fliegen", "gleiten", "schweben"]
@@ -181,8 +186,11 @@ func _baue_welt() -> void:
 
 
 func _im_teich(x: float, z: float) -> bool:
-	var m: Vector3 = (ORTE[6][2] as Vector3) + TEICH_MITTE
-	return Vector2(x - m.x, z - m.z).length() < TEICH_RADIUS - 0.25
+	for nr in [6, 8]:
+		var m: Vector3 = (ORTE[nr][2] as Vector3) + TEICH_MITTE
+		if Vector2(x - m.x, z - m.z).length() < TEICH_RADIUS - 0.25:
+			return true
+	return false
 
 
 func _blick(ziel: Vector3, abstand: float, neigung: float, gier: float) -> void:
@@ -301,7 +309,7 @@ func _kulisse() -> void:
 				N.teil(st, N.box(4.2, 2.0, 3.0), N.at(m.x - 5.5, 1.0, m.z - 5.6), Color("#c9b592"))
 				N.teil(st, N.cyl(0.0, 3.3, 1.5, 4), N.at(m.x - 5.5, 2.75, m.z - 5.6, Vector3(0, PI * 0.25, 0), Vector3(1.0, 1.0, 0.78)), Color("#cfa860"))
 				N.teil(st, N.box(1.8, 0.35, 0.6), N.at(m.x + 5.0, 0.18, m.z - 6.0), holz.darkened(0.15))
-			"teich":
+			"teich", "weiher":
 				var tm := m + TEICH_MITTE
 				N.teil(st, N.cyl(TEICH_RADIUS, TEICH_RADIUS + 0.5, 0.03, 16), N.at(tm.x, 0.005, tm.z), Color("#c2b48c"))
 				N.teil(st, N.cyl(TEICH_RADIUS - 0.2, TEICH_RADIUS, 0.03, 16), N.at(tm.x, 0.02, tm.z), Color("#93bcc6"))

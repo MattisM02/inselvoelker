@@ -1,6 +1,6 @@
 extends RefCounted
 ## Größere Vögel der Tier-Bibliothek: Steinadler, Bussard, Krähe, Taube, Rebhuhn, Fasan, Storch, Ente, Erpel, Gans,
-## Huhn, Hahn.
+## Huhn, Hahn, Reiher, Kranich, Schwan, Küken, Eule, Elster, Spatz, Amsel, Auerhahn, Falke.
 ## (Den kleinen Singvogel gibt es schon in der Figuren-Bibliothek, fig_tiere.gd.)
 ## Ein Körperbau, ein Satz Tätigkeiten; jede Art ist eine Zeile Maße und Farben (ARTEN).
 ## Die Flügel sind ausgebreitet gebaut; die Posen am Boden legen sie an.
@@ -141,6 +141,82 @@ const ARTEN := {
 		"bauch": Color("#8a4a2a"), "fluegel": Color("#9a5329"), "kopf_f": Color("#d9a441"),
 		"schnabel_f": Color("#e0b548"), "bein_f": Color("#e0b548"), "schwanz_f": Color("#2f4a3a"), "kamm": 1.0,
 		"gang": 0.22, "fliegt": false, "scheu": 2.2, "aufrecht": 0.35,
+	},
+	# Runde 3: Wasservögel, Küken, Singvögel, Eule, Auerhahn, Falke.
+	"reiher": {
+		"rl": 0.54, "rd": 0.105, "spann": 0.8, "tiefe": 0.3, "bein": 0.4, "hals": 0.32, "kopf": 0.052,
+		"schnabel": 0.15, "schwanz": Vector2(0.14, 0.12), "ruecken": Color("#a3abb2"), "bauch": Color("#e4e3dc"),
+		"fluegel": Color("#6f7882"), "innen": Color("#a3abb2"), "kopf_f": Color("#ecebe4"),
+		"schnabel_f": Color("#d9a94a"), "bein_f": Color("#a3976c"), "schwanz_f": Color("#7d8690"),
+		"ring": Color("#5a626c"), "finger": true, "gang": 0.44, "schlag": 9.0, "flug": 7.5, "gleit": 6.5,
+		"flughoehe": Vector2(4.0, 7.0), "takt": 0.45, "scheu": 10.0, "aufrecht": 0.5,
+	},
+	"kranich": {
+		"rl": 0.6, "rd": 0.125, "spann": 0.9, "tiefe": 0.32, "bein": 0.48, "hals": 0.36, "kopf": 0.055,
+		"schnabel": 0.1, "schwanz": Vector2(0.24, 0.2), "schwanz_w": -0.35, "ruecken": Color("#b3b6b4"),
+		"bauch": Color("#c3c6c3"), "fluegel": Color("#8f9494"), "innen": Color("#b3b6b4"), "kopf_f": Color("#45454a"),
+		"schnabel_f": Color("#cfc7a8"), "bein_f": Color("#45454a"), "schwanz_f": Color("#4d4d52"),
+		"ring": Color("#ecebe4"), "kamm": 0.18, "finger": true, "gang": 0.5, "schlag": 9.5, "flug": 8.0, "gleit": 7.0,
+		"flughoehe": Vector2(5.0, 8.0), "takt": 0.6, "scheu": 11.0, "aufrecht": 0.4,
+	},
+	"schwan": {
+		"schwimmt": true,
+		"rl": 0.8, "rd": 0.17, "spann": 0.7, "tiefe": 0.32, "bein": 0.1, "hals": 0.58, "kopf": 0.06,
+		"schnabel": 0.085, "schwanz": Vector2(0.16, 0.16), "schwanz_w": 0.4, "ruecken": Color("#f3efe6"),
+		"bauch": Color("#f6f3ec"), "fluegel": Color("#e9e4d8"), "schnabel_f": Color("#e0863a"),
+		"bein_f": Color("#4a4540"), "platt": true, "gang": 0.26, "fliegt": false, "takt": 0.7, "scheu": 3.0,
+		"aufrecht": 0.12,
+	},
+	"kueken": {
+		"rl": 0.11, "rd": 0.045, "spann": 0.045, "tiefe": 0.05, "bein": 0.03, "hals": 0.03, "kopf": 0.034,
+		"schnabel": 0.012, "schwanz": Vector2(0.02, 0.03), "schwanz_w": 0.6, "ruecken": Color("#ecd27a"),
+		"bauch": Color("#f1dc92"), "fluegel": Color("#e2c468"), "schnabel_f": Color("#e09a3a"),
+		"bein_f": Color("#e09a3a"), "gang": 0.07, "fliegt": false, "takt": 1.6, "scheu": 1.5, "aufrecht": 0.25,
+	},
+	"eule": {
+		"rl": 0.38, "rd": 0.125, "spann": 0.56, "tiefe": 0.3, "bein": 0.06, "hals": 0.07, "kopf": 0.1,
+		"schnabel": 0.028, "schwanz": Vector2(0.14, 0.16), "ruecken": Color("#8a6e50"), "bauch": Color("#d6c4a0"),
+		"fluegel": Color("#7a6046"), "innen": Color("#c9b48c"), "kopf_f": Color("#b99c74"),
+		"schnabel_f": Color("#d8c48a"), "bein_f": Color("#c9b48c"), "schwanz_f": Color("#6a523c"), "haken": true,
+		"gang": 0.12, "schlag": 11.0, "flug": 5.5, "gleit": 5.0, "flughoehe": Vector2(2.5, 4.5), "takt": 0.5,
+		"scheu": 6.0, "aufrecht": 0.95,
+	},
+	"elster": {
+		"rl": 0.28, "rd": 0.072, "spann": 0.3, "tiefe": 0.15, "bein": 0.06, "hals": 0.055, "kopf": 0.046,
+		"schnabel": 0.04, "schwanz": Vector2(0.27, 0.06), "schwanz_w": 0.12, "ruecken": Color("#2f3138"),
+		"bauch": Color("#f1ebde"), "fluegel": Color("#33485a"), "innen": Color("#f1ebde"),
+		"kopf_f": Color("#2a2b31"), "schwanz_f": Color("#2f4a45"), "gang": 0.18, "schlag": 24.0, "flug": 6.0,
+		"flughoehe": Vector2(2.5, 4.5), "takt": 1.15, "scheu": 6.0, "aufrecht": 0.3,
+	},
+	"spatz": {
+		"rl": 0.12, "rd": 0.042, "spann": 0.11, "tiefe": 0.07, "bein": 0.025, "hals": 0.025, "kopf": 0.03,
+		"schnabel": 0.013, "schwanz": Vector2(0.05, 0.035), "ruecken": Color("#9a7450"), "bauch": Color("#d3c8b4"),
+		"fluegel": Color("#7d5c40"), "kopf_f": Color("#8a8078"), "schnabel_f": Color("#4a4038"),
+		"bein_f": Color("#b9967a"), "schwanz_f": Color("#6f5440"), "gang": 0.07, "schlag": 40.0, "flug": 6.0,
+		"flughoehe": Vector2(1.5, 3.0), "takt": 1.5, "scheu": 3.0, "aufrecht": 0.3,
+	},
+	"amsel": {
+		"rl": 0.2, "rd": 0.058, "spann": 0.19, "tiefe": 0.11, "bein": 0.045, "hals": 0.04, "kopf": 0.038,
+		"schnabel": 0.026, "schwanz": Vector2(0.11, 0.055), "schwanz_w": 0.25, "ruecken": Color("#2e2c2e"),
+		"bauch": Color("#363335"), "fluegel": Color("#29272a"), "schnabel_f": Color("#e09a3a"),
+		"bein_f": Color("#5a4a3c"), "gang": 0.12, "schlag": 30.0, "flug": 6.0, "flughoehe": Vector2(1.5, 3.5),
+		"takt": 1.3, "scheu": 4.0, "aufrecht": 0.3,
+	},
+	"auerhahn": {
+		"rl": 0.58, "rd": 0.165, "spann": 0.42, "tiefe": 0.24, "bein": 0.13, "hals": 0.17, "kopf": 0.068,
+		"schnabel": 0.045, "schwanz": Vector2(0.3, 0.36), "schwanz_w": 1.05, "ruecken": Color("#3f4247"),
+		"bauch": Color("#2f4a45"), "fluegel": Color("#5d4937"), "kopf_f": Color("#35383d"),
+		"schnabel_f": Color("#ddd3b6"), "bein_f": Color("#6f6558"), "schwanz_f": Color("#2c2e33"), "kamm": 0.2,
+		"gang": 0.26, "schlag": 24.0, "flug": 7.0, "flughoehe": Vector2(1.6, 3.0), "takt": 0.8, "scheu": 8.0,
+		"aufrecht": 0.45,
+	},
+	"falke": {
+		"rl": 0.3, "rd": 0.068, "spann": 0.37, "tiefe": 0.15, "bein": 0.055, "hals": 0.05, "kopf": 0.046,
+		"schnabel": 0.03, "schwanz": Vector2(0.17, 0.1), "ruecken": Color("#b0703f"), "bauch": Color("#e3d0a8"),
+		"fluegel": Color("#a5683a"), "innen": Color("#dcc8a0"), "kopf_f": Color("#8f9aa3"),
+		"schnabel_f": Color("#e0b548"), "bein_f": Color("#e0b548"), "schwanz_f": Color("#8f9aa3"), "haken": true,
+		"gang": 0.14, "schlag": 20.0, "flug": 8.0, "gleit": 5.5, "flughoehe": Vector2(4.0, 6.0), "kreist": true,
+		"takt": 0.9, "scheu": 0.0, "aufrecht": 0.8,
 	},
 }
 

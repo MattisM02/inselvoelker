@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -534,7 +534,9 @@ func _test_snapshot() -> void:
 	check(not bad.from_dict(_cfg, {"v": 1, "players": [], "nodes": [], "buildings": [], "islanders": []}), "leerer Stand abgelehnt")
 	var broken: Dictionary = JSON.parse_string(text)
 	broken.buildings[0].type = "schloss"
-	check(not DGame.new().from_dict(_cfg, broken), "unbekanntes Gebäude abgelehnt")
+	var tol := DGame.new()
+	check(tol.from_dict(_cfg, broken), "unbekanntes Gebäude (neuere Fassung): der Stand lädt trotzdem")
+	eq(int(tol.load_skipped.get("buildings", 0)), 1, "das unbekannte Gebäude fehlt, sonst alles da")
 
 
 ## Zehn Minuten Dorfleben: nie negativer Vorrat, niemand verlässt die Lichtung oder bleibt im Haus stecken.
@@ -687,10 +689,14 @@ func _test_decor() -> void:
 	check(DGame.new().from_dict(_cfg, old), "ein älterer Stand ohne Schmuck lädt")
 	var bad: Dictionary = JSON.parse_string(text)
 	bad.decor[0].type = "schloss"
-	check(not DGame.new().from_dict(_cfg, bad), "unbekannter Schmuck abgelehnt")
+	var tol := DGame.new()
+	check(tol.from_dict(_cfg, bad), "unbekannter Schmuck: der Stand lädt")
+	eq(tol.decor.size(), (bad.decor as Array).size() - 1, "nur der unbekannte Schmuck fehlt")
 	var bad2: Dictionary = JSON.parse_string(text)
 	bad2.paths[0][2] = "holzzaun"
-	check(not DGame.new().from_dict(_cfg, bad2), "unbekannter Weg abgelehnt")
+	var tol2 := DGame.new()
+	check(tol2.from_dict(_cfg, bad2), "unbekannter Weg: der Stand lädt")
+	eq(tol2.paths.size(), (bad2.paths as Array).size() - 1, "nur der unbekannte Weg fehlt")
 
 
 ## Völker-Identität: jedes Volk beginnt mit eigenen Dingen am Dorfplatz und kann sein Wahrzeichen bauen (einmal).
@@ -1097,7 +1103,9 @@ func _test_goal() -> void:
 	eq(back.checksum(), rich.checksum(), "gleiche Prüfsumme nach dem Laden")
 	var bad := rich.to_dict()
 	bad.goal_n = 77
-	check(not DGame.new().from_dict(_cfg, bad), "falsche Schwelle wird abgelehnt")
+	var tg := DGame.new()
+	check(tg.from_dict(_cfg, bad), "unbekannte Schwelle (neuere Fassung): der Stand lädt")
+	check(tg.goal_n in tg.goal_choices("reich"), "mit einer gültigen Schwelle")
 	var old := rich.to_dict()
 	for key in ["goal", "goal_n", "winner"]:
 		old.erase(key)
@@ -1156,15 +1164,16 @@ func _test_sky() -> void:
 	check(float(g.work_ticks(0, tree)) <= day_ticks * 1.3, "aber nur ein wenig")
 	_run(g, float(_cfg.sky.night_seconds) + 1.0)
 	check(not g.is_night(), "nach der Nacht kommt der Morgen")
-	# Wetter: feste Folge, Regen bremst, Nebel kürzt die Sicht.
+	# Wetter: Folge der Partie, Regen bremst, Nebel kürzt die Sicht.
 	var w0: Array = g.weather_now()
 	eq(w0.size(), 4, "Art, Stärke, Rest, Nummer")
 	var rain := -1
 	var mist := -1
-	for k in (_cfg.sky.weather as Array).size():
-		if str(_cfg.sky.weather[k][0]) == "regen":
+	var plan: Array = g.weather_plan()
+	for k in plan.size():
+		if str(plan[k][0]) == "regen":
 			rain = k
-		if str(_cfg.sky.weather[k][0]) == "nebel":
+		if str(plan[k][0]) == "nebel":
 			mist = k
 	g.set_weather(0, 50.0)
 	eq(int(g.weather_now()[3]), 0, "Wetter stellen")
@@ -1313,7 +1322,9 @@ func _test_fight() -> void:
 	eq(back.checksum(), g.checksum(), "gleiche Prüfsumme")
 	var x := g.to_dict()
 	x.fight = "krieg"
-	check(not DGame.new().from_dict(_cfg, x), "unbekannter Schalter wird abgelehnt")
+	var tx := DGame.new()
+	check(tx.from_dict(_cfg, x), "unbekannter Schalter: der Stand lädt")
+	eq(tx.fight, "raeuber", "mit dem Standard")
 
 
 func Held_art(people: String) -> String:
@@ -1500,9 +1511,13 @@ func _test_walls() -> void:
 	var foe: Dictionary = h.islanders.filter(func(i): return int(i.p) == 1)[0]
 	foe.x = base.x
 	foe.z = base.y + 6.0
+	var through := false
 	for k in 400:
+		var before := float(foe.z)
 		h._move(foe, base + Vector2(0, -6.0), -1)
-	check(float(foe.z) > base.y, "fremde nicht")
+		if before > base.y and float(foe.z) <= base.y and absf(float(foe.x) - base.x) < 21.0:
+			through = true
+	check(not through, "fremde nicht durchs Tor (höchstens um das offene Ende herum)")
 	# Räuber schlagen ein: Die Mauer verliert, bis sie fällt.
 	var wall := h.building(int(raider.hit))
 	var hp := int(wall.hp)
@@ -1747,7 +1762,9 @@ func _test_troops() -> void:
 	var bad := r.to_dict()
 	bad.islanders[0].kind = "drache"
 	bad.islanders[0].task = "guard"
-	check(not DGame.new().from_dict(_cfg, bad), "unbekannte Truppe im Stand wird abgelehnt")
+	var tb := DGame.new()
+	check(tb.from_dict(_cfg, bad), "unbekannte Truppe: der Stand lädt")
+	eq(str(tb.islanders[0].kind), "wache", "sie wird ein Wächter")
 	for k in 200:
 		r.step()
 		copy.step()
@@ -2126,6 +2143,90 @@ func _test_no_jitter() -> void:
 	eq(bad, 0, "im dichten Dorf zappelt niemand")
 
 
+## Räuber lungern wie Barbaren (Mattis 25.12.2026): Zwischen den Raubzügen streift ein kleiner Trupp mit Pausen ums
+## Lager, einmal ein Stück aufs Dorf zu, und kehrt heim; ein Raubzug kommt mal geradewegs, mal über die Flanke.
+## Alles ohne Zufall: zwei gleiche Welten bleiben gleich, ein Spielstand mitten im Streifzug lädt gleich.
+func _test_roam() -> void:
+	var g := _wild(1, "mittel")
+	var c: Dictionary = g.camps[0]
+	c.men = 3
+	c.next = g.tick + 100000
+	var home := Vector2(float(c.x), float(c.z))
+	var start: Vector2 = g.players[0].start
+	var out := 0
+	var still := 0
+	var far := 0.0
+	var peek := INF
+	var trips := 0
+	var was := 0
+	var last := Vector2(c.px, c.pz)
+	var big := false
+	for k in 9000:
+		g._step_camp(c)
+		g.tick += 1
+		var at := Vector2(float(c.px), float(c.pz))
+		if int(c.ro) > 0:
+			out += 1
+			if at == last:
+				still += 1
+			far = maxf(far, at.distance_to(home))
+			peek = minf(peek, at.distance_to(start))
+			big = big or g.party_men(c) > int(c.men)
+		if was > 0 and int(c.ro) == 0:
+			trips += 1
+			eq(at, home, "zurück am Lager")
+		was = int(c.ro)
+		last = at
+	check(not big, "der Trupp ist nie größer als das Lager")
+	check(trips >= 5, "der Trupp streift immer wieder umher (%d Streifzüge)" % trips)
+	check(out > 0 and still > out / 10, "unterwegs auch Pausen (%d von %d)" % [still, out])
+	check(far >= 6.0, "er entfernt sich vom Lager (%.1f m)" % far)
+	check(peek < home.distance_to(start) * 0.7, "einmal ein Stück aufs Dorf zu (%.1f von %.1f m)" % [peek, home.distance_to(start)])
+	eq(int(c.pt), -1, "Streifen ist kein Raubzug")
+	# Raubzüge: der Reihe nach mal geradewegs, mal über die Flanke.
+	var flanks := {}
+	for r in 5:
+		c.ro = 0
+		c.pt = -1
+		c.pb = false
+		c.next = g.tick
+		c.px = float(c.x)
+		c.pz = float(c.z)
+		g._step_camp(c)
+		if int(c.pt) >= 0:
+			flanks[bool(c.fl)] = true
+	eq(flanks.size(), 2, "Anflug wechselt: geradewegs und über die Flanke")
+	# Ein Raubzug kann mitten aus dem Streifzug losgehen: dann vom Ort des Trupps.
+	c.pt = -1
+	c.pm = 0
+	c.ro = 0
+	c.rn = g.tick
+	c.next = g.tick + 100000
+	g._step_camp(c)
+	for k in 60:
+		g._step_camp(c)
+		g.tick += 1
+	var mid := Vector2(float(c.px), float(c.pz))
+	check(int(c.ro) > 0 and mid != home, "unterwegs")
+	c.next = g.tick
+	g._step_camp(c)
+	check(int(c.pt) == 0 and int(c.ro) == 0, "der Raubzug geht los")
+	check(Vector2(float(c.px), float(c.pz)).distance_to(mid) < 1.0, "vom Ort des Trupps, nicht vom Lager")
+	# Gleich und ladbar.
+	var a := _wild(1, "mittel", 9)
+	var b := _wild(1, "mittel", 9)
+	for k in 3000:
+		a.step()
+		b.step()
+	eq(a.checksum(), b.checksum(), "zwei gleiche Welten bleiben gleich")
+	var copy := DGame.new()
+	check(copy.from_dict(_cfg, JSON.parse_string(JSON.stringify(a.to_dict()))), "Stand geladen")
+	for k in 1500:
+		a.step()
+		copy.step()
+	eq(copy.checksum(), a.checksum(), "nach dem Laden streifen sie gleich weiter")
+
+
 ## Türme (Mattis 25.12.2026): Sie schießen selbst auf Räubertrupps in Reichweite, je Stufe weiter, stärker und
 ## schneller; der Ausbau ist teuer. Eine Mauer lässt sich zu einem Turm aufwerten.
 func _test_towers() -> void:
@@ -2310,6 +2411,93 @@ func _test_regrow() -> void:
 	eq(g.cfg.buildings.huette.cost, {"wood": 9, "brick": 5}, "Hütte kostet weiter 9 Holz, 5 Lehm")
 
 
+## Spielstände halten über Versionen (Mattis 26.12.2026): Die Fassung steht im Stand; ein älterer Stand ohne neue Felder
+## lädt mit Standardwerten; unbekannte Inhalte einer neueren Fassung fallen heraus, ohne Absturz; kaputte Stände nicht.
+func _test_save_versions() -> void:
+	var g := _wild(2, "mittel")
+	for k in 600:
+		g.step()
+	var d: Dictionary = JSON.parse_string(JSON.stringify(g.to_dict()))
+	eq(int(d.sv), DGame.SAVE_VERSION, "die Fassung wird geschrieben")
+	var back := DGame.new()
+	check(back.from_dict(_cfg, d), "gleiche Fassung lädt")
+	eq(back.checksum(), g.checksum(), "Hin und zurück: gleiche Prüfsumme")
+	eq(JSON.stringify(back.to_dict()), JSON.stringify(g.to_dict()), "Hin und zurück: gleicher Stand")
+	# Älterer Stand (Fassung 1): ohne Fassung und ohne alle später dazugekommenen Felder.
+	var old: Dictionary = JSON.parse_string(JSON.stringify(g.to_dict()))
+	for key in ["sv", "decor", "paths", "next_d", "wild", "fight", "goal", "goal_n", "winner", "sky0", "wx0", "camps", "seen"]:
+		old.erase(key)
+	for pl in old.players:
+		for key in ["arms", "rally", "rx", "rz", "auto", "offer"]:
+			pl.erase(key)
+	for b in old.buildings:
+		b.erase("lvl")
+		b.erase("hp")
+	for i in old.islanders:
+		for key in ["hero", "post", "px", "pz", "kind", "hp"]:
+			i.erase(key)
+	for nd in old.nodes:
+		nd.erase("dry")
+	var o := DGame.new()
+	check(o.from_dict(_cfg, old), "ein Stand der Fassung 1 ohne neue Felder lädt")
+	eq(o.buildings.size(), g.buildings.size(), "mit allen Gebäuden")
+	check(o.buildings.all(func(b): return int(b.lvl) == 1 and int(b.hp) == int(o.btype(b).get("hp", 0))), "Stufe und Lebenskraft mit Standard")
+	eq(o.fight, "raeuber", "Schalter mit Standard")
+	eq(int(o.to_dict().sv), DGame.SAVE_VERSION, "beim nächsten Speichern auf der neuen Fassung")
+	var o2 := DGame.new()
+	check(o2.from_dict(_cfg, JSON.parse_string(JSON.stringify(o.to_dict()))), "der hochgezogene Stand lädt wieder")
+	eq(o2.checksum(), o.checksum(), "und bleibt gleich")
+	# Neuere Fassung mit unbekannten Inhalten: Gebäude, Quelle, Aufgabe, Landschaft fallen heraus.
+	var neu: Dictionary = JSON.parse_string(JSON.stringify(g.to_dict()))
+	neu.sv = DGame.SAVE_VERSION + 3
+	neu.zukunft = {"etwas": 1}
+	neu.buildings.append({"id": 9999, "type": "wolkenschloss", "p": 0, "x": 0.0, "z": 0.0, "rot": 0, "done": true, "work": 0, "queue": 0, "train": 0})
+	var worker := -1
+	for k in (neu.islanders as Array).size():
+		if str(neu.islanders[k].tk) == "n" and int(neu.islanders[k].t) >= 0:
+			worker = k
+			break
+	var target := int(neu.islanders[worker].t) if worker >= 0 else -1
+	if target >= 0:
+		neu.nodes[target].kind = "sternenstaub"
+	neu.patches.append({"kind": "kristallwald", "x": 1.0, "z": 1.0, "r": 5.0})
+	neu.islanders[0].task = "zaubern"
+	var f := DGame.new()
+	check(f.from_dict(_cfg, neu), "ein Stand mit unbekannten Inhalten lädt ohne Absturz")
+	eq(f.buildings.size(), g.buildings.size(), "das unbekannte Gebäude fehlt")
+	eq(int(f.load_skipped.get("buildings", 0)), 1, "einmal übersprungen")
+	if target >= 0:
+		eq(f.nodes.size(), g.nodes.size() - 1, "die unbekannte Quelle fehlt")
+		check(f.nodes.all(func(nd): return int(nd.id) == f.nodes.find(nd)), "die übrigen Quellen rücken nach")
+		eq(str(f.islanders[worker].task), "idle", "wer an der weggefallenen Quelle war, steht frei")
+	eq(str(f.islanders[0].task), "idle", "unbekannte Aufgabe: frei")
+	for i in f.islanders:
+		if str(i.tk) == "n" and int(i.t) >= 0:
+			check(int(i.t) < f.nodes.size(), "Ziele zeigen auf vorhandene Quellen")
+	for k in 300:
+		f.step()
+	check(f.phase == "run", "und läuft weiter")
+	var f2 := DGame.new()
+	check(f2.from_dict(_cfg, JSON.parse_string(JSON.stringify(neu))), "zweimal geladen")
+	var f3 := DGame.new()
+	f3.from_dict(_cfg, JSON.parse_string(JSON.stringify(neu)))
+	eq(f3.checksum(), f2.checksum(), "unbekannte Inhalte fallen jedes Mal gleich heraus (gleiche Prüfsumme)")
+	# Kaputt bleibt kaputt.
+	var bad: Dictionary = JSON.parse_string(JSON.stringify(g.to_dict()))
+	bad.buildings[0] = "kein Eintrag"
+	check(not DGame.new().from_dict(_cfg, bad), "kaputter Eintrag: lädt nicht")
+	var bad2: Dictionary = JSON.parse_string(JSON.stringify(g.to_dict()))
+	bad2.buildings[0].p = 7
+	check(not DGame.new().from_dict(_cfg, bad2), "Gebäude eines fremden Spielers: lädt nicht")
+	# Die Fixture-Datei: ein Spielstand der Fassung 1, wie ihn ältere Versionen schreiben.
+	var fx := FileAccess.get_file_as_string("res://tests/fixtures/dorf_fassung1.json")
+	if check(fx != "", "Fixture der Fassung 1 vorhanden"):
+		var doc = JSON.parse_string(fx)
+		var fg := DGame.new()
+		check(doc is Dictionary and fg.from_dict(_cfg, doc.game), "Fixture der Fassung 1 lädt")
+		check(fg.buildings.size() > 0 and fg.islanders.size() > 0, "mit Gebäuden und Insulanern")
+
+
 ## Tor in der Mauerlinie (Mattis 25.12.2026): Ein Mauerabschnitt wird an derselben Stelle, gleich ausgerichtet, zum Tor;
 ## ein Weg läuft durch das Tor hindurch, an der Mauer nicht.
 func _test_gate_line() -> void:
@@ -2398,3 +2586,145 @@ func _test_regrow_village() -> void:
 	var h := _new()
 	for nd in h.nodes:
 		check(h.village_zone(Vector2(nd.x, nd.z)) == _new().village_zone(Vector2(nd.x, nd.z)), "gleiche Zone") if nd.id < 5 else null
+
+
+## Wetter je Partie (Mattis 26.12.2026): Die Folge kommt aus dem Seed: anderer Seed, anderes Wetter; gleicher Seed, gleiches
+## Wetter; im Stand und in der Prüfsumme; ältere Stände ohne „wxs“ behalten die feste Folge.
+func _test_weather_seed() -> void:
+	var a := _wild(1, "aus", 3)
+	var b := _wild(1, "aus", 3)
+	var c := _wild(1, "aus", 4)
+	eq(a.weather_plan(), b.weather_plan(), "gleicher Seed: gleiche Folge")
+	eq(a.wx0, b.wx0, "gleicher Beginn")
+	eq(a.checksum(), b.checksum(), "gleiche Prüfsumme")
+	var differ := 0
+	for sd in [4, 5, 6, 7, 8, 9]:
+		var o := _wild(1, "aus", sd)
+		if JSON.stringify(o.weather_plan()) != JSON.stringify(a.weather_plan()):
+			differ += 1
+	check(differ >= 5, "andere Seeds: anderes Wetter (%d von 6)" % differ)
+	eq(str(a.weather_plan()[0][0]), "klar", "jede Partie beginnt bei klarem Himmel")
+	eq(a.weather_now()[0], "klar", "beim Start klar")
+	var base: Array = _cfg.sky.weather
+	eq(a.weather_plan().size(), base.size(), "alle Abschnitte bleiben")
+	var arts_a: Array = a.weather_plan().map(func(w): return str(w[0]))
+	var arts_b: Array = base.map(func(w): return str(w[0]))
+	arts_a.sort()
+	arts_b.sort()
+	eq(arts_a, arts_b, "dieselben Wetterarten, nur gemischt")
+	for w in a.weather_plan():
+		check(float(w[2]) >= float(base.map(func(x): return float(x[2])).min()) * (1.0 - DGame.WX_LEN_JITTER) - 1.0, "Länge im Rahmen")
+		check(float(w[1]) >= 0.2 and float(w[1]) <= 1.0, "Stärke im Rahmen")
+	# Über eine ganze Folge: beide gleich, Schritt für Schritt.
+	var seq_a: Array = []
+	var seq_b: Array = []
+	for k in 40:
+		for t in 300:
+			a.step()
+			b.step()
+		seq_a.append(a.weather_now()[0])
+		seq_b.append(b.weather_now()[0])
+	eq(seq_a, seq_b, "gleicher Seed: Wetter Schritt für Schritt gleich")
+	eq(a.checksum(), b.checksum(), "und gleiche Prüfsumme")
+	check(seq_a.has("regen") or seq_a.has("nebel") or seq_a.has("wolkig"), "das Wetter wechselt")
+	# Stand.
+	var back := DGame.new()
+	check(back.from_dict(_cfg, JSON.parse_string(JSON.stringify(a.to_dict()))), "Stand lädt")
+	eq(back.weather_now(), a.weather_now(), "gleiches Wetter nach dem Laden")
+	eq(back.checksum(), a.checksum(), "gleiche Prüfsumme nach dem Laden")
+	var old := a.to_dict()
+	old.erase("wxs")
+	var ob := DGame.new()
+	check(ob.from_dict(_cfg, JSON.parse_string(JSON.stringify(old))), "älterer Stand lädt")
+	eq(ob.weather_plan(), base.map(func(w): return [str(w[0]), float(w[1]), float(w[2])]), "älterer Stand: feste Folge wie bisher")
+	# set_weather wirkt auf die Folge der Partie.
+	c.set_weather(2, 10.0)
+	eq(c.weather_now()[3], 2, "Wetter stellen trifft den Abschnitt")
+	eq(c.weather_now()[0], c.weather_plan()[2][0], "mit der Art dieser Partie")
+
+
+## Figuren bleiben nicht in Toren hängen (Mattis 26.12.2026): Von vielen Stellen beider Seiten, schräg und gerade, in
+## Holz und Stein, laufen eigene Leute durch das Tor ans Ziel, ohne hin und her zu pendeln, und gehen senkrecht hindurch.
+func _test_gate_stuck() -> void:
+	for kind in [["palisade", "palisadentor"], ["steinmauer", "steinmauertor"]]:
+		var h := _wild(1, "aus")
+		var base: Vector2 = h.players[0].start + Vector2(0, 26)
+		for k in range(-6, 7):
+			h._add_building(kind[1] if k == 2 else kind[0], 0, base.x + k * 4.0, base.y, 0, true)
+		var gate := base + Vector2(8.0, 0.0)
+		var walker: Dictionary = h.islanders.filter(func(i): return int(i.p) == 0 and not bool(i.hero))[0]
+		var fails := 0
+		var worst := 0
+		var through_ok := true
+		for side in [1.0, -1.0]:
+			for sx in [-14.0, -6.0, 0.0, 6.0, 8.0, 9.5, 14.0, 20.0]:
+				for gx in [-12.0, 2.0, 8.0, 18.0]:
+					walker.x = base.x + sx
+					walker.z = base.y + side * 7.0
+					var goal := base + Vector2(gx, -side * 8.0)
+					var n := 0
+					while n < 900 and h._move(walker, goal, -1) > 0.3:
+						n += 1
+						# Durch die Öffnung geht es senkrecht: Wer auf der Mauerlinie steht, steht im Tor.
+						if absf(float(walker.z) - base.y) < 0.3 and absf(float(walker.x) - gate.x) > 1.6 and absf(float(walker.x) - base.x) < 25.0:
+							through_ok = false
+					if n >= 900:
+						fails += 1
+					worst = maxi(worst, n)
+		eq(fails, 0, "%s: niemand bleibt hängen (längster Weg %d Takte)" % [kind[1], worst])
+		check(worst < 600, "%s: kein Umweg und kein Pendeln" % kind[1])
+		check(through_ok, "%s: die Mauerlinie wird nur im Tor gekreuzt" % kind[1])
+	# Geschlossener Ring (20 m) mit einem Tor, hinein und hinaus; dazu eine schräge Linie.
+	for kind in [["palisade", "palisadentor"], ["steinmauer", "steinmauertor"]]:
+		var h := _wild(1, "aus")
+		var c: Vector2 = h.players[0].start + Vector2(0, 40)
+		for k in 5:
+			var o := -8.0 + k * 4.0
+			h._add_building(kind[1] if k == 2 else kind[0], 0, c.x + o, c.y + 10.0, 0, true)
+			h._add_building(kind[0], 0, c.x + o, c.y - 10.0, 0, true)
+			h._add_building(kind[0], 0, c.x - 10.0, c.y + o, 2, true)
+			h._add_building(kind[0], 0, c.x + 10.0, c.y + o, 2, true)
+		var walker: Dictionary = h.islanders.filter(func(i): return int(i.p) == 0 and not bool(i.hero))[0]
+		var fails := 0
+		var worst := 0
+		var inside := [Vector2(0, 0), Vector2(-7, -7), Vector2(7, -7), Vector2(-7, 7), Vector2(7, 7), Vector2(0, 8.5), Vector2(-8.5, 0)]
+		var outside := [Vector2(0, 16), Vector2(-16, 16), Vector2(16, -4), Vector2(0, -16), Vector2(-14, -14), Vector2(12, 11)]
+		for a in inside:
+			for b in outside:
+				for way in 2:
+					var from: Vector2 = c + (a if way == 0 else b)
+					var goal: Vector2 = c + (b if way == 0 else a)
+					walker.x = from.x
+					walker.z = from.y
+					var n := 0
+					while n < 1500 and h._move(walker, goal, -1) > 0.3:
+						n += 1
+					if n >= 1500:
+						fails += 1
+					worst = maxi(worst, n)
+		eq(fails, 0, "%s im Ring: niemand bleibt hängen (längster Weg %d Takte)" % [kind[1], worst])
+	# Mitten auf dem Weg gespeichert: Geladen geht es genau gleich weiter.
+	var h2 := _wild(1, "aus")
+	var c2: Vector2 = h2.players[0].start + Vector2(0, 40)
+	for k in 5:
+		var o2 := -8.0 + k * 4.0
+		h2._add_building("palisadentor" if k == 2 else "palisade", 0, c2.x + o2, c2.y + 10.0, 0, true)
+		h2._add_building("palisade", 0, c2.x + o2, c2.y - 10.0, 0, true)
+		h2._add_building("palisade", 0, c2.x - 10.0, c2.y + o2, 2, true)
+		h2._add_building("palisade", 0, c2.x + 10.0, c2.y + o2, 2, true)
+	var w2: Dictionary = h2.islanders.filter(func(i): return int(i.p) == 0 and not bool(i.hero))[0]
+	w2.x = c2.x + 7.0
+	w2.z = c2.y - 7.0
+	var goal2 := c2 + Vector2(16, -4)
+	for k in 37:
+		h2._move(w2, goal2, -1)
+	check(w2.has("via"), "unterwegs mit geplanter Station")
+	var copy := DGame.new()
+	check(copy.from_dict(_cfg, JSON.parse_string(JSON.stringify(h2.to_dict()))), "Stand mitten auf dem Weg lädt")
+	var w3: Dictionary = copy.islander(int(w2.id))
+	check(w3.has("via") and Vector2(float(w3.via[0]), float(w3.via[1])).distance_to(Vector2(float(w2.via[0]), float(w2.via[1]))) < 0.0001, "die Station kommt mit")
+	for k in 200:
+		h2._move(w2, goal2, -1)
+		copy._move(w3, goal2, -1)
+	check(absf(float(w2.x) - float(w3.x)) < 0.0001 and absf(float(w2.z) - float(w3.z)) < 0.0001, "geladen derselbe Weg")
+	check(Vector2(w2.x, w2.z).distance_to(goal2) < 0.5, "und angekommen")
