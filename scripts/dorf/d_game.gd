@@ -3272,7 +3272,37 @@ func work_ticks(p: int, spec: Dictionary, at := Vector2.INF) -> int:
 				n += 1
 		if n >= int(w.trees):
 			wild = float(w.f)
-	return maxi(1, roundi(float(spec.ticks) * float(f.get(str(spec.get("res", "")), 1.0)) * night * well * wild))
+	return maxi(1, roundi(float(spec.ticks) * float(f.get(str(spec.get("res", "")), 1.0)) * night * well * wild * field_factor(spec, at)))
+
+
+## Feld-Bonus (Kern 6): Ein Gebäude, das eine Ware herstellt (Acker, Pferch, Jägerhütte, Göpel), arbeitet auf der
+## passenden Landschaft schneller – Getreide in der Kornaue, Wolle auf der Heide (field_bonus in data/dorf.json: Ware →
+## Landschaft, f = Faktor auf die Arbeitstakte). Quellen (Bäume, Felsen …) zählen nicht. Hängt nur an Lage und Daten.
+func field_factor(spec: Dictionary, at: Vector2) -> float:
+	var fb: Dictionary = cfg.get("field_bonus", {})
+	if fb.is_empty() or at == Vector2.INF or not spec.has("cost") or not spec.has("res"):
+		return 1.0
+	var want := str((fb.get("res", {}) as Dictionary).get(str(spec.res), ""))
+	if want == "" or biome_at(at.x, at.y) != want:
+		return 1.0
+	return float(fb.get("f", 1.0))
+
+
+## Landschaft, auf der ein Gebäudetyp den Feld-Bonus bekommt ("" = keine).
+func field_biome(type: String) -> String:
+	var spec = cfg.buildings.get(type)
+	if not spec is Dictionary or not (spec as Dictionary).has("res"):
+		return ""
+	return str(((cfg.get("field_bonus", {}) as Dictionary).get("res", {}) as Dictionary).get(str(spec.res), ""))
+
+
+## Feld-Bonus eines Gebäudetyps an einer Stelle in Prozent mehr Ware (0 = keiner), für die Anzeige.
+func field_bonus_pct(type: String, at: Vector2) -> int:
+	var spec = cfg.buildings.get(type)
+	if not spec is Dictionary:
+		return 0
+	var f := field_factor(spec, at)
+	return roundi((1.0 / f - 1.0) * 100.0) if f > 0.0 and f < 1.0 else 0
 
 
 ## Wie viel ein Bewohner auf einmal trägt.

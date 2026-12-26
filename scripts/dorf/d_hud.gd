@@ -163,6 +163,9 @@ var bar_hover := -1
 ## Gerade gesetztes Gebäude ("" = keins) und ob es am Zeiger stehen kann.
 var ghost := ""
 var ghost_ok := true
+## Feld-Bonus des Bauteils an seiner Stelle in Prozent (0 = keiner; DGame.field_bonus_pct): grün über dem Bauteil und in
+## der Plakette.
+var ghost_bonus := 0
 ## Wo der Grundriss des Bauteils im Bild liegt (DScreen._anchor_ghost); Häkchen und ✕ schweben darunter.
 var ghost_box := Rect2()
 ## Ziel unter dem Zeiger und sein Ort im Bild.
@@ -395,6 +398,8 @@ var _map_base: PackedColorArray
 var _map_rev := -1
 ## Nie Gesehenes: der beige Nebel wie in der Welt.
 const MAP_FOG := Color("#cbbd9c")
+## Namen der Landschaften (Feld-Bonus).
+const BIOME_NAMES := {"korn": "Kornaue", "heide": "Heide", "fels": "Felsland", "lehm": "Lehmhügel", "wald": "Wald", "wiese": "Wiese"}
 const MAP_COLORS := {"wald": Color("#6f8f4e"), "fels": Color("#b9b6ae"), "lehm": Color("#c58a70"), "korn": Color("#e3c87a"),
 	"heide": Color("#a9b878"), "wiese": Color("#a9c46a")}
 
@@ -1809,7 +1814,32 @@ func _ghost_info() -> void:
 	var nm := shown_name(ghost, ghost_pal)
 	var nw := fb.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 	_txt(fb, Vector2(r.position.x + 14, r.get_center().y + 5), nm, 15, UITheme.GOLD_LIGHT)
-	_lines(Rect2(r.position.x + 26 + nw, r.position.y + 3, r.size.x - 40 - nw, r.size.y - 6), info_of(ghost) if not ghost_pal else "", 12, UITheme.PARCHMENT)
+	# Feld-Bonus rechts in der Plakette: grün mit der Landschaft („+25 % Kornaue“).
+	var bw := 0.0
+	if ghost_bonus > 0:
+		var bt := "+%d %% %s" % [ghost_bonus, tr(BIOME_NAMES.get(game.field_biome(ghost), ""))]
+		bw = fb.get_string_size(bt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 16.0
+		_txt(fb, Vector2(r.end.x - bw, r.get_center().y + 5), bt, 14, UITheme.OK)
+	_lines(Rect2(r.position.x + 26 + nw, r.position.y + 3, r.size.x - 40 - nw - bw, r.size.y - 6), info_of(ghost) if not ghost_pal else "", 12, UITheme.PARCHMENT)
+
+
+## Grünes „+25 %“ mit der Ware über dem Bauteil am Zeiger, wenn es auf seiner Landschaft steht (Feld-Bonus).
+func bonus_tag_rect() -> Rect2:
+	if ghost == "" or ghost_bonus <= 0 or ghost_box.size == Vector2.ZERO:
+		return Rect2()
+	var w := 86.0
+	return Rect2(ghost_box.get_center().x - w * 0.5, ghost_box.position.y - 34.0, w, 26.0)
+
+
+func _bonus_tag() -> void:
+	var r := bonus_tag_rect()
+	if r.size == Vector2.ZERO:
+		return
+	_box("plakette", r)
+	var res := Res.KEYS.find(str(game.cfg.buildings.get(ghost, {}).get("res", "")))
+	if res >= 0:
+		_cv.draw_texture_rect(Res.icon(res), Rect2(r.position + Vector2(7, 4), Vector2(18, 18)), false)
+	_txt(UITheme.font_bold(), Vector2(r.position.x + 28, r.position.y + 19), "+%d %%" % ghost_bonus, 16, UITheme.OK)
 
 
 ## Ein Tausch auf einem Platz der Handelstafel: Wappen des Anbieters, darunter Gabe und Wunsch (je trade_lot Stück).
@@ -2217,6 +2247,11 @@ func _profile() -> void:
 		if r >= 0:
 			_cv.draw_texture_rect(Res.icon(r), Rect2(x, y - 11, 22, 22), false)
 			x += 32.0
+			# Feld-Bonus: Das Gebäude steht auf seiner Landschaft.
+			var bonus := game.field_bonus_pct(str(b.type), Vector2(b.x, b.z))
+			if bonus > 0:
+				_txt(fb, Vector2(x - 4, y + 7), "+%d %%" % bonus, 17, UITheme.OK)
+				x += 58.0
 		if game.btype(b).has("craft"):
 			_arm(Vector2(x + 8, y), 18.0, UITheme.GOLD_LIGHT)
 			_txt(fb, Vector2(x + 20, y + 6), str(game.arms(me)), 17, UITheme.GOLD_LIGHT)
@@ -2566,6 +2601,7 @@ func _draw_low() -> void:
 		_cv.draw_circle(c, 9.0, col, false, 1.8, true)
 		_cv.draw_circle(c, 1.6, col, true, -1.0, true)
 	_hover()
+	_bonus_tag()
 	if box.size.x > 4.0 or box.size.y > 4.0:
 		var rb := box.abs()
 		_cv.draw_rect(rb, Color(0.93, 0.82, 0.56, 0.12))

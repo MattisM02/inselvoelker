@@ -255,6 +255,13 @@
     "kaserne",
     "wahrzeichen"
   ],
+  "field_bonus": {
+    "f": 0.8,
+    "res": {
+      "grain": "korn",
+      "wool": "heide"
+    }
+  },
   "biomes": {
     "fels": {
       "node": "rock",

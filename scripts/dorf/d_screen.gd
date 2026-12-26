@@ -635,6 +635,7 @@ func _aim() -> void:
 				_anchor_ghost(Vector2(float(last.x), float(last.z)))
 				return
 		hud.ghost_ok = _ghost_valid
+		hud.ghost_bonus = game.field_bonus_pct(hud.ghost, _ghost_at) if not hud.ghost_decor() and hud.ghost != "banner" else 0
 		world.ghost(hud.ghost, _ghost_at, _ghost_rot, _ghost_valid, me, blick, hud.ghost_house())
 		_anchor_ghost(_ghost_at)
 		return

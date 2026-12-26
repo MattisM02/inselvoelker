@@ -24,7 +24,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props", "_test_field_bonus",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -3421,6 +3421,39 @@ func _test_board() -> void:
 
 ## Beiwerk räumen (Auswahl-System, Kern 6): ["p", x, z] merkt die Stelle im Spielstand; doppelt, im Nebel, außerhalb
 ## der Karte oder mit falschen Angaben geht es nicht. Ohne Geräumtes bleiben Prüfsumme und Stand wie vorher.
+## Feld-Bonus (Kern 6): Acker in der Kornaue, Pferch auf der Heide arbeiten schneller; auf der Wiese nicht; Quellen und
+## andere Gebäude nie. Gleiche Lage, gleiche Zahl (nur Daten und Lage).
+func _test_field_bonus() -> void:
+	var g := _new(1)
+	var fb: Dictionary = _cfg.field_bonus
+	check(float(fb.f) > 0.0 and float(fb.f) < 1.0, "Faktor in data/dorf.json")
+	eq(g.field_biome("acker"), "korn", "Acker gehört in die Kornaue")
+	eq(g.field_biome("pferch"), "heide", "Pferch auf die Heide")
+	eq(g.field_biome("huette"), "", "Hütte ohne Feld-Bonus")
+	var spots := {}
+	for pt in g.patches:
+		if not spots.has(str(pt.kind)):
+			spots[str(pt.kind)] = Vector2(pt.x, pt.z)
+	check(spots.has("korn") and spots.has("heide"), "die Karte hat Kornaue und Heide (%s)" % str(spots.keys()))
+	var wiese: Vector2 = g.players[0].start + Vector2(4.0, 0.0)
+	eq(g.biome_at(wiese.x, wiese.y), "wiese", "am Dorf Wiese")
+	var acker: Dictionary = _cfg.buildings.acker
+	var plain := g.work_ticks(0, acker, wiese)
+	if spots.has("korn"):
+		var k: Vector2 = spots.korn
+		eq(g.biome_at(k.x, k.y), "korn", "Mitte der Kornaue")
+		check(g.work_ticks(0, acker, k) < plain, "Acker in der Kornaue schneller (%d < %d)" % [g.work_ticks(0, acker, k), plain])
+		eq(g.work_ticks(0, acker, k), maxi(1, roundi(float(acker.ticks) * float(fb.f))), "genau um den Faktor")
+		eq(g.field_bonus_pct("acker", k), 25, "+25 % in der Anzeige")
+		eq(g.field_bonus_pct("pferch", k), 0, "Pferch in der Kornaue: kein Bonus")
+		eq(g.work_ticks(0, _cfg.nodes.grain, k), g.work_ticks(0, _cfg.nodes.grain, wiese), "Quellen ohne Feld-Bonus")
+		eq(_new(1).work_ticks(0, acker, k), g.work_ticks(0, acker, k), "gleiche Karte, gleiche Zahl")
+	if spots.has("heide"):
+		var h: Vector2 = spots.heide
+		check(g.work_ticks(0, _cfg.buildings.pferch, h) < g.work_ticks(0, _cfg.buildings.pferch, wiese), "Pferch auf der Heide schneller")
+	eq(g.field_bonus_pct("acker", wiese), 0, "auf der Wiese kein Bonus")
+
+
 func _test_clear_props() -> void:
 	var g := _new(2)
 	var sum0 := g.checksum()
