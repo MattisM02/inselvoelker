@@ -178,23 +178,27 @@ func _wald() -> void:
 	_fx(BLAETTER, {"radius": radius * 0.6, "hoehe": 4.6, "menge": 16})
 	_fx(VOEGEL, {"anzahl": 1, "radius": radius * 0.6, "hoehe": 9.5})
 
-## Felsland: Felsgruppen mit Erzadern, Geröll, karges Gras.
+## Felsland: Felsgruppen mit Erzadern in vier Formen (breit, Platten, Nadeln, Tafel), Geröll und Schutt, ein
+## Steinmann, Moos im Schatten, karges Gras und am Rand eine windschiefe Kiefer.
 func _fels() -> void:
 	for k in 8:
-		_quelle("rock", k % 2, _platz(2.0, 0.0, 0.78), 0.85, 1.3)
+		_quelle("rock", k % 4, _platz(2.0, 0.0, 0.78), 0.85, 1.3)
+	_schmuck("findling", 3, _platz(0.9, 0.4, 0.85), 0.9, 1.1)
+	_schmuck("tree", 10, _platz(1.4, 0.72, 0.88), 0.85, 1.0)
+	_streue("geroell", 6, 1.1, 0.2, 0.9, 0.8, 1.2)
 	_streue("stein", 22, 0.6, 0.0, 0.92, 0.8, 1.6)
+	_streue("moos", 6, 0.4, 0.0, 0.9, 0.7, 1.1)
 	_streue("gras", 10, 0.3, 0.0, 0.92)
 	_streue("busch", 2, 0.9, 0.5, 0.9, 0.6, 0.8)
 
-
-## Lehmhügel, brachliegend: kahle, trockene Erde mit Lehmgruben in den Kuppen; kein Bewuchs, nur ein paar
-## kleine Steine und Erdklumpen.
+## Lehmhügel, brachliegend: kahle, trockene Erde mit Lehmgruben in den Kuppen; kein Bewuchs, nur Erdschollen,
+## rissige Trockenplatten und ein paar kleine Steine.
 func _lehm() -> void:
 	for k in 6:
 		_quelle("clay", k % 2, _platz(2.3, 0.0, 0.78), 0.85, 1.15)
 	for k in 4:
 		_schmuck("stein", k % 3, _platz(0.6, 0.0, 0.9), 0.45, 0.7)
-
+	_streue("scholle", 12, 0.75, 0.0, 0.9, 0.8, 1.3)
 
 ## Kornaue: Korn in Reihen entlang der Furchen, Garben am Rand, ein paar Blumen.
 func _korn() -> void:
