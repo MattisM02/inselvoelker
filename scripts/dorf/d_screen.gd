@@ -246,6 +246,25 @@ func _begin() -> void:
 	hud.names = _names()
 	world.figur.connect(ton.melde_figur)
 	_listen()
+	if online():
+		_chat_setup()
+
+
+# --- Chat (online, scripts/net/net_chat.gd) ---------------------------------------
+const NetChat = preload("res://scripts/net/net_chat.gd")
+const DChat = preload("res://scripts/dorf/d_chat.gd")
+## Chat der Partie (nur online; offline null).
+var chat: NetChat
+var chat_view: DChat
+
+
+func _chat_setup() -> void:
+	chat = NetChat.new(net_host, net_client, me)
+	chat_view = DChat.new(chat)
+	chat_view.name_of = func(p: int) -> String: return player_name(p)
+	chat_view.people_of = func(p: int) -> String: return str(game.players[p].people) if p >= 0 and p < game.players.size() else ""
+	chat_view.active = func() -> bool: return not is_paused()
+	_canvas.add_child(chat_view)
 
 
 ## Leiste und Kamerasteuerung dieser Bildhälfte (unter parent: CanvasLayer oder die Bildhälfte).
@@ -409,6 +428,8 @@ func _exit_tree() -> void:
 		Audio.sea_level = 1.0
 	if game != null and game.event.is_connected(_on_game_event):
 		game.event.disconnect(_on_game_event)
+	if chat != null:
+		chat.close()
 	if net_client != null:
 		if net_client.inbox_changed.is_connected(_drain_inbox):
 			net_client.inbox_changed.disconnect(_drain_inbox)

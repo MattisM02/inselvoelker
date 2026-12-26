@@ -37,6 +37,8 @@ signal note(text: String, data: Dictionary)
 signal applied(msg: Dictionary)
 ## Zeiger des Spielers am Zug auf dem Brett (NetPointer); kind "" = keine Auswahl mehr.
 signal pointer(seat: int, kind: String, id: int)
+## Chatzeile vom Host (net_chat.gd).
+signal chat(seat: int, text: String)
 ## Verbindung hakt (true: seit STALL_MS nichts vom Host) bzw. läuft wieder (false).
 signal stall(active: bool)
 
@@ -249,6 +251,15 @@ func waiting() -> bool:
 	return not _open.is_empty()
 
 
+## Chatzeile an den Host (net_chat.gd). false ohne Leitung.
+func send_chat(text: String) -> bool:
+	return link != null and is_up() and link.send(0, {"t": "chat", "m": text})
+
+
+static func _is_seat(v) -> bool:
+	return (v is int or v is float) and int(v) >= 0 and int(v) < 8
+
+
 func send_lobby(cmd: String, v := 0) -> void:
 	if _up:
 		link.send(0, {"t": "lobby", "cmd": cmd, "v": v})
@@ -348,6 +359,9 @@ func _on_received(_id: int, msg: Dictionary) -> void:
 			game = null
 			inbox.clear()
 			ended.emit(str(msg.get("note", "")))
+		"chat":
+			if msg.get("m") is String and _is_seat(msg.get("p")):
+				chat.emit(int(msg.p), str(msg.m))
 		"ptr":
 			var k = msg.get("k")
 			if game != null and msg.get("p") is int and msg.p >= 0 and msg.p < 8 and k is String and k in ["", "vertex", "edge", "hex"] \

@@ -6,6 +6,28 @@ extends SceneTree
 const DGame = preload("res://scripts/dorf/d_game.gd")
 const Res = preload("res://scripts/core/res.gd")
 const ErrorGuard = preload("res://tests/error_guard.gd")
+const NetChat = preload("res://scripts/net/net_chat.gd")
+const NetProto = preload("res://scripts/net/net_proto.gd")
+
+
+## Stellvertreter der Leitung für den Chat-Test: Host verteilt, Gast schickt.
+class FakeHost:
+	extends RefCounted
+	signal remote_chat(gid: int, seat: int, text: String)
+	var out: Array = []
+
+	func broadcast(msg: Dictionary) -> void:
+		out.append(msg)
+
+
+class FakeClient:
+	extends RefCounted
+	signal chat(seat: int, text: String)
+	var out: Array = []
+
+	func send_chat(text: String) -> bool:
+		out.append(text)
+		return true
 
 var _fails := 0
 var _checks := 0
@@ -24,7 +46,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props", "_test_field_bonus", "_test_stock_cap", "_test_map_kinds",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props", "_test_field_bonus", "_test_stock_cap", "_test_map_kinds", "_test_chat",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -3256,6 +3278,65 @@ func _test_map_kinds() -> void:
 					var kind: String = {Res.WOOD: "tree", Res.BRICK: "clay", Res.GRAIN: "grain"}[r]
 					var near: int = g.nodes.filter(func(nd): return str(nd.kind) == kind and Vector2(nd.x, nd.z).distance_to(g.players[p].start) < 60.0).size()
 					check(near > 0, "%s, Dorf %d: %s in Laufweite" % [g.karte, p, kind])
+
+
+## Online-Chat (Kern 6): säubern, Drossel, Host verteilt an alle, Gast schickt nur Wünsche; die Leitung prüft die
+## Form; nichts davon berührt das Spiel (Mitschrift, Prüfsumme).
+func _test_chat() -> void:
+	eq(NetChat.clean("  Hallo\n\tWelt  "), "Hallo Welt", "Leerraum zusammengefasst")
+	eq(NetChat.clean("a\u0007b\u200Bc"), "a b c", "Steuerzeichen raus")
+	eq(NetChat.clean("x".repeat(500)).length(), NetChat.MAX_LEN, "gekürzt")
+	eq(NetChat.clean("   "), "", "nur Leerraum: nichts")
+	eq(NetChat.clean(42), "", "kein Text: nichts")
+	var now := {"t": 100000}
+	var h := FakeHost.new()
+	var hc := NetChat.new(h, null, 0)
+	hc.clock = func() -> int: return int(now.t)
+	var g := _new(2)
+	g.journal = []
+	var sum0 := g.checksum()
+	check(hc.say("Hallo"), "Host schreibt")
+	eq(h.out.size(), 1, "an alle verteilt")
+	eq(h.out[0], {"t": "chat", "p": 0, "m": "Hallo"}, "mit Platz und Text")
+	eq(hc.lines.size(), 1, "im eigenen Protokoll")
+	check(not hc.say("gleich nochmal"), "zu schnell: gedrosselt")
+	now.t += NetChat.GAP_MS
+	check(hc.say("zwei"), "nach der Pause wieder")
+	# Gast über die Leitung: gleiche Drossel je Platz, eigene Zeiten je Platz.
+	for k in NetChat.BURST + 2:
+		h.remote_chat.emit(5, 1, "Zeile %d" % k)
+		now.t += NetChat.GAP_MS
+	eq(hc.lines.filter(func(l): return int(l.p) == 1).size(), NetChat.BURST, "höchstens BURST je Fenster")
+	h.remote_chat.emit(5, 1, "")
+	check(hc.dropped >= 3, "Leeres und Gedrosseltes verworfen")
+	now.t += NetChat.WINDOW_MS
+	h.remote_chat.emit(5, 1, "wieder da")
+	eq(str(hc.lines[-1].m), "wieder da", "nach dem Fenster wieder")
+	eq(int(h.out[-1].p), 1, "der Host gibt den Platz des Gastes an")
+	# Gast: schickt nur, zeigt erst, was der Host verteilt.
+	var c := FakeClient.new()
+	var gc := NetChat.new(null, c, 1)
+	gc.clock = func() -> int: return int(now.t)
+	check(gc.say("Hi Host"), "Gast schickt")
+	eq(c.out, ["Hi Host"], "an den Host")
+	eq(gc.lines.size(), 0, "noch nicht im Protokoll")
+	c.chat.emit(1, "Hi Host")
+	eq(gc.lines.size(), 1, "erst das Echo des Hosts")
+	for k in NetChat.LOG_MAX + 5:
+		c.chat.emit(0, "z%d" % k)
+	eq(gc.lines.size(), NetChat.LOG_MAX, "Protokoll begrenzt")
+	# Leitung: Form der Gast-Nachricht.
+	eq(NetProto.check_client({"t": "chat", "m": "Hallo"}), "", "Chat ist eine erlaubte Nachricht")
+	check(NetProto.check_client({"t": "chat", "m": "x".repeat(NetProto.MAX_CHAT + 1)}) != "", "zu lang: Trennung")
+	check(NetProto.check_client({"t": "chat", "m": ""}) != "", "leer: Trennung")
+	check(NetProto.check_client({"t": "chat", "m": 5}) != "", "kein Text: Trennung")
+	check(NetProto.check_client({"t": "chat", "m": "a", "p": 3}) != "", "kein fremder Platz vom Gast")
+	# Das Spiel bleibt unberührt.
+	eq(g.checksum(), sum0, "Prüfsumme unverändert")
+	eq(g.journal.size(), 0, "nichts in der Mitschrift")
+	hc.close()
+	gc.close()
+	check(not h.remote_chat.is_connected(hc._on_guest_chat), "abgemeldet")
 
 
 func _test_map_save() -> void:
