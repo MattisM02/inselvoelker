@@ -2160,21 +2160,46 @@ func _path_cell(at: Vector2) -> Vector2i:
 ## Dazu kommen die Trampelpfade (Zierde: Die Insulaner laufen weiter frei): je Dorf ein Wegenetz, in dem jedes
 ## Gebäude auf kürzestem Weg an das nächste schon verbundene anschließt (vom Dorfplatz aus). Jeder Pfad schwingt
 ## leicht, weicht Häusern, Bäumen, Felsen und Teichen aus und liegt als flaches Low-Poly-Band im Gelände.
-func _sync_paths() -> void:
+func _sync_paths(budget := 0) -> void:
 	var key := "%d|" % game.decor_rev
 	for b in game.buildings:
 		key += "%d," % int(b.id)
-	if key == _path_key:
+	if key == _path_key and not _trail_pending:
 		return
+	if key == _path_key and not _trail_todo.is_empty():
+		# Folgebild: nur die vorgemerkten Pfade in den Speicher; erst wenn alle da sind, baut sich das Netz neu.
+		_trail_t0 = Time.get_ticks_usec()
+		var spare := {"v": [], "n": [], "c": []}
+		var lines := trail_lines
+		trail_lines = []
+		var n1 := _trail_n
+		var first := true
+		# Mindestens einer je Bild, dann bis zum Budget.
+		while not _trail_todo.is_empty() and (first or budget <= 0 or Time.get_ticks_usec() - _trail_t0 < budget):
+			first = false
+			var ab: Array = _trail_todo.pop_back()
+			_trail(spare, ab[0], ab[1])
+		trail_lines = lines
+		_trail_n = n1
+		if not _trail_todo.is_empty():
+			return
+	_trail_todo = []
 	_path_key = key
+	_trail_budget = budget
+	var n0 := _trail_n
+	_trail_n = 0
+	var tn := _build_trails()
+	_trail_budget = 0
+	if _trail_pending:
+		_trail_n = n0
+		return
 	_cover_update()
 	if _paths != null:
 		_paths.queue_free()
 	_paths = Node3D.new()
 	_paths.name = "Pfade"  # i18n: aus
 	add_child(_paths)
-	_trail_n = 0
-	_trail_node = _build_trails()
+	_trail_node = tn
 	if _trail_node != null:
 		_paths.add_child(_trail_node)
 	for c in game.paths:
@@ -2266,12 +2291,15 @@ var trail_lines: Array = []
 
 
 func _build_trails() -> MeshInstance3D:
+	var old_lines := trail_lines
 	trail_lines = []
 	var fort: Array = (game.cfg.get("build_menu", {}) as Dictionary).get("befestigung", [])
 	# Je Pfad ein Stück (Felder aus Feldern kopieren sich beim Anhängen; eine Liste der Stücke nicht).
 	var acc := {"v": [], "n": [], "c": []}
 	_trail_index()
 	_trail_used = {}
+	_trail_pending = false
+	_trail_t0 = Time.get_ticks_usec()
 	for p in game.players.size():
 		var hall: Dictionary = game._hall(p)
 		if hall.is_empty():
@@ -2295,6 +2323,9 @@ func _build_trails() -> MeshInstance3D:
 			net.append(todo[bi])
 			todo.remove_at(bi)
 	# Pfade, die es nicht mehr gibt, fallen aus dem Speicher.
+	if _trail_pending:
+		trail_lines = old_lines
+		return null
 	for key in _trail_cache.keys():
 		if not _trail_used.has(key):
 			_trail_cache.erase(key)
@@ -2338,6 +2369,15 @@ func door_dir(b: Dictionary) -> Vector2:
 ## rechnet nur die Pfade neu, an deren Enden oder Hindernissen sich etwas ändert (vorher alle: ~135 ms je Setzen).
 var _trail_cache := {}
 var _trail_used := {}
+## Pfade über mehrere Bilder (Kern 6, Perf): Ein neues Haus ändert 5–10 Pfade zu je ~2 ms. Im Spiel (update, Setzen)
+## rechnet ein Bild neue Pfade nur bis TRAIL_BUDGET_USEC in den Speicher; die übrigen folgen in den nächsten Bildern.
+## Bis alle da sind, bleibt das alte Netz stehen; dann baut es sich einmal neu. sync() ohne Budget rechnet alles sofort.
+const TRAIL_BUDGET_USEC := 3000
+var _trail_budget := 0
+var _trail_t0 := 0
+var _trail_pending := false
+## Noch zu rechnende Pfade [a, b]: Die Folgebilder rechnen nur diese (ohne Netz und Hindernisse aller Pfade).
+var _trail_todo: Array = []
 ## Hindernisse für die Pfade, einmal je Neubau sortiert: Gebäude, Quellen und Schmuck in Zellen (TRAIL_BIN m), Teiche.
 var _tb := {}
 const TRAIL_BIN := 8.0
@@ -2463,8 +2503,13 @@ func _trail(acc: Dictionary, a: Dictionary, b: Dictionary) -> void:
 	var obst := _trail_obst(box)
 	var key := "%d|%d|%s|%s|%s|%s|%s|%s|%d" % [int(a.id), int(b.id), str(a.type), str(b.type), str(pa), str(pb), str(da), str(db), hash(obst)]
 	_trail_used[key] = true
-	if _trail_cache.has(key):
-		var hit: Dictionary = _trail_cache[key]
+	var hit = _trail_cache.get(key)
+	if hit == null and _trail_budget > 0 and Time.get_ticks_usec() - _trail_t0 > _trail_budget:
+		# Über dem Budget dieses Bilds: Der Pfad kommt in einem der nächsten Bilder (bis dahin bleibt das alte Netz).
+		_trail_pending = true
+		_trail_todo.append([a, b])
+		return
+	if hit != null:
 		(acc.v as Array).append(hit.v)
 		(acc.n as Array).append(hit.n)
 		(acc.c as Array).append(hit.c)
@@ -3387,11 +3432,12 @@ func screen_of(at: Vector2, up := 0.0, v := 0) -> Vector2:
 
 # --- Takt -------------------------------------------------------------------------
 
-func sync() -> void:
+## budget > 0: neue Trampelpfade nur so lange (µs), der Rest in den nächsten Bildern (Setzen im Spiel); 0 = alles jetzt.
+func sync(budget := 0) -> void:
 	_sync_buildings()
 	_sync_posts()
 	_sync_stock()
-	_sync_paths()
+	_sync_paths(budget)
 	_sync_decor()
 	_sync_farm()
 	_refresh_nodes()
@@ -3478,7 +3524,7 @@ func update(alpha: float, delta: float, running: bool) -> void:
 			e.pop = minf(1.0, float(e.pop) + delta * 2.2)
 	_fall_tick(delta)
 	_sync_buildings()
-	_sync_paths()
+	_sync_paths(TRAIL_BUDGET_USEC)
 	_sync_decor()
 	Dekor.material_abend().set_shader_parameter("abend", wetter.nacht())
 	way_material().albedo_color = Color.WHITE.lerp(WAY_NIGHT, wetter.nacht())

@@ -1418,8 +1418,18 @@ func _stock() -> void:
 	var res: Array = game.players[me].res
 	for r in Res.COUNT:
 		var c := Vector2(STOCK.position.x + 30 + r * 70, STOCK.get_center().y)
-		ResCoin.draw_coin(_cv, c, 14.0, r, int(res[r]) <= 0, float(_flash[r]))
+		# Das Aufleuchten einer geänderten Münze zeichnet die Ebene _top darüber (_stock_flash).
+		ResCoin.draw_coin(_cv, c, 14.0, r, int(res[r]) <= 0, 0.0)
 		_txt(fb, c + Vector2(19, 7), str(int(res[r])), 19, UITheme.GOLD_LIGHT if int(res[r]) > 0 else UITheme.ASH_TEXT)
+
+
+## Aufleuchtende Münzen (Ebene _top): Die ganze Tafel zeichnet dafür nicht jedes Bild neu.
+func _stock_flash() -> void:
+	var res: Array = game.players[me].res
+	for r in Res.COUNT:
+		if float(_flash[r]) > 0.0:
+			var c := Vector2(STOCK.position.x + 30 + r * 70, STOCK.get_center().y)
+			ResCoin.draw_coin(_cv, c, 14.0, r, int(res[r]) <= 0, float(_flash[r]))
 
 
 ## Pause-Knopf: zwei goldene Balken auf der Tafel.
@@ -2173,7 +2183,7 @@ func _key(cmd: StringName) -> String:
 const REDRAW_MAX := 30
 ## Felder, die nicht ins Gesicht der Tafel gehen: jedes Bild neu (Ebenen), reine Zähler oder große Zwischenspeicher.
 const SIG_SKIP := ["hover_px", "map_view", "box", "_tip_t", "_map_base", "_map_tex", "_sig", "_sig_n", "_sig_names",
-	"_cv", "_low", "_top", "redraws", "alarm", "_rev", "_rev_wait", "_rev_last"]
+	"_cv", "_low", "_top", "redraws", "alarm", "_flash", "_rev", "_rev_wait", "_rev_last"]
 var _cv: CanvasItem = self
 var _low: Control
 var _top: Control
@@ -2266,6 +2276,7 @@ func _draw_top() -> void:
 		_cv.draw_circle(v, 9.0, UITheme.PARCHMENT, false, 1.6, true)
 	_alarm_ring()
 	_alarm()
+	_stock_flash()
 	_cv = self
 
 
