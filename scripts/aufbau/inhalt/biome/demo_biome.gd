@@ -46,6 +46,7 @@ var _zeiger := {}
 var _schrift: Font
 var _schilder: Array = []
 var _katalog_mitte := Vector3.ZERO
+var _katalog_tiefe := 40.0
 
 
 func _ready() -> void:
@@ -82,7 +83,7 @@ func _ready() -> void:
 func _grund() -> void:
 	var st := M.begin()
 	M.add(st, M.cyl(150.0, 150.0, 0.2, 28), M.at(0, -0.1, -40), F.ERDE, 0.0, 0.0, 0.0)
-	M.add(st, M.cyl(70.0, 70.0, 0.2, 20), M.at(KATALOG_ORT.x, -0.1, KATALOG_ORT.z + 18.0), F.ERDE, 0.0, 0.0, 0.0)
+	M.add(st, M.cyl(130.0, 130.0, 0.2, 24), M.at(KATALOG_ORT.x, -0.1, KATALOG_ORT.z + 40.0), F.ERDE, 0.0, 0.0, 0.0)
 	var mi := MeshInstance3D.new()
 	mi.name = &"Grund"
 	mi.mesh = M.end(st)
@@ -140,6 +141,7 @@ func _katalog() -> void:
 	if not deko.is_empty():
 		_reihe(deko, z)
 	_katalog_mitte = KATALOG_ORT + Vector3(0, 0, z * 0.5 + 1.0)
+	_katalog_tiefe = maxf(40.0, z + 6.0)
 
 
 ## Stellt eine Reihe [Knoten oder Lücke, Breite] mittig auf.
@@ -160,7 +162,8 @@ func _reihe(teile: Array, z: float) -> void:
 func zeige(was: String, nah := false) -> void:
 	if was == "katalog":
 		_ziel_blick = _katalog_mitte
-		_ziel_pos = _katalog_mitte + Vector3(0, 38, 34)
+		# Der Katalog wächst mit jeder neuen Variante: die Kamera rückt so weit ab, dass alle Reihen ins Bild passen.
+		_ziel_pos = _katalog_mitte + Vector3(0, _katalog_tiefe * 0.95, _katalog_tiefe * 0.85)
 	elif flicken.has(was):
 		var c: Vector3 = flicken[was].position
 		if nah:
