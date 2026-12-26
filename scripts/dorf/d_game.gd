@@ -1167,6 +1167,9 @@ func why_not_path(p: int, art: String, cx: int, cz: int, check_cost := true) -> 
 	if paths.has(c) and str(paths[c].art) == art:
 		return "blocked"
 	for b in buildings:
+		# Durch ein Tor läuft der Weg hindurch (Mattis 25.12.2026).
+		if is_gate(b):
+			continue
 		if mid.distance_to(Vector2(b.x, b.z)) < float(btype(b).radius) + 0.4:
 			return "blocked"
 	for nd in nodes:
@@ -1329,6 +1332,17 @@ func why_not(p: int, name: String, args: Array) -> String:
 				return "type"
 			if not Res.covers(players[p].res, cost_of(str(args[1]))):
 				return "cost"
+		"gate":
+			# Mauer → Tor: ein fertiger eigener Mauerabschnitt wird an seiner Stelle, gleich ausgerichtet, zum Tor.
+			if args.size() != 2 or not _is_num(args[0]) or not (args[1] is String):
+				return "args"
+			var wall := building(int(args[0]))
+			if wall.is_empty() or int(wall.p) != p or not bool(wall.done) or not is_wall(str(wall.type)) or is_gate(wall):
+				return "nothing"
+			if not bool((cfg.buildings.get(str(args[1]), {}) as Dictionary).get("gate", false)):
+				return "type"
+			if not Res.covers(players[p].res, cost_of(str(args[1]))):
+				return "cost"
 		"upgrade":
 			if args.size() != 1 or not _is_num(args[0]):
 				return "args"
@@ -1391,9 +1405,9 @@ func cmd(p: int, name: String, args: Array) -> bool:
 			_pay(p, cost_of(str(args[0])))
 			var b := _add_building(str(args[0]), p, float(args[1]), float(args[2]), posmod(int(args[3]), 8), false)
 			b.work = maxi(1, roundi(int(b.work) * stone_boost(p, b)))
-			# Wege unter dem neuen Haus weichen.
+			# Wege unter dem neuen Haus weichen; unter einem Tor bleiben sie, der Weg läuft hindurch.
 			for c in paths.keys():
-				if path_mid(c).distance_to(Vector2(b.x, b.z)) < float(btype(b).radius) + 0.4:
+				if not is_gate(b) and path_mid(c).distance_to(Vector2(b.x, b.z)) < float(btype(b).radius) + 0.4:
 					paths.erase(c)
 					decor_rev += 1
 			event.emit("placed", {"b": int(b.id), "p": p})
@@ -1556,6 +1570,16 @@ func cmd(p: int, name: String, args: Array) -> bool:
 			event.emit("placed", {"b": int(tw.id), "p": p})
 			if idle_count(p) > 0:
 				_send(p, "b", int(tw.id))
+		"gate":
+			var wall := building(int(args[0]))
+			_pay(p, cost_of(str(args[1])))
+			buildings.erase(wall)
+			event.emit("razed", {"p": p, "b": int(args[0])})
+			var gt := _add_building(str(args[1]), p, float(wall.x), float(wall.z), int(wall.rot), false)
+			gt.work = maxi(1, roundi(int(gt.work) * stone_boost(p, gt)))
+			event.emit("placed", {"b": int(gt.id), "p": p})
+			if idle_count(p) > 0:
+				_send(p, "b", int(gt.id))
 		"upgrade":
 			var b := building(int(args[0]))
 			_pay(p, upgrade_cost(b))

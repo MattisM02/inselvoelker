@@ -700,6 +700,11 @@ func tower_of(b: Dictionary) -> String:
 	return "steinturm" if str(b.type).begins_with("stein") else "wachturm"
 
 
+## Welches Tor in diesen Mauerabschnitt kommt: in Stein ein Steintor, sonst ein Palisadentor.
+func gate_of(b: Dictionary) -> String:
+	return "steinmauertor" if str(b.type).begins_with("stein") else "palisadentor"
+
+
 func prof_act(k: int) -> String:
 	if not units.is_empty():
 		return "close" if k == PROF_CLOSE else ""
@@ -716,6 +721,8 @@ func prof_act(k: int) -> String:
 		1:
 			if str(b.type) == "kaserne" and bool(b.done):
 				return "enlist"
+			if bool(b.done) and game.is_wall(str(b.type)) and not game.is_gate(b):
+				return "gate"
 			return "send" if game.slots_at("b", int(b.id)) > 0 else ""
 		2:
 			return "raze" if bool(b.done) and str(b.type) != "dorfplatz" else ""
@@ -730,6 +737,8 @@ func prof_locked(k: int) -> bool:
 	match prof_act(k):
 		"upgrade":
 			return game.why_not(me, "upgrade", [int(b.id)]) != ""
+		"gate":
+			return game.why_not(me, "gate", [int(b.id), gate_of(b)]) != ""
 		"tower":
 			return game.why_not(me, "tower", [int(b.id), tower_of(b)]) != ""
 		"enlist":
@@ -1738,6 +1747,12 @@ func _profile() -> void:
 				_line([c + Vector2(-6, -10), c + Vector2(0, -16), c + Vector2(6, -10)], col, 2.4)
 				if act != "":
 					_small_costs(rect, game.upgrade_cost(b), alarm)
+			1 when act == "gate":
+				# Tor: zwei Pfosten mit Bogen, darunter die Kosten.
+				_line([c + Vector2(-12, 12), c + Vector2(-12, -6)], col, 2.4)
+				_line([c + Vector2(12, 12), c + Vector2(12, -6)], col, 2.4)
+				_line([c + Vector2(-12, -6), c + Vector2(-6, -12), c + Vector2(6, -12), c + Vector2(12, -6)], col, 2.0)
+				_small_costs(rect, game.cost_of(gate_of(b)), alarm)
 			1:
 				if act == "enlist":
 					_glyph(troop if troop != "wache" else "waechter", c, col)

@@ -1,6 +1,7 @@
 extends Node3D
 ## Aufbau-Inhalt, Dekor: Demo. Alle Dekor-Teile gruppiert (Wege, Zäune, Vorräte, Markt, Stimmung, Licht) und
-## eine Dorfecke, in der alles zusammenspielt – bei Tag und am Abend. Tasten 1–8 wechseln die Ansicht.
+## eine Dorfecke, in der alles zusammenspielt – bei Tag und am Abend; dazu die Bodenplatten. Tasten 1–9 und 0
+## wechseln die Ansicht.
 ## Aufruf: godot --path . --audio-driver Dummy --screen 1 res://scenes/aufbau/demo_dekor.tscn
 ## Vorschaubilder (Beschriftung als Streifen unter dem Bild): … --resolution 1600x900 -- --shots=<ordner>
 
@@ -51,6 +52,8 @@ func _ready() -> void:
 	_stimmung(4)
 	_lichter(5)
 	_dorf(6)
+	_platten(7)
+	_platz_mit_mauer(8)
 	kamera = Camera3D.new()
 	kamera.fov = 32.0
 	kamera.far = 600.0
@@ -63,8 +66,10 @@ func _ready() -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
-	if k != null and k.pressed and k.keycode >= KEY_1 and k.keycode < KEY_1 + ansichten.size():
+	if k != null and k.pressed and k.keycode >= KEY_1 and k.keycode < KEY_1 + mini(ansichten.size(), 9):
 		zeige(k.keycode - KEY_1)
+	elif k != null and k.pressed and k.keycode == KEY_0 and ansichten.size() > 9:
+		zeige(9)
 
 
 func _licht() -> void:
@@ -448,6 +453,75 @@ func _dorf(nr: int) -> void:
 	_ansicht("dorf", "Dorfecke", "Dorfecke der Handelsliga  ·  alles aus Dekor-Teilen gelegt; die drei Häuser stammen aus der Gebäude-Bibliothek")  # i18n: aus
 	_rahmen = rahmen
 	_ansicht("dorf_abend", "Dorfecke am Abend", "Dorfecke am Abend  ·  dieselben Teile; Laternen, Fackeln und Lagerfeuer leuchten und werfen Licht", true)  # i18n: aus
+
+
+## Bodenplatten: jede Platte einzeln, vorn die Mauer-Anschluss-Teile je an einem Stück Mauer.
+func _platten(nr: int) -> void:
+	var z0 := -BLOCK * nr
+	var col: Color = _farben[0]
+	var platten := Dekor.typen_kategorie("platte")
+	var halb := (platten.size() + 1) / 2
+	_zeile(platten.slice(0, halb), Vector3(0, 0, z0 - 15.0), 0.35, 30)
+	_zeile(platten.slice(halb), Vector3(0, 0, z0 - 7.0), 0.35, 30)
+	var teile_mauer := Dekor.typen_kategorie("platte_mauer")
+	for i in teile_mauer.size():
+		var typ := teile_mauer[i]
+		var mauer := Vector2((i - (teile_mauer.size() - 1) * 0.5) * 6.4, z0 + 1.0)
+		var lage := Dekor.platte_an_mauer(typ, mauer, 0.0)
+		_setze(typ, col, Vector3(lage.pos.x, 0, lage.pos.y), lage.dreh)
+		_setze("mauerpfeiler" if Dekor.mass(typ).x < 4.0 else "steinmauer", col, Vector3(mauer.x, 0, mauer.y))
+		_schild(Dekor.name_von(typ).replace(" (", "\n("), Vector3(mauer.x, 0.6, z0 + 4.6), 30)
+	_ansicht("platten", "Bodenplatten", "Bodenplatten  ·  Kachel 4 × 4 wie die Wege, flach, liegen unter Häusern und Dekor  ·  vorn die Teile, die an Mauern andocken")  # i18n: aus
+
+
+## Platz aus Platten mit Mauer: Die Mauer im Norden trägt innen den Wehrgang (Streifen bündig bis an die
+## Platten), die Mauer im Süden steht magnetisch auf den Plattenkanten, außen die Bordkante.
+func _platz_mit_mauer(nr: int) -> void:
+	var o := Vector3(0, 0, -BLOCK * nr)
+	var col: Color = _farben[0]
+	var muster := [
+		["platte_kopfstein", "platte_kopfstein", "platte_kopfstein", "platte_kopfstein", "platte_kopfstein", "platte_rasenkante", "platte_rasen"],
+		["platte_marmor", "platte_marmor", "platte_mosaik", "platte_marmor", "platte_marmor", "platte_rasenkante", "platte_trittsteine"],
+		["platte_fliesen", "platte_fliesen", "platte_ziegel", "platte_terrakotta", "platte_terrakotta", "platte_rasenkante", "platte_rasen"],
+	]
+	for j in muster.size():
+		for i in muster[j].size():
+			var typ: String = muster[j][i]
+			# Die Steinkante der Rasenkante zeigt zum Platz (Kante −Z nach Westen).
+			_setze(typ, col, o + Vector3(i * 4.0, 0, j * 4.0), PI * 0.5 if typ == "platte_rasenkante" else 0.0)
+	for i in 7:
+		# Norden: Mauer zwei Einheiten vor den Platten, der Wehrgang füllt genau den Streifen dazwischen.
+		var mauer := Vector2(o.x + i * 4.0, o.z - 4.0)
+		_setze("steinmauer", col, Vector3(mauer.x, 0, mauer.y))
+		var innen := Dekor.platte_an_mauer("mauer_wehrgang" if i < 5 else "mauer_bohlengang", mauer, 0.0)
+		_setze("mauer_wehrgang" if i < 5 else "mauer_bohlengang", col, Vector3(innen.pos.x, 0, innen.pos.y), innen.dreh)
+		var aussen := Dekor.platte_an_mauer("mauer_bordkante", mauer, 0.0, -1)
+		_setze("mauer_bordkante", col, Vector3(aussen.pos.x, 0, aussen.pos.y), aussen.dreh)
+		# Süden: Die Mauer rastet auf die Kante der Platte, die dem Zeiger am nächsten liegt.
+		var platte := Vector2(o.x + i * 4.0, o.z + 8.0)
+		var k := Dekor.mauer_an_platte(muster[2][i], platte, 0.0, platte + Vector2(0.3, 3.0))
+		_setze("mauertor" if i == 2 else "steinmauer", col, Vector3(k.pos.x, 0, k.pos.y), k.dreh)
+		if i != 2:
+			var sockel := Dekor.platte_an_mauer("mauer_sockel", k.pos, k.dreh)
+			_setze("mauer_sockel", col, Vector3(sockel.pos.x, 0, sockel.pos.y), sockel.dreh)
+	for ecke in [Vector2(-2, -4), Vector2(26, -4), Vector2(-2, 10), Vector2(26, 10)]:
+		_setze("mauer_eckplatte", col, o + Vector3(ecke.x, 0, ecke.y))
+		_setze("mauerpfeiler", col, o + Vector3(ecke.x, 0, ecke.y))
+	# Leben auf dem Platz: Die Platten liegen als Schicht unter Haus und Dekor.
+	_haus("lager", col, o + Vector3(15.6, 0, 0.6), -0.2)
+	_setze("marktstand", col, o + Vector3(1.2, 0, 0.6), 0.1)
+	_setze("verkaufstisch_ton", col, o + Vector3(5.6, 0, 0.2))
+	_setze("banner", col, o + Vector3(5.2, 0, 2.6))
+	_setze("banner", col, o + Vector3(10.8, 0, 2.6))
+	_setze("bank", col, o + Vector3(8.0, 0, 7.2), PI)
+	_setze("pflanzkuebel", col, o + Vector3(0.0, 0, 7.6))
+	_setze("pflanzkuebel", col, o + Vector3(16.0, 0, 7.6))
+	_setze("laterne", col, o + Vector3(3.6, 0, 6.0))
+	_setze("faesser", col, o + Vector3(12.4, 0, 8.6))
+	_setze("blumenbeet", col, o + Vector3(24.4, 0, 0.4))
+	_setze("bank", col, o + Vector3(24.6, 0, 8.2), PI * 0.5)
+	_setze("bienenstand", col, o + Vector3(22.2, 0, 8.6))
+	_ansicht("platz", "Platz mit Mauer", "Platz aus Bodenplatten  ·  hinten Mauer mit Wehrgang und Bohlengang, vorn rasten Mauer und Tor auf die Plattenkanten")  # i18n: aus
 
 
 func zeige(i: int) -> void:
