@@ -2092,17 +2092,72 @@ func _recall(p: int, tk: String, t: int) -> void:
 ## Leere Quellen wachsen langsam nach (Mattis 25.12.2026: Die Karte darf nach 20 Minuten nicht leer sein): Wald,
 ## Lehm und Fels kommen „regrow“[Art] Takte nach dem letzten Abbau an derselben Stelle voll zurück, nur wenn dort
 ## nichts gebaut, gelegt oder gesetzt ist. Ohne Zufall, nur am Takt: online und im Test gleich.
+## Nachwachsen am Gebäude (Kern 6, Mattis: „Die Sägemühle soll dafür sorgen, dass im näheren Umkreis Bäume
+## respawnen“): Ein fertiges Gebäude mit „grow“ {kind, near, ticks} in dorf.json lässt diese Quellen in seinem Umkreis
+## schon nach „ticks“ Takten nachwachsen, auch in der Dorf-Zone; nur wo gebaut, gelegt oder ein Weg ist, nicht.
+## Abgeleitet aus den Gebäuden, kein eigener Zustand: im Spielstand und online von selbst gleich.
+func grow_ticks(nd: Dictionary) -> int:
+	var best := -1
+	var q := Vector2(float(nd.x), float(nd.z))
+	for b in buildings:
+		if not bool(b.done):
+			continue
+		var gw: Dictionary = btype(b).get("grow", {})
+		if gw.is_empty() or str(gw.get("kind", "")) != str(nd.kind):
+			continue
+		if q.distance_to(Vector2(float(b.x), float(b.z))) <= float(gw.get("near", 0.0)):
+			var t := int(gw.get("ticks", 0))
+			best = t if best < 0 else mini(best, t)
+	return best
+
+
+## Aus den Regeln (cfg) gelesen, sobald sie wechseln: welche Quellenarten ein Gebäude nachwachsen lässt und die
+## kürzeste Frist dafür (-1: keine).
+var _grow_kinds := {}
+var _grow_min := -1
+var _grow_src = null
+
+
+func _grow_rules() -> void:
+	if is_same(_grow_src, cfg):
+		return
+	_grow_src = cfg
+	_grow_kinds = {}
+	_grow_min = -1
+	for t in cfg.get("buildings", {}):
+		var gw: Dictionary = (cfg.buildings[t] as Dictionary).get("grow", {})
+		if gw.is_empty():
+			continue
+		_grow_kinds[str(gw.get("kind", ""))] = true
+		_grow_min = int(gw.get("ticks", 0)) if _grow_min < 0 else mini(_grow_min, int(gw.get("ticks", 0)))
+
+
 func _regrow() -> void:
+	_grow_rules()
 	var rg: Dictionary = cfg.get("regrow", {})
-	if rg.is_empty():
+	if rg.is_empty() and _grow_min < 0:
 		return
 	for nd in nodes:
-		if int(nd.left) > 0 or not rg.has(str(nd.kind)):
+		if int(nd.left) > 0:
+			continue
+		var wild := int(rg.get(str(nd.kind), -1))
+		if wild < 0 and not _grow_kinds.has(str(nd.kind)):
 			continue
 		if int(nd.get("dry", -1)) < 0:
 			nd.dry = tick
 			continue
-		if tick - int(nd.dry) < int(rg[str(nd.kind)]) or not regrow_free(nd):
+		var waited := tick - int(nd.dry)
+		# Erst die schnellste denkbare Frist prüfen, dann (selten) die Gebäude in der Nähe.
+		var soonest := _grow_min if _grow_kinds.has(str(nd.kind)) else wild
+		if wild >= 0 and soonest >= 0:
+			soonest = mini(soonest, wild)
+		if waited < soonest:
+			continue
+		var aura := grow_ticks(nd) if _grow_kinds.has(str(nd.kind)) else -1
+		if aura >= 0 and waited >= aura:
+			if not regrow_free(nd, true):
+				continue
+		elif wild < 0 or waited < wild or not regrow_free(nd):
 			continue
 		nd.left = int(cfg.nodes[nd.kind].amount)
 		nd.dry = -1
@@ -2216,9 +2271,10 @@ func _fill_ring() -> void:
 
 
 ## Ist die Stelle einer leeren Quelle frei genug, dass sie nachwachsen darf (und liegt sie in der Wildnis)?
-func regrow_free(nd: Dictionary) -> bool:
+## Darf die Quelle hier nachwachsen? in_village: auch in der Dorf-Zone (am Sägewerk), nur nicht unter Gebautem.
+func regrow_free(nd: Dictionary, in_village := false) -> bool:
 	var q := Vector2(float(nd.x), float(nd.z))
-	if village_zone(q):
+	if not in_village and village_zone(q):
 		return false
 	var r := float(cfg.nodes[nd.kind].radius)
 	for b in buildings:
