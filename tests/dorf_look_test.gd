@@ -98,7 +98,7 @@ func _run() -> void:
 			steigt = steigt and gruen > vor
 			vor = gruen
 		check(steigt, "Farbkurve: steigt durchgehend (keine Umkehr, kein Abriss)")
-	check(look.sonne != null and look.sonne.shadow_blur > 1.0, "Schattenkanten sind weicher")
+	check(look.sonne != null and look.sonne.shadow_blur >= 1.0, "Schattenkanten sind weich")
 	# Schatten sitzen am Fuß (kleiner Versatz) und nachts weicher; jede Stufe trägt eigene Werte.
 	for st in Look.STUFEN:
 		var sv: Dictionary = Look.STUFEN[st]
@@ -151,7 +151,36 @@ func _run() -> void:
 	look._schatten_folgen()
 	var weit: float = look.sonne.directional_shadow_max_distance
 	check(nah < weit, "Schattenreichweite wächst mit dem Zoom (%.0f < %.0f)" % [nah, weit])
-	check(nah >= 50.0 and weit <= 260.0, "Schattenreichweite in ihren Grenzen")
+	check(nah >= Look.SCHATTEN_MIN and weit <= Look.SCHATTEN_MAX, "Schattenreichweite in ihren Grenzen")
+	# Eine Karte für das ganze Bild: Sie reicht bis zum fernsten Boden am oberen Bildrand und kaum weiter, damit
+	# die Auflösung auf dem liegt, was man sieht (Figuren und Tiere werfen einen erkennbaren Schatten).
+	check(look.sonne.directional_shadow_mode == DirectionalLight3D.SHADOW_ORTHOGONAL, "Sonne: eine Schattenkarte fürs ganze Bild")
+	for blick in [[52.0, 62.0], [38.0, 22.0], [70.0, 175.0], [38.0, 175.0]]:
+		var w := deg_to_rad(float(blick[0]))
+		cam.global_position = Vector3(0, sin(w), cos(w)) * float(blick[1])
+		cam.look_at(Vector3.ZERO)
+		look._schatten_folgen()
+		var tief: float = Look.bodentiefe(cam)
+		var reich: float = look.sonne.directional_shadow_max_distance
+		# Fernster Bodenpunkt im Bild nachgerechnet: Strahl durch die Mitte des oberen Rands.
+		var oben: Vector3 = cam.project_ray_normal(Vector2(get_viewport().get_visible_rect().size.x * 0.5, 0.0))
+		var fern := cam.global_position + oben * (cam.global_position.y / -oben.y)
+		var echt := (fern - cam.global_position).dot(-cam.global_basis.z)
+		check(absf(tief - echt) < echt * 0.02, "Neigung %d°, Abstand %d: fernster Boden richtig gerechnet (%.1f, echt %.1f)" % [blick[0], blick[1], tief, echt])
+		check(reich * Look.SCHATTEN_AUSBLENDEN >= minf(echt, Look.SCHATTEN_MAX * Look.SCHATTEN_AUSBLENDEN),
+				"Neigung %d°, Abstand %d: Schatten bis zum oberen Bildrand (%.0f für %.0f)" % [blick[0], blick[1], reich, echt])
+		check(reich <= maxf(echt * 1.3 + 10.0, Look.SCHATTEN_MIN), "Neigung %d°, Abstand %d: keine Auflösung verschenkt (%.0f für %.0f)" % [blick[0], blick[1], reich, echt])
+	# Am Startblick (Neigung 52°, Abstand 62) kommen bei 4096 mindestens 20 Texel auf den Meter (vorher 10 oben im Bild).
+	cam.global_position = Vector3(0, sin(deg_to_rad(52.0)), cos(deg_to_rad(52.0))) * 62.0
+	cam.look_at(Vector3.ZERO)
+	look._schatten_folgen()
+	var weite: float = look.sonne.directional_shadow_max_distance
+	var halb_diag := weite * tan(deg_to_rad(cam.fov) * 0.5) * Vector2(16.0 / 9.0, 1.0).length()
+	var durchmesser := 2.0 * Vector2(weite * 0.5, halb_diag).length()
+	check(4096.0 / durchmesser >= 20.0, "Startblick: mindestens 20 Texel je Meter bei 4096 (%.1f)" % (4096.0 / durchmesser))
+	check(look.atlas == Look.atlas_fuer("high") and look.atlas >= 4096, "Stufe hoch: Schattenkarte %d" % look.atlas)
+	check(Look.atlas_fuer("low") <= 4096 and Look.atlas_fuer("medium") <= 4096, "Stufen niedrig und mittel: Schattenkarte bleibt bei 4096")
+	check(float(Look.STUFEN["high"]["weich"]) <= 1.5, "Schatten: wenig Unschärfe, die Form bleibt erkennbar")
 
 	# Vignette: unter der Oberfläche, fängt weder Maus noch Fokus.
 	check(look.vignette != null and look.vignette.mouse_filter == Control.MOUSE_FILTER_IGNORE, "Vignette lässt die Maus durch")
@@ -161,8 +190,14 @@ func _run() -> void:
 	# Stufe niedrig (Web, schwache Geräte): kleinere Textur, zwei Schattenstufen.
 	look.setze_stufe("low")
 	check(look.kontakt_bild.get_width() == 256, "Stufe niedrig: Kontakttextur 256")
-	check(look.sonne.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "Stufe niedrig: zwei Schattenstufen")
+	check(look.sonne.directional_shadow_mode == DirectionalLight3D.SHADOW_ORTHOGONAL, "Stufe niedrig: eine Schattenkarte")
+	check(look.atlas == Look.atlas_fuer("low"), "Stufe niedrig: Schattenkarte %d" % look.atlas)
 	check(ground.material_override == look.boden_material, "Stufenwechsel behält das Boden-Material")
 	look.setze_stufe("gibtsnicht")
 	check(look.stufe in ["low", "high"], "unbekannte Stufe fällt auf die eigene Wahl zurück")
 	await _frames(2)
+	# Die Schattenkarte gehört dem ganzen Spiel: Verlässt die Welt den Baum, gilt wieder die Projekteinstellung.
+	world.remove_child(look)
+	check(look.atlas == 0, "beim Verlassen: Schattenkarte zurück auf die Projekteinstellung")
+	world.add_child(look)
+	check(look.atlas == Look.atlas_fuer(look.stufe), "zurück in der Welt: Schattenkarte wieder gesetzt")

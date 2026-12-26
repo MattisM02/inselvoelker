@@ -9,7 +9,9 @@ extends Node
 ## Was es tut (nur Aussehen, keine Spiellogik, keine Eingaben):
 ## - Farbstimmung: das filmische Tonemapping der Wetter-Bibliothek bleibt (ACES wusch die Pastelltöne aus, AgX graute
 ##   sie ein); die Sättigung steigt von 0,82 auf 1,05 (SAETTIGUNG), damit die Welt nicht ausgewaschen wirkt.
-## - Sonnenschatten: Reichweite folgt dem Zoom der Kamera (nah scharf, weit noch vollständig), weiche Übergänge.
+## - Sonnenschatten: eine einzige Schattenkarte, die genau bis zum fernsten Boden im Bild reicht (aus Neigung,
+##   Öffnungswinkel und Höhe der Kamera gerechnet). So liegt die ganze Auflösung auf dem, was man sieht: Figuren und
+##   Tiere werfen einen erkennbaren Schatten mit Hut, Armen und Beinen statt eines Kleckses.
 ## - Boden: sanfte Farbverläufe und kleine Unregelmäßigkeiten statt eines gleichförmigen Dreiecksrasters, dazu
 ##   Kontaktschatten unter Gebäuden, Bäumen, Felsen und Zäunen (alles steht sichtbar auf dem Boden). Läuft auf jedem
 ##   Renderer (auch Web), weil die Schatten als kleine Textur auf dem Boden liegen statt aus einem Bildschirmeffekt.
@@ -29,24 +31,31 @@ extends Node
 const BODEN := preload("res://scripts/dorf/look_boden.gdshader")
 const VIGNETTE := preload("res://scripts/dorf/look_vignette.gdshader")
 
-## Werte je Stufe: Auflösung der Kontakttextur, Schattenreichweite je Kameraabstand, Vignette, weiche Schatten-Übergänge.
-## Schatten (Mattis 26.12.2026: „Schatten deutlich verbessern“): „weich“ ist die Unschärfe der Sonnenschatten,
-## „bias“/„normal_bias“ halten sie sauber am Fuß (wenig Versatz, keine Streifen auf schrägen Dächern). Vorher galt
-## überall bias 0,06 und normal_bias 1,4: Die Schatten lösten sich sichtbar vom Fuß der Figuren.
+## Werte je Stufe: Auflösung der Kontakttextur, Kantenlänge der Schattenkarte, Vignette, Unschärfe der Schatten.
+## Schatten (Mattis 26.12.2026: „Die Schatten von Tieren und bewegenden Menschen sind immer noch sehr verpixelt“):
+## Vorher teilten sich vier Kaskaden die Karte, gestaffelt nach dem Abstand von der Kamera. Die Kamera schaut aber
+## von oben: Vor ihr liegt erst Luft, der ganze Boden fiel in die zwei gröbsten Kaskaden (gerechnet am Startblick:
+## 23 Texel je Meter unten im Bild, 10 oben; eine Figur ist 0,5 m breit). Dazu kam eine Unschärfe von 2,4 – übrig
+## blieb ein Klecks. Jetzt: eine Karte für das ganze Bild (27 Texel je Meter bei 4096, 55 bei 8192) und nur noch
+## wenig Unschärfe („weich“). „bias“/„normal_bias“ halten den Schatten am Fuß (kein Versatz, keine Streifen).
 const STUFEN := {
-	"low": {"kontakt": 256, "schatten_faktor": 1.6, "vignette": 0.1, "uebergang": false, "splits": 2, "weich": 1.5, "fein": 0.05, "tiefe": 0.0,
+	"low": {"kontakt": 256, "atlas": 4096, "vignette": 0.1, "weich": 1.0, "fein": 0.05, "tiefe": 0.0,
 			"bias": 0.04, "normal_bias": 1.1},
-	"medium": {"kontakt": 384, "schatten_faktor": 1.8, "vignette": 0.12, "uebergang": true, "splits": 4, "weich": 2.0, "fein": 0.09, "tiefe": 0.0,
+	"medium": {"kontakt": 384, "atlas": 4096, "vignette": 0.12, "weich": 1.0, "fein": 0.09, "tiefe": 0.0,
 			"bias": 0.03, "normal_bias": 0.9},
-	"high": {"kontakt": 512, "schatten_faktor": 1.9, "vignette": 0.12, "uebergang": true, "splits": 4, "weich": 2.4, "fein": 0.09, "tiefe": 0.035,
+	"high": {"kontakt": 512, "atlas": 8192, "vignette": 0.12, "weich": 1.2, "fein": 0.09, "tiefe": 0.035,
 			"bias": 0.03, "normal_bias": 0.8},
 }
 ## Mondschatten sind weicher als die der Sonne (diffuses Nachtlicht).
 const MOND_WEICH := 1.6
-## Erste Kaskade enger: Nahe Figuren und Häuser bekommen mehr Schattenauflösung.
-const SPLIT_1 := 0.06
-const SPLIT_2 := 0.18
-const SPLIT_3 := 0.45
+## Die Schatten reichen etwas weiter als der fernste Boden im Bild (Baumkronen am oberen Rand, welliges Gelände)
+## und blenden erst dahinter aus.
+const SCHATTEN_RAND := 1.15
+const SCHATTEN_ZUGABE := 8.0
+const SCHATTEN_AUSBLENDEN := 0.92
+const SCHATTEN_MIN := 40.0
+const SCHATTEN_MAX := 420.0
+const PROJEKT_ATLAS := "rendering/lights_and_shadows/directional_shadow/size"
 ## Wie oft (Sekunden) nachgesehen wird, ob neue Gebäude oder Bäume Kontaktschatten brauchen.
 const PRUEF_TAKT := 1.0
 ## Was größer ist (Grundfläche, Halbmesser), wirft keinen Kontaktschatten (Kulisse, Boden, Nebel).
@@ -73,6 +82,8 @@ var kontakt_tex: ImageTexture
 var vignette: ColorRect
 var farbkurve: GradientTexture1D
 var tiefe: CameraAttributesPractical
+## Kantenlänge der Schattenkarte, die dieses Modul gesetzt hat (0 = keine, es gilt die Projekteinstellung).
+var atlas := 0
 
 var _ursprung := Vector2.ZERO
 var _spanne := Vector2.ONE
@@ -141,15 +152,13 @@ func _anwenden() -> void:
 	for l in [sonne, mond]:
 		if l == null:
 			continue
-		l.directional_shadow_blend_splits = s["uebergang"]
-		l.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if int(s["splits"]) == 4 \
-				else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-		l.directional_shadow_split_1 = SPLIT_1
-		l.directional_shadow_split_2 = SPLIT_2
-		l.directional_shadow_split_3 = SPLIT_3
+		l.directional_shadow_blend_splits = false
+		l.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		l.directional_shadow_fade_start = SCHATTEN_AUSBLENDEN
 		l.shadow_normal_bias = float(s["normal_bias"])
 		l.shadow_bias = float(s["bias"])
 		l.shadow_blur = float(s["weich"]) * (MOND_WEICH if l == mond else 1.0)
+	_atlas_anlegen(atlas_fuer(stufe))
 	_boden_anlegen(int(s["kontakt"]))
 	_vignette_anlegen(float(s["vignette"]))
 	if boden_material != null:
@@ -192,14 +201,25 @@ func _process(delta: float) -> void:
 # --- Schatten folgen dem Zoom ---------------------------------------------------------------
 
 func _schatten_folgen() -> void:
-	var cam := welt.get_viewport().get_camera_3d() if welt.is_inside_tree() else null
-	if cam == null:
+	if not welt.is_inside_tree():
 		return
-	var vor := -cam.global_basis.z
-	var weg := 80.0
-	if vor.y < -0.05:
-		weg = clampf(cam.global_position.y / -vor.y, 10.0, 400.0)
-	var reichweite := clampf(weg * float(STUFEN[stufe]["schatten_faktor"]) + 24.0, 50.0, 260.0)
+	# Am geteilten Bildschirm zählt der Blick, der am weitesten schaut (die Reichweite gehört dem Licht, nicht dem Blick).
+	var tief := 0.0
+	var weg := 0.0
+	var blicke: Variant = welt.get(&"views")
+	if blicke is Array and not (blicke as Array).is_empty():
+		for b in blicke:
+			var c: Camera3D = b.get("camera")
+			if c != null and is_instance_valid(c):
+				tief = maxf(tief, bodentiefe(c))
+				weg = maxf(weg, _blickweg(c))
+	else:
+		var cam := welt.get_viewport().get_camera_3d()
+		if cam == null:
+			return
+		tief = bodentiefe(cam)
+		weg = _blickweg(cam)
+	var reichweite := clampf(tief * SCHATTEN_RAND + SCHATTEN_ZUGABE, SCHATTEN_MIN, SCHATTEN_MAX)
 	# Jedes Bild: ohne Array-Literal, beide Lichter einzeln.
 	_reichweite(sonne, reichweite)
 	_reichweite(mond, reichweite)
@@ -210,6 +230,57 @@ func _schatten_folgen() -> void:
 		if absf(tiefe.dof_blur_far_distance - ab) > 1.0:
 			tiefe.dof_blur_far_distance = ab
 			tiefe.dof_blur_far_transition = weg * 1.6 + 20.0
+
+
+## Abstand von der Kamera bis zum Boden in der Bildmitte.
+func _blickweg(cam: Camera3D) -> float:
+	var vor := -cam.global_basis.z
+	if vor.y < -0.05:
+		return clampf(cam.global_position.y / -vor.y, 10.0, 400.0)
+	return 80.0
+
+
+## Tiefe (entlang der Blickrichtung), in der der fernste sichtbare Boden liegt: der Strahl durch den oberen Bildrand.
+## Über die ganze Breite des Rands ist diese Tiefe gleich. Schaut die Kamera fast waagerecht (oder nach oben),
+## gilt die größte Reichweite.
+static func bodentiefe(cam: Camera3D) -> float:
+	var vor := -cam.global_basis.z
+	var neigung := asin(clampf(-vor.y, -1.0, 1.0))
+	var halb := deg_to_rad(cam.fov) * 0.5
+	var oben := neigung - halb
+	if oben < deg_to_rad(6.0):
+		return SCHATTEN_MAX
+	return maxf(cam.global_position.y, 1.0) / sin(oben) * cos(halb)
+
+
+## Kantenlänge der Schattenkarte für eine Stufe: Telefone und Tablets bleiben bei der sparsamen Größe aus den
+## Projekteinstellungen, die große Karte (8192) bekommt nur eine eigene Grafikkarte.
+static func atlas_fuer(stufe_: String) -> int:
+	var n := int(STUFEN[stufe_ if STUFEN.has(stufe_) else "low"]["atlas"])
+	if OS.has_feature("mobile"):
+		n = mini(n, int(ProjectSettings.get_setting_with_override(PROJEKT_ATLAS)))
+	if n > 4096 and RenderingServer.get_video_adapter_type() != RenderingDevice.DEVICE_TYPE_DISCRETE_GPU:
+		n = 4096
+	return n
+
+
+func _atlas_anlegen(n: int) -> void:
+	if n == atlas:
+		return
+	atlas = n
+	RenderingServer.directional_shadow_atlas_set_size(n, true)
+
+
+## Die Schattenkarte gehört dem ganzen Spiel: beim Verlassen der Welt zurück auf die Projekteinstellung.
+func _exit_tree() -> void:
+	if atlas > 0:
+		atlas = 0
+		RenderingServer.directional_shadow_atlas_set_size(int(ProjectSettings.get_setting_with_override(PROJEKT_ATLAS)), true)
+
+
+func _enter_tree() -> void:
+	if welt != null and atlas == 0 and boden_material != null:
+		_atlas_anlegen(atlas_fuer(stufe))
 
 
 # --- Boden ----------------------------------------------------------------------------------
