@@ -174,9 +174,9 @@ static func _bauen(typ: String, farbe: Color) -> Dictionary:
 		return _cache[key]
 	var b := Kit.new(Gebaeude.stil(farbe), 2)
 	var teile := typ.split("_")
-	var kopf := "+modul" if _modul.has(typ) else teile[0]
+	var kopf := "+modul" if _modul.has(typ) else teile[0]  # i18n: aus
 	match kopf:
-		"+modul":
+		"+modul":  # i18n: aus
 			_modul[typ].bau(b, typ)
 		"pfad", "pflaster":
 			Wege.weg(b, teile[0], teile[1] if teile.size() > 1 and WEG_MUSTER.has(teile[1]) else "gerade")
