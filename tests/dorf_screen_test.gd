@@ -363,6 +363,7 @@ func _run() -> void:
 	await _wallpiece_ghost()
 	await _pause_button()
 	await _building_info()
+	await _build_tabs()
 	await _presence_card()
 	await _right_drop()
 	await _walls()
@@ -524,7 +525,7 @@ func _military() -> void:
 	var i_guard: int = hud.slots.find("waechter")
 	var i_flag: int = hud.slots.find("banner")
 	check(hud.bm_index("schmiede") >= 0 and hud.bm_index("kaserne") >= 0, "Schmiede und Kaserne im Bau-Panel")
-	eq(hud.bm_index("schmiede") / hud.BM_COLS, DHud.BM_KINDS.find("militaer"), "in der Reihe Militär")
+	eq(DHud.bm_row(hud.bm_index("schmiede")), DHud.BM_KINDS.find("militaer"), "im Reiter Militär")
 	check(hud.slot_locked(i_guard), "ohne Kaserne gesperrt")
 	check(not hud.slot_locked(i_flag), "das Banner geht schon mit dem Anführer")
 	check(hud.layout_findings().is_empty(), "Flächen sauber: %s" % str(hud.layout_findings()))
@@ -1272,7 +1273,7 @@ func _peoples() -> void:
 	# Wahrzeichen: ein Platz in der Leiste; steht es, ist der Platz grau.
 	var i: int = hud.bm_index("wahrzeichen")
 	check(i >= 0, "Wahrzeichen im Bau-Panel")
-	eq(i / hud.BM_COLS, hud.BM_KINDS.find("wahrzeichen"), "in seiner eigenen Reihe")
+	eq(DHud.bm_row(i), hud.BM_KINDS.find("wahrzeichen"), "in seinem eigenen Reiter")
 	g.players[1].res = [90, 90, 90, 90, 90]
 	check(not hud.bm_locked(i), "mit Vorrat wählbar")
 	var at := Vector2(1e9, 1e9)
@@ -1847,7 +1848,7 @@ func _building_info() -> void:
 	scr._mouse = false
 	scr._choose(hud.slots.find("bauen"))
 	var rects: Array = []
-	for i in DHud.BM_COLS * DHud.BM_KINDS.size():
+	for i in DHud.BM_PAGE:
 		rects.append(hud.bm_rect(i))
 	hud.bm_sel = 1
 	eq(hud.bm_info_type(), hud.bm_kind(1), "die Infozeile erklärt die Wahl")
@@ -1868,6 +1869,52 @@ func _building_info() -> void:
 	scr._choose(hud.slots.find("bauen"))
 	for i in rects.size():
 		eq(hud.bm_rect(i), rects[i], "Plätze stehen fest (%d)" % i)
+	scr._close_menu()
+
+
+## Reiter im Bau-Panel (Kern 6, 56 Gebäude): Jede Art hat links ihren Reiter; ein Klick schlägt ihn auf. Panel und
+## Plätze stehen fest, jedes Gebäude aus dorf.json ist in seinem Reiter zu sehen und zu wählen.
+func _build_tabs() -> void:
+	await open(7)
+	var hud = scr.hud
+	var g: DGame = scr.game
+	g.players[0].res = [99, 99, 99, 99, 99]
+	click(hud.bar_rect(hud.slots.find("bauen")).get_center())
+	check(hud.bm_open, "Reiter: Bau-Panel offen")
+	var panel: Rect2 = hud.bm_panel()
+	var rects: Array = []
+	for i in DHud.BM_PAGE:
+		rects.append(hud.bm_rect(i))
+	var seen := {}
+	for row in hud.menu.size():
+		var n: int = (hud.menu[row] as Array).size()
+		check(n > 0 and n <= DHud.BM_PAGE, "%s passt in sein Raster (%d)" % [DHud.BM_KINDS[row], n])
+		var head: Rect2 = hud.bm_head(row)
+		check(panel.encloses(head) and head.size.x >= 44.0 and head.size.y >= 44.0, "Reiter %d im Panel und groß genug" % row)
+		check(not head.intersects(rects[0]) and not head.intersects(hud.bm_info_rect()), "Reiter %d verdeckt nichts" % row)
+		click(head.get_center())
+		eq(hud.bm_tab, row, "Klick schlägt Reiter %d auf" % row)
+		eq(hud.bm_panel(), panel, "das Panel steht (%d)" % row)
+		for col in n:
+			var i: int = row * DHud.BM_PAGE + col
+			seen[hud.bm_kind(i)] = true
+			check(panel.encloses(hud.bm_rect(i)), "%s im Panel" % hud.bm_kind(i))
+			eq(hud.bm_hit(hud.bm_rect(i).get_center()), i, "%s zu sehen und zu treffen" % hud.bm_kind(i))
+	for type in g.cfg.buildings:
+		if str(type) != "dorfplatz":
+			check(seen.has(str(type)), "%s steht im Bau-Panel" % type)
+	for i in DHud.BM_PAGE:
+		eq(hud.bm_rect(i), rects[i], "Platz %d steht fest" % i)
+	check(hud.layout_findings().is_empty(), "Reiter: Flächen sauber %s" % str(hud.layout_findings()))
+	# Ein Gebäude aus einem späteren Reiter: Klick auf den Reiter, dann auf den Platz.
+	click(hud.bm_head(DHud.BM_KINDS.find("militaer")).get_center())
+	click(hud.bm_rect(hud.bm_index("zeughaus")).get_center())
+	eq(hud.ghost, "zeughaus", "Klick im Reiter Militär nimmt das Zeughaus")
+	scr._stop_ghost()
+	# Mit Tasten: Die Wahl in einem anderen Reiter schlägt ihn auf.
+	hud.bm_open = true
+	hud.bm_sel = hud.bm_index("signalturm")
+	eq(hud.bm_tab, DHud.BM_KINDS.find("befestigung"), "die Wahl schlägt ihren Reiter auf")
 	scr._close_menu()
 
 
@@ -2088,17 +2135,13 @@ func _pad_play() -> void:
 	eq(scr.hud.bar_sel, 0, "Y öffnet die Leiste")
 	press(&"accept", 0)
 	check(scr.hud.bm_open, "A auf Bauen öffnet das Bau-Panel")
-	press(&"down", 0)
-	eq(scr.hud.bm_kind(scr.hud.bm_sel), "acker", "runter: nächste Reihe (Arbeit)")
-	press(&"down", 0)
-	eq(scr.hud.bm_kind(scr.hud.bm_sel), "schmiede", "runter: Militär")
-	press(&"down", 0)
-	eq(scr.hud.bm_kind(scr.hud.bm_sel), "palisade", "runter: Befestigung")
-	press(&"down", 0)
-	eq(scr.hud.bm_kind(scr.hud.bm_sel), "wahrzeichen", "runter: Wahrzeichen")
-	press(&"down", 0)
-	eq(scr.hud.bm_kind(scr.hud.bm_sel), "huette", "und wieder oben")
-	# Eine leere Reihe überspringt die Auswahl.
+	# Runter: Reihe für Reihe durch das Raster, nach der letzten Reihe in den nächsten Reiter.
+	var down_to := ["reihenhaus", "gildenhalle", "acker", "weberei", "brauerei", "schmiede", "palisade", "signalturm", "wahrzeichen", "huette"]
+	for want in down_to:
+		press(&"down", 0)
+		eq(scr.hud.bm_kind(scr.hud.bm_sel), want, "runter: %s" % want)
+		eq(scr.hud.bm_tab, DHud.bm_row(scr.hud.bm_sel), "der Reiter folgt der Wahl (%s)" % want)
+	# Eine leere Art überspringt die Auswahl (in die letzte Reihe der vorigen).
 	var fi := DHud.BM_KINDS.find("befestigung")
 	var fest: Array = scr.hud.menu[fi]
 	scr.hud.menu[fi] = []
@@ -2106,7 +2149,7 @@ func _pad_play() -> void:
 	press(&"up", 0)
 	eq(scr.hud.bm_kind(scr.hud.bm_sel), "schmiede", "leere Reihen werden übersprungen")
 	scr.hud.menu[fi] = fest
-	for k in DHud.BM_KINDS.size() - DHud.BM_KINDS.find("militaer"):
+	for k in 4:
 		press(&"down", 0)
 	eq(scr.hud.bm_kind(scr.hud.bm_sel), "huette", "zurück oben")
 	press(&"accept", 0)
@@ -2471,10 +2514,12 @@ func _walls() -> void:
 	var g: DGame = scr.game
 	var hud = scr.hud
 	g.players[0].res = [60, 60, 60, 60, 60]
-	# Mit dem Controller: Y, A (Bau-Panel), zweimal runter (Befestigung), zweimal rechts (Steinmauer), A.
+	# Mit dem Controller: Y, A (Bau-Panel), runter bis in den Reiter Befestigung, zweimal rechts (Steinmauer), A.
 	press(&"y", 0)
 	press(&"accept", 0)
-	for k in DHud.BM_KINDS.find("befestigung"):
+	for k in 12:
+		if hud.bm_tab == DHud.BM_KINDS.find("befestigung"):
+			break
 		press(&"down", 0)
 	press(&"right", 0)
 	press(&"right", 0)
@@ -2723,7 +2768,7 @@ func _hall_menu() -> void:
 	for row in (hud.menu as Array).size():
 		var col: int = (hud.menu[row] as Array).find("schmiede")
 		if col >= 0:
-			idx = row * hud.BM_COLS + col
+			idx = row * hud.BM_PAGE + col
 	check(idx >= 0, "Schmiede steht im Menü")
 	check(g.locked(0, "schmiede") and hud.bm_locked(idx), "Stufe 1: Schmiede ausgegraut")
 	check(tr("ab Rathaus Stufe %d") % g.stage_of("schmiede") != "", "Hinweis auf die Stufe")

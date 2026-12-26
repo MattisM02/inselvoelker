@@ -24,7 +24,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -2959,3 +2959,74 @@ func _test_floor() -> void:
 	var g2 := DGame.new()
 	check(g2.from_dict(_cfg, JSON.parse_string(JSON.stringify(g.to_dict()))), "Stand lädt")
 	eq(g2.checksum(), g.checksum(), "gleiche Prüfsumme mit Belag")
+
+## Inhalt der Gebäude-Bibliothek (Kern 6): Jede Art, die nicht nur ein Aussehen ist (Ausbau der Hütte, Wahrzeichen je
+## Volk), ist baubar – mit fairem Preis, Rathaus-Stufe 1 bis 5, Zweck und Platz im Bau-Panel. Jede Stufe schaltet etwas
+## frei, keine ist überladen; späte Stufen sind teurer. Die Wirkungen nutzen nur vorhandene Regeln und greifen.
+func _test_content() -> void:
+	var Gebaeude = load("res://scripts/aufbau/inhalt/gebaeude/gebaeude.gd")
+	var looks: Array = ["wohnhaus_mittel", "wohnhaus_gross"]
+	var menu: Array = []
+	for k in _staged.build_menu:
+		for t in _staged.build_menu[k]:
+			check(not menu.has(t), "%s nur einmal im Bau-Panel" % t)
+			menu.append(t)
+	for t in Gebaeude.ARTEN:
+		if not (str(t) in looks or str(t).begins_with("wahrzeichen_")):
+			check(_staged.buildings.has(str(t)), "%s aus der Bibliothek ist baubar" % t)
+	var per := {}
+	var spend := {}
+	var known := ["work", "wood", "brick", "ore", "grain", "wool", "stone", "heal", "craft", "drill", "moral", "trade"]
+	for t in _staged.buildings:
+		if str(t) == "dorfplatz":
+			continue
+		var b: Dictionary = _staged.buildings[t]
+		var st := int(b.get("stufe", 0))
+		check(st >= 1 and st <= DGame.MAX_HALL, "%s: Rathaus-Stufe 1 bis 5 (%d)" % [t, st])
+		check(str(b.get("info", "")) != "", "%s hat einen Zweck" % t)
+		check(menu.has(t), "%s steht im Bau-Panel" % t)
+		check(Gebaeude.ARTEN.has(str(t)), "%s hat ein Modell" % t)
+		if Gebaeude.ARTEN.has(str(t)):
+			check(absf(float(b.radius) - Gebaeude.radius(str(t))) < 0.05, "%s: Platz wie das Modell" % t)
+		var total := 0
+		for v in Res.from_dict(b.cost):
+			total += int(v)
+		# Rahmen mit dem Kostenfaktor (cost_scale); das Wahrzeichen ist das eine große Bauwerk.
+		var dear := float(_staged.get("cost_scale", 1.0))
+		check(total >= 3 and (total <= ceili(50 * dear) or str(t) == "wahrzeichen"), "%s kostet fair (%d)" % [t, total])
+		check(int(b.get("work", 0)) > 0, "%s braucht Bauzeit" % t)
+		for k in (b.get("boost", {}) as Dictionary):
+			check(known.has(str(k)), "%s: Wirkung „%s“ kennt das Spiel" % [t, k])
+		per[st] = int(per.get(st, 0)) + 1
+		spend[st] = int(spend.get(st, 0)) + total
+	for st in range(1, DGame.MAX_HALL + 1):
+		var n := int(per.get(st, 0))
+		check(n >= 4 and n <= 15, "Stufe %d schaltet %d Gebäude frei (4 bis 15)" % [st, n])
+	for st in range(2, DGame.MAX_HALL + 1):
+		check(float(spend[st]) / per[st] >= float(spend[st - 1]) / per[st - 1] * 0.9, "Stufe %d im Schnitt nicht billiger als Stufe %d" % [st, st - 1])
+	# Wirkungen im Spiel (fertig hingestellt; Bauzeit prüfen andere Tests).
+	var g := _new()
+	var s: Vector2 = g.players[0].start
+	var tree: Dictionary = _cfg.nodes.tree
+	var near := s + Vector2(9.0, 0.0)
+	var t0 := g.work_ticks(0, tree, near)
+	var beds0 := g.beds(0)
+	var def0 := g.defense(0)
+	for t in ["saegewerk", "bauernkate", "zeughaus", "speicherhaus", "gildenhalle", "zunfthaus", "schildmacherei"]:
+		var at := _spot(g, 0, t)
+		g.players[0].res = [99, 99, 99, 99, 99]
+		check(g.cmd(0, "build", [t, at.x, at.y, 0]), "%s gesetzt" % t)
+		var b: Dictionary = g.buildings[g.buildings.size() - 1]
+		b.done = true
+		b.work = 0
+		if t == "saegewerk":
+			near = Vector2(b.x, b.z) + Vector2(6.0, 0.0)
+			t0 = g.work_ticks(0, tree, Vector2(b.x, b.z) + Vector2(60.0, 0.0))
+	check(g.work_ticks(0, tree, near) < t0, "Sägewerk: Holzfällen in der Nähe schneller")
+	eq(g.beds(0), beds0 + 2, "Bauernkate: 2 Betten")
+	check(g.defense(0) >= def0 + 35, "Zeughaus stärkt die Abwehr")
+	check(g.safe_res(0).has(Res.ORE), "Speicherhaus: Erz sicher")
+	check(g.speed_of(0, "craft") <= 0.6 and g.speed_of(0, "drill") <= 0.6, "Gildenhalle: schneller schmieden und ausbilden")
+	eq(int(g.bonus_of(0, "trade")), 2, "Zunfthaus: 2 Waren mehr je Handel")
+	var shield: Dictionary = g.buildings.filter(func(b): return str(b.type) == "schildmacherei")[0]
+	check(g.crafts(shield), "Schildmacherei fertigt Waffen")

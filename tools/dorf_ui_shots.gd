@@ -46,12 +46,22 @@ func _shot(shot_name: String) -> void:
 func _run() -> void:
 	for k in 10:
 		await get_tree().process_frame
+	# Die Bilder der Tafeln entstehen paketweise in den ersten Frames.
+	for k in 120:
+		if scr.hud.thumbs_ready():
+			break
+		await get_tree().process_frame
 	var g = scr.game
 	# Etwas Vorrat, damit manches bezahlbar ist und manches nicht (gesperrt).
 	g.players[0].res = [12, 6, 2, 3, 1]
 	scr._mouse = true
 	scr._choose(scr.hud.slots.find("bauen"))
 	await _shot("bau_panel")
+	# Jeder Reiter des Bau-Panels (Kern 6): die Gebäude einer Art.
+	for row in scr.hud.menu.size():
+		scr.hud.bm_show_tab(row)
+		await _shot("bau_reiter_%d_%s" % [row, scr.hud.BM_KINDS[row]])
+	scr.hud.bm_show_tab(0)
 	# Tooltip beim Überfahren: Hütte, Kornspeicher, Ziegelei.
 	for type in ["huette", "kornspeicher", "ziegelei"]:
 		scr.hud.bm_hover = scr.hud.bm_index(type)
