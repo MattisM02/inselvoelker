@@ -148,7 +148,13 @@ func moving() -> bool:
 
 
 ## Weiche Fahrt zu einem Ort (Doppelklick, Heimweg): beginnt und endet sanft.
+## Abgesichert (Kern 6, Absturz nach zweimal Tippen auf die Minikarte): ein ungültiges Ziel wird nicht angefahren,
+## und die Dauer ist immer endlich; sonst endete die Fahrt nie und der Blick liefe auf NaN.
 func ride_to(target: Vector2, to_pitch := -1.0, to_dist := -1.0) -> void:
+	if not target.is_finite():
+		return
+	if not (now_at.is_finite() and is_finite(now_dist) and now_dist > 0.0):
+		_set = false
 	halt()
 	_ride = {"t": 0.0, "at": now_at, "yaw": now_yaw, "pitch": now_pitch, "dist": now_dist}
 	at = target
@@ -157,7 +163,8 @@ func ride_to(target: Vector2, to_pitch := -1.0, to_dist := -1.0) -> void:
 	if to_dist >= 0.0:
 		dist = to_dist
 	bound()
-	_ride.dur = clampf(0.45 + now_at.distance_to(at) / 160.0 + absf(log(dist / now_dist)) * 0.25, 0.45, 1.1)
+	var dur := 0.45 + now_at.distance_to(at) / 160.0 + absf(log(dist / maxf(now_dist, 0.01))) * 0.25
+	_ride.dur = clampf(dur, 0.45, 1.1) if is_finite(dur) else 0.6
 
 
 ## Bodenpunkt (x, z) unter einem Bildpunkt, gerechnet am Ziel und auf der Ebene des Blickpunkts.
@@ -213,7 +220,10 @@ func step(delta: float, snap := false) -> void:
 		_pose(0.0, true)
 		return
 	if not _ride.is_empty():
-		_ride.t = minf(1.0, float(_ride.t) + delta / float(_ride.dur))
+		var dur := float(_ride.get("dur", 0.6))
+		_ride.t = minf(1.0, float(_ride.t) + delta / (dur if is_finite(dur) and dur > 0.0 else 0.6))
+		if not is_finite(float(_ride.t)):
+			_ride.t = 1.0
 		var s := smoothstep(0.0, 1.0, float(_ride.t))
 		now_at = (_ride.at as Vector2).lerp(at, s)
 		now_yaw = lerp_angle(float(_ride.yaw), yaw, s)
