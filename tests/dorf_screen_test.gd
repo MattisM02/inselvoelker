@@ -341,6 +341,9 @@ func _run() -> void:
 	await _ghost_over_fog()
 	await _stones_under_paths()
 	await _trail_doors()
+
+
+	await _double_tap_stays()
 	await _way_night()
 	await _pause_button()
 	await _building_info()
@@ -2437,6 +2440,30 @@ func _walls() -> void:
 	scr._choose_bm(hud.bm_index("brunnen"))
 	check(hud.ghost_house() and not hud.ghost_decor(), "Brunnen aus dem Bau-Panel ist ein Gebäude")
 	scr._stop_ghost()
+
+
+## Doppeltippen fährt nicht mehr zum Dorf (Mattis 26.12.2026); Pos1 weiter.
+func _double_tap_stays() -> void:
+	await open(7)
+	var kam = scr.world.view_kam(0)
+	InputRouter.set_touch_mode(true)
+	await get_tree().create_timer(0.45).timeout
+	var away: Vector2 = scr.game.players[0].start + Vector2(14, -10)
+	look_at(away)
+	await frames(2)
+	var at0: Vector2 = kam.at
+	var spot := _empty_spot(away)
+	var pos: Vector2 = scr.world.screen_of(spot if spot.x < INF else away, 0.0)
+	_finger(pos, true)
+	_finger(pos, false)
+	_finger(pos, true)
+	_finger(pos, false)
+	await frames(3)
+	check(kam.at.distance_to(at0) < 0.5, "Doppeltippen lässt die Kamera stehen (%s → %s, Dorf %s, Finger %s)" % [str(at0), str(kam.at), str(scr.game.players[0].start), str(InputRouter.touch_pointer)])
+	InputRouter.set_touch_mode(false)
+	await get_tree().create_timer(0.45).timeout
+	InputRouter.camera_home.emit(KB)
+	eq(kam.at, scr.game.players[0].start, "Pos1 fährt weiter zum Dorf")
 
 
 ## Wege bei Nacht (Mattis 26.12.2026): Trampelpfade und gelegte Wege tragen ein eigenes Material, das nachts kühler und
