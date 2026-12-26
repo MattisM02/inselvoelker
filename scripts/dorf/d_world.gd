@@ -114,6 +114,17 @@ var _gear: Array = []
 var _troops: Array = []
 ## Takt, Tätigkeit und Überblendung je Figur.
 var _fig := {}
+## Antippen fühlt sich an (Mattis 26.12.2026): Ein angetipptes Gebäude oder eine Figur federt kurz (1 → 1+POKE_SCALE → 1
+## in POKE_TIME Sekunden), die Figur nickt und wendet sich halb zur Kamera, ein heller Ring läuft am Boden aus. Nur
+## Ansicht, ohne Einfluss auf das Spiel. Richtwerte zum Nachjustieren.
+const POKE_TIME := 0.14
+const POKE_SCALE := 0.08
+const POKE_NOD := 0.22
+const PING_TIME := 0.35
+const PING_COLOR := Color(1.0, 0.93, 0.74, 0.85)
+var _poke_b := {}
+var _poke_f := {}
+var _pings: Array = []
 var _banners: Array = []
 ## Gezeigte Abbau-Stufe je Quelle (BiProps.VOLL / HALB / LEER).
 var _stage := {}
@@ -1459,6 +1470,12 @@ func _update_people(alpha: float, delta: float) -> void:
 		var custom := Color(0.0 if still else float(fig.takt), nr, fmod(id * 0.37, 1.0),
 			float(fig.old) + float(fig.mix) if float(fig.mix) > 0.0 and not reduced else 0.0)
 		var xf := Transform3D(Basis.from_euler(Vector3(0, yaw, 0)), pos)
+		var pk := poke_of_figure(id)
+		if pk > 0.0:
+			# Angetippt: federt, nickt und wendet sich halb zur Kamera.
+			var to_cam := camera.global_position - pos if camera != null else Vector3.ZERO
+			var face := lerp_angle(yaw, atan2(to_cam.x, to_cam.z), 0.5 * pk)
+			xf = Transform3D(Basis.from_euler(Vector3(-POKE_NOD * pk, face, 0)).scaled(Vector3.ONE * (1.0 + POKE_SCALE * pk)), pos)
 		if bool(isl.get("hero", false)):
 			var hm: MultiMesh = _heroes[p]
 			hm.set_instance_transform(0, Held.transform(pos, yaw))
@@ -2356,7 +2373,7 @@ func _sync_buildings() -> void:
 		var bounce := 1.0
 		if float(e.pop) < 1.0:
 			bounce = 1.0 + 0.12 * sin(float(e.pop) * PI) * (1.0 - float(e.pop))
-		body_mi.scale = Vector3.ONE * bounce * float(e.get("k", 1.0))
+		body_mi.scale = Vector3.ONE * bounce * float(e.get("k", 1.0)) * (1.0 + POKE_SCALE * poke_of_building(id))
 	for id in _built.keys():
 		if not seen.has(id):
 			(_built[id].root as Node3D).queue_free()
@@ -2715,9 +2732,81 @@ func sync() -> void:
 	_refresh_nodes()
 
 
+## Gebäude kurz federn lassen, mit Ring am Boden.
+func poke_building(id: int) -> void:
+	var b: Dictionary = game.building(id)
+	if b.is_empty():
+		return
+	_poke_b[id] = 0.0
+	_ping(Vector2(float(b.x), float(b.z)), float(game.btype(b).radius) + 0.3)
+
+
+## Figur kurz federn und nicken lassen, mit kleinem Ring.
+func poke_figure(id: int) -> void:
+	var isl: Dictionary = game.islander(id)
+	if isl.is_empty():
+		return
+	_poke_f[id] = 0.0
+	_ping(Vector2(float(isl.x), float(isl.z)), 0.75)
+
+
+## Verlauf des Federns: 0 → 1 → 0 über die Zeit t (0..1).
+static func poke_curve(t: float) -> float:
+	return sin(PI * clampf(t, 0.0, 1.0))
+
+
+func poke_of_building(id: int) -> float:
+	return poke_curve(float(_poke_b[id])) if _poke_b.has(id) else 0.0
+
+
+func poke_of_figure(id: int) -> float:
+	return poke_curve(float(_poke_f[id])) if _poke_f.has(id) else 0.0
+
+
+func _ping(at: Vector2, r: float) -> void:
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = r * 0.86
+	tm.outer_radius = r
+	tm.rings = 24
+	tm.ring_segments = 4
+	ring.mesh = tm
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = PING_COLOR
+	mat.no_depth_test = false
+	ring.material_override = mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.scale = Vector3(1.0, 0.08, 1.0)
+	ring.position = Vector3(at.x, ground(at.x, at.y) + 0.08, at.y)
+	add_child(ring)
+	_pings.append({"node": ring, "t": 0.0})
+
+
+func _poke_tick(delta: float) -> void:
+	for d in [_poke_b, _poke_f]:
+		for id in d.keys():
+			d[id] = float(d[id]) + delta / POKE_TIME
+			if float(d[id]) >= 1.0:
+				d.erase(id)
+	for k in range(_pings.size() - 1, -1, -1):
+		var pg: Dictionary = _pings[k]
+		pg.t = float(pg.t) + delta / PING_TIME
+		var node: MeshInstance3D = pg.node
+		if float(pg.t) >= 1.0:
+			node.queue_free()
+			_pings.remove_at(k)
+			continue
+		var grow := 1.0 + 0.45 * float(pg.t)
+		node.scale = Vector3(grow, 0.08, grow)
+		(node.material_override as StandardMaterial3D).albedo_color.a = PING_COLOR.a * (1.0 - float(pg.t))
+
+
 func update(alpha: float, delta: float, running: bool) -> void:
 	if running:
 		_clock += delta
+	_poke_tick(delta)
 	for id in _built:
 		var e: Dictionary = _built[id]
 		if float(e.pop) < 1.0:
