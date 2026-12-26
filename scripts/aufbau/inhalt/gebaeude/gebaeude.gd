@@ -10,6 +10,8 @@ extends RefCounted
 ##   Gebaeude.radius(typ)                             Platzbedarf am Boden
 ## Zusätzlich gebaute Bau-Zustände: Gebaeude.mesh_stufe(typ, volksfarbe, stufe) mit 0 Grundriss, 1 halbfertig,
 ## 2 fertig (Schnüre und Baustoff, dann Gerüst und Sparren).
+## Sichtbare Aufwertung (Ausbau-Stufe lvl 1 … max): Gebaeude.mesh_ausbau(typ, volksfarbe, stufe),
+## hoehe_ausbau(…), max_ausbau(typ), rauch_ausbau(typ, stufe) – siehe unten und LIESMICH.md „Ausbau-Stufen“.
 
 const Kit = preload("res://scripts/aufbau/inhalt/gebaeude/g_kit.gd")
 const Zivil = preload("res://scripts/aufbau/inhalt/gebaeude/g_zivil.gd")
@@ -21,6 +23,7 @@ const Runde4 = preload("res://scripts/aufbau/inhalt/gebaeude/g_runde4.gd")
 const Runde5 = preload("res://scripts/aufbau/inhalt/gebaeude/g_runde5.gd")
 const Runde6 = preload("res://scripts/aufbau/inhalt/gebaeude/g_runde6.gd")
 const Runde7 = preload("res://scripts/aufbau/inhalt/gebaeude/g_runde7.gd")
+const Ausbau = preload("res://scripts/aufbau/inhalt/gebaeude/g_ausbau.gd")
 
 const GRUNDRISS := 0
 const HALBFERTIG := 1
@@ -379,5 +382,64 @@ static func material_schnitt(cut := 1000.0) -> ShaderMaterial:
 static func knoten(typ: String, volksfarbe: Color, stufe := FERTIG) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh_stufe(typ, volksfarbe, stufe)
+	mi.material_override = material()
+	return mi
+
+
+# --- Ausbau-Stufen (sichtbare Aufwertung) -----------------------------------------
+# Nicht zu verwechseln mit mesh_stufe() (Bau-Fortschritt 0–2) und rathausstufe() (Freischaltung): Hier geht es um
+# die Stufe eines fertigen Gebäudes im Spiel (lvl 1 … max). Stufe 1 ist immer genau mesh(typ, volksfarbe).
+
+## Höchste Ausbau-Stufe des Typs mit eigenem Modell (1 = keine Ausbau-Variante).
+static func max_ausbau(typ: String) -> int:
+	return int(Ausbau.STUFEN.get(typ, 1))
+
+
+static func _ausbau(typ: String, farbe: Color, stufe: int) -> Dictionary:
+	var n := clampi(stufe, 1, max_ausbau(typ))
+	if n <= 1:
+		var eins := _bauen(typ, farbe, FERTIG)
+		if not eins.has("rauch"):
+			eins["rauch"] = rauch(typ)
+		return eins
+	var key := "%s|%s|a%d" % [typ, farbe.to_html(), n]
+	if _cache.has(key):
+		return _cache[key]
+	var b := Kit.new(stil(farbe), FERTIG)
+	var qualm: Vector3 = Ausbau.bauen(b, typ, n)
+	var m := b.mesh()
+	var out := {"mesh": m, "hoehe": m.get_aabb().end.y, "flaeche": b.fl, "dreiecke": b.dreiecke, "rauch": qualm}
+	_cache[key] = out
+	return out
+
+
+## Sichtbar aufgewertetes, fertiges Modell der Ausbau-Stufe (1 … max_ausbau(typ)); je Typ, Farbe und Stufe einmal
+## gebaut. Stufen außerhalb werden geklemmt; Typen ohne Ausbau-Variante liefern in jeder Stufe mesh(typ, farbe).
+static func mesh_ausbau(typ: String, volksfarbe: Color, stufe: int) -> Mesh:
+	return _ausbau(typ, volksfarbe, stufe).mesh
+
+
+## Höhe des Modells der Ausbau-Stufe (für den Schnitt beim Umbau: cut = fortschritt * hoehe_ausbau(…)).
+static func hoehe_ausbau(typ: String, volksfarbe: Color, stufe: int) -> float:
+	return _ausbau(typ, volksfarbe, stufe).hoehe
+
+
+## Wo am Modell der Ausbau-Stufe Rauch aufsteigt (über dem Kaminkopf); Vector3.ZERO = kein Rauch. Stufe 1 = rauch(typ).
+static func rauch_ausbau(typ: String, stufe: int) -> Vector3:
+	return _ausbau(typ, VOELKER.handelsliga, stufe).rauch
+
+
+## Kurzer Text, was die Ausbau-Stufe gegenüber der vorigen zeigt (für Demo und Doku); Stufe 1 und Typen ohne
+## Ausbau: leer.
+static func ausbau_text(typ: String, stufe: int) -> String:
+	var texte: Array = Ausbau.BESCHREIBUNG.get(typ, [])
+	var n := clampi(stufe, 1, max_ausbau(typ))
+	return str(texte[n - 2]) if n >= 2 and n - 2 < texte.size() else ""
+
+
+## Fertiger Knoten einer Ausbau-Stufe für Demo und Vorschau.
+static func knoten_ausbau(typ: String, volksfarbe: Color, stufe: int) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh_ausbau(typ, volksfarbe, stufe)
 	mi.material_override = material()
 	return mi
