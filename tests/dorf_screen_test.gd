@@ -2488,22 +2488,32 @@ func _profile() -> void:
 	await _tap(hud.prof_rect(1).get_center())
 	eq(g.workers_at("b", int(farm.id)), busy + 1, "Einsatz schickt einen Insulaner")
 	check(hud.finger_shown(DHud.FINGER_CMDS.find(&"back")), "Zurück-Knopf ist da")
-	# Tippen ins Leere lässt die Karte stehen (Mattis 26.12.2026: man tippt oft daneben); Zurück schließt sie.
+	# Tippen ins Leere schließt die Karte (Mattis 26.12.2026, zweite Runde); Zurück schließt sie auch.
 	var empty := _empty_spot(Vector2(farm.x, farm.z))
 	if check(empty.x < INF, "leerer Boden neben dem Acker"):
 		await _tap(scr.world.screen_of(empty, 0.0))
-		eq(hud.sel, int(farm.id), "Tippen ins Leere lässt die Karte offen")
+		eq(hud.sel, -1, "Tippen ins Leere schließt die Karte")
+		eq(g.workers_at("b", int(farm.id)), busy + 1, "Tippen ins Leere schickt niemanden")
+	await _tap(scr.world.screen_of(Vector2(farm.x, farm.z), 0.0))
+	eq(hud.sel, int(farm.id), "Tippen wählt den Acker wieder")
 	await _tap(hud.finger_rect(DHud.FINGER_CMDS.find(&"back")).get_center())
 	eq(hud.sel, -1, "Zurück schließt die Karte")
 	InputRouter.set_touch_mode(false)
 	await get_tree().create_timer(0.45).timeout
-	# Maus genauso: Klick ins Leere lässt die Karte stehen, ✕ schließt sie.
+	# Maus genauso: Klick ins Leere (Loslassen ohne Ziehen) schließt die Karte, ✕ auch.
 	scr._select(int(farm.id))
 	if empty.x < INF:
-		click(scr.world.screen_of(empty, 0.0))
-		eq(hud.sel, int(farm.id), "Klick ins Leere lässt die Karte offen")
+		scr._on_click(scr.world.screen_of(empty, 0.0))
+		eq(hud.sel, -1, "Klick ins Leere schließt die Karte")
+		eq(hud.ghost, "", "Klick ins Leere baut nichts")
+	scr._select(int(farm.id))
 	click(hud.prof_rect(DHud.PROF_CLOSE).get_center())
 	eq(hud.sel, -1, "✕ schließt die Karte")
+	# Controller/Tastatur: A ohne Ziel unter dem Fadenkreuz schließt die Karte.
+	scr._select(int(farm.id))
+	hud.hover = {}
+	scr._send()
+	eq(hud.sel, -1, "A ins Leere schließt die Karte")
 	eq(bar_rects(), rects, "Plätze der Leiste unverändert")
 
 
