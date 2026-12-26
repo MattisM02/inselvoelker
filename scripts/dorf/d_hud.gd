@@ -1681,7 +1681,17 @@ func _stock() -> void:
 		var c := Vector2(STOCK.position.x + 30 + r * 70, STOCK.get_center().y)
 		# Das Aufleuchten einer geänderten Münze zeichnet die Ebene _top darüber (_stock_flash).
 		ResCoin.draw_coin(_cv, c, 14.0, r, int(res[r]) <= 0, 0.0)
-		_txt(fb, c + Vector2(19, 7), str(int(res[r])), 19, UITheme.GOLD_LIGHT if int(res[r]) > 0 else UITheme.ASH_TEXT)
+		# Stand und Lagerplatz (Kern 6): die Zahl, darunter klein „/120“. Volles Lager und Hunger (Getreide) in Rot.
+		var cap := game.stock_cap(me, r)
+		var full := int(res[r]) >= cap
+		var col := UITheme.GOLD_LIGHT if int(res[r]) > 0 else UITheme.ASH_TEXT
+		if full or (r == Res.GRAIN and game.hungry(me)):
+			col = UITheme.LACQUER_LINE
+		if cap >= (1 << 30):
+			_txt(fb, c + Vector2(19, 7), str(int(res[r])), 19, col)
+			continue
+		_txt(fb, c + Vector2(19, 3), str(int(res[r])), 17, col)
+		_txt(UITheme.font_body(), c + Vector2(20, 16), "/%d" % cap, 11, UITheme.LACQUER_LINE if full else UITheme.ASH_TEXT)
 
 
 ## Aufleuchtende Münzen (Ebene _top): Die ganze Tafel zeichnet dafür nicht jedes Bild neu.

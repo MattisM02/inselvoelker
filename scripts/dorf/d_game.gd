@@ -2693,6 +2693,9 @@ func step() -> void:
 			_scout(p)
 	if tick % REGROW_EVERY == 0:
 		_regrow()
+	var every := int((cfg.get("stock", {}) as Dictionary).get("upkeep_every", 0))
+	if every > 0 and tick % every == 0:
+		_upkeep()
 	_towers_shoot()
 	if winner < 0 and goal != "frei":
 		var w := _goal_winner()
@@ -2900,8 +2903,11 @@ func _gather(isl: Dictionary) -> void:
 			if _move(isl, Vector2(store.x, store.z), int(store.id)) <= float(btype(store).radius) + REACH:
 				var p := int(isl.p)
 				if int(isl.n) > 0:
-					players[p].res[int(isl.res)] = int(players[p].res[int(isl.res)]) + int(isl.n) + _bonus_yield(p, int(isl.n))
-					event.emit("stored", {"p": p, "res": int(isl.res), "n": int(isl.n), "x": float(isl.x), "z": float(isl.z)})
+					# Lagerplatz (stock_cap): Was nicht mehr hineinpasst, verdirbt.
+					var got := int(isl.n) + _bonus_yield(p, int(isl.n))
+					var room := maxi(0, stock_cap(p, int(isl.res)) - int(players[p].res[int(isl.res)]))
+					players[p].res[int(isl.res)] = int(players[p].res[int(isl.res)]) + mini(got, room)
+					event.emit("stored", {"p": p, "res": int(isl.res), "n": int(isl.n), "x": float(isl.x), "z": float(isl.z), "full": got > room})
 				isl.n = 0
 				isl.res = -1
 				if bool(isl.quit):
@@ -3272,7 +3278,7 @@ func work_ticks(p: int, spec: Dictionary, at := Vector2.INF) -> int:
 				n += 1
 		if n >= int(w.trees):
 			wild = float(w.f)
-	return maxi(1, roundi(float(spec.ticks) * float(f.get(str(spec.get("res", "")), 1.0)) * night * well * wild * field_factor(spec, at)))
+	return maxi(1, roundi(float(spec.ticks) * float(f.get(str(spec.get("res", "")), 1.0)) * night * well * wild * field_factor(spec, at) * (float((cfg.get("stock", {}) as Dictionary).get("hungry", 1.0)) if hungry(p) else 1.0)))
 
 
 ## Feld-Bonus (Kern 6): Ein Gebäude, das eine Ware herstellt (Acker, Pferch, Jägerhütte, Göpel), arbeitet auf der
@@ -3303,6 +3309,61 @@ func field_bonus_pct(type: String, at: Vector2) -> int:
 		return 0
 	var f := field_factor(spec, at)
 	return roundi((1.0 / f - 1.0) * 100.0) if f > 0.0 and f < 1.0 else 0
+
+
+# --- Lager und Unterhalt (Kern 6, Balance Schritt 1) ----------------------------------------------------------
+
+## Lagerplatz je Ware: Grundwert, je Ausbaustufe des Dorfplatzes mehr, dazu jedes fertige Lagergebäude je Stufe
+## (stock in data/dorf.json; store_only begrenzt, welche Waren es aufnimmt). Gesammeltes darüber verdirbt beim Abliefern.
+## Ohne stock in den Daten: kein Deckel.
+func stock_cap(p: int, r: int) -> int:
+	var st: Dictionary = cfg.get("stock", {})
+	if st.is_empty():
+		return 1 << 30
+	var n := int(st.get("base", 0))
+	var key: String = Res.KEYS[r]
+	var per_type: Dictionary = st.get("store", {})
+	for b in buildings:
+		if int(b.p) != p or not bool(b.done):
+			continue
+		if str(b.type) == "dorfplatz":
+			n += int(st.get("hall", 0)) * (level(b) - 1)
+			continue
+		var per := int(per_type.get(str(b.type), 0))
+		if per > 0:
+			var only: Array = btype(b).get("store_only", [])
+			if only.is_empty() or only.has(key):
+				n += per * level(b)
+	return n
+
+
+## Unterhalt: alle upkeep_every Takte isst das Dorf Getreide, eins je upkeep_per Bewohner (aufgerundet). Reicht es nicht,
+## hungert es hunger_ticks lang: Die Arbeit dauert dann „hungry“-mal so lange.
+func _upkeep() -> void:
+	var st: Dictionary = cfg.stock
+	var g := Res.KEYS.find("grain")
+	for p in players.size():
+		var need := ceili(float(pop(p)) / maxf(1.0, float(st.get("upkeep_per", 5))))
+		if need <= 0:
+			continue
+		var take := mini(need, int(players[p].res[g]))
+		players[p].res[g] = int(players[p].res[g]) - take
+		if take < need:
+			players[p].hg = tick + int(st.get("hunger_ticks", 600))
+		event.emit("upkeep", {"p": p, "n": take, "short": need - take})
+
+
+## Hungert das Dorf gerade (Unterhalt nicht bezahlt)?
+func hungry(p: int) -> bool:
+	return p >= 0 and p < players.size() and tick < int(players[p].get("hg", 0))
+
+
+## Getreide, das das Dorf beim nächsten Unterhalt isst.
+func upkeep_need(p: int) -> int:
+	var st: Dictionary = cfg.get("stock", {})
+	if int(st.get("upkeep_every", 0)) <= 0:
+		return 0
+	return ceili(float(pop(p)) / maxf(1.0, float(st.get("upkeep_per", 5))))
 
 
 ## Wie viel ein Bewohner auf einmal trägt.
@@ -4153,6 +4214,9 @@ func checksum() -> int:
 		a.append_array([int(pl.arms), int(pl.rally), int(pl.auto)])
 		if int(pl.get("yb", 0)) > 0:
 			a.append_array([int(pl.yb), int(pl.yr)])
+		# Hunger zählt erst, wenn es einmal welchen gab: Prüfsummen ohne bleiben, wie sie waren.
+		if int(pl.get("hg", 0)) > 0:
+			a.append(int(pl.hg))
 		a.append_array(pl.offer)
 	for nd in nodes:
 		a.append(int(nd.left))
@@ -4182,6 +4246,8 @@ func to_dict() -> Dictionary:
 		ps.append({"people": pl.people, "res": (pl.res as Array).duplicate(), "sx": pl.start.x, "sz": pl.start.y,
 			"arms": int(pl.arms), "rally": bool(pl.rally), "rx": float(pl.rx), "rz": float(pl.rz), "auto": bool(pl.auto),
 			"offer": (pl.offer as Array).duplicate(), "yb": int(pl.get("yb", 0)), "yr": int(pl.get("yr", 0))})
+		if int(pl.get("hg", 0)) > 0:
+			ps[-1]["hg"] = int(pl.hg)
 	var ways: Array = []
 	for c in paths:
 		ways.append([c.x, c.y, str(paths[c].art), int(paths[c].p)])
@@ -4267,7 +4333,7 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 		players.append({"people": str(pl.people), "res": res, "start": Vector2(float(pl.sx), float(pl.sz)),
 			"arms": maxi(0, int(pl.get("arms", 0))), "rally": bool(pl.get("rally", false)), "rx": float(pl.get("rx", 0.0)), "rz": float(pl.get("rz", 0.0)),
 			"auto": bool(pl.get("auto", false)), "offer": [], "yb": clampi(int(pl.get("yb", 0)), 0, 100),
-			"yr": clampi(int(pl.get("yr", 0)), 0, 999)})
+			"yr": clampi(int(pl.get("yr", 0)), 0, 999), "hg": maxi(0, int(pl.get("hg", 0)))})
 		var o = pl.get("offer", [])
 		if o is Array and (o as Array).size() == 3:
 			var give := int(o[0])

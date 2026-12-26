@@ -24,7 +24,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props", "_test_field_bonus",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props", "_test_field_bonus", "_test_stock_cap",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -266,9 +266,14 @@ func _test_exhaust() -> void:
 			nd.left = 0
 	g2.nodes[grain].left = 3
 	var before := int(g2.players[0].res[Res.GRAIN])
+	# Unterhalt (Kern 6) isst mit: das Gegessene zählt mit.
+	var eaten := {"n": 0}
+	g2.event.connect(func(kind: String, d: Dictionary):
+		if kind == "upkeep":
+			eaten.n += int(d.n))
 	g2.cmd(0, "send", ["n", grain])
 	_run(g2, 60.0)
-	eq(int(g2.players[0].res[Res.GRAIN]), before + 3, "alles Korn eingelagert")
+	eq(int(g2.players[0].res[Res.GRAIN]) + int(eaten.n), before + 3, "alles Korn eingelagert")
 	eq(g2.idle_count(0), 4, "danach frei")
 
 
@@ -941,6 +946,8 @@ func _test_bandits() -> void:
 	h.event.connect(func(kind, data): log.append(kind))
 	_make_guards(h, 0, 2)
 	var before := (h.players[0].res as Array).duplicate()
+	# Unterhalt (Kern 6): Was das Dorf isst, ist nicht gestohlen.
+	h.event.connect(func(kind, data): if kind == "upkeep": before[Res.GRAIN] -= int(data.n))
 	for k in 6000:
 		h.step()
 		if "raid_repelled" in log or "raided" in log:
@@ -3452,6 +3459,81 @@ func _test_field_bonus() -> void:
 		var h: Vector2 = spots.heide
 		check(g.work_ticks(0, _cfg.buildings.pferch, h) < g.work_ticks(0, _cfg.buildings.pferch, wiese), "Pferch auf der Heide schneller")
 	eq(g.field_bonus_pct("acker", wiese), 0, "auf der Wiese kein Bonus")
+
+
+## Lager und Unterhalt (Kern 6, Balance Schritt 1): Lagerplatz aus Grundwert, Dorfplatz-Stufe und Lagerbauten;
+## Gesammeltes darüber verdirbt; das Dorf isst Getreide; ohne hungert es und arbeitet langsamer. Stand und Prüfsumme
+## ohne Hunger wie bisher.
+func _test_stock_cap() -> void:
+	var g := _new(1)
+	var st: Dictionary = _cfg.stock
+	for r in Res.COUNT:
+		eq(g.stock_cap(0, r), int(st.base), "Grundwert %s" % Res.KEYS[r])
+	var s: Vector2 = g.players[0].start
+	g._add_building("lager", 0, s.x + 10.0, s.y, 0, true)
+	eq(g.stock_cap(0, Res.WOOD), int(st.base) + int(st.store.lager), "Lager: mehr Platz für alles")
+	var ks := g._add_building("kornspeicher", 0, s.x - 10.0, s.y, 0, true)
+	eq(g.stock_cap(0, Res.GRAIN), int(st.base) + int(st.store.lager) + int(st.store.kornspeicher), "Kornspeicher: Getreide")
+	eq(g.stock_cap(0, Res.WOOD), int(st.base) + int(st.store.lager), "Kornspeicher: kein Holz")
+	ks.done = false
+	eq(g.stock_cap(0, Res.GRAIN), int(st.base) + int(st.store.lager), "Baustelle zählt nicht")
+	ks.done = true
+	ks.lvl = 2
+	eq(g.stock_cap(0, Res.GRAIN), int(st.base) + int(st.store.lager) + 2 * int(st.store.kornspeicher), "je Stufe mehr")
+	var hall: Dictionary = g.buildings[0]
+	hall.lvl = 3
+	eq(g.stock_cap(0, Res.ORE), int(st.base) + int(st.store.lager) + 2 * int(st.hall), "Dorfplatz je Stufe")
+	# Abliefern über den Lagerplatz: Der Rest verdirbt.
+	var g2 := _new(1)
+	var cap := g2.stock_cap(0, Res.WOOD)
+	g2.players[0].res[Res.WOOD] = cap - 2
+	var isl: Dictionary = g2.islanders[0]
+	var tree := -1
+	for i in g2.nodes.size():
+		if str(g2.nodes[i].kind) == "tree":
+			tree = i
+			break
+	var h0: Dictionary = g2.buildings[0]
+	isl.task = "gather"
+	isl.tk = "n"
+	isl.t = tree
+	isl.st = "back"
+	isl.res = Res.WOOD
+	isl.n = 4
+	isl.x = float(h0.x)
+	isl.z = float(h0.z)
+	g2._gather(isl)
+	eq(int(g2.players[0].res[Res.WOOD]), cap, "voll bis zum Lagerplatz, nicht darüber")
+	eq(int(isl.n), 0, "abgeliefert")
+	# Unterhalt: Getreide je Bewohner; ohne Getreide Hunger, dann langsamer.
+	var g3 := _new(1)
+	var sum0 := g3.checksum()
+	var every := int(st.upkeep_every)
+	var need := g3.upkeep_need(0)
+	eq(need, ceili(float(g3.pop(0)) / float(st.upkeep_per)), "Bedarf aus der Zahl der Bewohner")
+	check(need > 0, "das Dorf isst")
+	g3.players[0].res[Res.GRAIN] = need + 3
+	var tree_spec: Dictionary = _cfg.nodes.tree
+	var plain := g3.work_ticks(0, tree_spec)
+	g3.tick = every - 1
+	g3.step()
+	eq(int(g3.players[0].res[Res.GRAIN]), 3, "Unterhalt bezahlt")
+	check(not g3.hungry(0), "satt")
+	check(not g3.to_dict().players[0].has("hg"), "ohne Hunger kein Eintrag im Stand")
+	g3.players[0].res[Res.GRAIN] = 0
+	g3.tick = 2 * every - 1
+	g3.step()
+	check(g3.hungry(0), "ohne Getreide: Hunger")
+	check(g3.work_ticks(0, tree_spec) > plain, "hungrig dauert die Arbeit länger")
+	var d := g3.to_dict()
+	check(d.players[0].has("hg"), "Hunger im Stand")
+	var g4 := DGame.new()
+	check(g4.from_dict(_cfg, JSON.parse_string(JSON.stringify(d))), "Stand geladen")
+	check(g4.hungry(0), "Hunger nach dem Laden")
+	eq(g4.checksum(), g3.checksum(), "gleiche Prüfsumme nach dem Laden")
+	g3.tick = int(g3.players[0].hg)
+	check(not g3.hungry(0), "der Hunger vergeht")
+	check(sum0 != 0, "Prüfsumme")
 
 
 func _test_clear_props() -> void:

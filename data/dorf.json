@@ -255,6 +255,19 @@
     "kaserne",
     "wahrzeichen"
   ],
+  "stock": {
+    "base": 120,
+    "hall": 60,
+    "store": {
+      "lager": 60,
+      "kornspeicher": 150,
+      "speicherhaus": 150
+    },
+    "upkeep_every": 600,
+    "upkeep_per": 5,
+    "hunger_ticks": 600,
+    "hungry": 1.3
+  },
   "field_bonus": {
     "f": 0.8,
     "res": {
