@@ -4,6 +4,7 @@ extends Node
 ## Aufruf: godot --headless --audio-driver Dummy --path . res://tests/aufbau_gebaeude_test.tscn
 
 const Gebaeude = preload("res://scripts/aufbau/inhalt/gebaeude/gebaeude.gd")
+const AusbauPruefung = preload("res://scripts/aufbau/inhalt/gebaeude/ausbau_pruefung.gd")
 
 ## Typnamen und Radien, die der Aufbau erwartet (Schnittstelle des Lead-Workers).
 ## Runde 3: Der Kern verdrahtet die Wirkung über genau diese Typnamen.
@@ -120,6 +121,9 @@ func _ready() -> void:
 	var mat := Gebaeude.material_schnitt(1.5)
 	check(is_equal_approx(float(mat.get_shader_parameter("cut")), 1.5), "Schnitt-Material trägt die Uniform cut")
 	check(Gebaeude.material() == Gebaeude.material(), "ein gemeinsames Material")
+
+	# Ausbau-Stufen (sichtbare Aufwertung): eigene Prüfungen neben der Bibliothek.
+	AusbauPruefung.pruefe(check)
 
 	print("Gebäude-Bibliothek: %d Prüfungen, %d Fehler" % [_checks, _fails])
 	get_tree().quit(1 if _fails > 0 else 0)
