@@ -137,6 +137,8 @@ var cell := 1.5
 var half := 0.0
 var play_r := 48.0
 var _h := PackedFloat32Array()
+## Höchster Punkt des Geländes (height() liegt nie darüber): Sehstrahlen überspringen alles oberhalb.
+var height_top := INF
 
 
 ## Alle Karten: {"reihe": [Namen in Menü-Reihenfolge], "karten": {Name: {name, info, map}}}. Fehlt die Datei, gibt es
@@ -476,6 +478,9 @@ func _build_ground() -> void:
 	for j in grid_n:
 		for i in grid_n:
 			_h[j * grid_n + i] = _gen_height(-half + i * cell, -half + j * cell)
+	height_top = -INF
+	for v in _h:
+		height_top = maxf(height_top, v)
 
 
 func _hash(ix: int, iz: int) -> float:
@@ -814,6 +819,24 @@ func btype(b: Dictionary) -> Dictionary:
 	return cfg.buildings[b.type]
 
 
+## Form je Gebäudeart für die heißen Schleifen (Laufen, Ausweichen): [Halbmesser, Mauer?]. Aus cfg, das sich nach dem
+## Laden nicht mehr ändert; eine neue cfg legt den Speicher neu an. Spart je Gebäude und Schritt mehrere Nachschläge.
+var _shapes := {}
+var _shapes_of: Dictionary = {}
+
+
+func _shape(type: String) -> Array:
+	if not is_same(_shapes_of, cfg.buildings):
+		_shapes_of = cfg.buildings
+		_shapes = {}
+	var sh = _shapes.get(type)
+	if sh == null:
+		var bt: Dictionary = cfg.buildings.get(type, {})
+		sh = [float(bt.get("radius", 0.0)), bool(bt.get("wall", false))]
+		_shapes[type] = sh
+	return sh
+
+
 # --- Befestigung und Hilfsbauten -----------------------------------------------------
 # Mauern und Tore (wall) sind Abschnitte: Sie sperren als Kapsel entlang ihrer Mittellinie. Tore (gate) lassen das
 # eigene Volk durch, Fremde (Räuber, Wächter anderer Dörfer) nicht. Türme (joins) dürfen in Mauern stehen.
@@ -1048,7 +1071,7 @@ func _wall_reach(type: String) -> float:
 ## Mauer oder Kappe vorbei (am Rand entlang gleitet _move ohnehin).
 func _wall_between(p: int, a: Vector2, b: Vector2) -> bool:
 	for w in buildings:
-		if not bool(w.done) or not is_wall(str(w.type)) or (int(w.p) == p and is_gate(w)):
+		if not _shape(w.type)[1] or not bool(w.done) or (int(w.p) == p and is_gate(w)):
 			continue
 		var e := wall_ends(str(w.type), float(w.x), float(w.z), int(w.rot))
 		var ab: Vector2 = (e[1] as Vector2) - (e[0] as Vector2)
@@ -2909,10 +2932,12 @@ func _outside(to: Vector2, skip: int) -> Vector2:
 	for pass_no in 3:
 		var moved := false
 		for b in buildings:
-			if int(b.id) == skip or is_wall(str(b.type)):
+			var sh := _shape(b.type)
+			var r: float = float(sh[0]) * 0.9 + 0.25
+			# Grob vorab (mit Rand, damit das genaue Maß unten allein entscheidet): weit weg in x oder z → nichts.
+			if sh[1] or absf(to.x - float(b.x)) > r + 0.01 or absf(to.y - float(b.z)) > r + 0.01 or int(b.id) == skip:
 				continue
 			var c := Vector2(b.x, b.z)
-			var r := float(btype(b).radius) * 0.9 + 0.25
 			var off := to - c
 			var ln := off.length()
 			if ln < r:
@@ -2990,9 +3015,15 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 	var dir := (aim - at) / da
 	at += dir * pace
 	for b in buildings:
+		var sh := _shape(b.type)
+		if not sh[1]:
+			# Grob vorab mit Rand; das genaue Maß unten entscheidet.
+			var rr: float = float(sh[0]) * 0.9 + 0.01
+			if absf(at.x - float(b.x)) > rr or absf(at.y - float(b.z)) > rr:
+				continue
 		if int(b.id) == skip:
 			continue
-		if is_wall(str(b.type)):
+		if sh[1]:
 			# Mauer: Kapsel um die Mittellinie; Baustellen sperren nicht, das eigene Tor auch nicht.
 			if not bool(b.done) or (own == int(b.p) and is_gate(b)):
 				continue
@@ -3014,7 +3045,7 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 					isl["hit"] = int(b.id)
 			continue
 		var c := Vector2(b.x, b.z)
-		var r := float(btype(b).radius) * 0.9
+		var r: float = float(sh[0]) * 0.9
 		var off := at - c
 		var ln := off.length()
 		if ln < r:
