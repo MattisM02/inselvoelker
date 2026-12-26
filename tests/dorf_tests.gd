@@ -24,7 +24,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -3145,7 +3145,7 @@ func _world_sig(g: DGame) -> String:
 
 func _test_maps() -> void:
 	var all: Dictionary = DGame.maps()
-	eq(all.reihe, ["lichtung", "weite", "klein", "seen", "insel"], "fünf Karten in fester Reihenfolge")
+	eq(all.reihe, ["lichtung", "weite", "klein", "seen", "insel", "brett"], "sechs Karten in fester Reihenfolge")
 	for k in all.reihe:
 		check(str((all.karten[k] as Dictionary).get("name", "")) != "", "%s hat einen Namen" % k)
 	check(DGame.with_map(_cfg, "lichtung") == _cfg, "Lichtung: Regeln unverändert")
@@ -3176,12 +3176,14 @@ func _test_maps() -> void:
 					out += 1
 			eq(out, 0, "%s, %d Dörfer: alle Quellen im Land" % [k, n])
 			for pl in a.players:
-				check(absf((pl.start as Vector2).length() - ring) < 0.01, "%s: Dorf auf dem Startring" % k)
+				if a._hex_r <= 0.0:
+					check(absf((pl.start as Vector2).length() - ring) < 0.01, "%s: Dorf auf dem Startring" % k)
 				check(not a.in_pond(pl.start.x, pl.start.y, 4.0), "%s: kein Dorf im Teich" % k)
 				# Jedes Dorf hat alle Quellen in Laufweite (wie auf der Lichtung).
 				var kinds := {}
 				for nd in a.nodes:
-					if (pl.start as Vector2).distance_to(Vector2(nd.x, nd.z)) < 60.0:
+					# Auf dem Brett liegt die nächste Wabe einer Art bis zu gut zwei Waben weit (wie im Brettspiel).
+					if (pl.start as Vector2).distance_to(Vector2(nd.x, nd.z)) < (80.0 if a._hex_r > 0.0 else 60.0):
 						kinds[str(nd.kind)] = true
 				for kind in ["tree", "rock", "clay", "grain", "schaf"]:
 					check(kinds.has(kind), "%s, %d Dörfer: %s in Laufweite" % [k, n, kind])
@@ -3318,3 +3320,71 @@ func _test_water() -> void:
 	# Determinismus: gleiche Insel, gleicher Strand.
 	eq(_map_game("insel", 4).coast_at(13.0, -40.0), isle.coast_at(13.0, -40.0), "gleiche Küste aus gleichem Seed")
 	check(_map_game("insel", 4, 8).coast_at(13.0, -40.0) != isle.coast_at(13.0, -40.0), "anderer Seed, andere Küste")
+
+
+## Klassisches Brett (Kern 6, K3): 19 Waben in Reihen 3-4-5-4-3, Landschaften wie im Brettspiel (4 Wald, 4 Heide,
+## 4 Korn, 3 Lehm, 3 Fels), in der Mitte Wiese statt Wüste, Meer rundum; Dörfer an Ecken von drei Waben.
+func _test_board() -> void:
+	var g := _map_game("brett", 4)
+	eq(g._hexes.size(), 19, "19 Waben")
+	var rows := {}
+	var kinds := {}
+	for h in g._hexes:
+		rows[int(h.r)] = int(rows.get(int(h.r), 0)) + 1
+		kinds[str(h.kind)] = int(kinds.get(str(h.kind), 0)) + 1
+	eq([rows[-2], rows[-1], rows[0], rows[1], rows[2]], [3, 4, 5, 4, 3], "Reihen 3-4-5-4-3")
+	eq(kinds, {"wald": 4, "heide": 4, "korn": 4, "lehm": 3, "fels": 3, "wiese": 1}, "Landschaften wie im Brettspiel")
+	eq(str(g._hexes[g.hex_of(0.0, 0.0)].kind), "wiese", "in der Mitte Wiese statt Wüste")
+	for i in g._hexes.size():
+		var c: Vector2 = g._hexes[i].c
+		eq(g.hex_of(c.x, c.y), i, "Wabe %d unter ihrer Mitte" % i)
+		check(g.shore(c.x, c.y) > 5.0, "Wabe %d im Land" % i)
+		if g._near_start(c) > 30.0:
+			eq(g.biome_at(c.x, c.y), str(g._hexes[i].kind), "Landschaft der Wabe %d" % i)
+	# Wabenkanten: Kurz vor und hinter der Kante zwischen zwei Waben gelten deren Landschaften (gerade Grenzen).
+	var straight := 0
+	var tried := 0
+	for i in g._hexes.size():
+		for j in g._hexes.size():
+			var a: Vector2 = g._hexes[i].c
+			var b: Vector2 = g._hexes[j].c
+			if i < j and a.distance_to(b) < g._hex_r * 1.8 and str(g._hexes[i].kind) != str(g._hexes[j].kind):
+				var mid := (a + b) * 0.5
+				var dir := (b - a).normalized()
+				if g._near_start(mid) < 40.0:
+					continue
+				tried += 1
+				var pa := mid - dir * 3.0
+				var pb := mid + dir * 3.0
+				if g.biome_at(pa.x, pa.y) == str(g._hexes[i].kind) and g.biome_at(pb.x, pb.y) == str(g._hexes[j].kind):
+					straight += 1
+	check(tried > 5 and straight >= tried * 0.85, "Grenzen folgen den Wabenkanten (%d von %d)" % [straight, tried])
+	# Meer rundum: außerhalb des Bretts Wasser, Wabenecken am Rand am Strand.
+	for k in 24:
+		var far := Vector2.from_angle(TAU * k / 24.0) * g._hex_r * 5.0
+		check(g.at_sea(far.x, far.y) and g.in_pond(far.x, far.y), "rings um das Brett Meer")
+	for pl in g.players:
+		var touching := 0
+		for h in g._hexes:
+			if absf((h.c as Vector2).distance_to(pl.start) - g._hex_r) < 0.5:
+				touching += 1
+		eq(touching, 3, "Dorf an einer Ecke von drei Waben")
+		check(g.shore(pl.start.x, pl.start.y) > 25.0, "Dorf weit genug vom Strand")
+	for nd in g.nodes:
+		if g.at_sea(float(nd.x), float(nd.z), 0.5):
+			check(false, "Quelle im Meer")
+			break
+	# Gleicher Seed, gleiches Brett; andere Seeds, andere Verteilung; Laden baut dasselbe Brett.
+	var same := _map_game("brett", 4)
+	eq(JSON.stringify(same._hexes), JSON.stringify(g._hexes), "gleicher Seed, gleiches Brett")
+	var other := 0
+	for sd in [8, 9, 10]:
+		if JSON.stringify(_map_game("brett", 4, sd)._hexes) != JSON.stringify(g._hexes):
+			other += 1
+	check(other >= 2, "andere Seeds, andere Verteilung (%d von 3)" % other)
+	var d: Dictionary = JSON.parse_string(JSON.stringify(g.to_dict()))
+	var h2 := DGame.new()
+	check(h2.from_dict(_cfg, d), "Brett lädt")
+	eq(JSON.stringify(h2._hexes), JSON.stringify(g._hexes), "geladen: dasselbe Brett")
+	eq(h2.checksum(), g.checksum(), "geladen: gleiche Prüfsumme")
+	eq(h2.height(10.0, 20.0), g.height(10.0, 20.0), "geladen: gleiches Gelände")

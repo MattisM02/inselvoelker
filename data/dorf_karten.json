@@ -1,7 +1,7 @@
 {
 	"_info": "Karten des Aufbaus (scripts/dorf/d_game.gd with_map): Jede Karte legt nur fest, was sie anders macht als dorf.json (Schlüssel unter map). „lichtung“ ist die Welt, wie sie immer war, und bleibt Standard (Spielstände ohne Karte, Online, Training).",
 	"standard": "lichtung",
-	"reihe": ["lichtung", "weite", "klein", "seen", "insel"],
+	"reihe": ["lichtung", "weite", "klein", "seen", "insel", "brett"],
 	"karten": {
 		"lichtung": {"name": "Lichtung", "info": "Dörfer im Kreis auf einer großen Waldlichtung.", "map": {}},
 		"weite": {"name": "Weites Land", "info": "Viel Platz zwischen den Dörfern, gut für drei oder vier.",
@@ -11,6 +11,8 @@
 		"seen": {"name": "Seenland", "info": "Große Seen zwischen den Dörfern: Man baut am Ufer und läuft drumherum.",
 			"map": {"size": 280, "start_ring": 72.0, "trees": 2900, "extra_patches": 16, "meadows": 7, "ponds": 3, "hills": 3, "lakes": 5, "lake_r": [11.0, 17.0]}},
 		"insel": {"name": "Insel", "info": "Meer rundum: Strand statt Waldrand, das Land endet an der Küste.",
-			"map": {"size": 260, "start_ring": 58.0, "coast": 0.9, "trees": 2200, "extra_patches": 12, "meadows": 5, "ponds": 2, "hills": 3}}
+			"map": {"size": 260, "start_ring": 58.0, "coast": 0.9, "trees": 2200, "extra_patches": 12, "meadows": 5, "ponds": 2, "hills": 3}},
+		"brett": {"name": "Klassisches Brett", "info": "Die Insel aus dem Brettspiel: 19 Waben, Meer rundum, die Dörfer an den Ecken der Waben.",
+			"map": {"size": 330, "board": {"hex": 34.0}, "trees": 1100, "ponds": 0, "hills": 0, "lakes": 0, "patch_nodes": 2.5}}
 	}
 }
