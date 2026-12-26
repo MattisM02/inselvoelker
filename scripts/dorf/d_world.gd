@@ -1001,7 +1001,8 @@ func _build_fog() -> void:
 	_update_fog()
 
 
-const FOG_PRIORITY := 10
+## Nach Wasser und anderem Durchscheinenden (0), vor dem Bau-Geist (GHOST_PRIORITY).
+const FOG_PRIORITY := 5
 ## Nebelfelder im offenen Meer (einmal berechnet).
 var _fog_sea := PackedInt32Array()
 
