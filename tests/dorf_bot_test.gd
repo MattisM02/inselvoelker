@@ -7,6 +7,7 @@ const DGame = preload("res://scripts/dorf/d_game.gd")
 const DBot = preload("res://scripts/dorf/d_bot.gd")
 const Res = preload("res://scripts/core/res.gd")
 const ErrorGuard = preload("res://tests/error_guard.gd")
+const Sim = preload("res://tests/aufbau_sim.gd")
 
 const LEVELS: Array = ["easy", "medium", "hard"]
 const PEOPLES: Array = ["bergvolk", "handelsliga", "waldlaeufer", "seefahrerbund"]
@@ -20,7 +21,7 @@ func _initialize() -> void:
 	ErrorGuard.install()
 	_cfg = DGame.load_config()
 	for t in ["_test_values", "_test_levels", "_test_same_moves", "_test_save", "_test_wish", "_test_four", "_test_feierabend",
-			"_test_easy_passive", "_test_raids", "_test_ladder", "_test_bonus"]:
+			"_test_easy_passive", "_test_raids", "_test_ladder", "_test_bonus", "_test_weights", "_test_sim"]:
 		var before := _fails
 		call(t)
 		print("%s %s" % ["ok  " if _fails == before else "FEHL", t])
@@ -378,3 +379,47 @@ func _test_bonus() -> void:
 	for n in [1, 1, 1, 1, 1, 2, 3]:
 		got += g3._bonus_yield(0, n)
 	eq(got, 2, "20 Prozent von 10 Stück: zwei mehr")
+
+
+## Gewichte der Stufe Brutal: Standard = wie ohne Gewichte; Grenzen halten; fehlende Datei = Standard; sie wirken.
+func _test_weights() -> void:
+	var d := DBot.default_weights()
+	for k in DBot.WEIGHT_SPEC:
+		eq(float(d[k]), float(DBot.WEIGHT_SPEC[k][0]), "Standard %s" % k)
+		check(float(DBot.WEIGHT_SPEC[k][1]) <= float(DBot.WEIGHT_SPEC[k][0]) and float(DBot.WEIGHT_SPEC[k][0]) <= float(DBot.WEIGHT_SPEC[k][2]), "Spanne %s" % k)
+	var c := DBot.clamp_weights({"guards": 99.0, "reach": "x", "fremd": 3.0})
+	eq(float(c.guards), float(DBot.WEIGHT_SPEC.guards[2]), "zu groß wird begrenzt")
+	eq(float(c.reach), 1.0, "Unlesbares = Standard")
+	check(not c.has("fremd"), "fremde Schlüssel fallen weg")
+	eq(DBot.load_weights("res://data/gibt_es_nicht.json"), {}, "fehlende Datei: Standard")
+	check(not DBot.WEIGHT_SPEC.has("yield_bonus"), "Ertragsvorteil nicht trainierbar")
+	# Ohne Gewichte und mit lauter Standard-Gewichten: dieselben Züge.
+	var a := _new(["brutal", "hard"], 5)
+	var g2 := DGame.new()
+	g2.setup(_cfg, PEOPLES.slice(0, 2), 5)
+	var b := [g2, [DBot.new(g2, 0, "brutal", DBot.default_weights()), DBot.new(g2, 1, "hard")]]
+	_run(a[0], a[1], 4.0)
+	_run(b[0], b[1], 4.0)
+	check(JSON.stringify(a[0].to_dict()) == JSON.stringify(b[0].to_dict()), "Standard-Gewichte spielen wie ohne")
+	# Gewichte wirken, aber nur bei Brutal.
+	var g3 := DGame.new()
+	g3.setup(_cfg, PEOPLES.slice(0, 2), 5)
+	var w := DBot.default_weights()
+	w.guards = 0.5
+	var br := DBot.new(g3, 0, "brutal", w)
+	var hd := DBot.new(g3, 1, "hard", w)
+	eq(int(br._opt("guards", 0.0)), int(_cfg.bot.guards.brutal) / 2, "Brutal: Gewicht halbiert die Wächter")
+	eq(int(hd._opt("guards", 0.0)), int(_cfg.bot.guards.hard), "Schwer: Gewichte gelten nicht")
+
+
+## aufbau_sim: Partien laufen ohne Fenster durch, ohne Fehler, gleich bei gleichen Angaben; Brutal schlägt Leicht.
+func _test_sim() -> void:
+	var r1 := Sim.run_games(_cfg, 2, 3, ["brutal", "easy"], [{}, {}], 20, 30.0)
+	var r2 := Sim.run_games(_cfg, 2, 3, ["brutal", "easy"], [{}, {}], 20, 30.0)
+	eq(r1.errors, [], "keine Fehler")
+	eq(int(r1.finished), 2, "beide Partien entschieden")
+	eq(int(r1.wins[0]), 2, "Brutal gewinnt beide (Plätze getauscht)")
+	eq(JSON.stringify(r1), JSON.stringify(r2), "gleiche Angaben, gleiche Ergebnisse")
+	var one := Sim.play(_cfg, ["hard", "medium"], [{}, {}], 4, 20, 30.0)
+	eq(int(one.refused), 0, "kein abgelehnter Befehl")
+	check(int(one.winner) >= 0 and float(one.minutes) > 1.0, "Sieger mit Dauer (%s)" % str(one))
