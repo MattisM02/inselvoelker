@@ -340,6 +340,7 @@ func _run() -> void:
 	await _wall_drag()
 	await _ghost_over_fog()
 	await _stones_under_paths()
+	await _tap_feel()
 	await _way_night()
 	await _pause_button()
 	await _building_info()
@@ -2500,3 +2501,40 @@ func _pause_button() -> void:
 	check(scr.pause_menu != null, "ein Mausklick öffnet sie auch")
 	scr.close_pause()
 	await frames(2)
+
+
+## Antippen fühlt sich an (Mattis 26.12.2026): Gebäude und Figur federn kurz (1 → 1,08 → 1, rund 0,14 s), die Figur nickt,
+## ein Ring läuft aus und verschwindet; danach ist alles wie vorher.
+func _tap_feel() -> void:
+	await open(7)
+	var g: DGame = scr.game
+	var w = scr.world
+	var hut := g._add_building("huette", 0, g.players[0].start.x + 10.0, g.players[0].start.y, 0, true)
+	w.sync()
+	await frames(2)
+	var body: MeshInstance3D = w._built[int(hut.id)].body
+	var rest := body.scale.x
+	var rings0: int = w._pings.size()
+	scr._select(int(hut.id))
+	check(w._pings.size() == rings0 + 1, "ein Ring am Boden")
+	var top := 0.0
+	for k in 10:
+		w.update(1.0, 0.02, false)
+		top = maxf(top, body.scale.x / rest)
+	check(top > 1.05 and top < 1.1, "das Haus federt kurz (%.3f)" % top)
+	for k in 30:
+		w.update(1.0, 0.02, false)
+	check(absf(body.scale.x - rest) < 0.001, "und steht wieder wie vorher")
+	eq(w._pings.size(), rings0, "der Ring ist verschwunden")
+	scr._select(int(hut.id))
+	check(w.poke_of_building(int(hut.id)) == 0.0, "nochmal dasselbe: kein neues Federn")
+	scr._deselect()
+	var isl: Dictionary = g.islanders.filter(func(i): return int(i.p) == 0 and not bool(i.hero))[0]
+	scr._toggle_unit(int(isl.id))
+	w.update(1.0, 0.04, false)
+	var pk: float = w.poke_of_figure(int(isl.id))
+	check(pk > 0.3, "die Figur federt und nickt (%.2f)" % pk)
+	for k in 20:
+		w.update(1.0, 0.02, false)
+	eq(w.poke_of_figure(int(isl.id)), 0.0, "danach wieder ruhig")
+	check(w.POKE_TIME <= 0.2 and w.POKE_SCALE <= 0.1, "kurz und dezent")

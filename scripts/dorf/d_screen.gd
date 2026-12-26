@@ -1217,6 +1217,8 @@ func _toggle_unit(id: int) -> void:
 		Audio.play("ui_back")
 	else:
 		hud.units.append(id)
+		_feel_tap()
+		world.poke_figure(id)
 		ton.melde("bewohner_gewaehlt", {"p": me, "volk": str(game.players[me].people)})
 	world.show_units(hud.units, blick)
 
@@ -1300,6 +1302,15 @@ func _own_building(target: Dictionary) -> int:
 	return int(b.id) if not b.is_empty() and int(b.p) == me and not (bool(b.done) and str(b.type) == "dorfplatz") else -1
 
 
+## Kurzer Ruck in der Hand beim Antippen (nur mit dem Finger; Richtwert in Millisekunden).
+const TAP_BUZZ_MS := 12
+
+
+func _feel_tap() -> void:
+	if InputRouter.touch_mode:
+		Input.vibrate_handheld(TAP_BUZZ_MS)
+
+
 ## Wählt ein eigenes Gebäude: Das Profil erscheint links über der Leiste, offene Tafeln schließen.
 func _select(id: int) -> void:
 	if not hud.units.is_empty():
@@ -1307,6 +1318,8 @@ func _select(id: int) -> void:
 	if hud.sel != id:
 		hud.prof_armed = false
 		hud.prof_sel = -1
+		_feel_tap()
+		world.poke_building(id)
 	hud.sel = id
 	_close_menu()
 	_close_trade()
