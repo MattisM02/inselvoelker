@@ -47,6 +47,16 @@ var karte := MAP_DEFAULT
 const MAP_DEFAULT := "lichtung"
 const MAPS_PATH := "res://data/dorf_karten.json"
 static var _maps: Dictionary = {}
+## Küste (Karte mit map.coast, Anteil am Spielland): Mittlerer Halbmesser des Lands in m, 0 = keine Küste (Wald bis
+## zum Rand wie auf der Lichtung). Dahinter Meer auf SEA_LEVEL: nicht bebaubar, man läuft am Strand entlang.
+var _coast := 0.0
+const SEA_LEVEL := 0.9
+## Wie stark die Küste ein- und ausbuchtet (Anteil des Halbmessers).
+const COAST_WOBBLE := 0.09
+## Seen: Teiche ab diesem Halbmesser (m). Ihr Spiegel liegt knapp unter dem niedrigsten Ufer, der Grund flach darunter
+## (kleine Teiche bleiben Mulden wie immer). _lake_w: Spiegel je Landschaft (Index in patches), sonst NAN.
+const LAKE_R := 9.0
+var _lake_w: Array = []
 var tick := 0
 var phase := "run"
 ## Online (scripts/net/net_dorf.gd): Mitschrift des Hosts – jeder ausgeführte Befehl ["c", p, name, args] und jeder
@@ -137,6 +147,26 @@ static func maps() -> Dictionary:
 	return _maps
 
 
+## Küste aus der Karte (nach cfg und Startwert).
+func _set_coast() -> void:
+	play_r = float(cfg.map.size) * 0.5
+	_coast = clampf(float(cfg.map.get("coast", 0.0)), 0.0, 1.0) * play_r
+
+
+## Halbmesser des Lands in Richtung der Stelle: weich ein- und ausgebuchtet (Buchten, Landzungen), aus dem Startwert.
+func coast_at(x: float, z: float) -> float:
+	if _coast <= 0.0:
+		return 1e9
+	var a := atan2(z, x)
+	var w := (_noise(cos(a) * 2.2 + 61.0, sin(a) * 2.2 + 23.0) - 0.5) * 1.4 + (_noise(cos(a) * 5.5 + 7.0, sin(a) * 5.5 + 91.0) - 0.5) * 0.6
+	return _coast * (1.0 + COAST_WOBBLE * w)
+
+
+## Liegt die Stelle im Meer (mit Abstand pad zum Strand)?
+func at_sea(x: float, z: float, pad := 0.0) -> bool:
+	return _coast > 0.0 and Vector2(x, z).length() > coast_at(x, z) - pad
+
+
 ## Gibt es diese Karte?
 static func has_map(name: String) -> bool:
 	return (maps().karten as Dictionary).has(name)
@@ -214,6 +244,7 @@ func setup(config: Dictionary, people_ids: Array, world_seed: int, wild_level :=
 		return
 	karte = map_name if has_map(map_name) else MAP_DEFAULT
 	cfg = with_map(config, karte)
+	_set_coast()
 	seed_value = world_seed
 	fight = fight_mode if fight_mode in FIGHTS else "raeuber"
 	wild = wild_level if not bandit_level(wild_level).is_empty() and fight != "friedlich" else "aus"
@@ -262,6 +293,17 @@ func _build_ground() -> void:
 	half = play_r + float(m.border)
 	grid_n = int(round(half * 2.0 / cell)) + 1
 	_h.resize(grid_n * grid_n)
+	_lake_w = []
+	for pt in patches:
+		_lake_w.append(NAN)
+	for k in patches.size():
+		var pt: Dictionary = patches[k]
+		if str(pt.kind) == "teich" and float(pt.r) >= LAKE_R:
+			var w := 1e9
+			for a in 20:
+				var o := Vector2(pt.x, pt.z) + Vector2.from_angle(TAU * a / 20.0) * float(pt.r) * 1.05
+				w = minf(w, _gen_height(o.x, o.y, false))
+			_lake_w[k] = w - 0.2
 	for j in grid_n:
 		for i in grid_n:
 			_h[j * grid_n + i] = _gen_height(-half + i * cell, -half + j * cell)
@@ -285,7 +327,27 @@ func _noise(x: float, z: float) -> float:
 
 
 ## Sanfte Wellen in der Lichtung, flach um jeden Dorfplatz, zum Rand hin bewaldete Höhen (dort endet die Welt).
-func _gen_height(x: float, z: float) -> float:
+func _gen_height(x: float, z: float, lakes := true) -> float:
+	var h := _gen_land(x, z)
+	if lakes:
+		for k in _lake_w.size():
+			if is_nan(float(_lake_w[k])):
+				continue
+			var pt: Dictionary = patches[k]
+			var dl := Vector2(x, z).distance_to(Vector2(pt.x, pt.z))
+			var r := float(pt.r)
+			if dl < r * 1.05:
+				h = lerpf(h, minf(h, float(_lake_w[k]) - 0.9), 1.0 - smoothstep(r * 0.62, r * 0.98, dl))
+	return h
+
+
+## Spiegel eines Sees (Landschaft aus patches) oder NAN (kein See, nur Teich).
+func lake_level(pt: Dictionary) -> float:
+	var k := patches.find(pt)
+	return float(_lake_w[k]) if k >= 0 and k < _lake_w.size() else NAN
+
+
+func _gen_land(x: float, z: float) -> float:
 	var base := (_noise(x * 0.045, z * 0.045) - 0.5) * 3.0 + (_noise(x * 0.13 + 40.0, z * 0.13) - 0.5) * 0.8
 	var flat := 1.0
 	var clearing := float(cfg.map.clearing)
@@ -308,10 +370,19 @@ func _gen_height(x: float, z: float) -> float:
 			# Runde Kuppe: zur Mitte hin sanft ansteigend, oben weit genug flach zum Bauen.
 			var kk := 1.0 - smoothstep(0.0, float(pt.r) * 1.25, Vector2(x, z).distance_to(Vector2(pt.x, pt.z)))
 			base += kk * kk * (3.0 - 2.0 * kk) * (3.2 + _noise(x * 0.08 + 7.0, z * 0.08 + 1.0) * 1.6)
-		elif str(pt.kind) == "teich":
+		elif str(pt.kind) == "teich" and float(pt.r) < LAKE_R:
 			var kw := 1.0 - smoothstep(float(pt.r) * 0.3, float(pt.r) * 1.0, Vector2(x, z).distance_to(Vector2(pt.x, pt.z)))
 			base -= kw * 1.2
 	var d := sqrt(x * x + z * z)
+	if _coast > 0.0:
+		# Küste: Das Land fällt am Strand sanft unter den Meeresspiegel, statt zum Wald hin anzusteigen.
+		var land := 2.0 + base * (0.25 + 0.75 * flat)
+		# Genau auf der Küstenlinie erreicht der Boden den Meeresspiegel: Die sichtbare Wasserlinie ist die Grenze,
+		# an der Bauen, Quellen und Laufen enden.
+		var c := coast_at(x, z)
+		if d < c:
+			return lerpf(maxf(land, SEA_LEVEL + 0.35), SEA_LEVEL, smoothstep(c - 10.0, c, d))
+		return lerpf(SEA_LEVEL, 0.2, smoothstep(c, c + 6.0, d))
 	var rise := smoothstep(play_r * 0.86, half, d)
 	var ridge := (_noise(x * 0.07 + 9.0, z * 0.07 + 3.0) - 0.3) * 7.0
 	# Nie unter null: Teiche sind Mulden im Land, kein Meer.
@@ -416,7 +487,9 @@ func _place_relief() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value * 31 + 977
 	var clearing := float(m.clearing)
-	for spec in [["huegel", int(m.get("hills", 0)), m.get("hill_r", [12.0, 18.0])], ["teich", int(m.get("ponds", 0)), m.get("pond_r", [4.0, 6.5])]]:
+	# Seen (Karte mit map.lakes) sind große Teiche: zuletzt gelegt, damit Karten ohne Seen dieselbe Welt behalten.
+	for spec in [["huegel", int(m.get("hills", 0)), m.get("hill_r", [12.0, 18.0])], ["teich", int(m.get("ponds", 0)), m.get("pond_r", [4.0, 6.5])],
+			["teich", int(m.get("lakes", 0)), m.get("lake_r", [10.0, 16.0])]]:
 		var left: int = spec[1]
 		var guard := 0
 		while left > 0 and guard < 800:
@@ -432,6 +505,8 @@ func _place_relief() -> void:
 func _relief_fits(at: Vector2, r: float) -> bool:
 	if at.length() > play_r - r - 4.0:
 		return false
+	if _coast > 0.0 and at.length() > _coast * (1.0 - COAST_WOBBLE) - r - 8.0:
+		return false
 	for pt in patches:
 		var gap := r + float(pt.r) + 2.0 if str(pt.kind) in RELIEF or str(pt.kind) == "wiese" else r * 0.6 + float(pt.r) * 0.6
 		if at.distance_to(Vector2(pt.x, pt.z)) < gap:
@@ -441,6 +516,8 @@ func _relief_fits(at: Vector2, r: float) -> bool:
 
 ## Liegt die Stelle im Wasser eines Teichs (mit Abstand pad)?
 func in_pond(x: float, z: float, pad := 0.0) -> bool:
+	if _coast > 0.0 and at_sea(x, z, pad):
+		return true
 	for pt in patches:
 		if str(pt.kind) == "teich" and Vector2(x, z).distance_to(Vector2(pt.x, pt.z)) < float(pt.r) * POND_WATER + pad:
 			return true
@@ -449,6 +526,8 @@ func in_pond(x: float, z: float, pad := 0.0) -> bool:
 
 func _patch_fits(at: Vector2, r: float, own: Vector2) -> bool:
 	if at.length() > play_r - r - 2.0:
+		return false
+	if _coast > 0.0 and at.length() > _coast * (1.0 - COAST_WOBBLE) - r * 0.7 - 4.0:
 		return false
 	for pl in players:
 		if pl.start != own and at.distance_to(pl.start) < float(cfg.map.clearing) + r:
@@ -507,6 +586,9 @@ func _scatter(rng: RandomNumberGenerator) -> void:
 			"lehm":
 				chance = 0.03
 		if rng.randf() > chance or not _free_spot(at3, 1.6) or in_pond(at3.x, at3.y, 1.2):
+			continue
+		# Am Strand stehen keine Bäume.
+		if _coast > 0.0 and at_sea(at3.x, at3.y, 6.0):
 			continue
 		# Mindestabstand über ein grobes Raster (schnell auch bei vielen Bäumen).
 		var cx := int(floor(at3.x / 2.0))
@@ -2767,6 +2849,15 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 			if ps.dot(dir) < 0.0:
 				ps = -ps
 			at = pc + po / pl * pr + ps * pace * 0.6
+	if _coast > 0.0:
+		# Am Strand entlang, wie am Teichufer: nie ins Meer.
+		var cr := coast_at(at.x, at.y) - 0.6
+		var cl := at.length()
+		if cl > cr and cl > 0.001:
+			var cs := Vector2(-at.y, at.x) / cl
+			if cs.dot(dir) < 0.0:
+				cs = -cs
+			at = at / cl * cr + cs * pace * 0.6
 	isl.x = at.x
 	isl.z = at.y
 	return at.distance_to(to)
@@ -3864,6 +3955,7 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 	tick = int(d.get("tick", 0))
 	phase = str(d.get("phase", "run"))
 	play_r = float(cfg.map.size) * 0.5
+	_set_coast()
 	players = []
 	for pl in d.players:
 		var res: Array = []

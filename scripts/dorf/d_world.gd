@@ -37,6 +37,9 @@ const MEADOW := Color("#9db772")
 const MEADOW_DRY := Color("#b7b97c")
 const FOREST_FLOOR := Color("#5d7a48")
 const HILL := Color("#4c6538")
+## Strand an der Küste und Grund unter Wasser (Karten mit Küste).
+const SAND := Color("#d9c79a")
+const SEA_FLOOR := Color("#b9b08a")
 const CLAY_TINT := Color("#ad6d57")
 const ROCK_TINT := Color("#9a988f")
 const PATH := Color("#cdb994")
@@ -368,7 +371,13 @@ func _ground_color(x: float, z: float, i: int, j: int, k: int) -> Color:
 	var tones: Array = [pal[0], pal[3]]
 	var fleck := game._noise(x * 0.16 + 11.0, z * 0.16 + 5.0)
 	var col: Color = (tones[0] as Color).lerp(tones[1], smoothstep(0.5, 0.72, fleck) if biome != "heide" else smoothstep(0.5, 0.6, game._noise(x * 0.3 + 3.0, z * 0.3 + 9.0)) * 0.8)
-	col = col.lerp(HILL, smoothstep(game.play_r * 0.92, game.play_r + 14.0, at.length()))
+	if game._coast > 0.0:
+		# Küste: heller Strand, darunter sandiger Grund (kein Waldhang am Rand).
+		var shore := game.coast_at(x, z) - at.length()
+		col = col.lerp(SAND, 1.0 - smoothstep(3.0, 8.0 + 2.5 * _jitter(i, j, k + 19), shore))
+		col = col.lerp(SEA_FLOOR, 1.0 - smoothstep(-6.0, 0.0, shore))
+	else:
+		col = col.lerp(HILL, smoothstep(game.play_r * 0.92, game.play_r + 14.0, at.length()))
 	var near := 1e9
 	for pl in game.players:
 		near = minf(near, at.distance_to(pl.start))
@@ -616,7 +625,7 @@ func _build_far_forest() -> void:
 		tries += 1
 		var r := lerpf(game.play_r + 2.5, game.half - 1.0, sqrt(rng.randf()))
 		var at := Vector2.from_angle(rng.randf() * TAU) * r
-		if absf(at.x) < game.half - 1.0 and absf(at.y) < game.half - 1.0:
+		if absf(at.x) < game.half - 1.0 and absf(at.y) < game.half - 1.0 and not game.at_sea(at.x, at.y, -1.0):
 			spots.append(at)
 	# Schlichte Fernform (gleicher Umriss, etwa ein Drittel der Flächen): 2200 Tannen mit 167.200 statt 457.600 Dreiecken.
 	var mm := _mm(BiProps.fern("tree", 0), spots.size(), false, false, BiMesh.material())
@@ -950,6 +959,9 @@ func _build_fog() -> void:
 	var sh := Shader.new()
 	sh.code = FOG_SHADER
 	_fog_mat.shader = sh
+	# Zuletzt gezeichnet: Der Nebel schreibt Tiefe; käme er vor dem Wasser dran, verschwänden Teiche und Seen unter
+	# einem bloßen Schleier (erkundet, nicht in Sicht) ganz.
+	_fog_mat.render_priority = FOG_PRIORITY
 	_fog_mat.set_shader_parameter("fog", _fog_tex)
 	_fog_mat.set_shader_parameter("origin", -game.half)
 	_fog_mat.set_shader_parameter("span", game.fog_n * DGame.FOG_CELL)
@@ -989,6 +1001,12 @@ func _build_fog() -> void:
 	_update_fog()
 
 
+## Nach Wasser und anderem Durchscheinenden (0), vor dem Bau-Geist (GHOST_PRIORITY).
+const FOG_PRIORITY := 5
+## Nebelfelder im offenen Meer (einmal berechnet).
+var _fog_sea := PackedInt32Array()
+
+
 func _update_fog() -> void:
 	if _fog_img == null:
 		return
@@ -1014,6 +1032,19 @@ func _update_fog() -> void:
 				data[k * 2] = 255
 		for spot in game.sight_spots(p):
 			_mark_sight(data, n, spot[0], float(spot[1]))
+	# Offenes Meer (Karten mit Küste) liegt immer klar da: Dort gibt es nichts zu entdecken, nur die Küste selbst bleibt
+	# unter den Wolken, bis jemand hinkommt.
+	if game._coast > 0.0:
+		if _fog_sea.is_empty():
+			for j in n:
+				for i in n:
+					var cx := -game.half + (i + 0.5) * DGame.FOG_CELL
+					var cz := -game.half + (j + 0.5) * DGame.FOG_CELL
+					if game.at_sea(cx, cz, -DGame.FOG_CELL * 1.5):
+						_fog_sea.append(j * n + i)
+		for k in _fog_sea:
+			data[k * 2] = 255
+			data[k * 2 + 1] = 255
 	_fog_img.set_data(n, n, false, Image.FORMAT_RG8, data)
 	_fog_tex.update(_fog_img)
 
@@ -2444,6 +2475,19 @@ func _build_ponds() -> void:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.roughness = 0.25
 	mat.metallic_specular = 0.6
+	if game._coast > 0.0:
+		# Meer rings um die Insel: eine Fläche auf Meereshöhe bis weit über den Rand der Welt (Horizont).
+		var sea := MeshInstance3D.new()
+		sea.name = "Meer"  # i18n: aus
+		var plane := PlaneMesh.new()
+		plane.size = Vector2.ONE * game.half * 6.0
+		sea.mesh = plane
+		var sm := mat.duplicate() as StandardMaterial3D
+		sm.albedo_color = Color("#6eadc2", 0.93)
+		sea.material_override = sm
+		sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sea.position = Vector3(0.0, DGame.SEA_LEVEL, 0.0)
+		add_child(sea)
 	for pt in game.patches:
 		if str(pt.kind) != "teich":
 			continue
@@ -2453,11 +2497,16 @@ func _build_ponds() -> void:
 		for k in 16:
 			var o := c + Vector2.from_angle(TAU * k / 16.0) * wr * 1.02
 			level = minf(level, game.height(o.x, o.y))
+		# See: Der Spiegel steht fest (knapp unter dem niedrigsten Ufer), die Fläche reicht bis ans Ufer.
+		var lake := game.lake_level(pt)
+		if not is_nan(lake):
+			level = lake + 0.08
+			wr = float(pt.r) * 1.02
 		var disc := CylinderMesh.new()
 		disc.top_radius = wr * 1.04
 		disc.bottom_radius = wr * 1.04
 		disc.height = 0.04
-		disc.radial_segments = 14
+		disc.radial_segments = 14 if is_nan(lake) else 48
 		disc.rings = 1
 		var water := MeshInstance3D.new()
 		water.name = "Teich"  # i18n: aus

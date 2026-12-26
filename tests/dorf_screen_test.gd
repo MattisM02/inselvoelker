@@ -1206,14 +1206,15 @@ func _menu_neighbours(main) -> void:
 	eq(str(t.values.karte), "lichtung", "Vorgabe: Lichtung")
 	t._index = 3
 	var maps := {}
-	for k in 3:
+	var n_maps: int = DGame.maps().reihe.size()
+	for k in n_maps:
 		t.handle(&"right")
 		maps[str(t.values.karte)] = t.value_text("map")
-	eq(maps.size(), 3, "drei Karten zur Wahl")
-	eq(str(t.values.karte), "lichtung", "nach drei Schritten wieder die Lichtung")
+	eq(maps.size(), n_maps, "alle Karten zur Wahl")
+	eq(str(t.values.karte), "lichtung", "nach einer Runde wieder die Lichtung")
 	t.handle(&"left")
-	eq(str(t.values.karte), "klein", "links: zurück zur letzten Karte")
-	eq(str(TestSetup.build(KB, t.values)[1].karte), "klein", "Karte in den Optionen der Partie")
+	eq(str(t.values.karte), str(DGame.maps().reihe[-1]), "links: zurück zur letzten Karte")
+	eq(str(TestSetup.build(KB, t.values)[1].karte), str(DGame.maps().reihe[-1]), "Karte in den Optionen der Partie")
 	t.handle(&"right")
 	eq(int(t.values.opponents), 1, "Vorgabe: ein Nachbar")
 	eq(str(t.values.level), "medium", "Vorgabe: Mittel")
@@ -2762,6 +2763,11 @@ func _way_night() -> void:
 	g.decor_rev += 1
 	w.sync()
 	await frames(2)
+	# Der Nebel wird nach Wasser und anderem Durchscheinenden gezeichnet (sonst verdeckt sein Schleier Teiche ganz).
+	for m in w.get_children():
+		if m is MeshInstance3D and str(m.name).begins_with("Teich"):
+			check((m.material_override as Material).render_priority < w._fog_mat.render_priority, "Teich vor dem Nebel gezeichnet")
+			break
 	var trail := w.find_child("Trampelpfade", true, false) as MeshInstance3D
 	# Trampelpfad und Erdweg tragen das Material des Bodens (Kern 6: Wege liegen im Boden); es dunkelt nachts wie er.
 	if check(trail != null, "ein Trampelpfad zur Hütte"):
