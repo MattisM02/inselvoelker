@@ -78,10 +78,10 @@ func _input(event: InputEvent) -> void:
 
 ## Fährt den Blick auf den Bodenpunkt unter pos, wenn dort nichts anderes gemeint ist. true = fährt.
 func center_on(pos: Vector2) -> bool:
-	if kam == null or not ground_at.is_valid() or (covered.is_valid() and covered.call(pos)):
+	if kam == null or not is_instance_valid(kam) or not ground_at.is_valid() or (covered.is_valid() and covered.call(pos)):
 		return false
 	var at = ground_at.call(pos)
-	if at == null:
+	if at == null or not (at as Vector2).is_finite():
 		return false
 	kam.ride_to(at)
 	return true

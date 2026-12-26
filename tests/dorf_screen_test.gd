@@ -365,6 +365,7 @@ func _run() -> void:
 	await _building_info()
 	await _build_tabs()
 	await _decor_tabs()
+	await _map_twice()
 	await _presence_card()
 	await _right_drop()
 	await _walls()
@@ -1972,6 +1973,69 @@ func _decor_tabs() -> void:
 	check(hud.pal_tab != hud.pal_tabs.find("garten"), "runter: weiter in den nächsten Reiter")
 	hud.pal_open = false
 	hud.pal_sel = -1
+
+
+## Zweimal auf die Minikarte (Mattis 26.12.2026: Absturz nach zweimal Tippen): mit Maus, Doppelklick und Finger, an
+## Ecken und Mitte, schnell hintereinander und während die Kamera noch fährt, mit offenem Alarm, Schmucktafel,
+## Bau-Panel, Gebäudekarte und gewählten Leuten. Danach steht der Blick auf einem gültigen Punkt der Lichtung, die
+## Fahrt endet, und es gibt keinen Skriptfehler (der Lauf prüft das Log).
+func _map_twice() -> void:
+	await open(7)
+	var hud = scr.hud
+	var g: DGame = scr.game
+	var kam = scr.steuerung.kam
+	var r: Rect2 = hud.map_rect()
+	var pts := [r.get_center(), r.position + Vector2(1, 1), r.end - Vector2(1, 1), Vector2(r.position.x + 1, r.end.y - 1),
+		r.position - Vector2(3, 3)]
+	for mode in ["frei", "alarm", "schmuck", "bauen", "gebaeude", "leute"]:
+		match mode:
+			"alarm":
+				hud.alarm_ping(Vector2(20, -15))
+			"schmuck":
+				scr._choose(hud.slots.find("schmuck"))
+			"bauen":
+				scr._close_menu()
+				scr._choose(hud.slots.find("bauen"))
+			"gebaeude":
+				scr._close_menu()
+				scr._select(int(g.buildings[0].id))
+			"leute":
+				scr._select(-1)
+				hud.units = g.islanders.filter(func(i): return int(i.p) == 0).map(func(i): return int(i.id))
+		for p in pts:
+			# Zweimal sofort (dasselbe Bild), dann noch einmal mitten in der Fahrt.
+			click(p)
+			click(p)
+			var e := InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT
+			e.pressed = true
+			e.double_click = true
+			e.position = p
+			scr.steuerung._input(e)
+			await frames(2)
+			click(p)
+			await frames(2)
+			var t := InputEventScreenTouch.new()
+			t.pressed = true
+			t.double_tap = true
+			t.position = p
+			scr.steuerung._input(t)
+			check(kam.at.is_finite() and kam.now_at.is_finite() and is_finite(kam.now_dist), "%s: Blick gültig nach zweimal Tippen" % mode)
+			check(kam.at.length() <= g.play_r + 0.01, "%s: Ziel auf der Lichtung (%.1f)" % [mode, kam.at.length()])
+		# Eine Fahrt dauert höchstens 1,1 s; ohne Fenster laufen die Bilder schneller, darum nach Uhrzeit warten.
+		var t0 := Time.get_ticks_msec()
+		while not kam._ride.is_empty() and Time.get_ticks_msec() - t0 < 3000:
+			await frames(1)
+		check(kam._ride.is_empty(), "%s: die Fahrt endet" % mode)
+	hud.units = []
+	scr._close_menu()
+	# Ungültige Werte führen nirgends hin, statt den Blick zu verderben.
+	var before: Vector2 = kam.at
+	kam.ride_to(Vector2(NAN, 0.0))
+	eq(kam.at, before, "ungültiges Ziel: keine Fahrt")
+	check(hud.map_to_world(Vector2(INF, 3.0)).is_finite(), "Minikarte: ungültiger Punkt bleibt endlich")
+	var edge: Vector2 = hud.map_to_world(r.position - Vector2(500, 500))
+	check(edge.is_finite() and edge.length() <= hud.map_span() * 1.5, "Minikarte: Punkt daneben zählt als Rand")
 
 
 ## Minikarte (Mattis 25.12.2026): oben rechts, fest, verdeckt nichts; Antippen oder Klicken fährt die Kamera hin.
