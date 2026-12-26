@@ -670,29 +670,151 @@ func defense(p: int) -> int:
 	return roundi(n)
 
 
-## Eigene Leute: Liegt eine eigene Mauer zwischen ihnen und dem Ziel, gehen sie zuerst zum nächsten eigenen Tor.
-func _gate_via(p: int, at: Vector2, to: Vector2) -> Vector2:
-	var blocked := false
-	for b in buildings:
-		if int(b.p) == p and bool(b.done) and is_wall(str(b.type)) and not is_gate(b):
-			var e := wall_ends(str(b.type), float(b.x), float(b.z), int(b.rot))
-			if Geometry2D.segment_intersects_segment(at, to, e[0], e[1]) != null:
-				blocked = true
-				break
-	if not blocked:
+## Wege um Mauern (Mattis 26.12.2026: Figuren blieben in Toren hängen). Liegt eine Mauer zwischen einer Figur und ihrem
+## Ziel, plant sie über einen kleinen Graphen: Punkte vor und hinter jedem eigenen Tor und um die Ecken und Enden der
+## Mauern; Kanten, wo keine sperrende Mauer (samt Kappe) dazwischen liegt; kürzester Weg (Dijkstra, ohne Zufall). Die
+## nächste Zwischenstation steht in der Figur („via“, im Stand), neu geplant wird an der Station, beim neuen Ziel und alle
+## ROUTE_REPLAN Takte. So pendelt niemand zwischen Tor und Ziel, und alle Rechner gehen denselben Weg.
+const ROUTE_REPLAN := 20
+## Abstand der Punkte vor und hinter dem Tor und um Mauerecken (Meter, über die Kappe hinaus; Richtwerte).
+const GATE_APPROACH := 2.0
+const ROUTE_CLEAR := 0.55
+var _route_key := {}
+var _route_graph := {}
+
+
+## Kappe, mit der _move eine Mauer sperrt.
+func _wall_reach(type: String) -> float:
+	return wall_thick(type) * 0.5 + 0.35
+
+
+## Sperrt eine Mauer die Strecke a → b für Spieler p? Nur wer von einer Seite ihrer Linie auf die andere will, nahe an
+## Mauer oder Kappe vorbei (am Rand entlang gleitet _move ohnehin).
+func _wall_between(p: int, a: Vector2, b: Vector2) -> bool:
+	for w in buildings:
+		if not bool(w.done) or not is_wall(str(w.type)) or (int(w.p) == p and is_gate(w)):
+			continue
+		var e := wall_ends(str(w.type), float(w.x), float(w.z), int(w.rot))
+		var ab: Vector2 = (e[1] as Vector2) - (e[0] as Vector2)
+		if signf(ab.cross(a - (e[0] as Vector2))) == signf(ab.cross(b - (e[0] as Vector2))):
+			continue
+		if _seg_seg(a, b, e[0], e[1]) < _wall_reach(str(w.type)) - 0.05:
+			return true
+	return false
+
+
+## Graph der Wegpunkte für Spieler p (zwischengespeichert, solange sich keine Mauer ändert).
+func _route_nodes(p: int) -> Dictionary:
+	var key: Array = []
+	for w in buildings:
+		if is_wall(str(w.type)) and bool(w.done):
+			key.append_array([int(w.id), int(w.p), str(w.type).hash()])
+	var k := hash(key)
+	if int(_route_key.get(p, 0)) == k and _route_graph.has(p):
+		return _route_graph[p]
+	var pts: Array = []
+	var add := func(q: Vector2) -> void:
+		for o in pts:
+			if (o as Vector2).distance_to(q) < 0.4:
+				return
+		for w in buildings:
+			if bool(w.done) and is_wall(str(w.type)) and not (int(w.p) == p and is_gate(w)):
+				var e := wall_ends(str(w.type), float(w.x), float(w.z), int(w.rot))
+				if _seg_point(e[0], e[1], q) < _wall_reach(str(w.type)) + 0.1:
+					return
+		pts.append(q)
+	for w in buildings:
+		if not bool(w.done) or not is_wall(str(w.type)):
+			continue
+		var along: Vector2 = DIRS[posmod(int(w.rot), 8)]
+		var n := Vector2(-along.y, along.x)
+		var c := Vector2(float(w.x), float(w.z))
+		if int(w.p) == p and is_gate(w):
+			add.call(c + n * GATE_APPROACH)
+			add.call(c - n * GATE_APPROACH)
+			continue
+		var r := _wall_reach(str(w.type)) + ROUTE_CLEAR
+		var e := wall_ends(str(w.type), float(w.x), float(w.z), int(w.rot))
+		for j in 2:
+			var out: Vector2 = -along if j == 0 else along
+			add.call((e[j] as Vector2) + out * r + n * r)
+			add.call((e[j] as Vector2) + out * r - n * r)
+	var adj: Array = []
+	for a in pts.size():
+		adj.append([])
+	for a in pts.size():
+		for b in range(a + 1, pts.size()):
+			if not _wall_between(p, pts[a], pts[b]):
+				var d := (pts[a] as Vector2).distance_to(pts[b])
+				adj[a].append([b, d])
+				adj[b].append([a, d])
+	_route_key[p] = k
+	_route_graph[p] = {"pts": pts, "adj": adj}
+	return _route_graph[p]
+
+
+## Erste Station auf dem kürzesten Weg von at nach to (to selbst, wenn kein Weg bekannt ist).
+func _route_first(p: int, at: Vector2, to: Vector2) -> Vector2:
+	var gr := _route_nodes(p)
+	var pts: Array = gr.pts
+	var n := pts.size()
+	if n == 0:
 		return to
-	var best := to
-	var best_d := INF
-	for b in buildings:
-		if int(b.p) == p and bool(b.done) and is_gate(b):
-			var g := Vector2(b.x, b.z)
-			if g.distance_to(at) < 0.5:
-				continue
-			var dd := at.distance_to(g) + g.distance_to(to)
-			if dd < best_d:
-				best_d = dd
-				best = g
-	return best
+	var dist: Array = []
+	var first: Array = []
+	var done: Array = []
+	for k in n:
+		dist.append(INF)
+		first.append(-1)
+		done.append(false)
+		if not _wall_between(p, at, pts[k]):
+			dist[k] = at.distance_to(pts[k])
+			first[k] = k
+	var best := INF
+	var best_first := -1
+	for _step in n:
+		var u := -1
+		for k in n:
+			if not done[k] and dist[k] < INF and (u < 0 or float(dist[k]) < float(dist[u])):
+				u = k
+		if u < 0 or float(dist[u]) >= best:
+			break
+		done[u] = true
+		if not _wall_between(p, pts[u], to):
+			var total := float(dist[u]) + (pts[u] as Vector2).distance_to(to)
+			if total < best:
+				best = total
+				best_first = int(first[u])
+		for e in gr.adj[u]:
+			var v := int(e[0])
+			var nd := float(dist[u]) + float(e[1])
+			if nd < float(dist[v]) - 0.0001:
+				dist[v] = nd
+				first[v] = first[u]
+	return to if best_first < 0 else pts[best_first]
+
+
+## Eigene Leute: Liegt eine Mauer zwischen ihnen und dem Ziel, gehen sie über die geplante Station (durchs Tor, um Ecken).
+func _gate_via(p: int, at: Vector2, to: Vector2, isl: Dictionary = {}) -> Vector2:
+	if not _wall_between(p, at, to):
+		isl.erase("via")
+		return to
+	var via = isl.get("via", [])
+	var goal := [snappedf(to.x, 0.01), snappedf(to.y, 0.01)]
+	if via is Array and (via as Array).size() == 2 and isl.get("vg", []) == goal and tick < int(isl.get("vt", 0)):
+		var v := Vector2(float(via[0]), float(via[1]))
+		if at.distance_to(v) > 0.3 and not _wall_between(p, at, v):
+			return v
+	var wp := _route_first(p, at, to)
+	if wp == to:
+		isl.erase("via")
+		return to
+	# Auf Millimeter: so übersteht die Station den Stand (JSON) genau.
+	wp = Vector2(snappedf(wp.x, 0.001), snappedf(wp.y, 0.001))
+	isl["via"] = [snappedf(wp.x, 0.001), snappedf(wp.y, 0.001)]
+	isl["vg"] = goal
+	isl["vt"] = tick + ROUTE_REPLAN
+	return wp
 
 
 ## Räuber schlagen auf die Mauer ein, die sie aufhält; fällt sie, ist der Weg frei.
@@ -2207,7 +2329,7 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 	var aim := to
 	var own := int(isl.get("p", -1))
 	if own >= 0:
-		aim = _gate_via(own, at, to)
+		aim = _gate_via(own, at, to, isl)
 	var da := maxf(at.distance_to(aim), 0.001)
 	pace = minf(pace, da)
 	var dir := (aim - at) / da
@@ -3421,6 +3543,13 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 			kind = "wache" if troop_kinds().has("wache") else ""
 		islanders[-1].kind = kind if str(i.task) in ["guard", "drill"] else ""
 		islanders[-1].hp = clampi(int(i.get("hp", max_hp(islanders[-1]))), 1, max_hp(islanders[-1]))
+		# Geplante Station um Mauern (fehlt in älteren Ständen: dann wird neu geplant).
+		var via = i.get("via", [])
+		var vg = i.get("vg", [])
+		if via is Array and vg is Array and (via as Array).size() == 2 and (vg as Array).size() == 2:
+			islanders[-1].via = [float(via[0]), float(via[1])]
+			islanders[-1].vg = [float(vg[0]), float(vg[1])]
+			islanders[-1].vt = int(i.get("vt", 0))
 	_next_b = int(d.get("next_b", buildings.size()))
 	_next_i = int(d.get("next_i", islanders.size()))
 	# Schmuck und Wege (fehlen in älteren Ständen).
