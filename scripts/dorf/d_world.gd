@@ -90,17 +90,27 @@ const SHEEP_KEYS: Array = ["schaf", "heidschnucke", "schaf", "widder", "schaf", 
 const FARM_ANIMALS := {
 	"acker": [["huhn", 4, true, 3.0], ["hahn", 1, false, 1.5], ["kueken", 3, true, 2.5]],
 	"pferch": [["schaf", 2, true, 1.5], ["lamm", 1, false, 1.5], ["esel", 1, false, 2.0], ["hund", 1, false, 1.0],
-		["hausziege", 2, true, 2.0], ["zicklein", 1, false, 1.5]],
+		["hausziege", 2, true, 2.0], ["zicklein", 1, false, 1.5], ["ziegenbock", 1, false, 2.5]],
 	"dorfplatz": [["schwein", 2, true, 3.0], ["ferkel", 2, true, 3.0], ["katze", 1, false, 1.5], ["spatz", 3, true, 2.0]],
 	"kornspeicher": [["taube", 4, true, 2.0], ["katze", 1, false, 1.0], ["elster", 1, false, 1.5]],
 	"taverne": [["pferd", 1, false, 2.0], ["gans", 2, true, 2.5], ["pony", 1, false, 2.0]],
 	"jaegerhuette": [["hund", 1, false, 1.2]],
 	"lager": [["ochse", 1, false, 2.0]],
 	"brunnen": [["marienkaefer", 3, true, 0.8]],
+	# Kern 6: an den neuen Gebäuden, sparsam (je ein bis drei Tiere).
+	"bauernkate": [["huhn", 2, true, 2.0], ["kueken", 2, true, 1.5]],
+	"reiterstall": [["pferd", 2, false, 2.0], ["pony", 1, false, 2.0]],
+	"goepel": [["ochse", 1, false, 1.5]],
+	"backhaus": [["spatz", 3, true, 1.5]],
+	"kraeutergarten": [["marienkaefer", 3, true, 0.8]],
+	"herrenhaus": [["hund", 1, false, 1.5], ["katze", 1, false, 1.0]],
+	"brauerei": [["katze", 1, false, 1.0]],
+	"zunfthaus": [["taube", 3, true, 2.0]],
+	"weberei": [["lamm", 1, false, 1.5]],
 }
 ## Die neuen Hoftiere nur auf Stufe „high“: Jede seltene Art kostet auf dem iPad bis zu 19 Zeichenaufrufe mehr
 ## (Hinweis der Tier-Bibliothek). Darunter bleibt es bei Huhn, Schaf, Schwein, Pferd und Co.
-const FARM_RICH := ["kueken", "hausziege", "zicklein", "ferkel", "spatz", "elster", "pony", "ochse", "marienkaefer"]
+const FARM_RICH := ["kueken", "hausziege", "zicklein", "ziegenbock", "ferkel", "spatz", "elster", "pony", "ochse", "marienkaefer"]
 var leben
 var _farm := {}
 ## Quelle (Schaf) -> Tier im Leben; solange sie geschoren ist, steht dort das Schaf der Biom-Bibliothek.
@@ -647,6 +657,7 @@ func _build_deco() -> void:
 		lists[key].append(Vector3(at.x, at.y, 0.0))
 	_seam_spots(lists)
 	_rare_spots(lists)
+	_pond_reeds(lists)
 	# Ein MultiMesh je Art und Variante, für Bodendecker, Saum und seltenes Beiwerk zusammen. Bodendecker werfen keinen
 	# Schatten; Höheres (Jungbaum, Totholz, Stumpf, Findling) schon.
 	for key in lists:
@@ -812,8 +823,9 @@ func _sync_props() -> void:
 ## Pilze, Totholz und junge Bäume im Wald, Findlinge im Felsland und auf der Heide, mal ein Pilz auf der Wiese.
 const RARE := {
 	"wald": [["pilz", 0.05], ["totholz", 0.025], ["jungbaum", 0.04], ["moos", 0.03], ["stumpf", 0.012], ["wurzel", 0.006]],
-	# Im Felsland sind die großen Brocken immer abbaubare Steine (Quellen); Zier-Findlinge nur auf der Heide.
-	"fels": [],
+	# Im Felsland sind die großen Brocken immer abbaubare Steine (Quellen); Zier-Findlinge nur auf der Heide. Flaches
+	# Geröll (Kern 6) verwechselt man nicht mit einer Quelle.
+	"fels": [["geroell", 0.03]],
 	"heide": [["findling", 0.008], ["busch", 0.01]],
 	"wiese": [["pilz", 0.012], ["blumeninsel", 0.004]],
 	"lehm": [["totholz", 0.002], ["scholle", 0.012]],
@@ -823,6 +835,34 @@ const RARE := {
 
 ## Beiwerk, das Schatten wirft und etwas tiefer sitzt (sonst sind es flache Bodendecker).
 const DECO_TALL := ["jungbaum", "totholz", "stumpf", "findling", "wurzel"]
+
+
+## Schilf am Teichrand (Biom-Bibliothek, Kern 6): Büschel rund um das Wasser in denselben MultiMeshes wie der übrige
+## Bewuchs. Ersetzt die zehn Einzelhalme je Teich (je ein Zeichenaufruf).
+const POND_REEDS := 14
+
+
+func _pond_reeds(lists: Dictionary) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = game.seed_value + 317
+	var n := BiProps.varianten("schilf")
+	if n <= 0:
+		return
+	for pt in game.patches:
+		if str(pt.kind) != "teich":
+			continue
+		var c := Vector2(pt.x, pt.z)
+		var wr := float(pt.r) * DGame.POND_WATER
+		for k in POND_REEDS:
+			# Nicht rundum gleichmäßig: Büschel mit etwas Streuung im Winkel und im Abstand zum Wasser.
+			var a := TAU * (k * 0.618 + 0.13) + rng.randf_range(-0.2, 0.2)
+			var at := c + Vector2.from_angle(a) * wr * rng.randf_range(0.92, 1.08)
+			if game.in_camp(at.x, at.y, 0.5) or _near_any_start(at, 5.5):
+				continue
+			var key := "schilf|%d" % (rng.randi() % n)
+			if not lists.has(key):
+				lists[key] = []
+			lists[key].append(Vector3(at.x, at.y, 0.8 + rng.randf() * 0.4))
 
 
 func _rare_spots(lists: Dictionary) -> void:
@@ -2320,9 +2360,6 @@ func _build_ponds() -> void:
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.roughness = 0.25
 	mat.metallic_specular = 0.6
-	var reed := StandardMaterial3D.new()
-	reed.albedo_color = Color("#9fae6a")
-	reed.roughness = 1.0
 	for pt in game.patches:
 		if str(pt.kind) != "teich":
 			continue
@@ -2345,17 +2382,6 @@ func _build_ponds() -> void:
 		water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		water.position = Vector3(c.x, level - 0.08, c.y)
 		add_child(water)
-		var halm := BoxMesh.new()
-		halm.size = Vector3(0.06, 0.9, 0.06)
-		for k in 10:
-			var a := TAU * (k * 0.618 + 0.13)
-			var o := c + Vector2.from_angle(a) * wr * (0.98 + 0.08 * sin(k * 2.3))
-			var stalk := MeshInstance3D.new()
-			stalk.mesh = halm
-			stalk.material_override = reed
-			stalk.position = Vector3(o.x, game.height(o.x, o.y) + 0.35, o.y)
-			stalk.rotation = Vector3(0.12 * sin(k * 1.7), a, 0.12 * cos(k * 1.3))
-			add_child(stalk)
 
 
 func _walkable(x: float, z: float) -> bool:
