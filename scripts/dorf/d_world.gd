@@ -2741,6 +2741,40 @@ func raze_at(at: Vector2, p: int) -> Dictionary:
 	return best
 
 
+const PICK_CAMP_R := 3.5
+const PICK_ANIMAL_R := 0.9
+
+
+## Tier am Boden nahe at ({"k": "t", id, art, hof}; leer: keins). Nur, was der Spieler p sieht.
+func animal_at(at: Vector2, p: int) -> Dictionary:
+	if leben == null:
+		return {}
+	var best := -1
+	var best_d := 1e9
+	# Schafe, die Quellen sind (Wolle), wählt man als Quelle an, nicht als Tier.
+	var node_sheep := {}
+	for sid in _sheep_life:
+		node_sheep[int(_sheep_life[sid])] = int(sid)
+	for id in leben.ids():
+		if node_sheep.has(id):
+			continue
+		var o: Vector3 = leben.ort(id)
+		var art := str(leben.art_von(id))
+		if o.y > ground(o.x, o.z) + 1.2 or str(TierArt.modul(art).resource_path).ends_with("tier_insekt.gd"):
+			continue
+		var d := at.distance_to(Vector2(o.x, o.z)) - TierArt.laenge(art) * 0.4
+		if d < PICK_ANIMAL_R and d < best_d and game.explored(p, o.x, o.z):
+			best_d = d
+			best = id
+	if best < 0:
+		return {}
+	var hof := false
+	for k in _farm:
+		if (_farm[k] as Array).has(best):
+			hof = true
+	return {"k": "t", "id": best, "art": str(leben.art_von(best)), "hof": hof}
+
+
 ## Was an einer Stelle zum Anwählen liegt, das kein Ziel für Arbeiter ist (Auswahl-System): eigenes Schmuckteil
 ## oder eigene Wegkachel (wie beim Abreißen), sonst sichtbares Beiwerk der Landschaft ({"k": "p", x, z, typ}).
 func pick_at(at: Vector2, p: int) -> Dictionary:
@@ -2751,6 +2785,14 @@ func pick_at(at: Vector2, p: int) -> Dictionary:
 	for b in game.buildings:
 		if int(b.p) != p and at.distance_to(Vector2(b.x, b.z)) < float(game.btype(b).radius) and game.explored(p, float(b.x), float(b.z)):
 			return {"k": "f", "id": int(b.id)}
+	# Räuberlager (erkundet).
+	for c in game.camps:
+		if not bool(c.gone) and at.distance_to(Vector2(c.x, c.z)) < PICK_CAMP_R and game.explored(p, float(c.x), float(c.z)):
+			return {"k": "c", "id": int(c.id)}
+	# Tiere am Boden (erkundet; Vögel in der Luft und Insekten nicht).
+	var animal := animal_at(at, p)
+	if not animal.is_empty():
+		return animal
 	var best := {}
 	var best_d := 1e9
 	for pr in props:

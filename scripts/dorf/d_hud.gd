@@ -992,6 +992,19 @@ func prof_locked(k: int) -> bool:
 ## Angewählt, was kein eigenes Gebäude ist: {"k": "d"} Schmuck (id), {"k": "w"} Wegkachel (c), {"k": "p"} Beiwerk der
 ## Landschaft (x, z, typ), {"k": "n"} Quelle (id = Nummer), {"k": "f"} Gebäude eines Nachbarn (id). Leer = nichts.
 var pick := {}
+## Namen der Tiere (Arten der Tier-Bibliothek, TierArt.arten()).
+const ANIMAL_NAMES := {
+	"reh": "Reh", "rehbock": "Rehbock", "hirsch": "Hirsch", "wildschwein": "Wildschwein", "fuchs": "Fuchs", "ziege": "Ziege", "kuh": "Kuh", "schwein": "Schwein",
+	"esel": "Esel", "kitz": "Kitz", "frischling": "Frischling", "dachs": "Dachs", "steinbock": "Steinbock", "schaf": "Schaf", "widder": "Widder", "lamm": "Lamm",
+	"heidschnucke": "Heidschnucke", "rind": "Rind", "kalb": "Kalb", "fohlen": "Fohlen", "hund": "Hund", "katze": "Katze", "pferd": "Pferd", "hausziege": "Hausziege",
+	"ziegenbock": "Ziegenbock", "zicklein": "Zicklein", "ferkel": "Ferkel", "ochse": "Ochse", "pony": "Pony", "hirschkuh": "Hirschkuh", "wolf": "Wolf", "hase": "Hase",
+	"feldhase": "Feldhase", "kaninchen": "Kaninchen", "eichhoernchen": "Eichhörnchen", "murmeltier": "Murmeltier", "igel": "Igel", "wiesel": "Wiesel", "frosch": "Frosch", "maus": "Maus",
+	"marder": "Marder", "biber": "Biber", "otter": "Otter", "kroete": "Kröte", "kraehe": "Krähe", "steinadler": "Steinadler", "rebhuhn": "Rebhuhn", "bussard": "Bussard",
+	"taube": "Taube", "fasan": "Fasan", "storch": "Storch", "ente": "Ente", "erpel": "Erpel", "gans": "Gans", "huhn": "Huhn", "hahn": "Hahn",
+	"reiher": "Reiher", "kranich": "Kranich", "schwan": "Schwan", "kueken": "Küken", "eule": "Eule", "elster": "Elster", "spatz": "Spatz", "amsel": "Amsel",
+	"auerhahn": "Auerhahn", "falke": "Falke", "schmetterling": "Schmetterling", "weissling": "Weißling", "zitronenfalter": "Zitronenfalter", "blaeuling": "Bläuling", "hummel": "Hummel", "biene": "Biene",
+	"libelle": "Libelle", "marienkaefer": "Marienkäfer", "pfauenauge": "Pfauenauge", "admiral": "Admiral",
+}
 ## Namen der Quellen (Arten aus data/dorf.json „nodes“).
 const NODE_NAMES := {"tree": "Baum", "rock": "Fels", "clay": "Lehmgrube", "grain": "Kornfeld", "schaf": "Schaf"}
 
@@ -1013,6 +1026,12 @@ func picked() -> Dictionary:
 		"f":
 			var b := game.building(int(pick.id))
 			return pick if not b.is_empty() and int(b.p) != me else {}
+		"c":
+			var c := game.camp(int(pick.id))
+			return pick if not c.is_empty() and not bool(c.gone) else {}
+		"t":
+			# Ob das Tier noch lebt, prüft der Bildschirm (die Tafel kennt die Welt nicht).
+			return pick
 	return {}
 
 
@@ -1075,6 +1094,10 @@ func pick_name(pk: Dictionary) -> String:
 		"f":
 			var b := game.building(int(pk.id))
 			return tr(Gebaeude.name_von(str(b.type))) if Gebaeude.ARTEN.has(str(b.type)) else str(b.type)
+		"c":
+			return tr("Räuberlager")
+		"t":
+			return tr(str(ANIMAL_NAMES.get(str(pk.art), str(pk.art).capitalize())))
 	return ""
 
 
@@ -1093,7 +1116,18 @@ func pick_info(pk: Dictionary) -> String:
 			return tr("Eine Quelle: Schicke Bewohner zum Abbauen.")
 		"f":
 			return tr("Gehört einem Nachbarn.")
+		"c":
+			return tr("Räuber hausen hier. Wächter können das Lager ausheben.")
+		"t":
+			return tr("Lebt auf deinem Hof.") if bool(pk.get("hof", false)) else tr("Ein wildes Tier. Es lebt hier frei.")
 	return ""
+
+
+## Pfotenabdruck (Bildnis eines Tiers auf der Auswahl-Karte), Größe k.
+func _paw(c: Vector2, k: float, col: Color) -> void:
+	_cv.draw_circle(c + Vector2(0, 8) * k, 9.0 * k, col, true, -1.0, true)
+	for o in [Vector2(-11, -4), Vector2(-4, -11), Vector2(4, -11), Vector2(11, -4)]:
+		_cv.draw_circle(c + o * k, 4.2 * k, col, true, -1.0, true)
 
 
 ## Fordert das Bild eines Teils für die Auswahl-Karte an (einmal, im Hintergrund; ohne Fenster nie).
@@ -1134,6 +1168,10 @@ func _pick_panel() -> void:
 	elif k == "f":
 		var owner := str(game.players[int(game.building(int(pk.id)).p)].people)
 		KtArt.draw(_cv, KtArt.shield(owner, 64.0), Rect2(pr.get_center() - Vector2(32, 32), Vector2(64, 64)))
+	elif k == "c":
+		_shield(pr.get_center(), 26.0, UITheme.LACQUER_LINE)
+	elif k == "t":
+		_paw(pr.get_center(), 1.6, UITheme.GOLD_SHADE)
 	else:
 		KtArt.draw(_cv, KtArt.shield(id, 64.0), Rect2(pr.get_center() - Vector2(32, 32), Vector2(64, 64)))
 	var tx := PROF_PORTRAIT.x + 26.0
@@ -1156,6 +1194,11 @@ func _pick_panel() -> void:
 		"f":
 			var owner := str(game.players[int(game.building(int(pk.id)).p)].people)
 			KtArt.draw(_cv, KtArt.shield(owner, 30.0), Rect2(Vector2(x, y - 15), Vector2(30, 30)))
+		"c":
+			# Wie viele Räuber im Lager sind.
+			var men := int(game.camp(int(pk.id)).men)
+			for j in mini(men, 12):
+				_person(Vector2(x + 8 + j * 20, y + 1), 20.0, UITheme.LACQUER_LINE)
 	# Knöpfe (feste Plätze wie in der Gebäudekarte; ohne Aufgabe bleibt ein Platz leer).
 	for kb in 4:
 		var act := prof_act(kb)
