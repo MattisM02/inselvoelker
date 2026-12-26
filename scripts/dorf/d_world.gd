@@ -703,7 +703,7 @@ func _seam_spots(lists: Dictionary) -> void:
 
 ## Landschaft aus einem Raster (BIOME_CELL m), einmal beim Aufbau gefüllt: Saum und Beiwerk fragen zehntausendfach,
 ## game.biome_at rechnet jedes Mal alle Flächen mit Rauschen durch. Nur für die Ansicht beim Aufbau.
-const BIOME_CELL := 1.5
+const BIOME_CELL := 2.0
 const BIOME_NAMES := ["wald", "wiese", "fels", "lehm", "korn", "heide"]
 var _biome_cells := PackedByteArray()
 var _biome_n := 0
