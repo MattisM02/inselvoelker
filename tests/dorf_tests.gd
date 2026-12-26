@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -2267,7 +2267,7 @@ func _test_regrow() -> void:
 		var best := INF
 		for o in g.nodes:
 			var d := Vector2(o.x, o.z).distance_to(st)
-			if str(o.kind) == kind and d < best:
+			if str(o.kind) == kind and d < best and not g.village_zone(Vector2(o.x, o.z)):
 				best = d
 				nd = o
 		if not check(not nd.is_empty(), "%s in der Welt" % kind):
@@ -2308,3 +2308,93 @@ func _test_regrow() -> void:
 	eq(int(g.cfg.nodes.tree.amount), 7, "Baum: 7 Holz")
 	eq(int(g.cfg.nodes.schaf.amount), 16, "Schaf: 16 Wolle")
 	eq(g.cfg.buildings.huette.cost, {"wood": 9, "brick": 5}, "Hütte kostet weiter 9 Holz, 5 Lehm")
+
+
+## Tor in der Mauerlinie (Mattis 25.12.2026): Ein Mauerabschnitt wird an derselben Stelle, gleich ausgerichtet, zum Tor;
+## ein Weg läuft durch das Tor hindurch, an der Mauer nicht.
+func _test_gate_line() -> void:
+	var g := _new()
+	g.players[0].res = [99, 99, 99, 99, 99]
+	var wp: Vector2 = g.players[0].start + Vector2(16, 8)
+	for nd in g.nodes:
+		if Vector2(nd.x, nd.z).distance_to(wp) < 8.0:
+			nd.left = 0
+	var cell: Vector2i = g.path_cell(wp.x, wp.y)
+	var mid: Vector2 = g.path_mid(cell)
+	var wall := g._add_building("palisade", 0, mid.x, mid.y, 2, true)
+	check(g.why_not_path(0, "pfad", cell.x, cell.y) != "", "durch die Mauer kein Weg")
+	check(g.cmd(0, "gate", [int(wall.id), "palisadentor"]), "Abschnitt wird Tor")
+	var gt: Array = g.buildings.filter(func(b): return str(b.type) == "palisadentor")
+	check(gt.size() == 1 and Vector2(gt[0].x, gt[0].z).distance_to(mid) < 0.01 and int(gt[0].rot) == 2, "an derselben Stelle, gleich ausgerichtet")
+	check(g.building(int(wall.id)).is_empty(), "der Abschnitt ist weg")
+	eq(g.why_not_path(0, "pfad", cell.x, cell.y), "", "durch das Tor darf der Weg")
+	check(g.cmd(0, "path", ["pfad", cell.x, cell.y]), "Weg gelegt")
+	check(g.paths.has(cell), "der Weg liegt unter dem Tor")
+	gt[0].done = true
+	eq(g.why_not(0, "gate", [int(gt[0].id), "palisadentor"]), "nothing", "ein Tor wird nicht noch einmal Tor")
+	eq(g.why_not(0, "gate", [int(gt[0].id) + 999, "palisadentor"]), "nothing", "ohne Mauer kein Tor")
+
+
+## Im Dorf wächst nichts nach (Mattis 26.12.2026): nahe an Gebäuden, an Wegen und in einem geschlossenen Mauerring
+## bleiben leere Quellen leer; draußen in der Wildnis wachsen sie nach. Ein offener Ring schließt nichts ein.
+func _test_regrow_village() -> void:
+	var g := _new()
+	var st: Vector2 = g.players[0].start
+	var dry := func(nd: Dictionary) -> void:
+		nd.left = 0
+		nd.dry = g.tick
+	var trees: Array = g.nodes.filter(func(o): return str(o.kind) == "tree")
+	trees.sort_custom(func(a, b): return Vector2(a.x, a.z).distance_to(st) < Vector2(b.x, b.z).distance_to(st))
+	var wild: Array = trees.filter(func(o): return not g.village_zone(Vector2(o.x, o.z)))
+	check(wild.size() > 20, "es gibt Wildnis")
+	# 1) Nahe an einem Haus.
+	var near_house: Dictionary = wild[0]
+	var hp := Vector2(near_house.x, near_house.z) + Vector2(float(_cfg.buildings.huette.radius) + 4.0, 0)
+	g._add_building("huette", 0, hp.x, hp.y, 0, true)
+	check(g.village_zone(Vector2(near_house.x, near_house.z)), "neben der Hütte: Dorf")
+	# 2) Neben einem Weg.
+	var near_path: Dictionary = {}
+	for o in wild:
+		if Vector2(o.x, o.z).distance_to(hp) > 30.0:
+			near_path = o
+			break
+	var pc: Vector2i = g.path_cell(float(near_path.x) + 4.0, float(near_path.z))
+	g.paths[pc] = {"art": "pfad", "p": 0}
+	check(g.village_zone(Vector2(near_path.x, near_path.z)), "am Weg: Dorf")
+	# 3) In einem geschlossenen Ring aus Palisaden mit Tor, weit weg von allen Häusern; daneben ein offener Ring.
+	var ring_tree: Dictionary = {}
+	var open_tree: Dictionary = {}
+	for o in wild:
+		var q := Vector2(o.x, o.z)
+		if q.distance_to(hp) > 40.0 and q.distance_to(st) > 40.0 and not g.village_zone(q):
+			if ring_tree.is_empty():
+				ring_tree = o
+			elif open_tree.is_empty() and q.distance_to(Vector2(ring_tree.x, ring_tree.z)) > 40.0:
+				open_tree = o
+	for pair in [[ring_tree, true], [open_tree, false]]:
+		var c := Vector2(pair[0].x, pair[0].z)
+		for k in 3:
+			var o := -4.0 + k * 4.0
+			g._add_building("palisadentor" if k == 1 else "palisade", 0, c.x + o, c.y + 6.0, 0, true)
+			g._add_building("palisade", 0, c.x + o, c.y - 6.0, 0, false)
+			g._add_building("palisade", 0, c.x - 6.0, c.y + o, 2, true)
+			if bool(pair[1]) or k != 1:
+				g._add_building("palisade", 0, c.x + 6.0, c.y + o, 2, true)
+	check(g.walled_in(Vector2(ring_tree.x, ring_tree.z)), "im geschlossenen Ring (Tor und Baustelle zählen mit)")
+	check(not g.walled_in(Vector2(open_tree.x, open_tree.z)), "im offenen Ring nicht")
+	check(not g.walled_in(st + Vector2(0, 80)), "draußen nicht")
+	# Alle austrocknen, warten: nur die Wildnis wächst nach.
+	var far: Dictionary = wild[wild.size() - 1]
+	for nd in [near_house, near_path, ring_tree, open_tree, far]:
+		dry.call(nd)
+	for k in int(_cfg.regrow.tree) + DGame.REGROW_EVERY * 2:
+		g.step()
+	eq(int(near_house.left), 0, "neben der Hütte wächst nichts nach")
+	eq(int(near_path.left), 0, "am Weg wächst nichts nach")
+	eq(int(ring_tree.left), 0, "im Mauerring wächst nichts nach")
+	check(int(open_tree.left) > 0, "im offenen Ring schon")
+	check(int(far.left) > 0, "in der Wildnis wächst es nach")
+	# Ohne Zufall: zwei gleiche Partien, gleiche Zone.
+	var h := _new()
+	for nd in h.nodes:
+		check(h.village_zone(Vector2(nd.x, nd.z)) == _new().village_zone(Vector2(nd.x, nd.z)), "gleiche Zone") if nd.id < 5 else null

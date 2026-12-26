@@ -340,6 +340,8 @@ func _run() -> void:
 	await _wall_drag()
 	await _ghost_over_fog()
 	await _stones_under_paths()
+	await _trail_doors()
+	await _way_night()
 	await _pause_button()
 	await _building_info()
 	await _presence_card()
@@ -2437,6 +2439,41 @@ func _walls() -> void:
 	scr._stop_ghost()
 
 
+## Wege bei Nacht (Mattis 26.12.2026): Trampelpfade und gelegte Wege tragen ein eigenes Material, das nachts kühler und
+## dunkler wird wie der Boden, statt rötlich hell herauszustechen; am Tag bleibt es unverändert.
+func _way_night() -> void:
+	await open(7)
+	var w = scr.world
+	var g: DGame = scr.game
+	g.players[0].res = [99, 99, 99, 99, 99]
+	var hall: Dictionary = g._hall(0)
+	g._add_building("huette", 0, float(hall.x) + 14.0, float(hall.z) - 3.0, 0, true)
+	var c: Vector2i = g.path_cell(float(hall.x) + 6.0, float(hall.z) + 9.0)
+	g.paths[c] = {"art": "pfad", "p": 0}
+	g.decor_rev += 1
+	w.sync()
+	await frames(2)
+	var trail := w.find_child("Trampelpfade", true, false) as MeshInstance3D
+	if check(trail != null, "ein Trampelpfad zur Hütte"):
+		check(trail.material_override == w.way_material(), "Trampelpfad mit dem Wege-Material")
+	var tiles: Array = w._paths.find_children("*", "MeshInstance3D", true, false) if w._paths != null else []
+	check(tiles.any(func(m): return m.material_override == w.way_material()), "gelegter Weg mit dem Wege-Material")
+	w.hour = 13.0
+	w.wetter.setze_zeit(13.0)
+	w.wetter.sofort()
+	await frames(3)
+	eq(w.way_material().albedo_color, Color.WHITE, "am Tag unverändert")
+	w.hour = 23.5
+	w.wetter.setze_zeit(23.5)
+	w.wetter.sofort()
+	await frames(3)
+	var col: Color = w.way_material().albedo_color
+	check(col.r < 0.95 and col.b > col.r, "nachts dunkler und kühler (%s)" % str(col))
+	w.hour = 12.0
+	w.wetter.setze_zeit(12.0)
+	w.wetter.sofort()
+
+
 ## Pause-Knopf (Mattis 26.12.2026: auf dem iPad gibt es kein Esc): fest rechts neben dem Wappen, groß genug für den Finger,
 ## öffnet die Pause wie Esc, per Finger und per Maus; er steht in keiner Lage im Weg.
 func _pause_button() -> void:
@@ -2464,3 +2501,45 @@ func _pause_button() -> void:
 	check(scr.pause_menu != null, "ein Mausklick öffnet sie auch")
 	scr.close_pause()
 	await frames(2)
+
+
+## Trampelpfade docken an der Tür an (Mattis 26.12.2026): Aus der Tür (Eingang nach +Z, mit der Drehung) ein kurzer
+## gerader Stich, dann um das Haus herum; kein Pfad läuft durch eine Grundfläche oder den Mittelpunkt eines Hauses.
+func _trail_doors() -> void:
+	await open(7)
+	var g: DGame = scr.game
+	var w = scr.world
+	var s: Vector2 = g.players[0].start
+	for nd in g.nodes:
+		if Vector2(nd.x, nd.z).distance_to(s) < 30.0:
+			nd.left = 0
+	# Zwei Hütten: eine mit der Tür zum Platz, eine mit der Tür vom Platz weg (der Pfad muss um sie herum).
+	var h1 := g._add_building("huette", 0, s.x + 12.0, s.y, 2, true)
+	var h2 := g._add_building("huette", 0, s.x - 12.0, s.y + 3.0, 4, true)
+	w.sync()
+	w._path_key = ""
+	w._sync_paths()
+	check(w.trail_count() >= 2, "Pfade zu beiden Hütten")
+	for h in [h1, h2]:
+		var c := Vector2(h.x, h.z)
+		var r := float(g.btype(h).radius)
+		var door: Vector2 = c + w.door_dir(h) * (r + 0.2)
+		var line: PackedVector2Array = PackedVector2Array()
+		for l in w.trail_lines:
+			if (l as PackedVector2Array)[0].distance_to(door) < 0.05 or (l as PackedVector2Array)[-1].distance_to(door) < 0.05:
+				line = l
+		if not check(line.size() > 0, "Hütte %d: der Pfad endet an der Tür" % int(h.id)):
+			continue
+		var inside := false
+		for l in w.trail_lines:
+			for q in l:
+				for b in g.buildings:
+					if not g.is_wall(str(b.type)) and q.distance_to(Vector2(b.x, b.z)) < float(g.btype(b).radius) - 0.1:
+						inside = true
+		check(not inside, "kein Pfad durch eine Grundfläche")
+		var near := line[1] if line[0].distance_to(door) < 0.05 else line[-2]
+		check((near - door).normalized().dot(w.door_dir(h)) > 0.95, "Hütte %d: gerader Stich aus der Tür" % int(h.id))
+	eq(w.door_dir({"type": "dorfplatz", "rot": 0}), Vector2.ZERO, "der Platz hat keine Tür: Pfad am Rand")
+	check(w.door_dir({"type": "huette", "rot": 0}).distance_to(Vector2(0, 1)) < 0.001, "Eingang nach +Z")
+	check(w.door_dir({"type": "huette", "rot": 2}).distance_to(Vector2(1, 0)) < 0.001, "gedreht: nach +X")
+	check(w.door_dir({"type": "neues_haus", "rot": 0}) != Vector2.ZERO, "neue Typen haben eine Tür (Standard)")

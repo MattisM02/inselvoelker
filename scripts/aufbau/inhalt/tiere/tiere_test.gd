@@ -63,7 +63,7 @@ func _test_katalog() -> void:
 		_ok(m.TEMPO.size() == m.NAMEN.size(), "TEMPO passt nicht zu NAMEN")  # i18n: aus
 		for nr in m.RUHE + [m.GANG, m.FLUCHT, m.WACH]:
 			_ok(int(nr) >= 0 and int(nr) < m.NAMEN.size(), "Tätigkeit %s gibt es nicht" % nr)  # i18n: aus
-	_ok(Art.arten().size() >= 51, "Nur %d Arten im Katalog" % Art.arten().size())  # i18n: aus
+	_ok(Art.arten().size() >= 59, "Nur %d Arten im Katalog" % Art.arten().size())  # i18n: aus
 	for raum in Art.LEBENSRAUM:
 		for e in Art.LEBENSRAUM[raum]:
 			_ok(Art.gibt(str(e[0])), "%s: Art %s fehlt im Katalog" % [raum, e[0]])  # i18n: aus

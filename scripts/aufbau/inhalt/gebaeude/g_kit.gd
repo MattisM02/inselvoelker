@@ -416,6 +416,62 @@ func haus(w: float, d: float, h: float, hr: float, o := {}) -> void:
 	_frei = war_frei
 
 
+## Haus mit dem Giebel nach vorn (First entlang Z): w Breite der Giebelwand, d Tiefe. Optionen wie haus(); Tür und
+## Fenster setzt man selbst an die Giebelwand (z = d / 2 + 0.02). kamin steht im Bezug des gedrehten Hauses:
+## Vector2(a, b) landet bei x = b, z = -a.
+func giebelhaus(w: float, d: float, h: float, hr: float, o := {}) -> void:
+	var p := o.duplicate()
+	p["tuer"] = null
+	p.erase("fenster")
+	auf(at(0, 0, 0, Vector3(0, PI * 0.5, 0)))
+	haus(d, w, h, hr, p)
+	zu()
+
+
+## Offener Schuppen (First entlang X): Pfosten auf Steinen, Rähm, Kopfbänder und Satteldach, keine Wände. Kümmert
+## sich selbst um die Bau-Zustände. o: dach, ueber, mitte (Pfosten auch in der Mitte der Längsseiten), rueckwand
+## (Farbe einer halbhohen Bretterwand hinten).
+func schuppen(w: float, d: float, h: float, hr: float, o := {}) -> void:
+	if stufe == 0:
+		return
+	var war_frei := _frei
+	_frei = true
+	var holz: Color = s.holz
+	var xs: Array[float] = [-1.0, 1.0]
+	if o.get("mitte", w > 3.2):
+		xs = [-1.0, 0.0, 1.0]
+	var px := w * 0.5 - 0.08
+	var pz := d * 0.5 - 0.08
+	for sx in xs:
+		for sz in [-1.0, 1.0]:
+			kasten(Vector3(0.16, h, 0.16), sx * px, h * 0.5, sz * pz, holz)
+			kasten(Vector3(0.32, 0.12, 0.32), sx * px, 0.06, sz * pz, STEIN.darkened(0.1))
+			if stufe == 2 and sx != 0.0:
+				kasten(Vector3(0.09, 0.56, 0.09), sx * (px - 0.2), h - 0.32, sz * pz, holz, Vector3(0, 0, sx * 0.78))
+	for sz in [-1.0, 1.0]:
+		kasten(Vector3(w + 0.1, 0.14, 0.16), 0, h - 0.07, sz * pz, holz)
+	for sx in [-1.0, 1.0]:
+		kasten(Vector3(0.14, 0.12, d), sx * px, h - 0.2, 0, holz)
+	if stufe == 1:
+		sparren(w, d, h, hr)
+	else:
+		satteldach(w, d, h, hr, o.get("dach", s.dach), o.get("ueber", 0.3), 0.12)
+		if o.get("rueckwand") != null:
+			var wand: Color = o.rueckwand
+			kasten(Vector3(w - 0.16, h * 0.62, 0.07), 0, h * 0.31, -pz, wand)
+			var n := maxi(2, int(round(w / 0.5)))
+			for k in range(1, n):
+				kasten(Vector3(0.035, h * 0.62, 0.09), -w * 0.5 + w * k / n, h * 0.31, -pz, wand.darkened(0.18))
+	_frei = war_frei
+
+
+## Fenster an einer runden oder seitlichen Wand: um die Hochachse gedreht (winkel 0 = vorn), abstand von der Mitte.
+func fenster_um(winkel: float, fy: float, abstand: float, laeden := false, fx := 0.0) -> void:
+	auf(at(0, 0, 0, Vector3(0, winkel, 0)))
+	fenster(fx, fy, abstand, 1.0, laeden)
+	zu()
+
+
 ## Tür an einer Wand mit Blick nach +Z: Rahmen, Blatt mit Bretterfugen, Eisenbändern und Knauf, Sturz, zwei Stufen.
 ## sk = Unterkante (Sockelhöhe), traufe = Höhe, unter der der Sturz bleiben muss. Breite Tore haben zwei Flügel.
 func tuer(tx: float, sk: float, vorn: float, tb: float, th: float, traufe: float) -> void:

@@ -17,6 +17,9 @@ const Militaer = preload("res://scripts/aufbau/inhalt/gebaeude/g_militaer.gd")
 const Wahrzeichen = preload("res://scripts/aufbau/inhalt/gebaeude/g_wahrzeichen.gd")
 const Neu = preload("res://scripts/aufbau/inhalt/gebaeude/g_neu.gd")
 const Runde3 = preload("res://scripts/aufbau/inhalt/gebaeude/g_runde3.gd")
+const Runde4 = preload("res://scripts/aufbau/inhalt/gebaeude/g_runde4.gd")
+const Runde5 = preload("res://scripts/aufbau/inhalt/gebaeude/g_runde5.gd")
+const Runde6 = preload("res://scripts/aufbau/inhalt/gebaeude/g_runde6.gd")
 
 const GRUNDRISS := 0
 const HALBFERTIG := 1
@@ -24,6 +27,7 @@ const FERTIG := 2
 const STUFEN: Array[String] = ["Grundriss", "Halbfertig", "Fertig"]  # i18n: aus
 
 ## Typ -> Name, Radius am Boden, Gruppe. Die ersten neun Namen sind die Typnamen des Aufbaus (d_game.gd).
+## Ab Runde 4 trägt jede Art zusätzlich "stufe": ab welcher Rathaus-Stufe (1–5) sie freigeschaltet ist.
 const ARTEN := {
 	"dorfplatz": {"name": "Dorfplatz", "r": 3.4, "gruppe": "dorf"},  # i18n: aus
 	"huette": {"name": "Wohnhaus (klein)", "r": 2.0, "gruppe": "dorf", "rauch": Vector3(0.7, 4.4, -0.5)},  # i18n: aus
@@ -57,6 +61,32 @@ const ARTEN := {
 	"wahrzeichen_bergvolk": {"name": "Bergfried des Bergvolks", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus
 	"wahrzeichen_waldlaeufer": {"name": "Hüterbaum der Waldläufer", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus
 	"wahrzeichen_seefahrerbund": {"name": "Leuchtfeuer des Seefahrerbunds", "r": 4.0, "gruppe": "wahrzeichen"},  # i18n: aus
+	# Runde 4: Wohnen und Dorfleben.
+	"bauernkate": {"name": "Bauernkate", "r": 2.2, "gruppe": "dorf", "stufe": 1, "rauch": Vector3(0.95, 4.2, -0.75)},  # i18n: aus
+	"reihenhaus": {"name": "Fachwerk-Reihenhaus", "r": 3.0, "gruppe": "dorf", "stufe": 2, "rauch": Vector3(0.4, 5.15, -0.9)},  # i18n: aus
+	"stadthaus": {"name": "Stadthaus", "r": 2.4, "gruppe": "dorf", "stufe": 3, "rauch": Vector3(1.0, 6.5, -0.8)},  # i18n: aus
+	"rundhaus": {"name": "Rundhaus", "r": 2.1, "gruppe": "dorf", "stufe": 3, "rauch": Vector3(-1.2, 5.0, -1.0)},  # i18n: aus
+	"herrenhaus": {"name": "Herrenhaus", "r": 3.4, "gruppe": "dorf", "stufe": 5, "rauch": Vector3(-1.3, 5.55, -1.1)},  # i18n: aus
+	"speicherhaus": {"name": "Speicherhaus", "r": 2.5, "gruppe": "dorf", "stufe": 2},  # i18n: aus
+	"backhaus": {"name": "Backhaus", "r": 2.4, "gruppe": "arbeit", "stufe": 2, "rauch": Vector3(1.4, 3.9, -0.85)},  # i18n: aus
+	# Runde 5: Handwerk.
+	"koehlerei": {"name": "Köhlerei", "r": 2.6, "gruppe": "arbeit", "stufe": 1, "rauch": Vector3(-0.8, 2.15, -0.5)},  # i18n: aus
+	"imkerei": {"name": "Imkerei", "r": 2.3, "gruppe": "arbeit", "stufe": 1},  # i18n: aus
+	"weberei": {"name": "Weberei", "r": 2.6, "gruppe": "arbeit", "stufe": 2, "rauch": Vector3(0.05, 4.3, -0.85)},  # i18n: aus
+	"toepferei": {"name": "Töpferei", "r": 2.4, "gruppe": "arbeit", "stufe": 2, "rauch": Vector3(-1.15, 2.45, -0.5)},  # i18n: aus
+	"steinmetz": {"name": "Steinmetzhütte", "r": 2.5, "gruppe": "arbeit", "stufe": 2},  # i18n: aus
+	"saegewerk": {"name": "Sägewerk", "r": 3.0, "gruppe": "arbeit", "stufe": 2},  # i18n: aus
+	"raeucherhaus": {"name": "Räucherhaus", "r": 2.0, "gruppe": "arbeit", "stufe": 2, "rauch": Vector3(-0.3, 5.2, -0.35)},  # i18n: aus
+	"gerberei": {"name": "Gerberei", "r": 2.7, "gruppe": "arbeit", "stufe": 3},  # i18n: aus
+	"brauerei": {"name": "Brauerei", "r": 2.8, "gruppe": "arbeit", "stufe": 3, "rauch": Vector3(1.4, 3.8, -0.5)},  # i18n: aus
+	# Runde 6: Militär.
+	"uebungsplatz": {"name": "Übungsplatz", "r": 2.6, "gruppe": "militaer", "stufe": 1},  # i18n: aus
+	"bogenturm": {"name": "Bogenschützenturm", "r": 1.8, "gruppe": "militaer", "stufe": 2},  # i18n: aus
+	"schildmacherei": {"name": "Schildmacherei", "r": 2.4, "gruppe": "militaer", "stufe": 2, "rauch": Vector3(0.6, 4.3, -0.95)},  # i18n: aus
+	"waffenkammer": {"name": "Waffenkammer", "r": 2.4, "gruppe": "militaer", "stufe": 3},  # i18n: aus
+	"signalturm": {"name": "Signalturm", "r": 1.7, "gruppe": "militaer", "stufe": 3, "rauch": Vector3(0, 6.7, 0)},  # i18n: aus
+	"reiterstall": {"name": "Reiterstall", "r": 3.1, "gruppe": "militaer", "stufe": 4},  # i18n: aus
+	"zeughaus": {"name": "Zeughaus", "r": 3.3, "gruppe": "militaer", "stufe": 5},  # i18n: aus
 }
 
 ## Farben der vier Völker (Stand data/balance.json); nur für die Zuordnung Farbe -> Volk und die Demo.
@@ -193,6 +223,52 @@ static func _bauen(typ: String, farbe: Color, stufe: int) -> Dictionary:
 			Runde3.ziegelei(b)
 		"heilerhaus":
 			Runde3.heilerhaus(b)
+		"bauernkate":
+			Runde4.bauernkate(b)
+		"reihenhaus":
+			Runde4.reihenhaus(b)
+		"stadthaus":
+			Runde4.stadthaus(b)
+		"rundhaus":
+			Runde4.rundhaus(b)
+		"herrenhaus":
+			Runde4.herrenhaus(b)
+		"speicherhaus":
+			Runde4.speicherhaus(b)
+		"backhaus":
+			Runde4.backhaus(b)
+		"koehlerei":
+			Runde5.koehlerei(b)
+		"imkerei":
+			Runde5.imkerei(b)
+		"weberei":
+			Runde5.weberei(b)
+		"toepferei":
+			Runde5.toepferei(b)
+		"steinmetz":
+			Runde5.steinmetz(b)
+		"saegewerk":
+			Runde5.saegewerk(b)
+		"raeucherhaus":
+			Runde5.raeucherhaus(b)
+		"gerberei":
+			Runde5.gerberei(b)
+		"brauerei":
+			Runde5.brauerei(b)
+		"uebungsplatz":
+			Runde6.uebungsplatz(b)
+		"bogenturm":
+			Runde6.bogenturm(b)
+		"schildmacherei":
+			Runde6.schildmacherei(b)
+		"waffenkammer":
+			Runde6.waffenkammer(b)
+		"signalturm":
+			Runde6.signalturm(b)
+		"reiterstall":
+			Runde6.reiterstall(b)
+		"zeughaus":
+			Runde6.zeughaus(b)
 		"wahrzeichen":
 			Wahrzeichen.bauen(b, b.s.volk)
 		_:
@@ -234,6 +310,11 @@ static func radius(typ: String) -> float:
 ## Wo am fertigen Bau Rauch aufsteigt (Schlot der Ziegelei), im Bezug des Gebäudes; Vector3.ZERO = kein Rauch.
 static func rauch(typ: String) -> Vector3:
 	return (ARTEN.get(typ, {}) as Dictionary).get("rauch", Vector3.ZERO)
+
+
+## Ab welcher Rathaus-Stufe (1–5) die Art freigeschaltet ist; Arten ohne Angabe gibt es von Anfang an.
+static func rathausstufe(typ: String) -> int:
+	return int((ARTEN.get(typ, {}) as Dictionary).get("stufe", 1))
 
 
 static func name_von(typ: String) -> String:

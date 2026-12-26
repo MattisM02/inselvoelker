@@ -10,6 +10,10 @@ const Gebaeude = preload("res://scripts/aufbau/inhalt/gebaeude/gebaeude.gd")
 const RUNDE3: Array[String] = ["kornspeicher", "jaegerhuette", "ziegelei", "heilerhaus"]
 const AUFBAU := {"dorfplatz": 3.4, "huette": 2.0, "lager": 2.1, "acker": 2.8, "pferch": 2.8, "schmiede": 2.2, "kaserne": 2.6, "wachturm": 1.6, "wahrzeichen": 4.0}
 
+const GRUPPEN: Array[String] = ["dorf", "arbeit", "militaer", "wahrzeichen", "zier"]
+## So viele Arten mit Rathaus-Stufe gibt es mindestens (Runde 4 und später).
+const NEU_MINDESTENS := 23
+
 var _fails := 0
 var _checks := 0
 
@@ -26,7 +30,7 @@ func _ready() -> void:
 	add_child(demo)
 	for i in 4:
 		await get_tree().process_frame
-	check(demo.ansichten.size() == 9, "Demo hat 9 Ansichten (ist %d)" % demo.ansichten.size())
+	check(demo.ansichten.size() == demo.GRUPPEN.size() + 2, "Demo hat je Gruppe eine Ansicht, dazu Völker und Schnitt (ist %d)" % demo.ansichten.size())
 	for i in demo.ansichten.size():
 		demo.zeige(i)
 		await get_tree().process_frame
@@ -42,6 +46,27 @@ func _ready() -> void:
 		check(art.has("name") and art.has("r") and art.has("gruppe"), "%s: name, r und gruppe" % typ)
 		check((Gebaeude.mesh(typ, Gebaeude.VOELKER.bergvolk) as ArrayMesh).surface_get_array_len(0) > 600, "%s: eigenes Modell, nicht die Ersatzhütte" % typ)
 	check(Gebaeude.rauch("ziegelei").y > 4.0 and Gebaeude.rauch("huette").y > 3.5 and Gebaeude.rauch("lager") == Vector3.ZERO, "rauch(): Schlot der Ziegelei und der Hütte, kein Rauch am Lager")
+
+	# Ab Runde 4 (Kontrakt mit dem Kern): name, r, gruppe und stufe (Rathaus-Stufe 1–5); eigenes Modell; der Rauch
+	# steigt am Kaminkopf auf, also knapp unter der Spitze des Baus und innerhalb des Radius.
+	var neu := 0
+	var ersatz := (Gebaeude.mesh("huette", Gebaeude.VOELKER.bergvolk) as ArrayMesh).surface_get_array_len(0)
+	for typ in Gebaeude.ARTEN:
+		var art: Dictionary = Gebaeude.ARTEN[typ]
+		check(art.has("name") and float(art.get("r", 0.0)) > 0.0 and art.get("gruppe", "") in GRUPPEN, "%s: name, r > 0 und bekannte gruppe" % typ)
+		if not art.has("stufe"):
+			continue
+		neu += 1
+		check(art.stufe is int and art.stufe >= 1 and art.stufe <= 5, "%s: stufe 1 bis 5" % typ)
+		check(Gebaeude.rathausstufe(typ) == art.stufe, "%s: rathausstufe()" % typ)
+		var m := Gebaeude.mesh(typ, Gebaeude.VOELKER.bergvolk) as ArrayMesh
+		check(m != null and m.surface_get_array_len(0) > 600 and m.surface_get_array_len(0) != ersatz, "%s: eigenes Modell, nicht die Ersatzhütte" % typ)
+		var rauch := Gebaeude.rauch(typ)
+		if rauch != Vector3.ZERO:
+			var hoch := Gebaeude.hoehe(typ, Gebaeude.VOELKER.bergvolk)
+			check(rauch.y > 2.0 and rauch.y <= hoch + 0.35 and maxf(absf(rauch.x), absf(rauch.z)) < Gebaeude.radius(typ), "%s: Rauch am Kaminkopf (%s, Bau %.2f hoch)" % [typ, rauch, hoch])
+	check(neu >= NEU_MINDESTENS, "mindestens %d Arten mit stufe (sind %d)" % [NEU_MINDESTENS, neu])
+	check(Gebaeude.rathausstufe("huette") == 1, "Arten ohne stufe gibt es von Anfang an")
 
 	for volk in Gebaeude.VOELKER:
 		var col: Color = Gebaeude.VOELKER[volk]
