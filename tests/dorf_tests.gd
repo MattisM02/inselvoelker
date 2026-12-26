@@ -18,7 +18,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -2124,6 +2124,90 @@ func _test_no_jitter() -> void:
 				if walked > 2.0 and (h[-1] as Vector2).distance_to(h[0]) < walked * 0.25:
 					bad += 1
 	eq(bad, 0, "im dichten Dorf zappelt niemand")
+
+
+## Räuber lungern wie Barbaren (Mattis 25.12.2026): Zwischen den Raubzügen streift ein kleiner Trupp mit Pausen ums
+## Lager, einmal ein Stück aufs Dorf zu, und kehrt heim; ein Raubzug kommt mal geradewegs, mal über die Flanke.
+## Alles ohne Zufall: zwei gleiche Welten bleiben gleich, ein Spielstand mitten im Streifzug lädt gleich.
+func _test_roam() -> void:
+	var g := _wild(1, "mittel")
+	var c: Dictionary = g.camps[0]
+	c.men = 3
+	c.next = g.tick + 100000
+	var home := Vector2(float(c.x), float(c.z))
+	var start: Vector2 = g.players[0].start
+	var out := 0
+	var still := 0
+	var far := 0.0
+	var peek := INF
+	var trips := 0
+	var was := 0
+	var last := Vector2(c.px, c.pz)
+	var big := false
+	for k in 9000:
+		g._step_camp(c)
+		g.tick += 1
+		var at := Vector2(float(c.px), float(c.pz))
+		if int(c.ro) > 0:
+			out += 1
+			if at == last:
+				still += 1
+			far = maxf(far, at.distance_to(home))
+			peek = minf(peek, at.distance_to(start))
+			big = big or g.party_men(c) > int(c.men)
+		if was > 0 and int(c.ro) == 0:
+			trips += 1
+			eq(at, home, "zurück am Lager")
+		was = int(c.ro)
+		last = at
+	check(not big, "der Trupp ist nie größer als das Lager")
+	check(trips >= 5, "der Trupp streift immer wieder umher (%d Streifzüge)" % trips)
+	check(out > 0 and still > out / 10, "unterwegs auch Pausen (%d von %d)" % [still, out])
+	check(far >= 6.0, "er entfernt sich vom Lager (%.1f m)" % far)
+	check(peek < home.distance_to(start) * 0.7, "einmal ein Stück aufs Dorf zu (%.1f von %.1f m)" % [peek, home.distance_to(start)])
+	eq(int(c.pt), -1, "Streifen ist kein Raubzug")
+	# Raubzüge: der Reihe nach mal geradewegs, mal über die Flanke.
+	var flanks := {}
+	for r in 5:
+		c.ro = 0
+		c.pt = -1
+		c.pb = false
+		c.next = g.tick
+		c.px = float(c.x)
+		c.pz = float(c.z)
+		g._step_camp(c)
+		if int(c.pt) >= 0:
+			flanks[bool(c.fl)] = true
+	eq(flanks.size(), 2, "Anflug wechselt: geradewegs und über die Flanke")
+	# Ein Raubzug kann mitten aus dem Streifzug losgehen: dann vom Ort des Trupps.
+	c.pt = -1
+	c.pm = 0
+	c.ro = 0
+	c.rn = g.tick
+	c.next = g.tick + 100000
+	g._step_camp(c)
+	for k in 60:
+		g._step_camp(c)
+		g.tick += 1
+	var mid := Vector2(float(c.px), float(c.pz))
+	check(int(c.ro) > 0 and mid != home, "unterwegs")
+	c.next = g.tick
+	g._step_camp(c)
+	check(int(c.pt) == 0 and int(c.ro) == 0, "der Raubzug geht los")
+	check(Vector2(float(c.px), float(c.pz)).distance_to(mid) < 1.0, "vom Ort des Trupps, nicht vom Lager")
+	# Gleich und ladbar.
+	var a := _wild(1, "mittel", 9)
+	var b := _wild(1, "mittel", 9)
+	for k in 3000:
+		a.step()
+		b.step()
+	eq(a.checksum(), b.checksum(), "zwei gleiche Welten bleiben gleich")
+	var copy := DGame.new()
+	check(copy.from_dict(_cfg, JSON.parse_string(JSON.stringify(a.to_dict()))), "Stand geladen")
+	for k in 1500:
+		a.step()
+		copy.step()
+	eq(copy.checksum(), a.checksum(), "nach dem Laden streifen sie gleich weiter")
 
 
 ## Türme (Mattis 25.12.2026): Sie schießen selbst auf Räubertrupps in Reichweite, je Stufe weiter, stärker und

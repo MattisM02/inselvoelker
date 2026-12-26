@@ -1074,7 +1074,7 @@ func _update_camps(alpha: float, delta: float) -> void:
 				vis.smoke = 1.6
 				puff(flame.position + Vector3(0, 0.6, 0), Color("#cfc8c0"), 2)
 		var centre := Vector3(float(c.x), 0.0, float(c.z))
-		var out := int(c.pt) >= 0
+		var out := int(c.pt) >= 0 or int(c.get("ro", 0)) > 0
 		var away := game.party_men(c) if out else 0
 		# Wer daheim ist, sitzt im Kreis ums Feuer und schaut hinein.
 		for k in int(c.men) - away:
