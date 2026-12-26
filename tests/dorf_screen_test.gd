@@ -143,9 +143,15 @@ func _run() -> void:
 		var idle := g.idle_count(0)
 		press(&"accept")
 		eq(g.idle_count(0), idle, "A ins Leere schickt niemanden")
-	# Der fertige Dorfplatz ist kein Ziel.
+	# Das Rathaus ist ein Ziel zum Anwählen (Mattis 26.12.2026), hingeschickt wird niemand.
 	look_at(g.players[0].start)
-	eq(scr.hud.hover, {}, "am Dorfplatz gibt es nichts zu schicken")
+	var hall0: Dictionary = g.buildings.filter(func(b): return str(b.type) == "dorfplatz")[0]
+	eq(scr.hud.hover, {"tk": "b", "t": int(hall0.id)}, "das Fadenkreuz zeigt aufs Rathaus")
+	var idle0 := g.idle_count(0)
+	press(&"accept")
+	eq(scr.hud.sel, int(hall0.id), "A wählt das Rathaus")
+	eq(g.idle_count(0), idle0, "am Rathaus gibt es nichts zu schicken")
+	scr._deselect()
 
 	# Bauleiste mit Tasten: Y öffnet (vorn: Bauen), A öffnet das Bau-Panel, rechts wählt, A nimmt das Gebäude an den
 	# Zeiger, B legt es weg und führt zurück ins Panel.
@@ -162,7 +168,8 @@ func _run() -> void:
 	eq(scr.hud.bm_tip, -1, "Tooltip erst nach kurzer Ruhe")
 	await get_tree().create_timer(DHud.BM_TIP_DELAY + 0.2).timeout
 	eq(scr.hud.bm_tip, 0, "Controller: Tooltip zur Wahl")
-	check(not scr.hud.bm_tip_rect(0).intersects(scr.hud.bm_rect(0)), "der Tooltip verdeckt den Platz nicht")
+	eq(scr.hud.bm_info_type(), scr.hud.bm_kind(0), "die Infozeile erklärt die Wahl (kein Tooltip darüber)")
+	check(not scr.hud.has_method("bm_tip_rect"), "kein schwebender Tooltip über dem Bau-Panel")
 	var panel: Rect2 = scr.hud.bm_panel()
 	press(&"right")
 	eq(scr.hud.bm_sel, 1, "rechts: nächstes Gebäude")
@@ -371,6 +378,8 @@ func _run() -> void:
 	await _walls()
 	await _living_world()
 	await _decor()
+	await _click_close()
+	await _sea_sound()
 	await _music()
 	await _neighbours()
 	await _sofa()
@@ -1134,6 +1143,41 @@ func _neighbours() -> void:
 				at = c
 	g.players[1].res = [50, 50, 50, 50, 50]
 	check(g.cmd(1, "build", ["huette", at.x, at.y, 0]), "der Mensch baut in seinem Dorf")
+	# Nebel: Fremde Gebäude im nie gesehenen Land sind ganz ausgeblendet (auch die Spitzen hoher Bauten), im
+	# erkundeten sichtbar; die eigenen immer (Mattis 26.12.2026).
+	scr.world.sync()
+	scr.world._veil_seen = []
+	scr.world._veil_update()
+	var hidden := 0
+	var shown := 0
+	for b in g.buildings:
+		var root = scr.world._built.get(int(b.id), {}).get("root")
+		if root == null:
+			continue
+		var fc := g.fog_cell(float(b.x), float(b.z))
+		var open := (g.seen[1] as PackedByteArray)[fc.y * g.fog_n + fc.x] != 0
+		if int(b.p) == 1:
+			check(root.visible, "eigenes Gebäude sichtbar")
+		elif open:
+			shown += 1
+			check(root.visible, "fremdes Gebäude im erkundeten Land sichtbar")
+		else:
+			hidden += 1
+			check(not root.visible, "fremdes Gebäude im Nebel ausgeblendet (%s)" % str(b.type))
+	check(hidden > 0, "es gibt fremde Gebäude im Nebel (%d)" % hidden)
+	var far: Dictionary = {}
+	for b in g.buildings:
+		var fc2 := g.fog_cell(float(b.x), float(b.z))
+		if int(b.p) == 0 and (g.seen[1] as PackedByteArray)[fc2.y * g.fog_n + fc2.x] == 0:
+			far = b
+	if not far.is_empty():
+		var fc3 := g.fog_cell(float(far.x), float(far.z))
+		var seen1: PackedByteArray = g.seen[1]
+		seen1[fc3.y * g.fog_n + fc3.x] = 1
+		g.seen[1] = seen1
+		g.seen_rev[1] = int(g.seen_rev[1]) + 1
+		scr.world._veil_update()
+		check(scr.world._built[int(far.id)].root.visible, "erkundet: das fremde Gebäude erscheint")
 	await _trade_screen()
 	await _peoples()
 
@@ -1433,6 +1477,101 @@ func _empty_spot(center: Vector2) -> Vector2:
 				continue
 			return p
 	return Vector2.INF
+## Maus wie echt: erst hinfahren (die Ziele unter dem Zeiger stellen sich ein), dann drücken und ohne Ziehen loslassen.
+func _mouse_click(pos: Vector2) -> void:
+	InputRouter.mouse_active = true
+	InputRouter.mouse_pos = pos
+	InputRouter.pointer_moved.emit(pos)
+	await frames(2)
+	InputRouter.mouse_active = true
+	click(pos)
+	scr._on_click(pos)
+
+
+## Freier Boden vor einer Stelle (zur Kamera hin), den kein Ziel, keine Tafel und kein hohes Gebäude im Bild deckt.
+func _free_ground(center: Vector2) -> Vector2:
+	for r in [8.0, 10.0, 12.0, 14.0, 17.0, 20.0]:
+		for k in 16:
+			var p: Vector2 = center + Vector2.from_angle(PI * 0.5 + (k - 8) * TAU / 16.0) * r
+			var px: Vector2 = scr.world.screen_of(p, 0.0)
+			if not Rect2(Vector2(40, 90), scr.hud.size - Vector2(80, 260)).has_point(px) or scr.hud.covers(px):
+				continue
+			var at = scr.world.ground_at(px)
+			if at == null or not scr._tall_pick(px, at, scr.world.target_at(at, 1.6)).is_empty() or scr.world.unit_at(at, 0, 2.0) >= 0:
+				continue
+			return px
+	return Vector2.INF
+
+
+## Meeresrauschen nur nah am Wasser (Mattis 26.12.2026): auf der Lichtung still, auf der Insel am Strand voll, mitten im
+## Land leise; beim Verlassen wieder voll (Menü, Archipel).
+func _sea_sound() -> void:
+	await open()
+	scr._sea_tick(1.0)
+	eq(Audio.sea_level, 0.0, "Lichtung ohne Wasser: kein Meeresrauschen")
+	scr.queue_free()
+	await frames(2)
+	scr = DScreen.new()
+	scr.settings = {"bot_speed": "normal", "reduce_motion": false}
+	add_child(scr)
+	scr.start([{"device": KB, "people": "waldlaeufer", "bot": false, "name": "Test"}], {"test": true, "karte": "insel"}, 7)
+	await frames(3)
+	var g: DGame = scr.game
+	eq(g.karte, "insel", "Insel-Karte")
+	var coast: Vector2 = g.players[0].start.normalized() * g._coast
+	eq(scr.sea_near(coast), 1.0, "am Strand: Meeresrauschen voll")
+	check(scr.sea_near(Vector2.ZERO) < scr.sea_near(coast), "in der Inselmitte leiser als am Strand")
+	look_at(coast)
+	scr._sea_tick(1.0)
+	eq(Audio.sea_level, 1.0, "Blick auf den Strand: Meeresrauschen an")
+	scr.queue_free()
+	scr = null
+	await frames(2)
+	eq(Audio.sea_level, 1.0, "nach dem Aufbau wieder voll (Menü, Archipel)")
+	await open()
+
+
+## Linksklick ins Leere schließt jede offene Tafel – Bauen, Schmuck, Handel, Gebäudekarte –, Ziehen nicht; das
+## Rathaus ist per Linksklick anwählbar, auch oben am Dach (Mattis 26.12.2026).
+func _click_close() -> void:
+	await open()
+	var g: DGame = scr.game
+	var hud = scr.hud
+	var hall: Dictionary = g.buildings.filter(func(b): return str(b.type) == "dorfplatz")[0]
+	var c := Vector2(hall.x, hall.z)
+	look_at(c + Vector2(0, 6))
+	scr._mouse = true
+	await frames(2)
+	for h in [0.5, 3.0, 6.0]:
+		scr._deselect()
+		await _mouse_click(scr.world.screen_of(c, h))
+		eq(hud.sel, int(hall.id), "Linksklick aufs Rathaus wählt es (%.1f m hoch)" % h)
+	check(hud.prof_panel().size.x > 0.0 and not hud.selected().is_empty(), "die Karte des Rathauses ist offen")
+	var empty := _free_ground(c)
+	if check(empty.x < INF, "freier Boden vor dem Rathaus"):
+		await _mouse_click(empty)
+		eq(hud.sel, -1, "Linksklick ins Leere schließt die Karte des Rathauses")
+		for which in ["bauen", "schmuck", "handel"]:
+			await _mouse_click(hud.bar_rect(hud.slots.find(which)).get_center())
+			var open_now: bool = hud.bm_open if which == "bauen" else (hud.pal_open if which == "schmuck" else hud.tr_open)
+			check(open_now, "%s: Tafel offen" % which)
+			var spot := _free_ground(c)
+			if check(spot.x < INF, "%s: freier Boden neben der Tafel" % which):
+				await _mouse_click(spot)
+				check(not hud.bm_open and not hud.pal_open and not hud.tr_open, "%s: Linksklick ins Leere schließt die Tafel" % which)
+				eq(hud.ghost, "", "%s: nichts in der Hand" % which)
+	# Ziehen (Kamera schieben) ist kein Klick: Die Tafel bleibt offen.
+	await _mouse_click(hud.bar_rect(hud.slots.find("bauen")).get_center())
+	var spot2 := _free_ground(c)
+	if spot2.x < INF:
+		InputRouter.mouse_active = true
+		InputRouter.pointer_moved.emit(spot2)
+		InputRouter.mouse_active = false
+		check(hud.bm_open, "nur Zeigen (ohne Loslassen ohne Ziehen) lässt die Tafel offen")
+	scr._close_menu()
+	InputRouter.mouse_active = false
+
+
 ## Rechtsklick wie die Maus: erst die Markierung unter dem Zeiger, dann gilt „Zurück“ oder der Ersatz dort.
 func rclick(pos: Vector2) -> void:
 	InputRouter.mouse_active = true

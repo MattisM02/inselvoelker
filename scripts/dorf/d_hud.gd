@@ -62,8 +62,10 @@ var bm_hover := -1:
 ## Reiter unter dem Mauszeiger (-1 = keiner).
 var bm_tab_hover := -1
 var _deny_bm := -1
-## Tooltip im Bau-Panel (Name und Wirkung des Gebäudes): Maus beim Überfahren, Controller auf der Wahl, Finger bei
-## langem Drücken – jeweils erst nach kurzer Ruhe. bm_tip ist der Platz, der gerade erklärt wird (-1 = keiner);
+## Erklärung im Bau-Panel: Maus beim Überfahren, Controller auf der Wahl, Finger bei langem Drücken – jeweils erst
+## nach kurzer Ruhe. Gezeigt wird sie nur in der Infozeile oben im Panel (Name, Zweck, Wirkung); einen schwebenden
+## Tooltip gibt es nicht mehr (Mattis 26.12.2026: er verdeckte die Beschreibung). bm_tip ist der Platz, der gerade
+## erklärt wird (-1 = keiner);
 ## bm_press der Platz, auf dem ein Finger liegt (Bauen erst beim Heben, nach langem Drücken gar nicht).
 const BM_TIP_DELAY := 0.45
 const BM_TIP_LONG := 0.5
@@ -1674,7 +1676,13 @@ func _menu() -> void:
 		var nm := tr(Gebaeude.name_von(it)) if Gebaeude.ARTEN.has(it) else it
 		var nw := fb0.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 		_txt(fb0, Vector2(ir.position.x + 12, ir.get_center().y + 5), nm, 15, UITheme.GOLD_LIGHT)
-		_lines(Rect2(ir.position.x + 24 + nw, ir.position.y + 2, ir.size.x - 36 - nw, ir.size.y - 4), info_of(it), 12, UITheme.PARCHMENT)
+		# Rechts die Wirkung als Zeichen (früher im Tooltip über dem Platz, der diese Zeile verdeckte; Mattis
+		# 26.12.2026: Tooltip weg, die Beschreibung im Panel zählt). Gesperrt: ab welcher Rathaus-Stufe.
+		var mw := 0.0 if game.locked(me, it) else _effect_marks(it, ir.end.x - 8.0, ir.get_center().y)
+		var say := info_of(it)
+		if game.locked(me, it):
+			say = (tr("ab Rathaus Stufe %d") % game.stage_of(it)) + " – " + say
+		_lines(Rect2(ir.position.x + 24 + nw, ir.position.y + 2, ir.size.x - 36 - nw - mw, ir.size.y - 4), say, 12, UITheme.PARCHMENT)
 	# Reiter links: der offene hell hinterlegt, unter dem Zeiger hervorgehoben; Leeres bekommt keinen.
 	for row in menu.size():
 		if (menu[row] as Array).is_empty():
@@ -1709,27 +1717,9 @@ func _menu() -> void:
 				_stage_mark(rect, game.stage_of(type))
 
 
-## Tooltip über einem Platz des Bau-Panels: Name, darunter, was das Gebäude bringt (Ware, Schlafplätze, Abwehr,
-## Waffen, Lagern) – nur mit Zeichen, ohne Erklärtext. Liegt über dem Platz (der Finger verdeckt ihn nicht).
-func bm_tip_rect(i: int) -> Rect2:
-	var slot := bm_rect(i)
-	var w := 200.0
-	var r := Rect2(slot.get_center().x - w * 0.5, slot.position.y - 74.0 - 6.0, w, 74.0)
-	r.position.x = clampf(r.position.x, 8.0, size.x - w - 8.0)
-	r.position.y = maxf(r.position.y, 8.0)
-	return r
-
-
-func _bm_tip() -> void:
-	var type := bm_kind(bm_tip)
+## Was ein Gebäude bringt (Ware, Schlafplätze, Waffen, Abwehr, Lagern) als Zeichen: [art, wert], höchstens fünf.
+func effect_marks(type: String) -> Array:
 	var bt: Dictionary = game.cfg.buildings.get(type, {})
-	var r := bm_tip_rect(bm_tip)
-	_box("plakette", r)
-	var fb := UITheme.font_bold()
-	var name := tr(Gebaeude.name_von(type)) if Gebaeude.ARTEN.has(type) else type
-	_txt(fb, Vector2(r.position.x, r.position.y + 26), name, 16, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
-	var light := Color(str(KtArt.PEOPLE_LIGHT.get(str(game.players[me].people), "#ecd08f")))
-	# Wirkung als Zeichen nebeneinander, mittig.
 	var marks: Array = []
 	var res := Res.KEYS.find(str(bt.get("res", "")))
 	if res >= 0:
@@ -1751,27 +1741,34 @@ func _bm_tip() -> void:
 		var rk := Res.KEYS.find(str(k))
 		if rk >= 0 and marks.size() < 5:
 			marks.append(["res", rk])
-	var y := r.position.y + 52.0
-	if game.locked(me, type):
-		# Noch gesperrt: statt der Wirkung, ab welcher Rathaus-Stufe es geht.
-		_txt(UITheme.font_body(), Vector2(r.position.x, y + 5), tr("ab Rathaus Stufe %d") % game.stage_of(type), 14, UITheme.PARCHMENT,
-			HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
-		return
-	var x := r.get_center().x - marks.size() * 22.0
+	return marks
+
+
+## Breite der Wirkungs-Zeichen in der Infozeile (Bildpunkte).
+const MARK_W := 34.0
+
+
+## Zeichnet die Wirkung rechtsbündig bis right, mittig auf Höhe y; gibt die belegte Breite zurück.
+func _effect_marks(type: String, right: float, y: float) -> float:
+	var marks := effect_marks(type)
+	var fb := UITheme.font_bold()
+	var light := Color(str(KtArt.PEOPLE_LIGHT.get(str(game.players[me].people), "#ecd08f")))
+	var x := right - marks.size() * MARK_W
 	for m in marks:
 		match str(m[0]):
 			"res":
-				draw_texture_rect(Res.icon(int(m[1])), Rect2(x + 10, y - 10, 20, 20), false)
+				draw_texture_rect(Res.icon(int(m[1])), Rect2(x + 7, y - 9, 18, 18), false)
 			"beds":
-				_person(Vector2(x + 14, y + 1), 20.0, light)
-				_txt(fb, Vector2(x + 24, y + 7), str(m[1]), 15, UITheme.GOLD_LIGHT)
+				_person(Vector2(x + 10, y + 1), 18.0, light)
+				_txt(fb, Vector2(x + 19, y + 6), str(m[1]), 13, UITheme.GOLD_LIGHT)
 			"arm":
-				_arm(Vector2(x + 18, y), 16.0, UITheme.GOLD_LIGHT)
+				_arm(Vector2(x + 16, y), 14.0, UITheme.GOLD_LIGHT)
 			"shield":
-				_shield(Vector2(x + 16, y), 8.0, light)
+				_shield(Vector2(x + 12, y), 7.0, light)
 				if int(m[1]) > 0:
-					_txt(fb, Vector2(x + 26, y + 7), str(m[1]), 15, UITheme.GOLD_LIGHT)
-		x += 44.0
+					_txt(fb, Vector2(x + 21, y + 6), str(m[1]), 13, UITheme.GOLD_LIGHT)
+		x += MARK_W
+	return marks.size() * MARK_W
 
 
 ## Preis klein unten in einem Platz des Bau-Panels; fehlt etwas, steht die Zahl rot. stacked (Bau-Panel): Ab drei
@@ -2195,8 +2192,6 @@ func _draw() -> void:
 		_finger_buttons()
 	elif not paused:
 		_hints()
-	if bm_open and bm_tip >= 0:
-		_bm_tip()
 	if won >= 0:
 		_won_panel()
 
