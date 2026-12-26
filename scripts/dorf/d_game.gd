@@ -41,6 +41,12 @@ const RING: Array = [
 
 var cfg := {}
 var seed_value := 0
+## Karte der Partie (data/dorf_karten.json): Sie bestimmt Größe, Startplätze und Landschaften. "lichtung" ist die Welt,
+## wie sie immer war (Standard für alte Spielstände, Online und das Training).
+var karte := MAP_DEFAULT
+const MAP_DEFAULT := "lichtung"
+const MAPS_PATH := "res://data/dorf_karten.json"
+static var _maps: Dictionary = {}
 var tick := 0
 var phase := "run"
 ## Online (scripts/net/net_dorf.gd): Mitschrift des Hosts – jeder ausgeführte Befehl ["c", p, name, args] und jeder
@@ -112,6 +118,46 @@ var play_r := 48.0
 var _h := PackedFloat32Array()
 
 
+## Alle Karten: {"reihe": [Namen in Menü-Reihenfolge], "karten": {Name: {name, info, map}}}. Fehlt die Datei, gibt es
+## nur die Lichtung.
+static func maps() -> Dictionary:
+	if _maps.is_empty():
+		var doc = null
+		if FileAccess.file_exists(MAPS_PATH):
+			doc = JSON.parse_string(FileAccess.get_file_as_string(MAPS_PATH))
+		if not (doc is Dictionary) or not (doc.get("karten") is Dictionary) or not (doc.karten as Dictionary).has(MAP_DEFAULT):
+			doc = {"reihe": [MAP_DEFAULT], "karten": {MAP_DEFAULT: {"name": "Lichtung", "map": {}}}}
+		var order: Array = []
+		for k in doc.get("reihe", []):
+			if (doc.karten as Dictionary).has(str(k)) and not order.has(str(k)):
+				order.append(str(k))
+		if not order.has(MAP_DEFAULT):
+			order.push_front(MAP_DEFAULT)
+		_maps = {"reihe": order, "karten": doc.karten}
+	return _maps
+
+
+## Gibt es diese Karte?
+static func has_map(name: String) -> bool:
+	return (maps().karten as Dictionary).has(name)
+
+
+## Regeln für eine Karte: dorf.json, darin unter map ersetzt, was die Karte anders macht. Die Lichtung (und jede
+## unbekannte Karte) gibt die Regeln unverändert zurück – Bit für Bit dieselbe Welt wie vor den Karten.
+static func with_map(config: Dictionary, name: String) -> Dictionary:
+	if name == MAP_DEFAULT or not has_map(name) or not (config.get("map") is Dictionary):
+		return config
+	var over = (maps().karten[name] as Dictionary).get("map", {})
+	if not (over is Dictionary) or (over as Dictionary).is_empty():
+		return config
+	var out := config.duplicate()
+	var m: Dictionary = (config.map as Dictionary).duplicate(true)
+	for k in over:
+		m[k] = over[k]
+	out["map"] = m
+	return out
+
+
 static func load_config() -> Dictionary:
 	var f := FileAccess.open(CONFIG_PATH, FileAccess.READ)
 	if f == null:
@@ -161,12 +207,13 @@ static func load_config() -> Dictionary:
 # --- Aufbau der Welt --------------------------------------------------------------
 
 func setup(config: Dictionary, people_ids: Array, world_seed: int, wild_level := "aus", goal_name := "frei", goal_value := 0,
-		fight_mode := "raeuber", with_heroes := false) -> void:
+		fight_mode := "raeuber", with_heroes := false, map_name := MAP_DEFAULT) -> void:
 	# Ohne Regeln (dorf.json nicht geladen) kein Spiel: lieber laut melden als an einem fehlenden Schlüssel abstürzen.
 	if config.is_empty() or not (config.get("map") is Dictionary):
 		push_error("DGame.setup: keine Regeln (data/dorf.json)")
 		return
-	cfg = config
+	karte = map_name if has_map(map_name) else MAP_DEFAULT
+	cfg = with_map(config, karte)
 	seed_value = world_seed
 	fight = fight_mode if fight_mode in FIGHTS else "raeuber"
 	wild = wild_level if not bandit_level(wild_level).is_empty() and fight != "friedlich" else "aus"
@@ -3727,6 +3774,9 @@ func checksum() -> int:
 		if upgrading(b) > 0:
 			a.append(upgrading(b))
 	a.append_array([fight.hash(), wild.hash(), goal.hash(), goal_n, winner, roundi(sky0 * 1000.0), roundi(wx0 * 1000.0), int(wx_seeded)])
+	# Die Lichtung zählt nicht mit: Prüfsummen von Partien ohne Kartenwahl bleiben, wie sie waren.
+	if karte != MAP_DEFAULT:
+		a.append(karte.hash())
 	for c in camps:
 		a.append_array([int(c.men), int(c.hp), int(c.next), int(c.raids), int(c.gone), int(c.pt), roundi(float(c.px) * 1000.0),
 			roundi(float(c.pz) * 1000.0), int(c.pb), int(c.pr), int(c.pn), int(c.get("pm", 0)), int(c.get("php", 0)),
@@ -3749,7 +3799,7 @@ func to_dict() -> Dictionary:
 		ways.append([c.x, c.y, str(paths[c].art), int(paths[c].p)])
 	return {"v": 1, "sv": SAVE_VERSION, "seed": seed_value, "tick": tick, "phase": phase, "players": ps, "patches": patches.duplicate(true), "nodes": nodes.duplicate(true),
 		"buildings": buildings.duplicate(true), "islanders": islanders.duplicate(true), "next_b": _next_b, "next_i": _next_i,
-		"decor": decor.duplicate(true), "paths": ways, "next_d": _next_d, "wild": wild, "fight": fight, "goal": goal, "goal_n": goal_n, "winner": winner, "sky0": sky0, "wx0": wx0, "wxs": wx_seeded, "camps": camps.duplicate(true), "seen": _fog_out()}
+		"decor": decor.duplicate(true), "paths": ways, "next_d": _next_d, "wild": wild, "fight": fight, "goal": goal, "goal_n": goal_n, "winner": winner, "sky0": sky0, "wx0": wx0, "wxs": wx_seeded, "camps": camps.duplicate(true), "seen": _fog_out(), "karte": karte}
 
 
 ## Baut eine Partie aus einem Stand (Spielstand, Anfangsstand für Gäste). false, wenn der Stand nicht passt.
@@ -3803,7 +3853,13 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 		for key in ["people", "sx", "sz"]:
 			if not pl.has(key):
 				return false
-	cfg = config
+	# Stände ohne Karte (vor den Karten) sind die Lichtung; eine unbekannte Karte (neuere Fassung) auch.
+	karte = str(d.get("karte", MAP_DEFAULT))
+	if not has_map(karte):
+		if d.has("karte"):
+			_skip("karte")
+		karte = MAP_DEFAULT
+	cfg = with_map(config, karte)
 	seed_value = int(d.get("seed", 0))
 	tick = int(d.get("tick", 0))
 	phase = str(d.get("phase", "run"))

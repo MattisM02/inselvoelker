@@ -1201,7 +1201,20 @@ func _menu_neighbours(main) -> void:
 	t.kind = "dorf"
 	add_child(t)
 	t.setup({})
-	eq(t.rows(), ["humans", "opponents", "level", "fight", "wild", "goal", "people", "speed", "start"], "Zeilen der Aufbau-Tafel")
+	eq(t.rows(), ["humans", "opponents", "level", "map", "fight", "wild", "goal", "people", "speed", "start"], "Zeilen der Aufbau-Tafel")
+	# Landkarte: Lichtung vorgewählt, rechts/links durch alle Karten, die Wahl geht in die Optionen der Partie.
+	eq(str(t.values.karte), "lichtung", "Vorgabe: Lichtung")
+	t._index = 3
+	var maps := {}
+	for k in 3:
+		t.handle(&"right")
+		maps[str(t.values.karte)] = t.value_text("map")
+	eq(maps.size(), 3, "drei Karten zur Wahl")
+	eq(str(t.values.karte), "lichtung", "nach drei Schritten wieder die Lichtung")
+	t.handle(&"left")
+	eq(str(t.values.karte), "klein", "links: zurück zur letzten Karte")
+	eq(str(TestSetup.build(KB, t.values)[1].karte), "klein", "Karte in den Optionen der Partie")
+	t.handle(&"right")
 	eq(int(t.values.opponents), 1, "Vorgabe: ein Nachbar")
 	eq(str(t.values.level), "medium", "Vorgabe: Mittel")
 	var seen := {}

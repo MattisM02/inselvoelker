@@ -1,0 +1,12 @@
+{
+	"_info": "Karten des Aufbaus (scripts/dorf/d_game.gd with_map): Jede Karte legt nur fest, was sie anders macht als dorf.json (Schlüssel unter map). „lichtung“ ist die Welt, wie sie immer war, und bleibt Standard (Spielstände ohne Karte, Online, Training).",
+	"standard": "lichtung",
+	"reihe": ["lichtung", "weite", "klein"],
+	"karten": {
+		"lichtung": {"name": "Lichtung", "info": "Dörfer im Kreis auf einer großen Waldlichtung.", "map": {}},
+		"weite": {"name": "Weites Land", "info": "Viel Platz zwischen den Dörfern, gut für drei oder vier.",
+			"map": {"size": 310, "start_ring": 84.0, "trees": 3800, "extra_patches": 22, "meadows": 10, "ponds": 6, "hills": 6}},
+		"klein": {"name": "Kleine Lichtung", "info": "Eng beieinander, gut für zwei: Die Quellen sind schnell umkämpft.",
+			"map": {"size": 196, "start_ring": 46.0, "trees": 1550, "extra_patches": 8, "meadows": 4, "ponds": 2, "hills": 2}}
+	}
+}
