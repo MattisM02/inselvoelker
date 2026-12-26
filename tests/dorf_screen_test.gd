@@ -362,6 +362,7 @@ func _run() -> void:
 	await _wall_icons()
 	await _tap_feel()
 	await _hall_menu()
+	await _ausbau_models()
 	await _plate_menu()
 	await _way_night()
 	await _farm_animals()
@@ -3101,6 +3102,83 @@ func _hall_menu() -> void:
 	await frames(2)
 	check(not hud.bm_locked(idx), "Stufe 2: Schmiede frei")
 	hall.lvl = 1
+
+
+## Ausbau-Stufen sichtbar (Gebäude-Bibliothek mesh_ausbau): Jede Stufe zeigt ihr eigenes Modell am selben Platz, ohne
+## Verkleinern; das Rathaus baut mit Bauzeit um (die neue Stufe wächst sichtbar), Rauch und Turmspitze folgen.
+func _ausbau_models() -> void:
+	await open(7, true)
+	var g: DGame = scr.game
+	var w = scr.world
+	var Gebaeude = load("res://scripts/aufbau/inhalt/gebaeude/gebaeude.gd")
+	g.players[0].res = [5000, 5000, 5000, 5000, 5000]
+	var hall: Dictionary = g.buildings.filter(func(b): return int(b.p) == 0 and str(b.type) == "dorfplatz")[0]
+	var col: Color = w._colors[0]
+	w.sync()
+	var e: Dictionary = w._built[int(hall.id)]
+	check((e.body as MeshInstance3D).mesh == Gebaeude.mesh_ausbau("dorfplatz", col, 1), "Rathaus Stufe 1: heutiges Modell")
+	eq(Gebaeude.max_ausbau("dorfplatz"), g.max_level("dorfplatz"), "so viele Rathaus-Modelle wie Stufen")
+	# Ausbau mit Bauzeit: die nächste Stufe wächst als eigenes Modell mit Gerüst.
+	check(g.cmd(0, "upgrade", [int(hall.id)]), "Rathaus baut aus")
+	check(g.upgrading(hall) > 0, "der Ausbau braucht Zeit")
+	w.sync()
+	await frames(1)
+	var um: MeshInstance3D = e.get("umbau")
+	check(um != null, "Umbau steht")
+	if um != null:
+		check(um.mesh == Gebaeude.mesh_ausbau("dorfplatz", col, 2), "der Umbau zeigt Stufe 2")
+		var cut0: float = (um.material_override as ShaderMaterial).get_shader_parameter("cut")
+		for k in g.upgrade_ticks(hall) / 2:
+			g.step()
+		w.update(0.0, 0.016, false)
+		var cut1: float = (um.material_override as ShaderMaterial).get_shader_parameter("cut")
+		check(cut1 > cut0 + 0.5, "der Umbau wächst (%.2f → %.2f)" % [cut0, cut1])
+		check(cut1 < Gebaeude.hoehe_ausbau("dorfplatz", col, 2), "halb fertig: noch nicht ganz oben")
+		check((e.scaf as MeshInstance3D).visible, "Gerüst beim Umbau")
+	while g.upgrading(hall) > 0:
+		g.step()
+	w.update(0.0, 0.016, false)
+	eq(g.level(hall), 2, "Rathaus Stufe 2")
+	check((e.body as MeshInstance3D).mesh == Gebaeude.mesh_ausbau("dorfplatz", col, 2), "Rathaus zeigt Stufe 2")
+	eq(float(e.get("k", 1.0)), 1.0, "Stufe 2 ohne Verkleinern/Wachsen (up.scale gilt nicht mehr)")
+	check(e.get("umbau") == null, "Umbau weg")
+	check(not (e.scaf as MeshInstance3D).visible, "Gerüst weg")
+	check(w.level_height(hall) > Gebaeude.hoehe_ausbau("dorfplatz", col, 1) + 0.5, "Stufe 2 ist höher")
+	# Sofortiger Ausbau (Hütte): Modell und Rauch der Stufe.
+	var spot := Vector2.ZERO
+	var s0: Vector2 = g.players[0].start
+	for a in 32:
+		var q := s0 + Vector2.from_angle(TAU * a / 32.0) * 11.0
+		if g.why_not_place(0, "huette", q.x, q.y, false) == "":
+			spot = q
+			break
+	check(spot != Vector2.ZERO, "Platz für eine Hütte")
+	check(g.cmd(0, "build", ["huette", spot.x, spot.y, 0]), "Hütte gesetzt")
+	var hut: Dictionary = g.buildings[g.buildings.size() - 1]
+	hut.done = true
+	hut.work = 0
+	w.sync()
+	for lvl in [2, 3]:
+		check(g.cmd(0, "upgrade", [int(hut.id)]), "Hütte auf Stufe %d" % lvl)
+		w.sync()
+		var he: Dictionary = w._built[int(hut.id)]
+		check((he.body as MeshInstance3D).mesh == Gebaeude.mesh_ausbau("huette", col, lvl), "Hütte zeigt Stufe %d" % lvl)
+		eq(float(he.get("k", 1.0)), 1.0, "Hütte Stufe %d am selben Platz ohne Verkleinern" % lvl)
+		var sm: Node3D = he.get("smoke")
+		var want: Vector3 = Gebaeude.rauch_ausbau("huette", lvl)
+		if want != Vector3.ZERO:
+			check(sm != null and sm.position.is_equal_approx(want), "Rauch am Kamin der Stufe %d" % lvl)
+	# Laden: Stufe 3 steht gleich richtig da.
+	var data: Dictionary = g.to_dict()
+	var g2 := DGame.new()
+	g2.from_dict(g.cfg, data)
+	var e2 := g2.buildings.filter(func(b): return int(b.id) == int(hut.id))
+	eq(g2.level(e2[0]) if not e2.is_empty() else 0, 3, "geladen: Hütte Stufe 3")
+	await open(7, true)
+	scr.game.from_dict(scr.game.cfg, data)
+	scr.world.sync()
+	var le: Dictionary = scr.world._built.get(int(hut.id), {})
+	check(not le.is_empty() and (le.body as MeshInstance3D).mesh == Gebaeude.mesh_ausbau("huette", scr.world._colors[0], 3), "geladen zeigt Stufe 3")
 
 
 ## Hoftiere an den Gebäuden: jede Art aus der Tier-Bibliothek und zahm (Lebensraum „hof“); am fertigen Lager steht

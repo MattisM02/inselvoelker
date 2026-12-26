@@ -1493,7 +1493,7 @@ func _shoot(fig_xf: Transform3D, aim: Variant) -> void:
 func tower_arrow(b: Dictionary, at: Vector2) -> void:
 	if _arrow_mm == null or _arrows.size() >= ARROWS_MAX:
 		return
-	var top := building_mesh(str(b.type), Color.WHITE).get_aabb().end.y
+	var top := level_height(b)
 	var from := Vector3(float(b.x), ground(float(b.x), float(b.z)) + top * 0.85, float(b.z))
 	var to := Vector3(at.x, ground(at.x, at.y) + 0.6, at.y)
 	_arrows.append({"a": from, "b": to, "t": 0.0, "d": clampf(from.distance_to(to) / 24.0, 0.15, 1.2)})
@@ -2016,8 +2016,9 @@ func puff(at: Vector3, col: Color, amount := 8) -> void:
 
 ## Rauch genau aus dem Kaminkopf des Modells (Gebaeude.rauch, im Gebäudebezug), so verkleinert wie das Modell; ohne
 ## Kamin keiner. Beim Ausbau rückt er an den Kamin des neuen Hauses.
-func _place_smoke(e: Dictionary, look: String) -> void:
-	var at: Vector3 = Gebaeude.rauch(look) * float(e.get("k", 1.0)) if Gebaeude.ARTEN.has(look) else Vector3.ZERO
+func _place_smoke(e: Dictionary, look: String, lvl := 1) -> void:
+	# Ausbau-Stufen der Bibliothek haben ihren eigenen Kamin (Stufe 1 = rauch(look)).
+	var at: Vector3 = Gebaeude.rauch_ausbau(look, lvl) * float(e.get("k", 1.0)) if Gebaeude.ARTEN.has(look) else Vector3.ZERO
 	var old: Node3D = e.get("smoke")
 	if at == Vector3.ZERO:
 		if old != null:
@@ -2048,6 +2049,32 @@ func _smoke(root: Node3D, at: Vector3) -> void:
 ## Modell eines Gebäudes: aus der Bibliothek; was sie nicht kennt (Banner), aus dem eigenen Baukasten.
 static func building_mesh(type: String, col: Color) -> Mesh:
 	return Gebaeude.mesh(type, col) if Gebaeude.ARTEN.has(type) else DMesh.building(type, col)
+
+
+## Hat die Gebäude-Bibliothek für diese Art eigene Ausbau-Modelle (Stufe 2 … max sichtbar mächtiger)?
+static func has_ausbau(type: String) -> bool:
+	return Gebaeude.ARTEN.has(type) and Gebaeude.max_ausbau(type) > 1
+
+
+## Modell eines Gebäudes in seiner Stufe: das Ausbau-Modell der Bibliothek (Stufe 1 = das heutige), sonst wie früher
+## das Modell aus dorf.json up.look.
+func level_mesh(b: Dictionary, lvl := -1) -> Mesh:
+	var n := game.level(b) if lvl < 0 else lvl
+	var type := str(b.type)
+	if has_ausbau(type):
+		return Gebaeude.mesh_ausbau(type, _colors[int(b.p)], n)
+	return building_mesh(level_look(b) if lvl < 0 else type, _colors[int(b.p)])
+
+
+## Höhe des Gebäudes in seiner Stufe (Turmspitze, Zeiger; Modell-Bezug, ohne Fundament).
+func level_height(b: Dictionary) -> float:
+	var type := str(b.type)
+	if has_ausbau(type):
+		return Gebaeude.hoehe_ausbau(type, _colors[int(b.p)], game.level(b))
+	var e: Dictionary = _built.get(int(b.id), {})
+	if not e.is_empty():
+		return (e.body as MeshInstance3D).mesh.get_aabb().end.y * float(e.get("k", 1.0))
+	return building_mesh(type, Color.WHITE).get_aabb().end.y
 
 
 ## Modell der Stufe eines Gebäudes (dorf.json: up.look je Stufe ab 2; sonst das eigene).
@@ -2854,13 +2881,19 @@ func _sync_buildings() -> void:
 			# Ausgebaut: das Modell der Stufe (Hütte → Wohnhaus), so verkleinert, dass es auf demselben Platz bleibt.
 			e.lvl = game.level(b)
 			var look := level_look(b)
-			(e.body as MeshInstance3D).mesh = building_mesh(look, _colors[int(b.p)])
-			e.k = minf(1.0, Gebaeude.radius(str(b.type)) / Gebaeude.radius(look)) if look != str(b.type) and Gebaeude.ARTEN.has(look) else 1.0
-			# Rathaus: wächst mit jeder Stufe (dorf.json up.scale).
-			var sc = (game.btype(b).get("up", {}) as Dictionary).get("scale")
-			if sc is Array and game.level(b) - 1 < (sc as Array).size():
-				e.k = float(sc[game.level(b) - 1])
-			_place_smoke(e, look)
+			(e.body as MeshInstance3D).mesh = level_mesh(b)
+			if has_ausbau(str(b.type)):
+				# Die Bibliothek baut jede Stufe auf dem Platz der Art: kein Verkleinern, kein Wachsen (up.scale, up.look
+				# gelten nur noch für Arten ohne eigene Ausbau-Modelle).
+				look = str(b.type)
+				e.k = 1.0
+			else:
+				e.k = minf(1.0, Gebaeude.radius(str(b.type)) / Gebaeude.radius(look)) if look != str(b.type) and Gebaeude.ARTEN.has(look) else 1.0
+				var sc = (game.btype(b).get("up", {}) as Dictionary).get("scale")
+				if sc is Array and game.level(b) - 1 < (sc as Array).size():
+					e.k = float(sc[game.level(b) - 1])
+			_place_smoke(e, look, game.level(b))
+			_umbau_end(e)
 			if not fresh:
 				e.pop = 0.0
 				puff((e.root as Node3D).position + Vector3(0, 0.6, 0), Color("#d8c9a6"), 14)
@@ -2875,7 +2908,7 @@ func _sync_buildings() -> void:
 				puff((e.root as Node3D).position + Vector3(0, 0.6, 0), Color("#d8c9a6"), 14)
 			body_mi.material_override = _plain
 			wetter.belege(body_mi)
-			_place_smoke(e, level_look(b))
+			_place_smoke(e, str(b.type) if has_ausbau(str(b.type)) else level_look(b), game.level(b))
 			# Fackeln am Dorfplatz und an den großen Häusern: Sie brennen von selbst, wenn es dunkel wird.
 			if _torches < TORCHES and str(b.type) in ["dorfplatz", "kaserne", "lager", "schmiede"]:
 				_torches += 1
@@ -2886,6 +2919,8 @@ func _sync_buildings() -> void:
 		elif not done:
 			var top := body_mi.mesh.get_aabb().end.y
 			(body_mi.material_override as ShaderMaterial).set_shader_parameter("cut", 0.25 + (top - 0.2) * grown)
+		if done:
+			_umbau_tick(b, e)
 		# Fertig federt das Haus einmal kurz nach.
 		var bounce := 1.0
 		if float(e.pop) < 1.0:
@@ -2895,6 +2930,46 @@ func _sync_buildings() -> void:
 		if not seen.has(id):
 			(_built[id].root as Node3D).queue_free()
 			_built.erase(id)
+
+
+## Ausbau mit Bauzeit (das Rathaus): Die nächste Stufe wächst als eigenes Modell von unten durch die alte (Schnitt bis
+## hoehe_ausbau), mit Gerüst; ist die Zeit um, tauscht _sync_buildings das Modell (upgraded).
+const UMBAU_GROW := 1.015
+
+
+func _umbau_tick(b: Dictionary, e: Dictionary) -> void:
+	var until := game.upgrading(b)
+	var type := str(b.type)
+	if until <= 0 or not has_ausbau(type) or game.level(b) >= Gebaeude.max_ausbau(type):
+		_umbau_end(e)
+		return
+	var next := game.level(b) + 1
+	var mi: MeshInstance3D = e.get("umbau")
+	if mi == null or int(e.get("umbau_lvl", 0)) != next:
+		_umbau_end(e)
+		mi = MeshInstance3D.new()
+		mi.name = "Umbau"  # i18n: aus
+		mi.mesh = level_mesh(b, next)
+		var mat := ShaderMaterial.new()
+		mat.shader = _site_shader()
+		mi.material_override = mat
+		mi.scale = Vector3.ONE * UMBAU_GROW
+		(e.root as Node3D).add_child(mi)
+		e.umbau = mi
+		e.umbau_lvl = next
+	var full := maxf(1.0, float(game.upgrade_ticks(b)))
+	var grown := clampf(1.0 - float(until - game.tick) / full, 0.0, 1.0)
+	var top := Gebaeude.hoehe_ausbau(type, _colors[int(b.p)], next)
+	(mi.material_override as ShaderMaterial).set_shader_parameter("cut", 0.25 + (top - 0.2) * grown)
+	(e.scaf as MeshInstance3D).visible = true
+
+
+func _umbau_end(e: Dictionary) -> void:
+	var mi: MeshInstance3D = e.get("umbau")
+	if mi != null:
+		mi.queue_free()
+		e.erase("umbau")
+		e.erase("umbau_lvl")
 
 
 static var _site: Shader = null
