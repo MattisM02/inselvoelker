@@ -1042,6 +1042,8 @@ Nummer fehlt,Number missing
 Aktion fehlt,Action missing
 Ping ungültig,Invalid ping
 Zeiger ungültig,Invalid pointer
+Chat ungültig,Chat invalid
+Nachricht … (Enter schickt),Message … (Enter sends)
 Unbekannte Nachricht,Unknown message
 Unbekannte Aktion,Unknown action
 Ungültige Angaben,Invalid details

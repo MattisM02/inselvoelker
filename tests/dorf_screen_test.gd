@@ -10,6 +10,17 @@ const Res = preload("res://scripts/core/res.gd")
 const ErrorGuard = preload("res://tests/error_guard.gd")
 
 const KB := -1
+const NetChat = preload("res://scripts/net/net_chat.gd")
+
+
+## Stellvertreter des Hosts für den Chat-Test.
+class ChatHost:
+	extends RefCounted
+	signal remote_chat(gid: int, seat: int, text: String)
+	var out: Array = []
+
+	func broadcast(msg: Dictionary) -> void:
+		out.append(msg)
 
 var _fails := 0
 var _checks := 0
@@ -367,6 +378,7 @@ func _run() -> void:
 	await _trails_spread()
 	await _pick_cards()
 	await _steuerung()
+	await _chat_view()
 	await _plate_menu()
 	await _way_night()
 	await _farm_animals()
@@ -3313,6 +3325,70 @@ func _pick_cards() -> void:
 	scr._select(int(hall.id))
 	check(hud.picked().is_empty() and hud.sel == int(hall.id), "Gebäude statt Auswahl")
 	scr._deselect()
+
+
+## Online-Chat (Kern 6): offline gibt es keinen; online öffnet T oder der Knopf die Eingabe, beim Tippen bekommt das
+## Dorf keine Taste (WASD, Leertaste), Enter schickt, Esc schließt; Zeilen anderer erscheinen mit Namen.
+func _key(code: Key, uni := 0, down := true) -> void:
+	var ev := InputEventKey.new()
+	ev.keycode = code
+	ev.physical_keycode = code
+	ev.unicode = uni
+	ev.pressed = down
+	Input.parse_input_event(ev)
+	await frames(1)
+
+
+func _type(text: String) -> void:
+	for ch in text:
+		var code: Key = OS.find_keycode_from_string(ch.to_upper()) if ch != " " else KEY_SPACE
+		await _key(code, ch.unicode_at(0))
+		await _key(code, 0, false)
+
+
+func _chat_view() -> void:
+	await open(7, true)
+	check(scr.chat == null and scr.chat_view == null, "offline kein Chat")
+	var h := ChatHost.new()
+	scr.net_host = h
+	scr._chat_setup()
+	var cv = scr.chat_view
+	check(cv != null and scr.chat != null, "online: Chat-Tafel da")
+	await frames(2)
+	var got := {"n": 0}
+	var on_press := func(_d, _c): got.n += 1
+	InputRouter.pressed.connect(on_press)
+	await _key(KEY_T, 116)
+	await _key(KEY_T, 0, false)
+	check(cv.open, "T öffnet die Eingabe")
+	got.n = 0
+	await _type("wasd ok")
+	eq(cv.draft, "wasd ok", "getippt")
+	eq(got.n, 0, "das Dorf bekommt beim Tippen keine Taste")
+	await _key(KEY_BACKSPACE)
+	eq(cv.draft, "wasd o", "Rücktaste löscht")
+	await _key(KEY_ENTER)
+	check(not cv.open, "Enter schickt und schließt")
+	eq(scr.chat.lines.size(), 1, "Zeile im Protokoll")
+	eq(h.out, [{"t": "chat", "p": scr.me, "m": "wasd o"}], "an alle verteilt")
+	eq(got.n, 0, "auch Enter ging nicht ans Dorf")
+	# Zeile eines Gastes, Knopf mit der Maus.
+	h.remote_chat.emit(3, 1, "Gruß vom Nachbarn")
+	eq(scr.chat.lines.size(), 2, "Zeile des Nachbarn")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = get_tree().root.get_final_transform() * cv.BUTTON.get_center()
+	Input.parse_input_event(click)
+	await frames(2)
+	check(cv.open, "Knopf öffnet")
+	await _key(KEY_ESCAPE)
+	check(not cv.open, "Esc schließt")
+	check(not scr.is_paused(), "Esc im Chat öffnet nicht die Pause")
+	eq(scr.game.journal, null, "nichts im Spiel")
+	InputRouter.pressed.disconnect(on_press)
+	scr.chat.close()
+	scr.net_host = null
 
 
 ## Steuerung (Kern 6): Bau-Panel und Schmucktafel stehen links (rechts bleibt die eigene Welt frei); das Mausrad

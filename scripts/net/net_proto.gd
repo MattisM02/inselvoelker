@@ -4,7 +4,8 @@ extends RefCounted
 ## hat eine Größengrenze; Nachrichten der Gäste werden zusätzlich Feld für Feld geprüft (check_client).
 
 ## 3: Nachrichten ab 200 Bytes gepackt (NetLink._pack). 4: Zustellsicherung über dem Transport (net_sicher.gd).
-const VERSION := 4
+## 5: Chat im Dorf (net_chat.gd, Nachricht "chat"): Ein alter Host hätte einen neuen Gast beim ersten Satz getrennt.
+const VERSION := 5
 ## Partie: So oft fragt der Gast nach (ping), und so lange darf von der Gegenseite nichts kommen, bevor es „hakt“.
 const PING_MS := 1000
 const STALL_MS := 3000
@@ -16,6 +17,8 @@ const MAX_HOST_BYTES := 512 * 1024
 const MAX_DEPTH := 12
 const MAX_NODES := 60000
 const MAX_NAME := 24
+## Längste Chatzeile auf der Leitung (Zeichen); net_chat.gd kürzt vorher auf 120.
+const MAX_CHAT := 200
 const RES_COUNT := 5
 
 ## Aktionen, die ein Gast wünschen darf: Name -> Prüfer der Argumente.
@@ -179,6 +182,12 @@ static func check_client(msg: Dictionary) -> String:
 			var k = msg.get("k")
 			if msg.size() != 3 or not k is String or not k in ["", "vertex", "edge", "hex"] or not _is_int(msg.get("i"), -1, 100000):
 				return "Zeiger ungültig"
+			return ""
+		"chat":
+			# Chatzeile (net_chat.gd): nur Text, nicht zu lang. Säubern und Drossel macht der Host.
+			var m = msg.get("m")
+			if msg.size() != 2 or not m is String or (m as String).length() < 1 or (m as String).length() > MAX_CHAT:
+				return "Chat ungültig"
 			return ""
 		"ping":
 			return "" if _is_int(msg.get("n", 0), 0, 1 << 30) else "Ping ungültig"
