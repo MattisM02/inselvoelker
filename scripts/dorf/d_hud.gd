@@ -1499,30 +1499,59 @@ func _line(pts: Array, col: Color, width := 2.0) -> void:
 	_cv.draw_polyline(PackedVector2Array(pts), col, width, true)
 
 
-## Bildzeichen eines Platzes der Bauleiste, in Goldlinie gestochen wie die Münzen.
+## Bildzeichen eines Platzes der Bauleiste, in Goldlinie gestochen wie die Münzen. Kern 6 (Symbole): Jedes Zeichen
+## wirft einen weichen Schatten nach rechts unten – es liegt erhaben auf dem Knopf wie eine Prägung.
+const GLYPH_SHADOW := Color(0.02, 0.015, 0.005, 0.55)
+var _glyph_shadow := false
+
+
 func _glyph(kind: String, c: Vector2, col: Color) -> void:
+	if not _glyph_shadow and col.a > 0.3:
+		_glyph_shadow = true
+		_glyph_raw(kind, c + Vector2(1.2, 1.8), GLYPH_SHADOW)
+		_glyph_shadow = false
+	_glyph_raw(kind, c, col)
+
+
+func _glyph_raw(kind: String, c: Vector2, col: Color) -> void:
 	match kind:
 		"huette":
 			_line([c + Vector2(-13, 12), c + Vector2(-13, -2), c + Vector2(13, -2), c + Vector2(13, 12), c + Vector2(-13, 12)], col)
 			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(-17, -2), c + Vector2(0, -15), c + Vector2(17, -2)]), col)
 			_cv.draw_rect(Rect2(c + Vector2(-4, 2), Vector2(8, 10)), col)
 		"lager":
-			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(-17, -8), c + Vector2(17, -13), c + Vector2(17, -8), c + Vector2(-17, -3)]), col)
-			_line([c + Vector2(-14, -4), c + Vector2(-14, 12)], col)
-			_line([c + Vector2(14, -9), c + Vector2(14, 12)], col)
-			for k in 3:
-				_cv.draw_circle(c + Vector2(-6 + k * 6, 8), 3.4, col, false, 1.6, true)
-			_cv.draw_circle(c + Vector2(-3, 2.5), 3.4, col, false, 1.6, true)
-			_cv.draw_circle(c + Vector2(3, 2.5), 3.4, col, false, 1.6, true)
+			# Offener Schuppen mit Pultdach, darunter eine Kiste und ein Fass.
+			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(-18, -6), c + Vector2(18, -14), c + Vector2(18, -9), c + Vector2(-18, -1)]), col)
+			_line([c + Vector2(-15, -2), c + Vector2(-15, 13)], col, 2.2)
+			_line([c + Vector2(15, -10), c + Vector2(15, 13)], col, 2.2)
+			_line([c + Vector2(-19, 13), c + Vector2(19, 13)], col, 1.8)
+			_line([c + Vector2(-11, 12), c + Vector2(-11, 2), c + Vector2(0, 2), c + Vector2(0, 12)], col, 1.8)
+			_line([c + Vector2(-11, 2), c + Vector2(0, 12)], col, 1.4)
+			_line([c + Vector2(4, 12), c + Vector2(3, 6), c + Vector2(4, 0), c + Vector2(10, 0), c + Vector2(11, 6), c + Vector2(10, 12), c + Vector2(4, 12)], col, 1.8)
+			_line([c + Vector2(3.3, 4), c + Vector2(10.7, 4)], col, 1.2)
+			_line([c + Vector2(3.3, 8), c + Vector2(10.7, 8)], col, 1.2)
 		"acker":
-			for k in 4:
-				var y := -9.0 + k * 7.0
-				_line([c + Vector2(-16, y + 3), c + Vector2(-8, y - 2), c + Vector2(0, y + 3), c + Vector2(8, y - 2), c + Vector2(16, y + 3)], col, 1.8)
+			# Feld mit Furchen (zur Ferne enger), darüber eine Ähre.
+			_line([c + Vector2(-18, 13), c + Vector2(-10, -1), c + Vector2(10, -1), c + Vector2(18, 13), c + Vector2(-18, 13)], col, 1.8)
+			for k in 3:
+				var t := (k + 1) / 4.0
+				_line([c + Vector2(-18.0 + t * 36.0, 13), c + Vector2(-10.0 + t * 20.0, -1)], col, 1.4)
+			_line([c + Vector2(0, -2), c + Vector2(0, -19)], col, 1.8)
+			for k in 3:
+				var y := -16.0 + k * 4.5
+				_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(0, y + 2), c + Vector2(-5, y - 1), c + Vector2(-3, y + 3.5)]), col)
+				_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(0, y + 2), c + Vector2(5, y - 1), c + Vector2(3, y + 3.5)]), col)
 		"pferch":
+			# Schaf (Wollwolke mit Kopf) vor einem Zaun.
 			for k in 4:
-				_line([c + Vector2(-15 + k * 10, -8), c + Vector2(-15 + k * 10, 12)], col, 2.2)
-			_line([c + Vector2(-18, -2), c + Vector2(18, -2)], col, 1.8)
-			_line([c + Vector2(-18, 6), c + Vector2(18, 6)], col, 1.8)
+				_line([c + Vector2(-16 + k * 10.7, 13), c + Vector2(-16 + k * 10.7, -3)], col, 1.8)
+			_line([c + Vector2(-19, 1), c + Vector2(19, 1)], col, 1.4)
+			_line([c + Vector2(-19, 8), c + Vector2(19, 8)], col, 1.4)
+			for d in [Vector2(-8, -9), Vector2(-3, -12), Vector2(3, -12), Vector2(8, -9), Vector2(5, -5), Vector2(-1, -5), Vector2(-7, -5)]:
+				_cv.draw_circle(c + d, 4.2, col, true, -1.0, true)
+			_cv.draw_circle(c + Vector2(13, -10), 3.4, col, true, -1.0, true)
+			_line([c + Vector2(-5, -2), c + Vector2(-5, 3)], col, 1.8)
+			_line([c + Vector2(5, -2), c + Vector2(5, 3)], col, 1.8)
 		"schmiede":
 			# Amboss mit Hammer.
 			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(-16, -3), c + Vector2(12, -3), c + Vector2(17, 1), c + Vector2(4, 3),
@@ -1587,18 +1616,26 @@ func _glyph(kind: String, c: Vector2, col: Color) -> void:
 			_line([c + Vector2(3, -2), c + Vector2(16, -15)], col, 2.6)
 			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(9, -19), c + Vector2(17, -11), c + Vector2(20, -14), c + Vector2(12, -22)]), col)
 		"zivil":
-			# Garbe: Wohnen, Lager, Rohstoffe.
-			for k in 5:
-				_line([c + Vector2(0, 11), c + Vector2(-8 + k * 4, -11)], col, 1.8)
-			_line([c + Vector2(-6, 2), c + Vector2(6, 2)], col, 2.4)
+			# Wohnhaus mit rauchendem Schornstein: Wohnen und Lager.
+			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(-15, -1), c + Vector2(0, -13), c + Vector2(15, -1)]), col)
+			_line([c + Vector2(-11, -1), c + Vector2(-11, 13), c + Vector2(11, 13), c + Vector2(11, -1)], col, 2.0)
+			_cv.draw_rect(Rect2(c + Vector2(-3, 5), Vector2(6, 8)), col)
+			_cv.draw_rect(Rect2(c + Vector2(6, -13), Vector2(4, 7)), col)
+			_line([c + Vector2(8, -15), c + Vector2(6, -18), c + Vector2(9, -21), c + Vector2(7, -24)], col, 1.4)
 		"arbeit":
-			# Spitzhacke über einer Garbe: Felder, Jagd, Ziegel – was Rohstoffe bringt.
-			_line([c + Vector2(-12, 12), c + Vector2(10, -10)], col, 2.4)
-			_line([c + Vector2(-2, -15), c + Vector2(10, -10), c + Vector2(16, 2)], col, 2.4)
-			for k in 3:
-				_line([c + Vector2(6, 13), c + Vector2(1 + k * 5, 3)], col, 1.6)
+			# Hammer und Spitzhacke gekreuzt: Werkstätten und Rohstoffe.
+			_line([c + Vector2(-13, 13), c + Vector2(11, -11)], col, 2.4)
+			_cv.draw_polyline(PackedVector2Array([c + Vector2(1, -15), c + Vector2(10, -12), c + Vector2(15, -2)]), col, 2.8, true)
+			_line([c + Vector2(13, 13), c + Vector2(-9, -9)], col, 2.4)
+			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(-16, -9), c + Vector2(-9, -16), c + Vector2(-4, -11), c + Vector2(-11, -4)]), col)
 		"militaer":
-			_shield(c, 10.0, col)
+			# Schild vor gekreuzten Schwertern.
+			for sx in [-1.0, 1.0]:
+				_line([c + Vector2(-14 * sx, 14), c + Vector2(13 * sx, -15)], col, 2.0)
+				_line([c + Vector2(-15 * sx, 9), c + Vector2(-9 * sx, 15)], col, 2.0)
+			_shield(c + Vector2(0, 1), 10.0, col)
+			if col != GLYPH_SHADOW:
+				_shield(c + Vector2(0, 1), 6.0, UITheme.TUSCHE.lerp(col, 0.35))
 		"befestigung":
 			# Mauer mit Zinnen.
 			_line([c + Vector2(-12, 11), c + Vector2(-12, -9), c + Vector2(-7, -9), c + Vector2(-7, -4), c + Vector2(-2, -4), c + Vector2(-2, -9),
@@ -1610,6 +1647,12 @@ func _glyph(kind: String, c: Vector2, col: Color) -> void:
 			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(11, -12), c + Vector2(18, -6), c + Vector2(11, 0)]), col)
 			_line([c + Vector2(15, 7), c + Vector2(-13, 7)], col, 2.2)
 			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(-11, 1), c + Vector2(-18, 7), c + Vector2(-11, 13)]), col)
+		"ausbauen":
+			# Giebel, darüber ein kräftiger Pfeil nach oben (Ausbaustufe).
+			_line([c + Vector2(-15, 13), c + Vector2(-15, 3), c + Vector2(-6, -4)], col, 2.0)
+			_line([c + Vector2(6, -4), c + Vector2(15, 3), c + Vector2(15, 13), c + Vector2(-15, 13)], col, 2.0)
+			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(-3, 10), c + Vector2(-3, -6), c + Vector2(-9, -6), c + Vector2(0, -18),
+				c + Vector2(9, -6), c + Vector2(3, -6), c + Vector2(3, 10)]), col)
 		"banner":
 			_line([c + Vector2(-9, 13), c + Vector2(-9, -16)], col, 2.2)
 			_cv.draw_colored_polygon(PackedVector2Array([c + Vector2(-7, -15), c + Vector2(14, -15), c + Vector2(8, -7), c + Vector2(14, 1), c + Vector2(-7, 1)]), col)
@@ -2338,10 +2381,7 @@ func _profile() -> void:
 				_line([c + Vector2(-11, -6), c + Vector2(-11, -12), c + Vector2(-5, -12), c + Vector2(-5, -9), c + Vector2(5, -9), c + Vector2(5, -12), c + Vector2(11, -12), c + Vector2(11, -6)], col)
 				_small_costs(rect, game.cost_of(tower_of(b)), alarm)
 			0:
-				# Pfeil nach oben über einem Giebel.
-				_line([c + Vector2(-14, 12), c + Vector2(-14, 4), c + Vector2(0, -6), c + Vector2(14, 4), c + Vector2(14, 12)], col)
-				_line([c + Vector2(0, 10), c + Vector2(0, -16)], col, 2.4)
-				_line([c + Vector2(-6, -10), c + Vector2(0, -16), c + Vector2(6, -10)], col, 2.4)
+				_glyph("ausbauen", c, col)
 				if act != "":
 					_small_costs(rect, game.upgrade_cost(b), alarm)
 			1 when act == "gate":
