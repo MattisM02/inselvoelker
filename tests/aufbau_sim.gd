@@ -1,125 +1,107 @@
 extends SceneTree
-## Aufbau NEU („Dorf“): Computer gegen Computer ohne Fenster und ohne Ton, ganze Partien bis zum Sieg oder zur Zeitgrenze.
-## Für das Dauertraining der Brutal-Gewichte (tests/aufbau_evolve.gd) und zum Nachmessen der Stufen.
-##   godot --headless --audio-driver Dummy --path . --script res://tests/aufbau_sim.gd -- [Partien] [Seed]
-##       [--levels=brutal,hard] [--goal=20] [--minutes=40] [--fight=alle] [--wild=mittel] [--weights=res://…json]
-## Ablauf: Partie k spielt in Welt Seed+k/2; jede Welt zweimal mit getauschten Plätzen (kein Startvorteil). Ziel „dorf“
-## (zuerst goal Bewohner). Gibt je Partie den Sieger aus und am Ende Siege je Stufe, Quote und mittlere Dauer.
-## Deterministisch: gleiche Angaben, gleiche Ergebnisse. Ende mit 0 (alles gelaufen) oder 1 (Fehler).
+## Aufbau: Partien nur mit Computern, ohne Anzeige. Zeigt Dauer und Siegquote je Volk. Aufruf:
+##   godot --headless --audio-driver Dummy --path . -s res://tests/aufbau_sim.gd -- 40 [medium]
 
-const DGame = preload("res://scripts/dorf/d_game.gd")
-const DBot = preload("res://scripts/dorf/d_bot.gd")
+const BGame = preload("res://scripts/aufbau/b_game.gd")
+const BBot = preload("res://scripts/aufbau/b_bot.gd")
+const Game = preload("res://scripts/core/game.gd")
 
-const PEOPLES: Array = ["bergvolk", "handelsliga", "waldlaeufer", "seefahrerbund"]
+const PEOPLES: Array = ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]
+## Obergrenze je Partie in Spielminuten (danach zählt sie als nicht beendet).
+const LIMIT_MIN := 90.0
 
-var games := 10
-var base_seed := 1
-var levels: Array = ["brutal", "hard"]
-var goal := 20
-var minutes := 40.0
-var fight := "alle"
-var wild := "mittel"
-var weights_path := ""
+
+## Eine Partie mit Computern bis zum Sieg oder bis limit_min. Rückgabe: der Regelkern.
+static func play(seed_value: int, levels: Array, peoples: Array = PEOPLES, limit_min := LIMIT_MIN, cfg := {}, acfg := {}) -> BGame:
+	var g := BGame.new()
+	if cfg.is_empty():
+		cfg = Game.load_config("res://data/balance.json", "standard")
+	if acfg.is_empty():
+		acfg = BGame.load_aufbau()
+	g.setup(cfg, acfg, peoples, seed_value)
+	var bots: Array = []
+	for p in peoples.size():
+		bots.append(BBot.new(g, p, str(levels[p % levels.size()])))
+	while g.phase == "setup":
+		var p := g.setup_player()
+		var c: Array = bots[p].setup_choice()
+		g.setup_place(p, int(c[0]), int(c[1]))
+	var limit := g.ticks(limit_min * 60.0)
+	while g.phase == "run" and g.tick < limit:
+		g.step()
+		for b in bots:
+			b.think()
+	return g
+
+
+## Zwei Stufen gegeneinander: je Partie zwei Plätze a und zwei Plätze b. Sitzfolge und Völker wechseln reihum, damit
+## weder Startplatz noch Volk den Ausschlag geben. Rückgabe: {a: Siege, b: Siege, open: ohne Sieger, vp_a, vp_b
+## (Summe der Punkte aller Plätze der Stufe), minutes: [Dauer der beendeten Partien]}.
+static func duel(a: String, b: String, games: int, first_seed := 5000, cfg := {}, acfg := {}) -> Dictionary:
+	var out := {"a": 0, "b": 0, "open": 0, "vp_a": 0, "vp_b": 0, "minutes": []}
+	if cfg.is_empty():
+		cfg = Game.load_config("res://data/balance.json", "standard")
+	if acfg.is_empty():
+		acfg = BGame.load_aufbau()
+	for n in games:
+		var order := PEOPLES.duplicate()
+		for k in n % 4:
+			order.append(order.pop_front())
+		# Sitzfolgen: abab, baba, aabb, bbaa, abba, baab
+		var pattern: String = ["abab", "baba", "aabb", "bbaa", "abba", "baab"][n % 6]
+		var levels: Array = []
+		for ch in pattern:
+			levels.append(a if ch == "a" else b)
+		var g := play(first_seed + n, levels, order, LIMIT_MIN, cfg, acfg)
+		for p in 4:
+			out["vp_a" if pattern[p] == "a" else "vp_b"] += g.vp(p)
+		if g.winner < 0:
+			out.open += 1
+			continue
+		out["a" if pattern[g.winner] == "a" else "b"] += 1
+		out.minutes.append(g.tick / float(BGame.TICKS_PER_SECOND) / 60.0)
+	return out
 
 
 func _initialize() -> void:
-	var nums: Array = []
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--levels="):
-			levels = Array(a.trim_prefix("--levels=").split(","))
-		elif a.begins_with("--goal="):
-			goal = int(a.get_slice("=", 1))
-		elif a.begins_with("--minutes="):
-			minutes = float(a.get_slice("=", 1))
-		elif a.begins_with("--fight="):
-			fight = a.get_slice("=", 1)
-		elif a.begins_with("--wild="):
-			wild = a.get_slice("=", 1)
-		elif a.begins_with("--weights="):
-			weights_path = a.trim_prefix("--weights=")
-		elif a.is_valid_int():
-			nums.append(int(a))
-		else:
-			printerr("Unbekanntes Argument: " + a)
-			quit(2)
-			return
-	if nums.size() >= 1:
-		games = maxi(1, int(nums[0]))
-	if nums.size() >= 2:
-		base_seed = int(nums[1])
-	for lv in levels:
-		if not DBot.is_level(str(lv)):
-			printerr("Unbekannte Stufe: %s" % lv)
-			quit(2)
-			return
-	var w := {}
-	if weights_path != "":
-		w = DBot.load_weights(weights_path)
-	var cfg := DGame.load_config()
-	var seat_w: Array = []
-	for lv in levels:
-		seat_w.append(w if str(lv) == "brutal" else {})
-	var res := run_games(cfg, games, base_seed, levels, seat_w, goal, minutes, fight, wild, true)
-	print("AUFBAU_SIM Ergebnis: %d Partien, %d entschieden, mittlere Dauer %.1f min" % [games, int(res.finished), float(res.avg_minutes)])
-	for k in levels.size():
-		print("  %s (Eintrag %d): %d Siege (%.0f %%)" % [levels[k], k + 1, int(res.wins[k]),
-			100.0 * float(res.wins[k]) / maxf(1.0, float(res.finished))])
-	quit(0 if res.errors.is_empty() else 1)
-
-
-## Spielt n Partien. levels und weights je Stufen-Eintrag (Eintrag k = Spieler k in den geraden Partien, in den
-## ungeraden tauschen erster und zweiter Eintrag ihren Platz). wins zählt je Eintrag, nicht je Platz.
-static func run_games(cfg: Dictionary, n: int, seed0: int, lvls: Array, seat_w: Array, goal_n := 20, mins := 40.0,
-		fight_mode := "alle", wild_level := "mittel", verbose := false) -> Dictionary:
-	var wins: Array = []
-	wins.resize(lvls.size())
-	wins.fill(0)
-	var finished := 0
-	var total_min := 0.0
-	var errors: Array = []
-	for k in n:
-		var order: Array = range(lvls.size())
-		if k % 2 == 1 and order.size() >= 2:
-			order[0] = 1
-			order[1] = 0
-		var lv: Array = []
-		var ws: Array = []
-		for e in order:
-			lv.append(lvls[e])
-			ws.append(seat_w[e] if e < seat_w.size() else {})
-		var r := play(cfg, lv, ws, seed0 + k / 2, goal_n, mins, fight_mode, wild_level)
-		if r.has("error"):
-			errors.append(r.error)
+	var args := OS.get_cmdline_user_args()
+	if args.size() > 0 and args[0] == "stufen":
+		# Stufen gegeneinander: … -- stufen [Partien je Paarung] [erster Startwert]
+		var n := int(args[1]) if args.size() > 1 else 60
+		var first := int(args[2]) if args.size() > 2 else 5000
+		for pair in [["hard", "easy"], ["hard", "medium"], ["medium", "easy"]]:
+			var t0 := Time.get_ticks_msec()
+			var d := duel(pair[0], pair[1], n, first)
+			print("aufbau_sim: %-6s gegen %-6s  %3d : %-3d Siege (%.0f %%), %d offen, Punkte %d : %d, %.1f s" % [pair[0], pair[1], d.a, d.b,
+				100.0 * d.a / maxf(1.0, d.a + d.b), d.open, d.vp_a, d.vp_b, (Time.get_ticks_msec() - t0) / 1000.0])
+		quit(0)
+		return
+	var games := int(args[0]) if args.size() > 0 else 20
+	var level := str(args[1]) if args.size() > 1 else "medium"
+	# Weitere Argumente "schlüssel=wert" überschreiben Werte aus aufbau.json (zum Ausprobieren).
+	var acfg := BGame.load_aufbau()
+	for a in args.slice(2):
+		if "=" in a:
+			acfg[a.get_slice("=", 0)] = float(a.get_slice("=", 1))
+	var wins := {}
+	var minutes: Array = []
+	var open := 0
+	for n in games:
+		var order := PEOPLES.duplicate()
+		for k in n % 4:
+			order.append(order.pop_front())
+		var g := play(1000 + n, [level], order, LIMIT_MIN, {}, acfg)
+		if g.winner < 0:
+			open += 1
 			continue
-		var w := int(r.winner)
-		if w >= 0:
-			finished += 1
-			wins[order[w]] += 1
-			total_min += float(r.minutes)
-		if verbose:
-			print("Partie %d (Welt %d): %s" % [k + 1, seed0 + k / 2,
-				("Sieger %s nach %.1f min" % [lv[w], float(r.minutes)]) if w >= 0 else "kein Sieger"])
-	return {"wins": wins, "finished": finished, "avg_minutes": total_min / maxf(1.0, float(finished)), "errors": errors}
-
-
-## Eine Partie: Rückgabe {winner (Platz, -1 = keiner bis zur Zeitgrenze), minutes, refused} oder {error}.
-static func play(cfg: Dictionary, lv: Array, ws: Array, seed_value: int, goal_n := 20, mins := 40.0,
-		fight_mode := "alle", wild_level := "mittel") -> Dictionary:
-	var g := DGame.new()
-	g.setup(cfg, PEOPLES.slice(0, lv.size()), seed_value, wild_level, "dorf", goal_n, fight_mode)
-	if g.players.size() != lv.size():
-		return {"error": "Partie ließ sich nicht anlegen (Welt %d)" % seed_value}
-	var bots: Array = []
-	for p in lv.size():
-		bots.append(DBot.new(g, p, str(lv[p]), ws[p] if p < ws.size() else {}))
-	var limit := int(mins * 60.0 * DGame.TICKS_PER_SECOND)
-	for t in limit:
-		g.step()
-		for b in bots:
-			b.tick()
-		if g.winner >= 0:
-			break
-	var refused := 0
-	for b in bots:
-		refused += int(b.refused)
-	return {"winner": g.winner, "minutes": float(g.tick) / DGame.TICKS_PER_SECOND / 60.0, "refused": refused}
+		var id: String = g.players[g.winner].people_id
+		wins[id] = int(wins.get(id, 0)) + 1
+		minutes.append(g.tick / float(BGame.TICKS_PER_SECOND) / 60.0)
+	minutes.sort()
+	var done := minutes.size()
+	print("aufbau_sim: %d Partien (%s), %d ohne Sieger" % [games, level, open])
+	if done > 0:
+		print("  Dauer (min): kürzeste %.1f · Mitte %.1f · längste %.1f" % [minutes[0], minutes[done / 2], minutes[done - 1]])
+	for id in PEOPLES:
+		print("  %-14s %3d Siege (%.0f %%)" % [id, int(wins.get(id, 0)), 100.0 * int(wins.get(id, 0)) / maxf(1.0, done)])
+	quit(0)
