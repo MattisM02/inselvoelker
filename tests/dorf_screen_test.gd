@@ -341,6 +341,15 @@ func _run() -> void:
 	await _ghost_over_fog()
 	await _stones_under_paths()
 	await _trail_doors()
+
+
+	await _double_tap_stays()
+
+
+	await _wall_icons()
+
+
+	await _tap_feel()
 	await _way_night()
 	await _pause_button()
 	await _building_info()
@@ -850,6 +859,14 @@ func _menu() -> void:
 			f.close()
 			DirAccess.remove_absolute(DSave.path() + ".bak")
 			check(DSave.read().is_empty(), "beschädigter Stand wird nicht geladen")
+			check(DSave.problem != "", "mit einer Meldung statt eines Absturzes")
+			# Spielstand einer älteren Fassung (Fixture der Fassung 1) lädt nach dem Update weiter.
+			var old_doc := FileAccess.get_file_as_string("res://tests/fixtures/dorf_fassung1.json")
+			var fo := FileAccess.open(DSave.path(), FileAccess.WRITE)
+			fo.store_string(old_doc)
+			fo.close()
+			var got: Dictionary = DSave.read()
+			check(not got.is_empty() and DSave.problem == "", "ein Spielstand der Fassung 1 lädt weiter")
 		DSave.delete()
 	await _menu_neighbours(main)
 	MainMenu.dorf_values = {}
@@ -2439,6 +2456,30 @@ func _walls() -> void:
 	scr._stop_ghost()
 
 
+## Doppeltippen fährt nicht mehr zum Dorf (Mattis 26.12.2026); Pos1 weiter.
+func _double_tap_stays() -> void:
+	await open(7)
+	var kam = scr.world.view_kam(0)
+	InputRouter.set_touch_mode(true)
+	await get_tree().create_timer(0.45).timeout
+	var away: Vector2 = scr.game.players[0].start + Vector2(14, -10)
+	look_at(away)
+	await frames(2)
+	var at0: Vector2 = kam.at
+	var spot := _empty_spot(away)
+	var pos: Vector2 = scr.world.screen_of(spot if spot.x < INF else away, 0.0)
+	_finger(pos, true)
+	_finger(pos, false)
+	_finger(pos, true)
+	_finger(pos, false)
+	await frames(3)
+	check(kam.at.distance_to(at0) < 0.5, "Doppeltippen lässt die Kamera stehen (%s → %s, Dorf %s, Finger %s)" % [str(at0), str(kam.at), str(scr.game.players[0].start), str(InputRouter.touch_pointer)])
+	InputRouter.set_touch_mode(false)
+	await get_tree().create_timer(0.45).timeout
+	InputRouter.camera_home.emit(KB)
+	eq(kam.at, scr.game.players[0].start, "Pos1 fährt weiter zum Dorf")
+
+
 ## Wege bei Nacht (Mattis 26.12.2026): Trampelpfade und gelegte Wege tragen ein eigenes Material, das nachts kühler und
 ## dunkler wird wie der Boden, statt rötlich hell herauszustechen; am Tag bleibt es unverändert.
 func _way_night() -> void:
@@ -2543,3 +2584,63 @@ func _trail_doors() -> void:
 	check(w.door_dir({"type": "huette", "rot": 0}).distance_to(Vector2(0, 1)) < 0.001, "Eingang nach +Z")
 	check(w.door_dir({"type": "huette", "rot": 2}).distance_to(Vector2(1, 0)) < 0.001, "gedreht: nach +X")
 	check(w.door_dir({"type": "neues_haus", "rot": 0}) != Vector2.ZERO, "neue Typen haben eine Tür (Standard)")
+
+
+## Wehrmauer und Zier-Mäuerchen sind zu unterscheiden (Mattis 26.12.2026): je ein eigenes Bild (Schmuck und Gebäude
+## gleichen Namens teilen keins mehr) und eindeutige Namen.
+func _wall_icons() -> void:
+	await open(7)
+	var hud = scr.hud
+	await frames(4)
+	for t in ["steinmauer", "brunnen"]:
+		if not hud.palette.has(t):
+			continue
+		var kd: String = hud.thumb_key(t, true)
+		var kb: String = hud.thumb_key(t, false)
+		var ents: Array = hud.thumb_list().filter(func(e): return e.type == t)
+		check(ents.size() == 2 and ents[0].key != ents[1].key, "%s: je ein Bild als Schmuck und als Gebäude" % t)
+		check(ents.any(func(e): return e.key == kd and not e.house) and ents.any(func(e): return e.key == kb and e.house), "%s: als Schmuck das Schmuckmodell" % t)
+		# Mit Fenster (Bilder werden nur dort gerendert): die beiden Bilder unterscheiden sich wirklich.
+		if hud._thumbs.has(kd) and hud._thumbs.has(kb):
+			var a: Image = hud._thumbs[kd].get_image()
+			var b: Image = hud._thumbs[kb].get_image()
+			check(a != null and b != null and a.get_data() != b.get_data(), "%s: die beiden Bilder sind verschieden" % t)
+		check(hud.shown_name(t, true) != hud.shown_name(t, false), "%s: verschiedene Namen (%s / %s)" % [t, hud.shown_name(t, true), hud.shown_name(t, false)])
+	eq(hud.shown_name("steinmauer", true), "Mäuerchen", "das Zier-Mäuerchen heißt so")
+
+
+## Antippen fühlt sich an (Mattis 26.12.2026): Gebäude und Figur federn kurz (1 → 1,08 → 1, rund 0,14 s), die Figur nickt,
+## ein Ring läuft aus und verschwindet; danach ist alles wie vorher.
+func _tap_feel() -> void:
+	await open(7)
+	var g: DGame = scr.game
+	var w = scr.world
+	var hut := g._add_building("huette", 0, g.players[0].start.x + 10.0, g.players[0].start.y, 0, true)
+	w.sync()
+	await frames(2)
+	var body: MeshInstance3D = w._built[int(hut.id)].body
+	var rest := body.scale.x
+	var rings0: int = w._pings.size()
+	scr._select(int(hut.id))
+	check(w._pings.size() == rings0 + 1, "ein Ring am Boden")
+	var top := 0.0
+	for k in 10:
+		w.update(1.0, 0.02, false)
+		top = maxf(top, body.scale.x / rest)
+	check(top > 1.05 and top < 1.1, "das Haus federt kurz (%.3f)" % top)
+	for k in 30:
+		w.update(1.0, 0.02, false)
+	check(absf(body.scale.x - rest) < 0.001, "und steht wieder wie vorher")
+	eq(w._pings.size(), rings0, "der Ring ist verschwunden")
+	scr._select(int(hut.id))
+	check(w.poke_of_building(int(hut.id)) == 0.0, "nochmal dasselbe: kein neues Federn")
+	scr._deselect()
+	var isl: Dictionary = g.islanders.filter(func(i): return int(i.p) == 0 and not bool(i.hero))[0]
+	scr._toggle_unit(int(isl.id))
+	w.update(1.0, 0.04, false)
+	var pk: float = w.poke_of_figure(int(isl.id))
+	check(pk > 0.3, "die Figur federt und nickt (%.2f)" % pk)
+	for k in 20:
+		w.update(1.0, 0.02, false)
+	eq(w.poke_of_figure(int(isl.id)), 0.0, "danach wieder ruhig")
+	check(w.POKE_TIME <= 0.2 and w.POKE_SCALE <= 0.1, "kurz und dezent")
