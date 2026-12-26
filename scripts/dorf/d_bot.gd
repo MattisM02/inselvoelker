@@ -29,6 +29,32 @@ extends RefCounted
 ##   raid_seconds   so lange steht sein Banner beim Nachbarn, dann holt er die Wächter heim
 ##   yield_bonus    Ertragsvorteil in Prozent (nur Brutal; in der Wahl der Stufe genannt)
 
+## Trainierbare Gewichte der stärksten Stufe (Brutal): Name → [Standard, kleinster, größter Wert]. Jedes Gewicht ist
+## ein Faktor auf den gleichnamigen Stufenwert aus dorf.json (bot.<Wert>.brutal); need_* gewichten den Grundbedarf je
+## Rohstoff (BASE_NEED). Alle 1,0 = spielt genau wie ohne Gewichte. Trainiert mit tests/dorf_evolve.gd, gespielt mit
+## tests/dorf_sim.gd; die besten stehen in WEIGHTS_PATH (fehlt die Datei: Standard). Der Ertragsvorteil
+## (yield_bonus) ist bewusst nicht trainierbar: Er bleibt so, wie die Wahl der Stufe ihn ansagt.
+const WEIGHT_SPEC := {
+	"need_wood": [1.0, 0.2, 3.0], "need_clay": [1.0, 0.2, 3.0], "need_wool": [1.0, 0.2, 3.0],
+	"need_grain": [1.0, 0.2, 3.0], "need_ore": [1.0, 0.2, 3.0],
+	"grow_seconds": [1.0, 0.6, 1.5],
+	"max_pop": [1.0, 0.8, 1.3],
+	"farm_pop": [1.0, 0.5, 2.0],
+	"craft_pop": [1.0, 0.5, 2.0],
+	"guards": [1.0, 0.5, 2.0],
+	"stock_cap": [1.0, 0.5, 2.0],
+	"stock_max": [1.0, 0.6, 2.0],
+	"reach": [1.0, 0.7, 1.3],
+	"ausbau": [1.0, 0.0, 1.5],
+	"raid_gap": [1.0, 0.4, 3.0],
+	"raid_men": [1.0, 0.5, 2.0],
+	"raid_margin": [1.0, 0.6, 2.0],
+	"raid_seconds": [1.0, 0.5, 2.0],
+}
+const NEED_KEYS: Array = ["need_wood", "need_clay", "need_wool", "need_grain", "need_ore"]
+const WEIGHTS_PATH := "res://data/dorf_bot_weights.json"
+static var _file_weights = null
+
 ## Längster Marsch zum Banner beim Nachbarn (Sekunden), danach kehren sie um.
 const RAID_MARCH := 180
 ## Stufen mit Namen für die Wahl (Aufbau): leicht bis brutal.
@@ -67,6 +93,8 @@ var act := Callable()
 var _next := 0
 var _grow_next := 0
 var _offer_next := 0
+## Gewichte (WEIGHT_SPEC), nur für Brutal; leer = Standard.
+var weights := {}
 ## Wie oft er angegriffen hat (Banner beim Nachbarn oder Wächter an ein Räuberlager; Tests).
 var raids := 0
 var _raid_next := 0
@@ -81,10 +109,12 @@ var refused := 0
 var _skipped := 0
 
 
-func _init(g: DGame, p: int, lv := "medium") -> void:
+func _init(g: DGame, p: int, lv := "medium", w := {}) -> void:
 	game = g
 	player = p
 	level = lv if is_level(lv) else "medium"
+	if level == "brutal":
+		weights = clamp_weights(w if not w.is_empty() else load_weights())
 	if not bool(game.players[p].get("auto", false)):
 		game.set_auto(p, true)
 	var yb := int(_opt("yield_bonus", 0.0))
@@ -98,9 +128,44 @@ static func is_level(lv: String) -> bool:
 	return LEVELS.any(func(e): return e[0] == lv)
 
 
+static func default_weights() -> Dictionary:
+	var out := {}
+	for k in WEIGHT_SPEC:
+		out[k] = float(WEIGHT_SPEC[k][0])
+	return out
+
+
+## In die Grenzen von WEIGHT_SPEC; fehlende oder unlesbare Schlüssel = Standard, fremde fallen weg.
+static func clamp_weights(w: Dictionary) -> Dictionary:
+	var out := default_weights()
+	for k in out:
+		var v = w.get(k)
+		if v is float or v is int:
+			out[k] = clampf(float(v), float(WEIGHT_SPEC[k][1]), float(WEIGHT_SPEC[k][2]))
+	return out
+
+
+## Gewichte aus WEIGHTS_PATH ({"weights": {Name: Wert}}); fehlt die Datei oder ist sie unlesbar: {} (= Standard).
+## Einmal gelesen und gemerkt.
+static func load_weights(path := WEIGHTS_PATH) -> Dictionary:
+	if path == WEIGHTS_PATH and _file_weights != null:
+		return _file_weights
+	var out := {}
+	if FileAccess.file_exists(path):
+		var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if data is Dictionary and data.get("weights") is Dictionary:
+			out = clamp_weights(data.weights)
+		else:
+			push_warning("Aufbau-Bot-Gewichte unlesbar: " + path)
+	if path == WEIGHTS_PATH:
+		_file_weights = out
+	return out
+
+
 ## Wert der Stufe aus dorf.json (bot.<key>.<Stufe>).
 func _opt(key: String, fallback: float) -> float:
-	return float((game.cfg.get("bot", {}) as Dictionary).get(key, {}).get(level, fallback))
+	var v := float((game.cfg.get("bot", {}) as Dictionary).get(key, {}).get(level, fallback))
+	return v * float(weights.get(key, 1.0))
 
 
 func _do(name: String, args: Array) -> bool:
@@ -568,7 +633,7 @@ func _bring_home() -> void:
 ## Wie dringend der Rohstoff ist: Grundbedarf, mehr für das wartende Ziel, weniger bei vollem Vorrat und wenn
 ## schon viele daran arbeiten.
 func _need(r: int, extra: Array) -> float:
-	var w := float(BASE_NEED[r])
+	var w := float(BASE_NEED[r]) * float(weights.get(NEED_KEYS[r], 1.0))
 	if r == Res.ORE and _count("schmiede") > 0 and _opt("guards", 0.0) > 0.0:
 		w = 1.2
 	var lack := int(_goal_cost()[r]) - _stock(r)
