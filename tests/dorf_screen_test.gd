@@ -364,6 +364,7 @@ func _run() -> void:
 	await _pause_button()
 	await _building_info()
 	await _build_tabs()
+	await _decor_tabs()
 	await _presence_card()
 	await _right_drop()
 	await _walls()
@@ -993,6 +994,8 @@ func _decor() -> void:
 	check(hud.pal_open, "Klick auf Schmuck öffnet die Tafel")
 	eq(hud.pal_sel, -1, "mit der Maus ohne Tastenwahl")
 	var fi: int = hud.palette.find("holzzaun")
+	# Der Zaun steht im Reiter „Zäune und Mauern“: erst ihn aufschlagen.
+	click(hud.pal_head(hud.pal_tabs.find("zaun")).get_center())
 	click((cells[fi] as Rect2).get_center())
 	eq(hud.ghost, "holzzaun", "Klick auf den Zaun nimmt ihn an den Zeiger")
 	var at := Vector2(999, 999)
@@ -1916,6 +1919,58 @@ func _build_tabs() -> void:
 	hud.bm_sel = hud.bm_index("signalturm")
 	eq(hud.bm_tab, DHud.BM_KINDS.find("befestigung"), "die Wahl schlägt ihren Reiter auf")
 	scr._close_menu()
+
+
+## Reiter der Schmucktafel (Kern 6, 99 Teile): je Gruppe ein Reiter, in jeder der Abriss am letzten Platz. Tafel und
+## Plätze stehen fest, jedes Teil aus dorf.json ist in seinem Reiter zu sehen und zu treffen.
+func _decor_tabs() -> void:
+	await open(7)
+	var hud = scr.hud
+	var g: DGame = scr.game
+	g.players[0].res = [99, 99, 99, 99, 99]
+	click(hud.bar_rect(hud.slots.find("schmuck")).get_center())
+	check(hud.pal_open, "Reiter: Schmucktafel offen")
+	var panel: Rect2 = hud.pal_panel()
+	var cells: Array = []
+	for i in DHud.PAL_PAGE:
+		cells.append(hud.pal_rect(i))
+	eq(hud.palette.size(), hud.pal_tabs.size() * DHud.PAL_PAGE, "je Reiter eine volle Seite")
+	var seen := {}
+	for row in hud.pal_tabs.size():
+		var head: Rect2 = hud.pal_head(row)
+		check(panel.encloses(head) and head.size.x >= 44.0 and head.size.y >= 44.0, "Reiter %d im Panel und groß genug" % row)
+		check(not head.intersects(cells[0]), "Reiter %d verdeckt keinen Platz" % row)
+		click(head.get_center())
+		eq(hud.pal_tab, row, "Klick schlägt Reiter %d auf" % row)
+		eq(hud.pal_panel(), panel, "die Tafel steht (%d)" % row)
+		eq(str(hud.palette[(row + 1) * DHud.PAL_PAGE - 1]), "abriss", "Abriss am letzten Platz (%d)" % row)
+		for k in DHud.PAL_PAGE:
+			var i: int = row * DHud.PAL_PAGE + k
+			var t := str(hud.palette[i])
+			if t == "" or t == "abriss":
+				continue
+			seen[t] = true
+			eq(hud.pal_hit(hud.pal_rect(i).get_center()), i, "%s zu sehen und zu treffen" % t)
+	for t in g.cfg.decor:
+		check(seen.has(str(t)), "%s steht in der Schmucktafel" % t)
+	for i in DHud.PAL_PAGE:
+		eq(hud.pal_rect(i), cells[i], "Platz %d steht fest" % i)
+	check(hud.layout_findings().is_empty(), "Schmuck-Reiter: Flächen sauber %s" % str(hud.layout_findings()))
+	# Klick auf ein Teil eines späteren Reiters nimmt es an den Zeiger.
+	var fest: int = hud.pal_tabs.find("fest")
+	click(hud.pal_head(fest).get_center())
+	click(hud.pal_rect(hud.palette.find("banner")).get_center())
+	eq(hud.ghost, "banner", "Klick im Reiter Fest nimmt das Banner")
+	scr._stop_ghost()
+	# Mit Tasten: runter über die letzte Reihe in den nächsten Reiter.
+	hud.pal_open = true
+	hud.pal_sel = hud.palette.find("pergola")
+	eq(hud.pal_tab, hud.pal_tabs.find("garten"), "die Wahl schlägt ihren Reiter auf")
+	for k in DHud.PAL_ROWS:
+		hud.pal_move(0, 1)
+	check(hud.pal_tab != hud.pal_tabs.find("garten"), "runter: weiter in den nächsten Reiter")
+	hud.pal_open = false
+	hud.pal_sel = -1
 
 
 ## Minikarte (Mattis 25.12.2026): oben rechts, fest, verdeckt nichts; Antippen oder Klicken fährt die Kamera hin.

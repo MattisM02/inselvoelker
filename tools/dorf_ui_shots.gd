@@ -62,6 +62,15 @@ func _run() -> void:
 		scr.hud.bm_show_tab(row)
 		await _shot("bau_reiter_%d_%s" % [row, scr.hud.BM_KINDS[row]])
 	scr.hud.bm_show_tab(0)
+	# Jeder Reiter der Schmucktafel.
+	scr._close_menu()
+	scr._choose(scr.hud.slots.find("schmuck"))
+	for row in scr.hud.pal_tabs.size():
+		scr.hud.pal_show_tab(row)
+		await _shot("schmuck_reiter_%d_%s" % [row, scr.hud.pal_tabs[row]])
+	scr.hud.pal_show_tab(0)
+	scr._choose(scr.hud.slots.find("schmuck"))
+	scr._choose(scr.hud.slots.find("bauen"))
 	# Tooltip beim Überfahren: Hütte, Kornspeicher, Ziegelei.
 	for type in ["huette", "kornspeicher", "ziegelei"]:
 		scr.hud.bm_hover = scr.hud.bm_index(type)

@@ -651,6 +651,7 @@ func _on_pointer(pos: Vector2) -> void:
 		InputRouter.claim_pointer(&"start")
 		return
 	hud.bm_tab_hover = -1
+	hud.pal_tab_hover = -1
 	var fb := hud.finger_hit(pos)
 	if fb >= 0:
 		# Häkchen bei ungültigem Platz: gesperrt.
@@ -685,6 +686,11 @@ func _on_pointer(pos: Vector2) -> void:
 		hud.pal_sel = -1
 		hud.bar_hover = -1
 		InputRouter.claim_pointer(&"d_pal")
+		return
+	hud.pal_tab_hover = hud.pal_tab_hit(pos)
+	if hud.pal_tab_hover >= 0:
+		hud.bar_hover = -1
+		InputRouter.claim_pointer(&"d_paltab")
 		return
 	if hud.map_rect().has_point(pos) and not hud.paused:
 		hud.bar_hover = -1
@@ -892,10 +898,11 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 	# Der Zeiger bleibt bei der Maus, solange sie klickt oder nur die Kamera geschwenkt wird; jede andere Taste und
 	# jeder Controller zeigt mit dem Fadenkreuz in der Bildmitte.
 	var by_mouse := device == InputRouter.KEYBOARD and (InputRouter.mouse_active or cmd in InputRouter.DIRECTIONS or cmd in [&"lb", &"rb", &"lt", &"rt"])
-	if not (cmd in [&"d_slot", &"d_none", &"d_pal", &"d_tr", &"d_bm", &"d_bmtab", &"d_prof", &"d_unsel", &"d_unit", &"d_go", &"d_drop", &"d_map", &"d_idle", &"d_alarm"]) and not by_mouse:
+	if not (cmd in [&"d_slot", &"d_none", &"d_pal", &"d_tr", &"d_bm", &"d_bmtab", &"d_paltab", &"d_prof", &"d_unsel", &"d_unit", &"d_go", &"d_drop", &"d_map", &"d_idle", &"d_alarm"]) and not by_mouse:
 		_mouse = false
 		hud.bm_hover = -1
 		hud.bm_tab_hover = -1
+		hud.pal_tab_hover = -1
 		hud.prof_hover = -1
 		hud.bar_hover = -1
 		hud.pal_hover = -1
@@ -921,6 +928,11 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 			# Reiter des Bau-Panels: zeigt die Gebäude dieser Art.
 			if hud.bm_tab_hover >= 0 and hud.bm_tab_hover != hud.bm_tab:
 				hud.bm_show_tab(hud.bm_tab_hover)
+				Audio.play("ui_move")
+		&"d_paltab":
+			# Reiter der Schmucktafel: zeigt die Teile dieser Gruppe.
+			if hud.pal_tab_hover >= 0 and hud.pal_tab_hover != hud.pal_tab:
+				hud.pal_show_tab(hud.pal_tab_hover)
 				Audio.play("ui_move")
 		&"d_prof":
 			_choose_prof(hud.prof_hover)
