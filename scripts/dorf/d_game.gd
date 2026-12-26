@@ -123,6 +123,11 @@ var seen_rev: Array = []
 ## Vom Spieler gesetzter Schmuck: Zäune, Mauern, Tore (Abschnitte entlang ihrer Richtung) und Einzelteile.
 ## {"id", "type", "p", "x", "z", "rot"}; rot in Achtelschritten. Ohne Baustelle, ohne Arbeit: steht sofort.
 var decor: Array = []
+## Geräumtes Beiwerk der Landschaft (Bank, Laubhaufen, Findling …; die Welt streut es aus dem Startwert): je Stelle
+## [x, z] auf zwei Stellen gerundet. Die Welt blendet Beiwerk an diesen Stellen aus (Auswahl-System, Kern 6).
+var cleared: Array = []
+const CLEARED_MAX := 4096
+const CLEARED_NEAR := 0.5
 ## Gelegte Wege: Zelle (Vector2i, Raster PATH_CELL) -> {"art", "p"}. Auf Wegen läuft es sich schneller.
 var paths := {}
 ## Zählt jede Änderung an Schmuck und Wegen (die Ansicht baut dann neu; steht nicht im Stand).
@@ -2078,6 +2083,15 @@ func why_not(p: int, name: String, args: Array) -> String:
 				var cell_ := Vector2i(int(args[1]), int(args[2]))
 				if not paths.has(cell_) or int(paths[cell_].p) != p:
 					return "nothing"
+			elif str(args[0]) == "p":
+				# ["p", x, z]: Beiwerk der Landschaft an dieser Stelle räumen (erkundet, auf der Karte, noch nicht geräumt).
+				if args.size() != 3 or not _is_num(args[2]):
+					return "args"
+				var at := Vector2(float(args[1]), float(args[2]))
+				if at.length() > play_r or not explored(p, at.x, at.y):
+					return "nothing"
+				if is_cleared(at.x, at.y) or cleared.size() >= CLEARED_MAX:
+					return "nothing"
 			else:
 				return "args"
 		_:
@@ -2310,6 +2324,11 @@ func cmd(p: int, name: String, args: Array) -> bool:
 						_idle(isl)
 				buildings.erase(house)
 				event.emit("razed", {"p": p, "b": int(args[1])})
+				return true
+			if str(args[0]) == "p":
+				cleared.append([snappedf(float(args[1]), 0.01), snappedf(float(args[2]), 0.01)])
+				decor_rev += 1
+				event.emit("razed", {"p": p})
 				return true
 			if str(args[0]) == "d":
 				var gone := decor_by_id(int(args[1]))
@@ -4086,8 +4105,19 @@ static func _wire_args(args: Array) -> Array:
 
 
 ## Prüfsumme des Stands aus ganzen Zahlen (Orte auf Tausendstel): gleich auf jedem Rechner mit gleichem Stand.
+## Ist an (x, z) Beiwerk geräumt (CLEARED_NEAR)?
+func is_cleared(x: float, z: float) -> bool:
+	for c in cleared:
+		if absf(float(c[0]) - x) < CLEARED_NEAR and absf(float(c[1]) - z) < CLEARED_NEAR:
+			return true
+	return false
+
+
 func checksum() -> int:
 	var a: Array = [tick, phase.hash(), _next_b, _next_i, _next_d, paths.size(), decor.size()]
+	# Geräumtes Beiwerk zählt erst, wenn es welches gibt: Prüfsummen ohne bleiben, wie sie waren.
+	if not cleared.is_empty():
+		a.append(hash(cleared))
 	for pl in players:
 		a.append_array(pl.res)
 		a.append_array([int(pl.arms), int(pl.rally), int(pl.auto)])
@@ -4125,9 +4155,13 @@ func to_dict() -> Dictionary:
 	var ways: Array = []
 	for c in paths:
 		ways.append([c.x, c.y, str(paths[c].art), int(paths[c].p)])
-	return {"v": 1, "sv": SAVE_VERSION, "seed": seed_value, "tick": tick, "phase": phase, "players": ps, "patches": patches.duplicate(true), "nodes": nodes.duplicate(true),
+	var out := {"v": 1, "sv": SAVE_VERSION, "seed": seed_value, "tick": tick, "phase": phase, "players": ps, "patches": patches.duplicate(true), "nodes": nodes.duplicate(true),
 		"buildings": buildings.duplicate(true), "islanders": islanders.duplicate(true), "next_b": _next_b, "next_i": _next_i,
 		"decor": decor.duplicate(true), "paths": ways, "next_d": _next_d, "wild": wild, "fight": fight, "goal": goal, "goal_n": goal_n, "winner": winner, "sky0": sky0, "wx0": wx0, "wxs": wx_seeded, "camps": camps.duplicate(true), "seen": _fog_out(), "karte": karte}
+	# Geräumtes Beiwerk nur, wenn es welches gibt (Stände ohne bleiben gleich).
+	if not cleared.is_empty():
+		out["cleared"] = cleared.duplicate(true)
+	return out
 
 
 ## Baut eine Partie aus einem Stand (Spielstand, Anfangsstand für Gäste). false, wenn der Stand nicht passt.
@@ -4301,6 +4335,11 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 	# Schmuck und Wege (fehlen in älteren Ständen).
 	decor = []
 	paths = {}
+	cleared = []
+	if d.get("cleared", []) is Array:
+		for c in d.get("cleared", []):
+			if c is Array and (c as Array).size() == 2 and _is_num(c[0]) and _is_num(c[1]) and cleared.size() < CLEARED_MAX:
+				cleared.append([float(c[0]), float(c[1])])
 	var top_d := 0
 	if d.get("decor", []) is Array:
 		for piece in d.get("decor", []):

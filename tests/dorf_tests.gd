@@ -24,7 +24,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -3417,3 +3417,34 @@ func _test_board() -> void:
 	eq(JSON.stringify(h2._hexes), JSON.stringify(g._hexes), "geladen: dasselbe Brett")
 	eq(h2.checksum(), g.checksum(), "geladen: gleiche Prüfsumme")
 	eq(h2.height(10.0, 20.0), g.height(10.0, 20.0), "geladen: gleiches Gelände")
+
+
+## Beiwerk räumen (Auswahl-System, Kern 6): ["p", x, z] merkt die Stelle im Spielstand; doppelt, im Nebel, außerhalb
+## der Karte oder mit falschen Angaben geht es nicht. Ohne Geräumtes bleiben Prüfsumme und Stand wie vorher.
+func _test_clear_props() -> void:
+	var g := _new(2)
+	var sum0 := g.checksum()
+	check(not g.to_dict().has("cleared"), "ohne Geräumtes kein Eintrag im Stand")
+	var at: Vector2 = g.players[0].start + Vector2(6.0, 2.0)
+	check(g.explored(0, at.x, at.y), "Stelle am Dorf erkundet")
+	eq(g.why_not(0, "raze", ["p", at.x]), "args", "ohne z")
+	eq(g.why_not(0, "raze", ["p", at.x, "z"]), "args", "z keine Zahl")
+	eq(g.why_not(0, "raze", ["p", g.play_r + 5.0, 0.0]), "nothing", "außerhalb der Karte")
+	var far: Vector2 = g.players[1].start
+	if not g.explored(0, far.x, far.y):
+		eq(g.why_not(0, "raze", ["p", far.x, far.y]), "nothing", "im Nebel nicht")
+	var res0: Array = (g.players[0].res as Array).duplicate()
+	check(g.cmd(0, "raze", ["p", at.x, at.y]), "Beiwerk geräumt")
+	eq(g.players[0].res, res0, "Räumen kostet nichts und bringt nichts")
+	check(g.is_cleared(at.x + 0.2, at.y - 0.2), "die Stelle gilt als geräumt")
+	check(not g.is_cleared(at.x + 3.0, at.y), "daneben nicht")
+	eq(g.why_not(0, "raze", ["p", at.x + 0.1, at.y]), "nothing", "dieselbe Stelle nicht zweimal")
+	check(g.checksum() != sum0, "Geräumtes zählt in der Prüfsumme")
+	var d: Dictionary = JSON.parse_string(JSON.stringify(g.to_dict()))
+	var h := DGame.new()
+	check(h.from_dict(_cfg, d), "Stand mit Geräumtem lädt")
+	eq(h.cleared.size(), 1, "Geräumtes überlebt Speichern und Laden")
+	eq(h.checksum(), g.checksum(), "gleiche Prüfsumme nach dem Laden")
+	# Ein Stand ohne Eintrag (älter) lädt ohne Geräumtes.
+	d.erase("cleared")
+	check(h.from_dict(_cfg, d) and h.cleared.is_empty(), "älterer Stand: nichts geräumt")
