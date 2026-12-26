@@ -65,6 +65,7 @@ const BIRD_SCALE := {"milan": 1.7, "kraehe": 0.95, "schwalbe": 0.7}
 const Wetter = preload("res://scripts/aufbau/inhalt/wetter/wetter.gd")
 const Look = preload("res://scripts/dorf/look.gd")
 var look: Node
+## Unter Stufe „high“ (iPad, Web) sparsamer: weniger Baumformen, halber Saum, nur die alten Hoftiere.
 var _tree_low: bool = Look._selbst() != "high"
 ## Vorräte am Dorfplatz und Trampelpfade kommen aus der Dekor-Bibliothek (scripts/aufbau/inhalt/dekor).
 const Dekor = preload("res://scripts/aufbau/inhalt/dekor/dekor.gd")
@@ -83,14 +84,23 @@ const WILD_SPOTS := 9
 ## der Quelle: meist Schaf, dazu Heidschnucke, Widder und Lamm. Alle zahm; geschoren zeigt die Biom-Bibliothek.
 const SHEEP_KEYS: Array = ["schaf", "heidschnucke", "schaf", "widder", "schaf", "lamm", "heidschnucke"]
 ## Je Hofgebäude seine Tiere: [Art, Anzahl, als Rudel, Abstand vom Rand].
+## Hoftiere je Gebäude (Tier-Bibliothek, Lebensraum „hof“; zahm, fliehen nicht): [Art, Anzahl, Rudel, Abstand vom
+## Haus]. Am Acker Hühner und Küken, im Pferch Schafe, Ziegen und der Esel, am Dorfplatz Schweine mit Ferkeln und Spatzen,
+## am Lager der Ochse vor dem Karren, an der Taverne Pferd und Pony, am Brunnen Marienkäfer.
 const FARM_ANIMALS := {
-	"acker": [["huhn", 4, true, 3.0], ["hahn", 1, false, 1.5]],
-	"pferch": [["schaf", 2, true, 1.5], ["lamm", 1, false, 1.5], ["esel", 1, false, 2.0], ["hund", 1, false, 1.0]],
-	"dorfplatz": [["schwein", 2, true, 3.0], ["katze", 1, false, 1.5]],
-	"kornspeicher": [["taube", 4, true, 2.0], ["katze", 1, false, 1.0]],
-	"taverne": [["pferd", 1, false, 2.0], ["gans", 2, true, 2.5]],
+	"acker": [["huhn", 4, true, 3.0], ["hahn", 1, false, 1.5], ["kueken", 3, true, 2.5]],
+	"pferch": [["schaf", 2, true, 1.5], ["lamm", 1, false, 1.5], ["esel", 1, false, 2.0], ["hund", 1, false, 1.0],
+		["hausziege", 2, true, 2.0], ["zicklein", 1, false, 1.5]],
+	"dorfplatz": [["schwein", 2, true, 3.0], ["ferkel", 2, true, 3.0], ["katze", 1, false, 1.5], ["spatz", 3, true, 2.0]],
+	"kornspeicher": [["taube", 4, true, 2.0], ["katze", 1, false, 1.0], ["elster", 1, false, 1.5]],
+	"taverne": [["pferd", 1, false, 2.0], ["gans", 2, true, 2.5], ["pony", 1, false, 2.0]],
 	"jaegerhuette": [["hund", 1, false, 1.2]],
+	"lager": [["ochse", 1, false, 2.0]],
+	"brunnen": [["marienkaefer", 3, true, 0.8]],
 }
+## Die neuen Hoftiere nur auf Stufe „high“: Jede seltene Art kostet auf dem iPad bis zu 19 Zeichenaufrufe mehr
+## (Hinweis der Tier-Bibliothek). Darunter bleibt es bei Huhn, Schaf, Schwein, Pferd und Co.
+const FARM_RICH := ["kueken", "hausziege", "zicklein", "ferkel", "spatz", "elster", "pony", "ochse", "marienkaefer"]
 var leben
 var _farm := {}
 ## Quelle (Schaf) -> Tier im Leben; solange sie geschoren ist, steht dort das Schaf der Biom-Bibliothek.
@@ -2385,6 +2395,9 @@ func _sync_farm() -> void:
 		var k := 0
 		# Jede Art auf ihrer Seite des Hauses (fester Winkel, gleiche Lage bei allen).
 		for e in FARM_ANIMALS[str(b.type)]:
+			if _tree_low and str(e[0]) in FARM_RICH:
+				k += 1
+				continue
 			var side := Vector3.FORWARD.rotated(Vector3.UP, k * 2.4 + id * 0.7) * (r + float(e[3]))
 			if e[2]:
 				ids.append_array(leben.rudel(str(e[0]), at + side, 3.0, int(e[1])))
