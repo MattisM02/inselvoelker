@@ -84,6 +84,7 @@ Bodenplatten sind eine **flache Schicht** (Oberkante höchstens 0,15) unter Geb�
 | `licht` | `fackel` · `laterne` · `lagerfeuer` |
 | `platten` (Kategorie `platte`, 4 × 4) | Stufe 1: `platte_kopfstein` · `platte_dielen` · `platte_kies` · `platte_sand` · `platte_rasen` · `platte_rasenkante` (Steinkante an −Z) · `platte_trittsteine` (von −X nach +X) · Stufe 2: `platte_ziegel` · `platte_naturstein` · `platte_terrakotta` · Stufe 3: `platte_fliesen` · Stufe 4: `platte_marmor` · Stufe 5: `platte_mosaik` (Symbol des Volks) |
 | `platten` (Kategorie `platte_mauer`) | `mauer_bordkante` (4 × 1, Stufe 1) · `mauer_bohlengang` (4 × 2, Stufe 2) · `mauer_wehrgang` (4 × 2, Stufe 3) – Mauer auf der Kante −Z · `mauer_sockel` (4 × 2, Stufe 2) · `mauer_eckplatte` (2 × 2, Stufe 2) – mittig unter Mauer bzw. Pfeiler |
+| `garten` (Kategorie `deko`) | Stufe 1: `hecke` und `waescheleine` (4 lang) · `obstbaum` · `rosenbeet` · `blumentreppe` · `heuballen` · `handkarren` (Blick nach +X) · `fassstapel` · `vogelhaus` · `grenzstein` · Stufe 2: `heckenbogen` (4 lang, Durchgang 1,4) · `spalier` (2 lang) · `zierbaum` · `sonnensegel` · `steinbank` · `feuerschale` (Licht) · Stufe 3: `pergola` |
 | `stimmung` | `blumenbeet` · `laubhaufen` · `vogelscheuche` · `hackklotz` · `schubkarre` (Blick nach +X) · `bienenstand` · `steinmann` · `futterraufe` · `kuerbisbeet` · `deko_<biom>` (sechs Landschaften) |
 
 `Dekor.typen(gruppe)` listet sie auf, `Dekor.ARTEN[typ]` trägt Name, Radius, Gruppe und Länge.
@@ -103,10 +104,11 @@ Bodenplatten sind eine **flache Schicht** (Oberkante höchstens 0,15) unter Geb�
 - `dekor.gd` – Schnittstelle, Typen, Lichtpunkte, Wegstücke, Abend-Material.
 - `d_kit.gd` – Baukasten (erbt `../gebaeude/g_kit.gd`): fester Zufall, Glut, Symbol, Blume, Gras, Balken.
 - `d_wege.gd`, `d_zaun.gd`, `d_markt.gd`, `d_stimmung.gd` – die Teile.
+- `d_garten.gd` – Garten, Hof und Markt (17 Teile).
 - `d_platten.gd` – Bodenplatten und Mauer-Anschluss-Teile, Raster und Anker. Neuere Bibliotheken bringen ihre
   Einträge selbst mit (`arten()`) und bauen über `bau(b, typ)`; `dekor.gd` trägt sie in `_static_init` ein.
 - `demo_dekor.gd` + `scenes/aufbau/demo_dekor.tscn` – Demo, Tasten 1–9 und 0: Wege, Zäune, Vorräte, Markt, Stimmung,
-  Licht, Dorfecke bei Tag und am Abend, Bodenplatten, Platz mit Mauer.
+  Licht, Dorfecke bei Tag und am Abend, Bodenplatten, Platz mit Mauer, Garten, Garten hinter der Hecke.
 - Test: `godot --headless --audio-driver Dummy --path . res://tests/aufbau_dekor_test.tscn` (läuft in der CI-Reihe
   „aufbau“).
 - Vorschaubilder: `… --screen 1 --resolution 1600x900 res://scenes/aufbau/demo_dekor.tscn -- --shots=<ordner>`

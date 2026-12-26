@@ -40,7 +40,8 @@ func _neue_teile() -> void:
 			continue
 		neu += 1
 		check(e.has("stufe") and e.has("name") and float(e.get("r", 0.0)) > 0.0, "%s: Pflichtfelder name, kategorie, r, stufe" % typ)
-	check(neu >= 18, "neue Teile mit Kategorie und Stufe (%d)" % neu)
+	check(neu >= 35, "neue Teile mit Kategorie und Stufe (%d)" % neu)
+	check(Dekor.typen("garten").size() >= 17 and not Dekor.licht("feuerschale").is_empty(), "Garten-Teile, die Feuerschale leuchtet")
 	check(Dekor.typen_kategorie("platte").size() >= 10, "mindestens 10 Bodenplatten (%d)" % Dekor.typen_kategorie("platte").size())
 	check(Dekor.typen_kategorie("platte_mauer").size() >= 4, "Mauer-Anschluss-Teile (%d)" % Dekor.typen_kategorie("platte_mauer").size())
 	check(Dekor.typen_kategorie("platte", 1).size() >= 3 and Dekor.typen_kategorie("platte", 1).size() < Dekor.typen_kategorie("platte", 5).size(), "Platten schalten sich mit der Stufe frei")
@@ -104,7 +105,7 @@ func _ready() -> void:
 	add_child(demo)
 	for i in 4:
 		await get_tree().process_frame
-	check(demo.ansichten.size() == 10, "Demo hat 10 Ansichten (ist %d)" % demo.ansichten.size())
+	check(demo.ansichten.size() == 12, "Demo hat 12 Ansichten (ist %d)" % demo.ansichten.size())
 	for i in demo.ansichten.size():
 		demo.zeige(i)
 		await get_tree().process_frame
@@ -148,7 +149,7 @@ func _ready() -> void:
 		check((_glut(m) > 0) == Dekor.LICHT.has(typ), "%s: leuchtet genau dann, wenn es ein Licht hat" % typ)
 
 	# Volksfarbe: Tuch und Bänder wechseln die Farbe, die Form bleibt (außer beim Symbol).
-	for typ in ["banner", "fahne", "wimpel", "wimpelkette", "marktstand", "verkaufstisch_korn", "pflanzkuebel", "marktmitte", "mauertor", "vogelscheuche", "lager_wolle_2"]:
+	for typ in ["banner", "fahne", "wimpel", "wimpelkette", "marktstand", "verkaufstisch_korn", "pflanzkuebel", "marktmitte", "mauertor", "vogelscheuche", "lager_wolle_2", "platte_mosaik", "platte_marmor", "heckenbogen", "waescheleine", "zierbaum", "sonnensegel", "steinbank", "grenzstein"]:
 		check(_farben(Dekor.dekor_mesh(typ, orange)) != _farben(Dekor.dekor_mesh(typ, blau)), "%s trägt die Volksfarbe" % typ)
 	check((Dekor.dekor_mesh("banner", orange) as ArrayMesh).surface_get_array_len(0) != (Dekor.dekor_mesh("banner", Gebaeude.VOELKER.bergvolk) as ArrayMesh).surface_get_array_len(0), "Banner zeigt das Symbol des Volks")
 	check(Dekor.dekor_mesh("holzzaun") != null, "dekor_mesh ohne Volksfarbe")
