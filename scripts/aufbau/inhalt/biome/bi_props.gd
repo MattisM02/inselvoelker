@@ -29,9 +29,10 @@ const STUFEN := 3
 ## Rohstoff-Arten und ihre Zahl an Varianten.
 const ROHSTOFFE := {"tree": 12, "rock": 4, "clay": 2, "grain": 2, "schaf": 2}
 ## Deko-Arten und ihre Zahl an Varianten. "saat" ist wachsendes Korn (Variante = Wuchsphase 0..2).
-const DEKO := {"busch": 7, "blume": 6, "stein": 8, "heidekraut": 4, "gras": 5, "farn": 4, "stumpf": 3,
+const DEKO := {"busch": 8, "blume": 8, "stein": 8, "heidekraut": 5, "gras": 7, "farn": 4, "stumpf": 3,
 	"stamm": 1, "garbe": 1, "holzstapel": 1, "schlot": 1, "saat": 3, "pilz": 4, "findling": 4, "totholz": 3,
-	"jungbaum": 3, "wurzel": 2, "moos": 2, "geroell": 2, "scholle": 2}
+	"jungbaum": 3, "wurzel": 2, "moos": 2, "geroell": 2, "scholle": 2,
+	"schilf": 3, "blumeninsel": 2, "rain": 3}
 
 const RINDE := Color("#6a4a33")
 const RINDE_HELL := Color("#735238")
@@ -75,6 +76,11 @@ const BLUETE: Array = [Color("#f1ead6"), Color("#e3c56a"), Color("#d99a8f")]
 const BLAUBLUETE := Color("#8f8cb4")
 const MOHN := Color("#c4685a")
 const BEERE := Color("#a8504a")
+const KORNBLUME := Color("#7d86b8")
+const GINSTER := Color("#dcc05e")
+const SCHILF: Array = [Color("#7f9158"), Color("#a9b070"), Color("#c9bd86")]
+const KOLBEN := Color("#6a4a33")
+const DISTEL := Color("#8a7396")
 
 ## Baumarten: Stammhöhe bis zur Krone, Stammradius, Gesamthöhe, Rindenfarbe, Länge des liegenden Stamms.
 const BAUM: Array = [
@@ -172,6 +178,12 @@ static func mesh(art: String, stufe := VOLL, variante := 0) -> ArrayMesh:
 			_geroell_art(st, variante)
 		"scholle":
 			_scholle(st, variante)
+		"schilf":
+			_schilf(st, variante)
+		"blumeninsel":
+			_blumeninsel(st, variante)
+		"rain":
+			_rain(st, variante)
 		"stamm":
 			_stamm(st, 0.0, 2.6, 0.2, RINDE, 5)
 		"garbe":
@@ -1082,10 +1094,23 @@ static func _bueschel(st: SurfaceTool, n: int, radius: float, h0: float, h1: flo
 
 
 ## Busch: 0 runder Laubbusch, 1 dunkler Wacholder, 2 heller kleiner, 3 Beerenbusch, 4 dürrer Busch (Lehmland),
-## 5 blühender Busch, 6 Haselstrauch (mehrere Ruten, oben belaubt, gut mannshoch).
+## 5 blühender Busch, 6 Haselstrauch (mehrere Ruten, oben belaubt, gut mannshoch), 7 Ginster (grüne Ruten,
+## gelb blühend).
 static func _busch(st: SurfaceTool, v: int) -> void:
 	var sway := 0.03
 	match v:
+		7:
+			for k in 10:
+				var a7 := k * 2.39996 + 0.3
+				var l7 := 0.75 + 0.45 * M.rausch(Vector3(k, 7, 1), 87)
+				var aus := 0.2 + 0.36 * sqrt((k + 0.5) / 10.0)
+				var fuss7 := Vector3(cos(a7) * 0.06, 0, sin(a7) * 0.06)
+				var kopf7 := Vector3(cos(a7) * aus, l7, sin(a7) * aus)
+				_spitz(st, fuss7, kopf7, 0.035, Color("#5f7a48"), Color("#7f9a58"), 0.08, k)
+				for j in 3:
+					var p7 := fuss7.lerp(kopf7, 0.5 + j * 0.2)
+					var b7 := a7 + 1.6 + j * 2.1
+					_spitz(st, p7, p7 + Vector3(cos(b7) * 0.07, 0.09, sin(b7) * 0.07), 0.04, _mal(GINSTER, 0.9), GINSTER, 0.08, j + k)
 		6:
 			var kugeln: Array = []
 			for k in 6:
@@ -1177,15 +1202,16 @@ static func _kopf(st: SurfaceTool, typ: String, p: Vector3, r: float, c: Color, 
 			_spitz(st, p - Vector3(sin(salz) * r, r * 1.2, cos(salz) * r), p, r * 0.75, _mal(c, 1.1), c, sway, salz)
 
 
-## Blumen: 0 Margeriten, 1 Butterblumen, 2 rosa Kelche, 3 blaue Glocken und Kerzen, 4 Mohn, 5 bunte Wiesenecke.
+## Blumen: 0 Margeriten, 1 Butterblumen, 2 rosa Kelche, 3 blaue Glocken und Kerzen, 4 Mohn, 5 bunte Wiesenecke,
+## 6 Kornblumen mit Kamille, 7 hohe Schafgarbe (weiße Dolden).
 static func _blume(st: SurfaceTool, v: int) -> void:
 	var sway := 0.18
 	var stiel := Color("#7f9a58")
-	var n: int = [7, 8, 6, 7, 5, 9][v]
+	var n: int = [7, 8, 6, 7, 5, 9, 8, 5][v]
 	var pl := _plaetze(n, 0.34 if v != 5 else 0.45, 40 + v)
 	for k in pl.size():
 		var p: Vector3 = pl[k]
-		var h: float = [0.3, 0.24, 0.3, 0.36, 0.46, 0.34][v] + p.y * 0.16
+		var h: float = [0.3, 0.24, 0.3, 0.36, 0.46, 0.34, 0.36, 0.5][v] + p.y * 0.16
 		var kopf := Vector3(p.x + (p.y - 0.5) * 0.08, h, p.z + (0.5 - p.y) * 0.08)
 		_spitz(st, Vector3(p.x, 0, p.z), kopf, 0.016, _mal(stiel, 0.9), stiel, sway, p.y * 6.0)
 		_spitz(st, Vector3(p.x, 0.0, p.z), Vector3(p.x + cos(p.y * 9.0) * 0.12, 0.1, p.z + sin(p.y * 9.0) * 0.12), 0.03, _mal(stiel, 0.92), _mal(stiel, 1.08), sway)
@@ -1201,6 +1227,14 @@ static func _blume(st: SurfaceTool, v: int) -> void:
 				_kopf(st, "kerze" if k % 3 != 0 else "glocke", kopf, 0.055 if k % 3 != 0 else 0.07, BLAUBLUETE if k % 2 == 0 else _mal(BLAUBLUETE, 1.12), Color.WHITE, sway, s)
 			4:
 				_kopf(st, "kelch", kopf, 0.095, MOHN, Color("#4a3a34"), sway, s)
+			6:
+				if k % 2 == 0:
+					_kopf(st, "stern", kopf, 0.075, KORNBLUME, Color("#5a5f8c"), sway, s)
+				else:
+					_kopf(st, "stern", kopf, 0.06, BLUETE[0], Color("#e0b653"), sway, s)
+			7:
+				_kopf(st, "dolde", kopf, 0.12, Color("#efe9d8"), Color.WHITE, sway, s)
+				_kopf(st, "dolde", kopf + Vector3(cos(s) * 0.09, -0.05, sin(s) * 0.09), 0.075, Color("#e6dfca"), Color.WHITE, sway, s + 1.0)
 			5:
 				match k % 4:
 					0:
@@ -1215,8 +1249,22 @@ static func _blume(st: SurfaceTool, v: int) -> void:
 		_bueschel(st, 8, 0.4, 0.2, 0.36, Color("#7c9858"), Color("#96b068"), 45, sway)
 
 
-## Heidekraut: dunkles Polster mit vielen kleinen Blütenkerzen. 0 mittel, 1 klein, 2 groß, 3 flacher Teppich.
+## Heidekraut: dunkles Polster mit vielen kleinen Blütenkerzen. 0 mittel, 1 klein, 2 groß, 3 flacher Teppich,
+## 4 hoher, aufrechter Heidebusch.
 static func _heidekraut(st: SurfaceTool, v: int) -> void:
+	if v == 4:
+		var dunkel := Color("#667650")
+		_teil(st, M.ball(0.36, 6, 3), M.at(0, 0.3, 0, Vector3.ZERO, Vector3(1.0, 0.9, 0.92)), _mal(dunkel, 0.84), dunkel, 0.0, 0.05, 0.07, 75, 0.1)
+		var orte := _plaetze(34, 0.3, 55)
+		for k in orte.size():
+			var q: Vector3 = orte[k]
+			var rand := clampf(Vector2(q.x, q.z).length() / 0.3, 0.0, 1.0)
+			var fuss4 := Vector3(q.x, 0.3 + 0.3 * (1.0 - rand * rand), q.z)
+			var c4: Color = HEIDE[k % 3]
+			if k % 7 == 3:
+				c4 = c4.lerp(Color("#e6dcd2"), 0.45)
+			_spitz(st, fuss4 - Vector3(0, 0.06, 0), fuss4 + Vector3(q.x * 0.4, 0.14 + q.y * 0.14, q.z * 0.4), 0.045, _mal(c4, 0.8), _mal(c4, 1.02), 0.1, q.y * 6.0)
+		return
 	var g := [1.0, 0.8, 1.2, 1.0][v] as float
 	var flach := 0.62 if v == 3 else 1.0
 	var gruen := Color("#667650")
@@ -1235,9 +1283,23 @@ static func _heidekraut(st: SurfaceTool, v: int) -> void:
 
 
 ## Gras: 0 kurzes frisches Büschel, 1 trockenes hohes, 2 üppiger Horst mit Rispen, 3 breiter niedriger Teppich,
-## 4 Horst mit Wiesenblumen.
+## 4 Horst mit Wiesenblumen, 5 langes Gras, vom Wind zur Seite gelegt, 6 lockere Halme mit nickenden Samenständen.
 static func _gras(st: SurfaceTool, v: int) -> void:
 	match v:
+		5:
+			for p: Vector3 in _plaetze(12, 0.17, 88):
+				var h5 := 0.34 + p.y * 0.24
+				var f5 := 1.0 + (p.y - 0.5) * 0.2
+				var fuss5 := Vector3(p.x, 0, p.z)
+				_spitz(st, fuss5, fuss5 + Vector3(0.24 + p.y * 0.16, h5, p.z * 0.6 + (p.y - 0.5) * 0.1), 0.03, _mal(Color("#7c965a"), f5), _mal(Color("#a2b46c"), f5), 0.24, p.y * 6.0)
+		6:
+			_bueschel(st, 9, 0.2, 0.18, 0.36, Color("#84985c"), Color("#a4ae6c"), 89)
+			for k in 4:
+				var a6 := k * 1.7 + 0.5
+				var fuss6 := Vector3(cos(a6) * 0.07, 0, sin(a6) * 0.07)
+				var knick := Vector3(cos(a6) * 0.2, 0.55 + k * 0.06, sin(a6) * 0.2)
+				_spitz(st, fuss6, knick, 0.013, Color("#9aa468"), Color("#b7ab72"), 0.24, k)
+				_spitz(st, knick + Vector3(0, 0.02, 0), knick + Vector3(cos(a6) * 0.16, -0.07, sin(a6) * 0.16), 0.034, Color("#cdbf88"), Color("#b7a772"), 0.24, k)
 		0:
 			_bueschel(st, 12, 0.16, 0.2, 0.4, Color("#7a965a"), Color("#93b066"), 80)
 		1:
@@ -1577,6 +1639,120 @@ static func _scholle(st: SurfaceTool, v: int) -> void:
 		var e: Array = orte[k]
 		var kipp := Vector3((M.rausch(Vector3(k, 1, 1), 16) - 0.5) * 0.2, k * 1.1, (M.rausch(Vector3(k, 1, 2), 17) - 0.5) * 0.2)
 		_teil(st, M.cyl(float(e[2]) * 0.92, e[2], 0.07, 5 + k % 2), M.at(e[0], 0.035, e[1], kipp), LEHM[3], LEHM[k % 2], 0.0, 0.012, 0.07, 232 + k, 0.14)
+
+
+## Schilf für feuchte Stellen und Teichränder: 0 hohes Schilf mit braunen Kolben, 1 niedrige dunkle Binsen,
+## 2 Schilfsaum (ein gut zwei Meter breiter Streifen längs X).
+static func _schilf(st: SurfaceTool, v: int) -> void:
+	var sway := 0.1
+	if v == 1:
+		for p: Vector3 in _plaetze(18, 0.24, 240):
+			var h1 := 0.45 + p.y * 0.4
+			var fuss1 := Vector3(p.x, 0, p.z)
+			var kopf1 := fuss1 + Vector3(p.x * 0.7, h1, p.z * 0.7)
+			_spitz(st, fuss1, kopf1, 0.02, Color("#5f7a4e"), Color("#7f9658"), sway, p.y * 6.0)
+			if p.y > 0.7:
+				_spitz(st, kopf1 - Vector3(0, 0.08, 0), kopf1 + Vector3(0.02, 0.0, 0.02), 0.028, KOLBEN, _mal(KOLBEN, 1.2), sway)
+		return
+	var breit := 0.28 if v == 0 else 1.1
+	var tief := 0.28 if v == 0 else 0.3
+	var halme := _plaetze(10 if v == 0 else 17, 1.0, 241 + v)
+	for k in halme.size():
+		var q: Vector3 = halme[k]
+		var x := q.x * breit
+		var z := q.z * tief
+		var h := 1.05 + q.y * 0.65
+		var neig := Vector3((q.y - 0.5) * 0.3, 0, (M.rausch(Vector3(k, v, 1), 62) - 0.5) * 0.3)
+		var fuss := Vector3(x, 0, z)
+		var kopf := fuss + Vector3(neig.x * h, h, neig.z * h)
+		_spitz(st, fuss, kopf, 0.024, SCHILF[0], SCHILF[1], sway, q.y * 6.0)
+		# Ein langes Blatt, das zur Seite wegknickt.
+		var am := fuss.lerp(kopf, 0.45)
+		var ab := k * 2.4
+		_spitz(st, am, am + Vector3(cos(ab) * 0.3, 0.22, sin(ab) * 0.3), 0.03, SCHILF[0], SCHILF[2], sway, k)
+		if k % 3 == 0:
+			_teil(st, _rohr(0.03, 0.036, 0.22, 4), M.at(kopf.x, kopf.y - 0.2, kopf.z, Vector3(neig.z, k, -neig.x)), _mal(KOLBEN, 0.9), KOLBEN, sway, 0.0, 0.05, k, 0.0)
+		elif k % 3 == 1:
+			_spitz(st, kopf - Vector3(0, 0.06, 0), kopf + Vector3(neig.x * 0.4 + 0.05, 0.2, neig.z * 0.4), 0.045, SCHILF[2], _mal(SCHILF[2], 1.08), sway, k)
+
+
+## Blumeninsel: ein gut anderthalb Meter breiter Fleck dichter Wiesenblumen über niedrigem Blattwerk.
+## 0 bunt (weiß, gelb, rosa, blau), 1 gelb-weiß (Butterblumen, Margeriten, Dolden).
+static func _blumeninsel(st: SurfaceTool, v: int) -> void:
+	var sway := 0.18
+	var stiel := Color("#7f9a58")
+	_bueschel(st, 14, 0.7, 0.1, 0.22, Color("#789558"), Color("#98b268"), 250 + v, 0.2, 0.04)
+	var orte := _plaetze(17, 0.78, 252 + v)
+	for k in orte.size():
+		var p: Vector3 = orte[k]
+		var h := 0.24 + p.y * 0.2
+		var kopf := Vector3(p.x + (p.y - 0.5) * 0.08, h, p.z + (0.5 - p.y) * 0.08)
+		_spitz(st, Vector3(p.x, 0, p.z), kopf, 0.016, _mal(stiel, 0.9), stiel, sway, p.y * 6.0)
+		var s := p.y * 7.0 + k
+		if v == 0:
+			match k % 4:
+				0:
+					_kopf(st, "stern", kopf, 0.08, BLUETE[0], Color("#e0b653"), sway, s)
+				1:
+					_kopf(st, "stern", kopf, 0.065, BLUETE[1], Color("#c9963c"), sway, s)
+				2:
+					_kopf(st, "kelch", kopf, 0.065, BLUETE[2], Color("#f0dcc0"), sway, s)
+				3:
+					_kopf(st, "kerze", kopf, 0.05, BLAUBLUETE, Color.WHITE, sway, s)
+		else:
+			match k % 3:
+				0:
+					_kopf(st, "stern", kopf, 0.065, BLUETE[1], Color("#c9963c"), sway, s)
+				1:
+					_kopf(st, "stern", kopf, 0.085, BLUETE[0], Color("#e0b653"), sway, s)
+				2:
+					_kopf(st, "dolde", kopf, 0.1, Color("#efe9d8"), Color.WHITE, sway, s)
+
+
+## Feldrain (Saum der Kornaue): 0 Mohn und Kornblumen im hohen Gras (Streifen längs X), 1 Lesesteinhaufen mit
+## Grasbüscheln, 2 Disteln.
+static func _rain(st: SurfaceTool, v: int) -> void:
+	var sway := 0.18
+	match v:
+		0:
+			var orte := _plaetze(22, 1.0, 260)
+			for k in orte.size():
+				var p: Vector3 = orte[k]
+				var fuss := Vector3(p.x * 0.85, 0, p.z * 0.3)
+				if k % 2 == 0:
+					var h := 0.4 + p.y * 0.3
+					_spitz(st, fuss, fuss + Vector3((p.y - 0.5) * 0.2, h, (0.5 - p.y) * 0.16), 0.028, Color("#8a9a5e"), Color("#b4ae70"), 0.22, p.y * 6.0)
+				else:
+					var hb := 0.36 + p.y * 0.2
+					var kopf := fuss + Vector3((p.y - 0.5) * 0.08, hb, (0.5 - p.y) * 0.08)
+					_spitz(st, fuss, kopf, 0.016, Color("#728c50"), Color("#7f9a58"), sway, p.y * 6.0)
+					if k % 4 == 1:
+						_kopf(st, "kelch", kopf, 0.09, MOHN, Color("#4a3a34"), sway, p.y * 7.0 + k)
+					else:
+						_kopf(st, "stern", kopf, 0.075, KORNBLUME, Color("#5a5f8c"), sway, p.y * 7.0 + k)
+		1:
+			var warm: Array = [Color("#a39c8e"), Color("#b3aa98"), Color("#958e84")]
+			var steine: Array = [[0.3, 0.0, 0.14, 0.0], [0.26, 0.36, 0.12, 0.12], [0.24, -0.3, 0.11, 0.2], [0.22, 0.08, 0.1, -0.34], [0.21, 0.1, 0.34, 0.05], [0.17, -0.2, 0.3, -0.1], [0.14, 0.5, 0.06, -0.25]]
+			for k in steine.size():
+				var e: Array = steine[k]
+				_fels(st, e[0], Vector3(e[1], e[2], e[3]), Vector3(0.2 * k, k * 1.4, 0.1), Vector3(1.15, 0.72, 1.0), warm[k % 3], 265 + k, 2, 5, 3, {}, 0.25 if k == 4 else 0.0)
+			_bueschel(st, 7, 0.1, 0.2, 0.42, Color("#8a9a5e"), Color("#b4ae70"), 273, 0.2, 0.028, Vector3(0.55, 0, 0.2))
+			_bueschel(st, 6, 0.09, 0.18, 0.34, Color("#7c9858"), Color("#9ab46a"), 274, 0.2, 0.026, Vector3(-0.52, 0, -0.18))
+		_:
+			var staengel: Array = [[0.0, 0.0, 0.85], [0.24, 0.12, 0.62], [-0.16, 0.2, 0.7]]
+			var blatt := Color("#77906a")
+			for k in staengel.size():
+				var e2: Array = staengel[k]
+				var fuss2 := Vector3(e2[0], 0, e2[1])
+				var kopf2 := fuss2 + Vector3((k - 1) * 0.06, e2[2], 0.03 * k)
+				_spitz(st, fuss2, kopf2, 0.024, _mal(blatt, 0.9), blatt, 0.12, k)
+				for j in 5:
+					var t := 0.12 + j * 0.17
+					var am := fuss2.lerp(kopf2, t)
+					var ab := j * 2.4 + k
+					_spitz(st, am, am + Vector3(cos(ab) * 0.2 * (1.0 - t * 0.6), 0.07, sin(ab) * 0.2 * (1.0 - t * 0.6)), 0.045, blatt, _mal(blatt, 1.15), 0.12, j)
+				_teil(st, M.ball(0.06, 5, 2), M.at(kopf2.x, kopf2.y + 0.02, kopf2.z), Color("#6f8560"), blatt, 0.12, 0.0, 0.05, 276 + k, 0.1)
+				_spitz(st, kopf2 + Vector3(0, 0.04, 0), kopf2 + Vector3(0, 0.17, 0), 0.06, DISTEL, _mal(DISTEL, 1.15), 0.12, k)
 
 
 static func _holzstapel(st: SurfaceTool) -> void:

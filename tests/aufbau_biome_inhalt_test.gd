@@ -105,7 +105,7 @@ func _props() -> void:
 ## Neues Beiwerk: Die Vorschaubögen nennen nur, was es gibt; jeder Flicken bleibt sparsam (wenige MultiMeshes,
 ## überschaubare Flächenzahl), damit das Beiwerk auf dem iPad nichts kostet.
 func _beiwerk() -> void:
-	for art in ["wurzel", "moos", "geroell", "scholle"]:
+	for art in ["wurzel", "moos", "geroell", "scholle", "schilf", "blumeninsel", "rain"]:
 		check(P.varianten(art) >= 2 and not P.ist_rohstoff(art), "Beiwerk %s vorhanden" % art)
 	for name_ in Bogen.SAETZE:
 		var satz: Dictionary = Bogen.SAETZE[name_]

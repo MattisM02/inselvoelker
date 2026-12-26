@@ -27,6 +27,15 @@ const SAETZE := {
 		["stein", 6, "Kieselstreu"], ["stein", 7, "Spitzstein"]]},  # i18n: aus
 	"lehm_boden": {"titel": "Lehmhügel, brach", "biom": "lehm", "abstand": 1.8, "teile": [  # i18n: aus
 		["scholle", 0, "Erdschollen"], ["scholle", 1, "Trockenplatten"]]},  # i18n: aus
+	"wiese_blumen": {"titel": "Wiese", "biom": "wiese", "abstand": 1.35, "teile": [  # i18n: aus
+		["blumeninsel", 0, "Blumeninsel bunt"], ["blumeninsel", 1, "Blumeninsel gelb-weiß"], ["blume", 6, "Kornblumen und Kamille"],  # i18n: aus
+		["blume", 7, "Schafgarbe"], ["gras", 5, "Windgras"], ["gras", 6, "Samenhalme"]]},  # i18n: aus
+	"feucht": {"titel": "Feuchte Stellen", "biom": "wiese", "abstand": 2.0, "teile": [  # i18n: aus
+		["schilf", 0, "Schilf mit Kolben"], ["schilf", 1, "Binsen"], ["schilf", 2, "Schilfsaum"]]},  # i18n: aus
+	"korn_rain": {"titel": "Kornaue, Feldrain", "biom": "korn", "abstand": 2.0, "teile": [  # i18n: aus
+		["rain", 0, "Mohn und Kornblumen"], ["rain", 1, "Lesesteinhaufen"], ["rain", 2, "Disteln"]]},  # i18n: aus
+	"heide_tupfer": {"titel": "Heide", "biom": "heide", "abstand": 1.9, "teile": [  # i18n: aus
+		["busch", 7, "Ginster"], ["heidekraut", 4, "hoher Heidebusch"]]},  # i18n: aus
 }
 
 var _out := "user://"
