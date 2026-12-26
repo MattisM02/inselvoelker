@@ -36,12 +36,14 @@ Rohstoffe mit drei Stufen (`VOLL` 0, `HALB` 1, `LEER` 2):
 | `grain` | korn | 0, 1 | reifes Korn → halb gemäht mit Garbe → Stoppeln |
 | `schaf` | heide | 0 dunkles Gesicht, 1 helles | volle Wolle → halb geschoren → geschoren |
 
-Deko (nur Varianten): `busch` 7 (Laub, Wacholder, hell, Beeren, dürr, blühend, Hasel), `blume` 6 (Margerite, Butterblume,
-rosa Kelch, blaue Kerzen, Mohn, bunte Wiesenecke), `stein` 8 (3 = bemooster Findling, 4 = geschichtete Platten,
-5 = Stein im Gras, 6 = Kieselstreu, 7 = Spitzstein), `heidekraut` 4, `gras` 5 (kurz, trocken, Horst mit Rispen, Teppich, Horst mit Wiesenblumen),
+Deko (nur Varianten): `busch` 8 (Laub, Wacholder, hell, Beeren, dürr, blühend, Hasel, Ginster), `blume` 8 (Margerite, Butterblume,
+rosa Kelch, blaue Kerzen, Mohn, bunte Wiesenecke, Kornblumen mit Kamille, Schafgarbe), `stein` 8 (3 = bemooster Findling, 4 = geschichtete Platten,
+5 = Stein im Gras, 6 = Kieselstreu, 7 = Spitzstein), `heidekraut` 5 (4 = hoher Heidebusch), `gras` 7 (kurz, trocken, Horst mit Rispen, Teppich, Horst mit Wiesenblumen, Windgras, Samenhalme),
 `farn` 4 (3 = Farnnest), `pilz` 4 (braun, hell, rot mit Tupfen, Hexenring), `findling` 4 (2 = gespalten, 3 = Steinmann), `totholz` 3
 (liegend, stehend, Reisighaufen), `jungbaum` 3 (Laub, Tanne, Birke), `stumpf` 3 (frisch, alt und bemoost, Stockausschlag),
-`wurzel` 2 (Wurzelbögen, Wurzelteller mit gestürztem Stamm längs -X), `moos` 2 (Polster, Teppich), `geroell` 2 (Schuttfächer, Blockhalde), `scholle` 2 (Erdschollen, rissige Trockenplatten fürs Lehmland), `stamm`, `garbe`, `holzstapel`, `schlot` (kleiner Brennofen, Rauch an
+`wurzel` 2 (Wurzelbögen, Wurzelteller mit gestürztem Stamm längs -X), `moos` 2 (Polster, Teppich), `geroell` 2 (Schuttfächer, Blockhalde), `scholle` 2 (Erdschollen, rissige Trockenplatten fürs Lehmland), `schilf` 3 (Schilf mit Kolben, Binsen, Schilfsaum längs X; für
+Teichränder und feuchte Senken), `blumeninsel` 2 (bunt, gelb-weiß), `rain` 3 (Feldrain: Mohn und Kornblumen längs X,
+Lesesteinhaufen, Disteln), `stamm`, `garbe`, `holzstapel`, `schlot` (kleiner Brennofen, Rauch an
 `BiProps.schlot_muendung()`), `saat` 3 (wachsendes Korn: Keimling, grün, fast reif).
 
 Alle Meshes tragen `BiMesh.material()` und taugen für MultiMesh. Wind steckt im Material (UV.x = Auslenkung),
