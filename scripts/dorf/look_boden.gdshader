@@ -1,21 +1,37 @@
 shader_type spatial;
-// Aufbau NEU, Look-Modul: Boden. Die Farbe der Landschaft kommt weiter aus den Vertexfarben (sRGB) der Welt.
-// Dazu: sanfte, großflächige Farbverläufe, kleine Unregelmäßigkeiten und Kontaktschatten (Textur von look.gd).
+// Aufbau NEU, Look-Modul: Boden. Ein natürlicher, matter Untergrund unter der stilisierten Welt.
+// - Die Farbe der Landschaft kommt aus einer kleinen Farbkarte (eine Farbe je Rasterecke, von look.gd aus den
+//   Vertexfarben der Welt gemittelt). Sie wird leicht verzogen abgetastet: Die Landschaften laufen in unregelmäßigen
+//   Säumen ineinander statt entlang der Rasterkanten. Ohne Karte gilt die Vertexfarbe.
+// - Aus der Farbe liest der Shader, was dort liegt (Gras, Erde, Fels), und gibt jeder Oberfläche ihr eigenes Korn:
+//   Gras fleckig mit trockenen und satten Stellen, Erde mit Krümeln und feinen Rissen, Fels mit Bändern und Sprüngen.
+// - Ein sanftes Relief (nur in der Normale, die Höhe bleibt) lässt das Licht leicht über den Boden spielen.
+// - Kontaktschatten unter Gebäuden, Bäumen und Felsen (Textur von look.gd).
+// Alles Rauschen kommt aus zwei kleinen, kachelbaren Texturen mit Mipmaps: In der Ferne mittelt es sich von selbst
+// heraus (kein Flimmern), und es kostet auf dem iPad nur ein paar Texturzugriffe.
 render_mode specular_disabled;
 
 uniform sampler2D kontakt : filter_linear, repeat_disable, hint_default_white;
+uniform sampler2D farbkarte : filter_linear, repeat_disable, hint_default_white;
+uniform sampler2D korn : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D zellen : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform vec2 ursprung = vec2(-170.0);
 uniform vec2 spanne = vec2(340.0);
+// Farbkarte: Zahl der Rasterecken (0 = keine Karte, Vertexfarbe nehmen) und Weite einer Rasterzelle in Metern.
+uniform vec2 karte_ecken = vec2(0.0);
+uniform float zelle = 1.5;
+// Wie weit (Meter) die Säume zwischen den Landschaften ausfransen.
+uniform float saum = 1.3;
 // Wie stark die Kontaktschatten dunkeln (0 aus).
 uniform float kontakt_staerke = 0.62;
 // Helligkeitsschwankung der großen Verläufe (± Anteil).
 uniform float verlauf = 0.055;
 // Wärmere und kühlere Flecken.
 uniform float waerme = 0.045;
-
-// Feine Tupfen nah an der Kamera (Grasflecken, Krümel): Stärke und Entfernung, ab der sie verschwunden sind.
+// Feines Korn nah an der Kamera (Halme, Krümel): Stärke.
 uniform float fein = 0.09;
-uniform float fein_weite = 75.0;
+// Sanftes Relief im Licht (0 aus).
+uniform float relief = 0.3;
 
 varying vec3 wpos;
 
@@ -23,28 +39,23 @@ vec3 srgb_linear(vec3 c) {
 	return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
 }
 
-float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+vec3 linear_srgb(vec3 c) {
+	return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
 }
 
-float rauschen(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+// Gedrehte Abtastungen derselben Textur, damit sich die Lagen nicht decken und keine Kachel zu sehen ist.
+vec2 dreh_a(vec2 p) {
+	return vec2(p.x * 0.798 - p.y * 0.602, p.x * 0.602 + p.y * 0.798);
 }
 
-// Ein länglicher, weich begrenzter Fleck je Zelle, zufällig gedreht; mal heller, mal dunkler.
-float tupfen(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	float h = hash(i);
-	float w = h * 6.2832;
-	vec2 d = f - vec2(0.3 + 0.4 * hash(i + 3.1), 0.3 + 0.4 * hash(i + 7.7));
-	d = vec2(d.x * cos(w) + d.y * sin(w), d.y * cos(w) - d.x * sin(w));
-	d.x *= 2.2;
-	float r = 0.2 + 0.2 * hash(i + 11.3);
-	return (1.0 - smoothstep(r * 0.55, r, length(d))) * (h > 0.42 ? 1.0 : -0.85);
+vec2 dreh_b(vec2 p) {
+	return vec2(p.x * 0.292 + p.y * 0.956, -p.x * 0.956 + p.y * 0.292);
+}
+
+// Höhe des Reliefs (0..1): kleine, weiche Buckel von knapp einem Meter. Bewusst nichts Größeres (Wellen von
+// mehreren Metern wirken im Licht wie Wolken auf dem Gras) und nichts Feineres (das wird im Licht zu Riffeln).
+float hoehe(vec2 p) {
+	return textureLod(korn, p.yx / 6.3 + 0.71, 2.0).r;
 }
 
 void vertex() {
@@ -52,30 +63,87 @@ void vertex() {
 }
 
 void fragment() {
-#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-	// GLES3 (Web, iPad) beleuchtet im sRGB-Raum (wie bi_wind.gdshader): die Farbe unverändert lassen, sonst wird
-	// der Boden doppelt dunkel und viel satter als am PC.
-	vec3 c = COLOR.rgb;
-#else
-	vec3 c = srgb_linear(COLOR.rgb);
-#endif
 	vec2 p = wpos.xz;
-	// Helligkeit: kleine und mittlere Flecken (ein paar Meter), nie so groß, dass sie wie ein Schatten wirken.
-	float hell = rauschen(p * 0.11) * 0.6 + rauschen(p * 0.31 + 5.3) * 0.4;
-	c *= 1.0 + (hell - 0.5) * 2.0 * verlauf;
-	// Farbton: großflächig mal sonniger (gelblicher), mal frischer (kühler) – ohne heller oder dunkler zu werden.
-	float warm = (smoothstep(0.25, 0.75, rauschen(p * 0.035 + 17.0)) - 0.5) * 2.0;
-	c *= vec3(1.0 + warm * waerme, 1.0 + warm * waerme * 0.15, 1.0 - warm * waerme * 1.6);
-	// Nah an der Kamera bekommt der Boden feine Tupfen, damit er aus der Nähe nicht leer wirkt; in der Ferne (und
-	// sobald ein Tupfen kleiner als ein paar Bildpunkte wäre) blenden sie aus, dort flimmert nichts.
-	float nah = 1.0 - smoothstep(fein_weite * 0.3, fein_weite, length(wpos - CAMERA_POSITION_WORLD));
-	nah *= 1.0 - smoothstep(0.07, 0.22, fwidth(p.x) + fwidth(p.y));
-	if (nah > 0.001 && fein > 0.0) {
-		float t = tupfen(p * 0.95) + 0.7 * tupfen(p * 2.1 + 4.7) + 0.6 * tupfen(p * 0.42 + 9.1);
-		c *= 1.0 + t * fein * nah;
+	float gross = texture(korn, p / 113.0).r;
+	float mittel = texture(korn, dreh_a(p) / 19.0 + 0.37).r;
+	float klein = texture(korn, p.yx / 4.7 + 0.71).r;
+	float halm = texture(korn, dreh_b(p) / 1.3).r;
+	float krume = texture(korn, dreh_a(p) / 0.47 + 0.19).r;
+
+	// Farbe der Landschaft, an ausgefransten Säumen gemischt.
+	vec3 roh = COLOR.rgb;
+	if (karte_ecken.x > 1.0) {
+		vec2 q = p + (vec2(mittel, klein) - 0.5) * 2.0 * saum;
+		roh = texture(farbkarte, ((q - ursprung) / zelle + 0.5) / karte_ecken).rgb;
 	}
+	// Was liegt hier? Gras ist grüner als rot, Fels fast farblos, der Rest ist Erde (Lehm, Acker, Weg, Nadelstreu).
+	float bunt = max(roh.r, max(roh.g, roh.b)) - min(roh.r, min(roh.g, roh.b));
+	float gras = smoothstep(0.015, 0.07, roh.g - roh.r);
+	float fels = (1.0 - gras) * (1.0 - smoothstep(0.05, 0.12, bunt));
+	float erde = max(0.0, 1.0 - gras - fels);
+
+	// Alle Flecken und das Korn rechnen im linearen Raum, auf jedem Renderer gleich stark.
+	vec3 c = srgb_linear(roh);
+
+	// Helligkeit: große, mittlere und kleine Flecken; nie so groß und stark, dass sie wie ein Schatten wirken.
+	float hell = (gross - 0.5) * 1.0 + (mittel - 0.5) * 0.75 + (klein - 0.5) * 0.3;
+	c *= 1.0 + hell * 2.0 * verlauf * (1.0 - 0.4 * fels);
+	// Farbton: großflächig mal sonniger (gelblicher), mal frischer (kühler) – ohne heller oder dunkler zu werden.
+	float warm = (smoothstep(0.3, 0.7, texture(korn, dreh_b(p) / 71.0 + 0.53).r) - 0.5) * 2.0;
+	c *= vec3(1.0 + warm * waerme, 1.0 + warm * waerme * 0.15, 1.0 - warm * waerme * 1.6);
+
+	// Gras: einzelne trockene, gelbliche Stellen und satte, dunklere Büschel; aus der Nähe feine Halme (zwei
+	// Richtungen lang gezogenes Korn, je nach Stelle gemischt).
+	float trocken = smoothstep(0.58, 0.78, mittel * 0.7 + klein * 0.3);
+	float satt = smoothstep(0.56, 0.78, (1.0 - mittel) * 0.7 + (1.0 - klein) * 0.3);
+	float strich_a = texture(korn, dreh_a(p) * vec2(4.6, 0.8) + 0.11).r;
+	float strich_b = texture(korn, dreh_b(p) * vec2(0.9, 5.2) + 0.67).r;
+	float halme = mix(strich_a, strich_b, smoothstep(0.4, 0.6, mittel)) - 0.5;
+	vec3 g = c * mix(vec3(1.0), vec3(1.07, 1.02, 0.86), trocken * 0.3);
+	g *= mix(vec3(1.0), vec3(0.9, 0.96, 0.9), satt * 0.45);
+	g *= 1.0 + (halme * 2.0 + (halm - 0.5) * 0.7 + (krume - 0.5) * 0.6) * fein * 2.0;
+
+	// Erde: krümelig, mit helleren Steinchen; feine dunkle Trockenrisse nur stellenweise.
+	float riss = texture(zellen, dreh_b(p) / 3.1 + (klein - 0.5) * 0.08).r;
+	float kante = 1.0 - smoothstep(0.0, 0.11, riss);
+	vec3 e = c * (1.0 + ((krume - 0.5) * 1.5 + (halm - 0.5) * 0.9) * fein * 2.0);
+	e *= 1.0 - kante * 0.17 * smoothstep(0.45, 0.65, halm * 0.5 + klein * 0.5);
+	e *= 1.0 + smoothstep(0.7, 0.82, krume) * fein * 1.6;
+
+	// Fels: Bänder im Gestein, vereinzelte Sprünge, etwas warmer Bewuchs.
+	float platte = texture(zellen, dreh_a(p) / 8.5 + 0.23 + (klein - 0.5) * 0.05).r;
+	float sprung = (1.0 - smoothstep(0.0, 0.05, platte)) * smoothstep(0.5, 0.7, gross * 0.4 + mittel * 0.6);
+	float band = texture(korn, vec2(p.x * 0.05 + p.y * 0.02, p.y * 0.17 - p.x * 0.06) + 0.41).r;
+	vec3 f = c * (1.0 + (band - 0.5) * 0.1 + ((krume - 0.5) * 1.6 + (halm - 0.5) * 1.0) * fein * 2.0);
+	f *= 1.0 - sprung * 0.2;
+	// Feine Adern: dort, wo das Rauschen seine Mitte kreuzt, läuft eine dünne dunkle Linie (kein Wabenmuster).
+	float ader = (1.0 - smoothstep(0.0, 0.035, abs(klein - 0.5))) * smoothstep(0.45, 0.6, mittel);
+	f *= 1.0 - ader * 0.16;
+	f *= mix(vec3(1.0), vec3(1.04, 1.02, 0.92), smoothstep(0.62, 0.82, klein) * 0.4);
+
+	c = g * gras + e * erde + f * fels;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	// GLES3 (Web, iPad) beleuchtet im sRGB-Raum (wie bi_wind.gdshader): die Farbe geht dort als sRGB hinaus, sonst
+	// wird der Boden doppelt dunkel und viel satter als am PC.
+	c = linear_srgb(max(c, vec3(0.0)));
+#endif
+
 	float ao = texture(kontakt, (p - ursprung) / spanne).r;
 	c *= mix(1.0, ao, kontakt_staerke);
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
+
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	// Sanftes Relief: nur die Normale kippt ein wenig, der Boden bleibt, wo er ist. Im Web gespart.
+	if (relief > 0.0) {
+		float h0 = hoehe(p);
+		float schritt = 0.35;
+		vec2 hang = vec2(hoehe(p + vec2(schritt, 0.0)) - h0, hoehe(p + vec2(0.0, schritt)) - h0) / schritt;
+		// Fels kantiger, Gras weicher; Risse und Sprünge drücken sich leicht ein.
+		hang *= relief * (0.7 + 0.8 * fels);
+		vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+		n = normalize(n - vec3(hang.x, 0.0, hang.y));
+		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	}
+#endif
 }

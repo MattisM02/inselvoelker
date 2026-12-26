@@ -27,7 +27,7 @@ func _run() -> void:
 	get_window().size = Vector2i(1600, 900)
 	if _look:
 		_l = Look.setup(scr.world, _stufe)
-		print("look: glaetten %.0f ms" % _l.glaetten_ms)
+		print("look: Boden umbauen %.0f ms" % _l.glaetten_ms)
 		for a in OS.get_cmdline_user_args():
 			if a.begins_with("--tm="):
 				_l.umgebung.tonemap_mode = {"filmic": Environment.TONE_MAPPER_FILMIC, "aces": Environment.TONE_MAPPER_ACES, "agx": Environment.TONE_MAPPER_AGX}[a.get_slice("=", 1)]

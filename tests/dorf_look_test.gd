@@ -110,12 +110,62 @@ func _run() -> void:
 			"Rechner: feinere weiche Schatten")
 	check(int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size.mobile", 2048)) <= 2048,
 			"Tablet: Schattenatlas bleibt sparsam")
-	check(float(look.boden_material.get_shader_parameter("fein")) > 0.0, "Boden: feine Tupfen nah an der Kamera")
+	check(float(look.boden_material.get_shader_parameter("fein")) > 0.0, "Boden: feines Korn nah an der Kamera")
 	check("RENDERER_COMPATIBILITY" in Look.BODEN.code, "Boden: im Web nicht doppelt dunkel (eigener Zweig für GLES3)")
 	var ground := world.get_node_or_null(^"Ground") as MeshInstance3D
 	check(ground != null and ground.material_override == look.boden_material, "der Boden trägt das Look-Material")
 	check(look.boden_material.get_shader_parameter("kontakt") == look.kontakt_tex, "der Boden bekommt die Kontaktschatten")
 	check(look.kontakt_bild.get_width() == 512, "Stufe hoch: Kontakttextur 512")
+
+	# Natürlicher Boden: eine Ecke je Rasterpunkt mit weicher Normale (keine Facetten im Licht), die Höhen bleiben
+	# genau die der Welt; dazu eine Farbkarte je Rasterecke und zwei kachelbare Rauschtexturen.
+	print("  Boden umbauen: %.0f ms" % look.glaetten_ms)
+	check(look.glaetten_ms < 1500.0, "Boden-Umbau bleibt unter 1,5 s (%.0f ms)" % look.glaetten_ms)
+	var gn: int = g.grid_n
+	var garr := ground.mesh.surface_get_arrays(0)
+	var gpos: PackedVector3Array = garr[Mesh.ARRAY_VERTEX]
+	var gnorm: PackedVector3Array = garr[Mesh.ARRAY_NORMAL]
+	var gcol: PackedColorArray = garr[Mesh.ARRAY_COLOR]
+	check(garr[Mesh.ARRAY_INDEX] != null and gpos.size() == gn * gn, "Boden: eine Ecke je Rasterpunkt (%d für %d x %d)" % [gpos.size(), gn, gn])
+	check((garr[Mesh.ARRAY_INDEX] as PackedInt32Array).size() == (gn - 1) * (gn - 1) * 6, "Boden: alle Dreiecke bleiben")
+	var hoehen_gleich := true
+	var normalen_gut := true
+	var schraeg := 0
+	for e in [0, gn + 3, gn * (gn / 2) + 7, gn * (gn / 3) + gn / 2, gn * gn - 1]:
+		var v := gpos[e]
+		var i: int = e % gn
+		var j: int = e / gn
+		hoehen_gleich = hoehen_gleich and absf(v.y - g.grid_height(i, j)) < 0.001 \
+				and absf(v.x - (-g.half + i * g.cell)) < 0.001 and absf(v.z - (-g.half + j * g.cell)) < 0.001
+	for e in gnorm.size():
+		var nrm := gnorm[e]
+		normalen_gut = normalen_gut and absf(nrm.length() - 1.0) < 0.01 and nrm.y > 0.2
+		if nrm.y < 0.999:
+			schraeg += 1
+	check(hoehen_gleich, "Boden: Höhen und Raster unverändert (die Figuren stehen weiter richtig)")
+	check(normalen_gut, "Boden: weiche Normalen, alle zeigen nach oben")
+	check(schraeg > gn, "Boden: die Normalen folgen den Hügeln (%d schräge Ecken)" % schraeg)
+	check(look.farbkarte != null and look.farbkarte.get_width() == gn and look.farbkarte.get_height() == gn, "Boden: Farbkarte je Rasterecke")
+	check(look.boden_material.get_shader_parameter("karte_ecken") == Vector2(gn, gn), "Boden: der Shader kennt die Farbkarte")
+	var karte: Image = look.farbkarte.get_image()
+	var mitte_e: int = gn * (gn / 2) + gn / 2
+	var kc: Color = karte.get_pixel(gn / 2, gn / 2)
+	check(absf(kc.r - gcol[mitte_e].r) < 0.01 and absf(kc.g - gcol[mitte_e].g) < 0.01 and absf(kc.b - gcol[mitte_e].b) < 0.01,
+			"Boden: Farbkarte und Eckfarbe stimmen überein")
+	var korn: ImageTexture = look.boden_material.get_shader_parameter("korn")
+	check(korn != null and look.boden_material.get_shader_parameter("zellen") != null, "Boden: Rauschtexturen (Korn, Zellen) liegen an")
+	if korn != null:
+		var kb := korn.get_image()
+		check(kb.has_mipmaps(), "Boden: das Korn hat Mipmaps (in der Ferne kein Flimmern)")
+		var kd := kb.get_data()
+		var ks := 0
+		for i in Look.RAUSCH_PX * Look.RAUSCH_PX:
+			ks += kd[i]
+		var km := float(ks) / (Look.RAUSCH_PX * Look.RAUSCH_PX)
+		check(absf(km - 128.0) < 1.5, "Boden: das Korn mittelt sich zu 0,5 (in der Ferne bleibt die Farbe, %.1f)" % km)
+	check(float(look.boden_material.get_shader_parameter("relief")) > 0.0, "Stufe hoch: sanftes Relief im Licht")
+	check("linear_srgb" in Look.BODEN.code, "Boden: Flecken auf jedem Renderer gleich stark (linear gerechnet)")
+	check("specular_disabled" in Look.BODEN.code, "Boden: matt, kein Glanz")
 
 	# Ein neuer Gegenstand auf freier Wiese dunkelt den Boden darunter; bewegt er sich, gilt er als unterwegs.
 	var spot: Vector2 = scr.game.players[0].start + Vector2(0.0, -30.0)
@@ -190,6 +240,8 @@ func _run() -> void:
 	# Stufe niedrig (Web, schwache Geräte): kleinere Textur, zwei Schattenstufen.
 	look.setze_stufe("low")
 	check(look.kontakt_bild.get_width() == 256, "Stufe niedrig: Kontakttextur 256")
+	check(float(look.boden_material.get_shader_parameter("relief")) == 0.0, "Stufe niedrig: kein Relief (spart im Web)")
+	check((ground.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() == gn * gn, "Stufenwechsel baut den Boden nicht noch einmal um")
 	check(look.sonne.directional_shadow_mode == DirectionalLight3D.SHADOW_ORTHOGONAL, "Stufe niedrig: eine Schattenkarte")
 	check(look.atlas == Look.atlas_fuer("low"), "Stufe niedrig: Schattenkarte %d" % look.atlas)
 	check(ground.material_override == look.boden_material, "Stufenwechsel behält das Boden-Material")
