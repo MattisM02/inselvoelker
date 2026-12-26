@@ -10,9 +10,9 @@ Wolle, Knien, Ohren und dem ganzen Leben, und lösen das einfache Schaf der Figu
 | --- | --- |
 | `tier_art.gd` | Katalog: Art → Mesh, Gerüst, Material, Tätigkeiten, Tempo; Besetzung je Lebensraum |
 | `tier_vier.gd` | Vierbeiner: Reh, Rehbock, Kitz, Hirsch, Wildschwein, Frischling, Fuchs, Dachs, Ziege, Steinbock, Schaf, Widder, Lamm, Heidschnucke, Kuh, Rind, Kalb, Schwein, Esel, Pferd, Fohlen, Hund, Katze, Hausziege, Ziegenbock, Zicklein, Ferkel, Ochse, Pony, Hirschkuh, Wolf |
-| `tier_klein.gd` | Kleintiere: Hase, Feldhase, Kaninchen, Eichhörnchen, Murmeltier, Maus, Igel, Wiesel, Frosch |
+| `tier_klein.gd` | Kleintiere: Hase, Feldhase, Kaninchen, Eichhörnchen, Murmeltier, Maus, Igel, Wiesel, Frosch, Marder, Biber, Otter, Kröte |
 | `tier_vogel.gd` | Vögel: Krähe, Taube, Steinadler, Bussard, Rebhuhn, Fasan, Storch, Ente, Erpel, Gans, Huhn, Hahn, Reiher, Kranich, Schwan, Küken, Eule, Elster, Spatz, Amsel, Auerhahn, Falke |
-| `tier_insekt.gd` | Insekten: Schmetterling, Weißling, Zitronenfalter, Bläuling, Biene, Hummel, Libelle |
+| `tier_insekt.gd` | Insekten: Schmetterling, Weißling, Zitronenfalter, Bläuling, Biene, Hummel, Libelle, Marienkäfer, Pfauenauge, Admiral |
 | `tier_leben.gd` | Das Leben: Tiere ruhen, äsen, wandern, sichern, fliehen, fliegen auf und kreisen von selbst |
 | `demo_tiere.gd`, `scenes/aufbau/demo_tiere.tscn` | Vorschau je Lebensraum |
 | `tiere_test.gd` | Test |
@@ -92,6 +92,13 @@ Art auf etwa 0,55 skaliert.
 | Wald, Bergwald | Amsel | `amsel` | 0,16 | 4 | schwarz, gelber Schnabel |
 | Wald (selten), Bergwald | Auerhahn | `auerhahn` | 0,5 | 8 | dunkel, grüne Brust, aufgestellter Fächerschwanz, fliegt flach auf |
 | Heide (selten), Bergwald | Falke | `falke` | Spannweite 0,74 | nie | rostrot, kreist in 4 bis 6 m Höhe; Mäuse und Spatzen weichen ihm |
+| Wald (selten), Bergwald | Marder | `marder` | 0,13 | 7 | dunkelbraun, gelber Kehlfleck, dicke Rute; Eichhörnchen und Mäuse weichen ihm |
+| Teich (selten), Weiher | Biber | `biber` | 0,32 | 6 | platte Kelle, nagt aufgerichtet |
+| Teich (selten), Weiher | Otter | `otter` | 0,2 | 7 | lang und geschmeidig, macht Männchen; Frösche und Kröten weichen ihm |
+| Teich (jeder zweite), Weiher | Kröte | `kroete` | 0,13 | 2 | braun, kriecht in kurzen Hüpfern |
+| Wiese, Hof | Marienkäfer | `marienkaefer` | 0,06 | 0,8 | rot mit dunklen Ringen, sitzt meist |
+| Heide, Bergwald | Pfauenauge | `pfauenauge` | Spannweite 0,2 | 1,2 | rostroter Schmetterling mit blauem Rand |
+| Wald, Bergwald | Admiral | `admiral` | Spannweite 0,2 | 1,2 | dunkler Schmetterling mit orangem Rand |
 | Wald (selten), Bergwald | Wolf | `wolf` | 0,68 | 12 | grau, buschiger Schwanz; Rehe, Hirschkühe, Frischlinge, Hasen und Murmeltiere weichen ihm |
 
 Zahme Tiere fliehen nie; kommt jemand näher als 3 m, heben sie nur den Kopf.
