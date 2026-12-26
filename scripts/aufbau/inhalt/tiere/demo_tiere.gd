@@ -26,6 +26,7 @@ const ORTE: Array = [
 	["heide", "Heide", Vector3(0, 0, 15), Color("#b7b97c")],  # i18n: aus
 	["hof", "Hof", Vector3(34, 0, 15), Color("#b9a67c")],  # i18n: aus
 	["teich", "Teich", Vector3(0, 0, 45), Color("#a3b878")],  # i18n: aus
+	["bergwald", "Bergwald", Vector3(-34, 0, 45), Color("#86996a")],  # i18n: aus
 ]
 ## Der Teich der Vorschau: Mitte (relativ zum Lebensraum) und Radius.
 const TEICH_MITTE := Vector3(1.5, 0, -1.0)
@@ -41,6 +42,8 @@ const TITEL := {
 	"fohlen": "Fohlen", "hund": "Hütehund", "katze": "Katze", "igel": "Igel", "wiesel": "Wiesel", "frosch": "Frosch",  # i18n: aus
 	"bussard": "Bussard", "taube": "Taube", "fasan": "Fasan", "storch": "Storch", "ente": "Ente", "erpel": "Erpel",  # i18n: aus
 	"gans": "Gans", "zitronenfalter": "Zitronenfalter", "blaeuling": "Bläuling", "hummel": "Hummel",  # i18n: aus
+	"hausziege": "Hausziege", "ziegenbock": "Ziegenbock", "zicklein": "Zicklein", "ferkel": "Ferkel",  # i18n: aus
+	"ochse": "Ochse", "pony": "Pony", "hirschkuh": "Hirschkuh", "wolf": "Wolf",  # i18n: aus
 }
 ## Tätigkeiten, die der Bogen in der Luft zeigt.
 const IN_DER_LUFT: Array = ["fliegen", "gleiten", "schweben"]
@@ -116,6 +119,7 @@ func _baue_rahmen() -> void:
 	_text.add_theme_color_override("font_color", Color("#ecd08f"))
 	_text.add_theme_font_size_override("font_size", 22)
 	_text.clip_text = true
+	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	band.add_child(_text)
 
 
@@ -249,7 +253,13 @@ func _kulisse() -> void:
 	for o in ORTE:
 		var m: Vector3 = o[2]
 		match str(o[0]):
-			"wald":
+			"wald", "bergwald":
+				if str(o[0]) == "bergwald":
+					for i in 7:
+						var wf := rng.randf() * TAU
+						var rf := RADIUS * rng.randf_range(0.3, 0.95)
+						var gf := rng.randf_range(0.5, 1.3)
+						N.teil(st, N.ball(1.0, 5, 3), N.at(m.x + cos(wf) * rf, gf * 0.3, m.z + sin(wf) * rf - 3.0, Vector3(rng.randf(), rng.randf() * 3.0, 0), Vector3(gf, gf * 0.75, gf * 0.9)), Color("#8f8b80").darkened(rng.randf_range(0.0, 0.18)))
 				for i in 16:
 					var w := TAU * i / 16.0 + rng.randf_range(-0.15, 0.15)
 					var r := RADIUS * rng.randf_range(0.72, 1.05) if i % 3 != 0 else RADIUS * rng.randf_range(0.25, 0.5)
@@ -340,7 +350,7 @@ func _besetze() -> void:
 func _weiter(id: int) -> void:
 	if id != _laeufer:
 		return
-	var m: Vector3 = ORTE[[0, 1, 2, 4, 3][_runde % 5]][2]
+	var m: Vector3 = ORTE[[0, 1, 2, 4, 3, 7][_runde % 6]][2]
 	_runde += 1
 	schar.gehe(_laeufer, m + Vector3(0, 0, 2.0))
 
@@ -360,6 +370,14 @@ func zeige(nr: int) -> void:
 		if Art.gibt(str(e[0])):
 			namen.append("%d %s" % [int(e[1]), TITEL.get(str(e[0]), str(e[0]))])  # i18n: aus
 	_text.text = "%s:  %s" % [o[1], "  ·  ".join(namen)]  # i18n: aus
+	_schrift()
+
+
+## Lange Beschriftungen kleiner und mehrzeilig setzen, damit im Streifen nichts abgeschnitten wird.
+func _schrift() -> void:
+	var n := _text.text.length()
+	_text.add_theme_font_size_override("font_size", 22 if n < 96 else (16 if n < 300 else 13))
+	_text.add_theme_constant_override("line_spacing", -2)
 
 
 func _process(delta: float) -> void:
@@ -394,8 +412,7 @@ func _warte(s: float) -> void:
 
 
 func _foto(datei: String) -> void:
-	# Lange Beschriftungen kleiner setzen, damit nichts abgeschnitten wird.
-	_text.add_theme_font_size_override("font_size", 22 if _text.text.length() < 96 else 16)
+	_schrift()
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(_bilder.path_join(datei + ".png"))

@@ -1,6 +1,6 @@
 extends RefCounted
 ## Vierbeiner der Tier-Bibliothek: Reh, Rehbock, Kitz, Hirsch, Wildschwein, Frischling, Fuchs, Dachs, Ziege, Steinbock,
-## Schaf, Widder, Lamm, Heidschnucke, Kuh, Rind, Kalb, Schwein, Esel, Pferd, Fohlen, Hund, Katze.
+## Schaf, Widder, Lamm, Heidschnucke, Kuh, Rind, Kalb, Schwein, Esel, Pferd, Fohlen, Hund, Katze, Hausziege, Ziegenbock, Zicklein, Ferkel, Ochse, Pony, Hirschkuh, Wolf.
 ## Ein Körperbau, ein Satz Tätigkeiten; jede Art ist nur eine Zeile Maße und Farben (ARTEN).
 ## Gerüst und Shader kommen aus der Figuren-Bibliothek (fig_rig.gd), gleiche INSTANCE_CUSTOM-Kanäle.
 ## Vorzeichen: Bein x < 0 = nach vorn, Lauf (Unterbein) x > 0 = anwinkeln, Hals/Kopf x > 0 = senken,
@@ -222,6 +222,66 @@ const ARTEN := {
 		"ohr": Vector2(0.12, 0.06), "ohr_w": 0.2, "bein_d": 0.075, "schwanz": "schweif", "schwanz_l": 0.7,
 		"fell": Color("#7a5236"), "bauch": Color("#74492f"), "bein": Color("#4a3426"), "maehne": Color("#2e241d"),
 		"blesse": true, "takt": 0.82, "sprung": 0.12, "zahm": true, "scheu": 0.0,
+	},
+	# Runde 3: mehr Vieh für den Hof, dazu Hirschkuh und Wolf.
+	"hausziege": {
+		"h": 0.44, "lang": 0.5, "breit": 0.11, "rumpf": Vector3(0.18, 0.2, 0.39), "hals": 0.23, "hals_w": 1.05,
+		"hals_d": 0.085, "kopf": Vector3(0.11, 0.125, 0.165), "schnauze": Vector3(0.068, 0.068, 0.09),
+		"ohr": Vector2(0.1, 0.05), "ohr_w": 1.35, "bein_d": 0.052, "schwanz": "kurz", "fell": Color("#b98a5c"),
+		"bauch": Color("#ead9bd"), "bein": Color("#6f5038"), "bein_o": Color("#a87a50"), "schnauze_f": Color("#ead9bd"),
+		"flecken": Color("#f0e6d2"), "hoerner": 0.14, "bart": true, "euter": true, "takt": 1.1, "kaut": true,
+		"zahm": true, "scheu": 0.0,
+	},
+	"ziegenbock": {
+		"h": 0.5, "lang": 0.56, "breit": 0.12, "rumpf": Vector3(0.2, 0.22, 0.43), "hals": 0.26, "hals_w": 1.05,
+		"hals_d": 0.11, "kopf": Vector3(0.12, 0.14, 0.18), "schnauze": Vector3(0.075, 0.075, 0.1),
+		"ohr": Vector2(0.1, 0.05), "ohr_w": 1.35, "bein_d": 0.058, "schwanz": "kurz", "fell": Color("#5d4a3c"),
+		"bauch": Color("#8a735c"), "bein": Color("#3a2e27"), "hals_f": Color("#4a3a30"), "schnauze_f": Color("#cdbd9d"),
+		"hoerner": 0.26, "horn_art": "sichel", "bart": true, "takt": 1.0, "zahm": true, "scheu": 0.0,
+	},
+	"zicklein": {
+		"h": 0.27, "lang": 0.27, "breit": 0.065, "rumpf": Vector3(0.095, 0.105, 0.2), "hals": 0.14, "hals_w": 1.1,
+		"hals_d": 0.05, "kopf": Vector3(0.08, 0.088, 0.105), "schnauze": Vector3(0.05, 0.05, 0.055),
+		"ohr": Vector2(0.075, 0.04), "ohr_w": 1.3, "bein_d": 0.032, "schwanz": "kurz", "schwanz_l": 0.06,
+		"fell": Color("#c9a273"), "bauch": Color("#efe2c8"), "bein": Color("#8a6a4a"), "schnauze_f": Color("#efe2c8"),
+		"flecken": Color("#f3ead6"), "w": 0.42, "gal": 0.75, "sprung": 0.15, "takt": 1.5, "zahm": true, "scheu": 0.0,
+	},
+	"ferkel": {
+		"h": 0.17, "lang": 0.29, "breit": 0.07, "rumpf": Vector3(0.105, 0.11, 0.23), "hals": 0.06, "hals_w": 0.15,
+		"hals_d": 0.09, "kopf": Vector3(0.1, 0.1, 0.11), "schnauze": Vector3(0.055, 0.05, 0.06), "kopf_w": 0.3,
+		"ohr": Vector2(0.055, 0.05), "ohr_w": 0.5, "bein_d": 0.036, "schwanz": "ringel", "fell": Color("#efc2b3"),
+		"bauch": Color("#f1cdbf"), "bein": Color("#e2b0a1"), "nase": Color("#d99a8f"), "w": 0.36, "gal": 0.6,
+		"sprung": 0.05, "takt": 1.75, "aes": Vector2(0.6, 0.2), "sicher": -0.1, "wuehlt": true, "zahm": true, "scheu": 0.0,
+	},
+	"ochse": {
+		"h": 0.78, "lang": 1.06, "breit": 0.22, "rumpf": Vector3(0.37, 0.4, 0.8), "hals": 0.34, "hals_w": 0.35,
+		"hals_d": 0.23, "kopf": Vector3(0.24, 0.24, 0.28), "schnauze": Vector3(0.18, 0.15, 0.17), "kopf_w": 0.5,
+		"ohr": Vector2(0.14, 0.08), "ohr_w": 1.35, "bein_d": 0.1, "schwanz": "quaste", "schwanz_l": 0.66,
+		"fell": Color("#cfc4b0"), "bauch": Color("#ddd3c0"), "bein": Color("#a89c88"), "hals_f": Color("#b3a793"),
+		"schnauze_f": Color("#4a413a"), "nase": Color("#3a322d"), "hoerner": 0.4, "horn_art": "weit", "w": 0.32,
+		"gal": 0.46, "takt": 0.74, "sprung": 0.04, "kaut": true, "zahm": true, "scheu": 0.0, "aes": Vector2(1.2, -0.45),
+	},
+	"pony": {
+		"h": 0.62, "lang": 0.72, "breit": 0.15, "rumpf": Vector3(0.24, 0.25, 0.52), "hals": 0.38, "hals_w": 0.85,
+		"hals_d": 0.15, "kopf": Vector3(0.14, 0.155, 0.24), "schnauze": Vector3(0.105, 0.105, 0.14), "kopf_w": 0.6,
+		"ohr": Vector2(0.085, 0.05), "ohr_w": 0.2, "bein_d": 0.07, "schwanz": "schweif", "schwanz_l": 0.52,
+		"fell": Color("#c9a877"), "bauch": Color("#d6ba8d"), "bein": Color("#a88a5f"), "maehne": Color("#f0e4c8"),
+		"schwanz_f": Color("#f0e4c8"), "schnauze_f": Color("#8a7458"), "takt": 0.95, "sprung": 0.09, "zahm": true,
+		"scheu": 0.0,
+	},
+	"hirschkuh": {
+		"h": 0.76, "lang": 0.72, "breit": 0.13, "rumpf": Vector3(0.21, 0.24, 0.54), "hals": 0.46, "hals_d": 0.1,
+		"kopf": Vector3(0.14, 0.15, 0.22), "schnauze": Vector3(0.088, 0.088, 0.15), "ohr": Vector2(0.17, 0.07),
+		"bein_d": 0.066, "fell": Color("#a37a52"), "bauch": Color("#d6c09a"), "bein": Color("#7a5a40"),
+		"spiegel": true, "heb": true, "takt": 0.9, "sprung": 0.15, "scheu": 11.0,
+	},
+	"wolf": {
+		"h": 0.44, "lang": 0.54, "breit": 0.095, "rumpf": Vector3(0.14, 0.165, 0.36), "hals": 0.2, "hals_w": 0.6,
+		"hals_d": 0.1, "kopf": Vector3(0.14, 0.125, 0.15), "schnauze": Vector3(0.068, 0.062, 0.14), "kopf_w": 0.3,
+		"ohr": Vector2(0.085, 0.06), "ohr_w": 0.3, "bein_d": 0.046, "schwanz": "busch", "schwanz_l": 0.36,
+		"fell": Color("#8f8a80"), "bauch": Color("#ddd6c8"), "bein": Color("#b3ab9c"), "bein_o": Color("#989286"),
+		"hals_f": Color("#7d786f"), "schnauze_f": Color("#ddd6c8"), "schwanz_f": Color("#6f6a62"), "brust": true,
+		"takt": 1.35, "sprung": 0.09, "schwanz_flucht": 0.3, "scheu": 12.0, "aes": Vector2(1.5, -0.5),
 	},
 }
 

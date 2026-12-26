@@ -111,6 +111,9 @@ func besiedle(lebensraum: String, mitte: Vector3, radius: float, menge := 1.0) -
 	for e in Art.LEBENSRAUM.get(lebensraum, []):
 		if not Art.gibt(str(e[0])):
 			continue
+		# Seltene Arten (vierter Wert = Anteil der Flecken, an denen sie vorkommen): aus dem Keim gewürfelt.
+		if e.size() > 3 and _rng.randf() >= float(e[3]):
+			continue
 		var n := maxi(1, roundi(float(e[1]) * menge))
 		if Art.werte(str(e[0])).get("falter", false):
 			# Insekten als kleiner, dichter Schwarm, sonst sieht man sie nicht.
