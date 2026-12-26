@@ -43,9 +43,31 @@ var keim := 1:
 		keim = value
 		_rng.seed = value
 
+## Sparsam rechnen: Tiere außerhalb aller Blicke leben nur jedes vierte Bild weiter, dann mit der aufgesammelten
+## Zeit (gleiches Tempo, gleiche Wege). Was eine Kamera sieht, rechnet jedes Bild. Ohne Kamera rechnen alle.
+var sparsam := true
+## Die Kameras, die auf die Tiere blicken (Camera3D). Leer: Das Leben sucht sie selbst (alle aktiven Kameras
+## seiner 3D-Welt, alle zwei Sekunden neu) – am geteilten Bildschirm also beide Blicke.
+var kameras: Array = []
+
+## Ferne Tiere rechnen jedes FERN-te Bild.
+const FERN := 4
+## So weit außerhalb des Bilds (Meter) zählt ein Tier noch als sichtbar: Es soll schon laufen, wenn es ins Bild kommt.
+const RAND := 5.0
+
 var _rng := RandomNumberGenerator.new()
 var _tiere := {}
 var _mm := {}
+## Die Räuber unter den Tieren (id -> Tier), gepflegt beim Setzen und Entfernen.
+var _raeuber := {}
+## Plätze in den MultiMeshes neu vergeben (nach Setzen oder Entfernen).
+var _neu := true
+var _bild := 0
+var _blicke: Array = []
+var _blick_zeit := 0.0
+var _ebenen: Array = []
+var _gefahr_ort := Vector3.ZERO
+var _gefahr_weit := 0.0
 var _next := 1
 var _gruppe := 1
 
@@ -75,8 +97,15 @@ func tier(art: String, wo: Vector3, revier := 6.0, gruppe := 0, groesse := 1.0) 
 		"lang": float(m.laenge(art)) * groesse, "flucht": int(a.get("flucht", m.FLUCHT)), "luft": _luftart(m, a),
 		"grund": wo.y, "hoch": 0.0, "nick": 0.0, "roll": 0.0, "ab": Vector3.ZERO, "von": wo, "weg": 1.0,
 		"gipfel": 0.0, "winkel": _rng.randf() * TAU, "bahn": 0.0, "dreh": 1.0, "phase": _rng.randf() * TAU, "sitz": false,
+		# Zum sparsamen Rechnen: aufgesammelte Zeit, im Blick?, wo der Boden zuletzt gemessen wurde, Platz im MultiMesh,
+		# Schrittlänge und Takt der laufenden Tätigkeit.
+		"dt": 0.0, "nah": true, "bx": INF, "bz": INF, "mm": null, "platz": 0, "c_anim": -1, "c_lang": 0.0, "c_takt": 0.0,
+		"schwimmt": bool(a.get("schwimmt", false)),
 	}
 	var f: Dictionary = _tiere[id]
+	_neu = true
+	if Art.RAEUBER.has(art):
+		_raeuber[id] = f
 	if f.luft != "":
 		var hoehen: Vector2 = a.flughoehe
 		f.gipfel = _rng.randf_range(hoehen.x, hoehen.y)
@@ -169,10 +198,14 @@ func _luftart(m: GDScript, a: Dictionary) -> String:
 
 func entferne(id: int) -> void:
 	_tiere.erase(id)
+	_raeuber.erase(id)
+	_neu = true
 
 
 func raeume() -> void:
 	_tiere.clear()
+	_raeuber.clear()
+	_neu = true
 
 
 func anzahl() -> int:
@@ -216,6 +249,7 @@ func setze(id: int, wo: Vector3, gier := NAN) -> void:
 	f.ort = wo
 	f.heim = wo
 	f.grund = wo.y
+	f.bx = INF
 	if not is_nan(gier):
 		f.gier = gier
 		f.gier_soll = gier
@@ -275,46 +309,125 @@ func _process(delta: float) -> void:
 
 ## Ein Zeitschritt (auch von Hand, z. B. im Test).
 func schritt(delta: float) -> void:
-	for key in _mm:
-		_mm[key].n = 0
-	var raeuber := {}
-	for id in _tiere:
-		var jaeger: Dictionary = _tiere[id]
-		if Art.RAEUBER.has(jaeger.art):
-			raeuber[id] = jaeger
+	_bild += 1
+	if _neu:
+		_ordne()
+	var sparen := sparsam and _suche_blicke(delta)
+	var boden_da := boden.is_valid()
+	var wasser_da := wasser.is_valid()
 	for id in _tiere:
 		var f: Dictionary = _tiere[id]
-		match str(f.luft):
-			"kreis":
-				if f.fest:
-					_bewege(f, delta)
-				else:
-					_kreise(f, delta)
-			"falter":
-				if not f.fest:
-					_gaukle(f, delta)
-				_bewege(f, delta)
-			_:
-				if not f.fest:
-					_denke(id, f, delta, raeuber)
-				_bewege(f, delta)
-				if f.luft == "vogel" and not f.fest:
-					_fliege(f, delta)
-				if wasser.is_valid() and f.a.get("schwimmt", false) and not f.fest:
-					_schwimme(f)
+		var dt: float = f.dt + delta
+		if sparen:
+			# Jedes Tier ist jedes FERN-te Bild „dran“: Dann rechnet es auf jeden Fall und schaut, ob es im Blick ist.
+			if (id + _bild) % FERN == 0:
+				f.nah = _im_blick(f.ort)
+			elif not f.nah:
+				f.dt = dt
+				continue
+		f.dt = 0.0
+		var luft: String = f.luft
+		if luft == "kreis":
+			if f.fest:
+				_bewege(f, dt)
+			else:
+				_kreise(f, dt)
+		elif luft == "falter":
+			if not f.fest:
+				_gaukle(f, dt)
+			_bewege(f, dt)
+		else:
+			if not f.fest:
+				_denke(id, f, dt)
+			_bewege(f, dt)
+			if luft == "vogel" and not f.fest:
+				_fliege(f, dt)
+			if wasser_da and f.schwimmt and not f.fest:
+				_schwimme(f)
 		f.takt = fposmod(f.takt, TAU)
-		f.blende = maxf(0.0, f.blende - delta / BLENDE)
-		f.gier = lerp_angle(f.gier, f.gier_soll, minf(1.0, delta * (10.0 if f.zustand == FLUCHT else 5.0)))
-		if boden.is_valid():
-			f.grund = boden.call(f.ort.x, f.ort.z)
-		f.ort.y = float(f.grund) + float(f.hoch)
-		var xf := Transform3D(Basis.from_euler(Vector3(f.nick, f.gier, f.roll)).scaled(Vector3.ONE * f.mass), f.ort + f.ab)
-		_zeichne(f.mesh, f.rig, xf, Color(f.takt, f.anim, f.keim, float(f.alt) + minf(0.99, f.blende)))
+		f.blende = maxf(0.0, f.blende - dt / BLENDE)
+		f.gier = lerp_angle(f.gier, f.gier_soll, minf(1.0, dt * (10.0 if f.zustand == FLUCHT else 5.0)))
+		var ort: Vector3 = f.ort
+		# Die Bodenhöhe nur neu messen, wenn das Tier sich bewegt hat.
+		if boden_da and (ort.x != f.bx or ort.z != f.bz):
+			f.bx = ort.x
+			f.bz = ort.z
+			f.grund = boden.call(ort.x, ort.z)
+		ort.y = float(f.grund) + float(f.hoch)
+		f.ort = ort
+		var mm: MultiMesh = f.mm
+		var platz: int = f.platz
+		mm.set_instance_transform(platz, Transform3D(Basis.from_euler(Vector3(f.nick, f.gier, f.roll)).scaled(Vector3.ONE * f.mass), ort + f.ab))
+		mm.set_instance_custom_data(platz, Color(f.takt, f.anim, f.keim, float(f.alt) + minf(0.99, f.blende)))
+
+
+## Vergibt die Plätze in den MultiMeshes neu (je Körperbau eines), nachdem Tiere dazukamen oder gingen.
+## Danach zeichnet jedes Tier einmal, auch die fernen.
+func _ordne() -> void:
+	_neu = false
 	for key in _mm:
-		(_mm[key].mm as MultiMesh).visible_instance_count = _mm[key].n
+		_mm[key].n = 0
+	for id in _tiere:
+		var f: Dictionary = _tiere[id]
+		var mesh: Mesh = f.mesh
+		var key := mesh.get_instance_id()
+		if not _mm.has(key):
+			_mm[key] = {"mm": null, "n": 0, "node": null, "rig": f.rig, "mesh": mesh}
+		var e: Dictionary = _mm[key]
+		f.platz = e.n
+		f.nah = true
+		e.n += 1
+	for key in _mm:
+		var e: Dictionary = _mm[key]
+		var platz := 16
+		while platz < int(e.n):
+			platz *= 2
+		if e.mm == null or (e.mm as MultiMesh).instance_count < platz:
+			_anlegen(e, e.mesh, platz)
+		(e.mm as MultiMesh).visible_instance_count = e.n
+	for id in _tiere:
+		var f: Dictionary = _tiere[id]
+		f.mm = _mm[(f.mesh as Mesh).get_instance_id()].mm
 
 
-func _denke(id: int, f: Dictionary, delta: float, raeuber: Dictionary) -> void:
+## Sammelt die Sichtkegel aller Blicke für dieses Bild. false: keine Kamera, dann rechnen alle Tiere jedes Bild.
+func _suche_blicke(delta: float) -> bool:
+	var liste: Array = kameras
+	if liste.is_empty():
+		_blick_zeit -= delta
+		if _blick_zeit <= 0.0 and is_inside_tree():
+			_blick_zeit = 2.0
+			_blicke.clear()
+			var welt := get_world_3d()
+			for k in get_tree().root.find_children("*", "Camera3D", true, false):
+				var kamera := k as Camera3D
+				if kamera.current and kamera.get_world_3d() == welt:
+					_blicke.append(kamera)
+		liste = _blicke
+	_ebenen.clear()
+	for k in liste:
+		if is_instance_valid(k) and (k as Camera3D).is_inside_tree():
+			_ebenen.append_array((k as Camera3D).get_frustum())
+	return not _ebenen.is_empty()
+
+
+## Liegt der Ort im Sichtkegel einer Kamera (mit RAND Metern Zugabe)? Je Kamera sechs Ebenen, nach außen gerichtet.
+func _im_blick(ort: Vector3) -> bool:
+	var i := 0
+	var n := _ebenen.size()
+	while i < n:
+		var innen := true
+		for j in 6:
+			if (_ebenen[i + j] as Plane).distance_to(ort) > RAND:
+				innen = false
+				break
+		if innen:
+			return true
+		i += 6
+	return false
+
+
+func _denke(id: int, f: Dictionary, delta: float) -> void:
 	var a: Dictionary = f.a
 	var scheu: float = a.scheu
 	# Ein Rudel schreckt mit kleiner Verzögerung nacheinander auf.
@@ -325,10 +438,9 @@ func _denke(id: int, f: Dictionary, delta: float, raeuber: Dictionary) -> void:
 	f.pruef -= delta
 	if f.pruef <= 0.0:
 		f.pruef = 0.25
-		var gefahr: Variant = _gefahr(id, f, raeuber)
-		if gefahr != null:
-			var von: Vector3 = gefahr.ort
-			var weit: float = gefahr.weit
+		if _gefahr(id, f):
+			var von := _gefahr_ort
+			var weit := _gefahr_weit
 			if a.zahm:
 				# Hoftiere heben nur den Kopf.
 				if weit < 3.0 and f.zustand == RUHE and f.anim != f.m.WACH:
@@ -359,9 +471,14 @@ func _denke(id: int, f: Dictionary, delta: float, raeuber: Dictionary) -> void:
 
 
 func _bewege(f: Dictionary, delta: float) -> void:
-	var m: GDScript = f.m
-	var lang: float = m.schritt(f.art, f.anim) * f.mass
-	var takt: float = m.tempo(f.art, f.anim) * f.tempo
+	# Schrittlänge und Takt nur neu holen, wenn die Tätigkeit gewechselt hat.
+	if f.c_anim != f.anim:
+		var m: GDScript = f.m
+		f.c_anim = f.anim
+		f.c_lang = m.schritt(f.art, f.anim) * f.mass
+		f.c_takt = m.tempo(f.art, f.anim) * f.tempo
+	var lang: float = f.c_lang
+	var takt: float = f.c_takt
 	if f.ziel != null and lang > 0.0:
 		var to: Vector3 = f.ziel - f.ort
 		to.y = 0.0
@@ -377,30 +494,40 @@ func _bewege(f: Dictionary, delta: float) -> void:
 		f.takt += takt * delta
 
 
-## Nächster Störer oder Räuber in Reichweite als {ort, weit} (null, wenn keiner).
-func _gefahr(id: int, f: Dictionary, raeuber: Dictionary) -> Variant:
+## Nächster Störer oder Räuber in Reichweite: true, dann stehen Ort und Entfernung in _gefahr_ort und _gefahr_weit.
+func _gefahr(id: int, f: Dictionary) -> bool:
 	var bester := Vector3.ZERO
 	var gefunden := false
 	var nah: float = maxf(float(f.a.scheu) * 1.7, 3.0)
+	var ort: Vector3 = f.ort
 	for s in stoerer:
 		var von: Vector3 = s
-		var weit := Vector2(f.ort.x - von.x, f.ort.z - von.z).length()
-		if weit < nah:
-			nah = weit
-			bester = von
-			gefunden = true
-	for rid in raeuber:
+		var dx := ort.x - von.x
+		var dz := ort.z - von.z
+		if absf(dx) < nah and absf(dz) < nah:
+			var weit := sqrt(dx * dx + dz * dz)
+			if weit < nah:
+				nah = weit
+				bester = von
+				gefunden = true
+	var art: String = f.art
+	for rid in _raeuber:
 		if rid == id:
 			continue
-		var jaeger: Dictionary = raeuber[rid]
-		if f.art in (Art.RAEUBER[jaeger.art] as Array):
-			# Vor dem Räuber weicht die Beute erst auf halbe Entfernung, sonst käme sie nie zur Ruhe.
-			var weit2 := Vector2(f.ort.x - jaeger.ort.x, f.ort.z - jaeger.ort.z).length() * 2.0
+		var jaeger: Dictionary = _raeuber[rid]
+		var dort: Vector3 = jaeger.ort
+		# Vor dem Räuber weicht die Beute erst auf halbe Entfernung, sonst käme sie nie zur Ruhe.
+		var hx := (ort.x - dort.x) * 2.0
+		var hz := (ort.z - dort.z) * 2.0
+		if absf(hx) < nah and absf(hz) < nah and art in (Art.RAEUBER[jaeger.art] as Array):
+			var weit2 := sqrt(hx * hx + hz * hz)
 			if weit2 < nah:
 				nah = weit2
-				bester = jaeger.ort
+				bester = dort
 				gefunden = true
-	return {"ort": bester, "weit": nah} if gefunden else null
+	_gefahr_ort = bester
+	_gefahr_weit = nah
+	return gefunden
 
 
 func _fliehe(id: int, f: Dictionary, von: Vector3, anstecken: bool) -> void:
@@ -494,7 +621,8 @@ func _wechsle(f: Dictionary, nr: int) -> void:
 func _schwimme(f: Dictionary) -> void:
 	var m: GDScript = f.m
 	var nass: bool = float(f.hoch) < 0.05 and bool(wasser.call(f.ort.x, f.ort.z))
-	if nass and int(f.anim) in [m.STEHEN, m.PICKEN, m.GEHEN, m.FLATTERN]:
+	var nr := int(f.anim)
+	if nass and (nr == m.STEHEN or nr == m.PICKEN or nr == m.GEHEN or nr == m.FLATTERN):
 		_wechsle(f, m.SCHWIMMEN)
 	elif not nass and int(f.anim) == m.SCHWIMMEN:
 		_wechsle(f, m.GANG if f.ziel != null else m.STEHEN)
@@ -603,19 +731,30 @@ func _gaukle(f: Dictionary, delta: float) -> void:
 	if f.sitz and is_equal_approx(f.hoch, f.gipfel):
 		_wechsle(f, m.SITZEN)
 	var los: bool = f.bis <= 0.0 and not ruhig
-	var ziel := _platz(f.heim, f.revier)
+	var ziel := Vector3.ZERO
+	var weicht := false
+	# Nach Störern schauen sie wie das übrige Wild viermal je Sekunde, nicht jedes Bild.
+	f.pruef -= delta
+	if f.pruef > 0.0 and not los:
+		return
+	f.pruef = 0.25
+	var scheu: float = a.scheu
+	var ort: Vector3 = f.ort
 	for stoer in stoerer:
 		var von: Vector3 = stoer
-		var weg := Vector2(f.ort.x - von.x, f.ort.z - von.z)
-		if weg.length() < float(a.scheu) and float(f.hoch) < 2.2:
+		if absf(ort.x - von.x) >= scheu or absf(ort.z - von.z) >= scheu:
+			continue
+		var weg := Vector2(ort.x - von.x, ort.z - von.z)
+		if weg.length() < scheu and float(f.hoch) < 2.2:
 			# Auf und davon, weg vom Störer.
 			los = true
+			weicht = true
 			var fort := Vector3(weg.x, 0, weg.y).normalized() if weg.length() > 0.01 else Vector3(cos(f.phase), 0, sin(f.phase))
 			ziel = f.ort + fort.rotated(Vector3.UP, _rng.randf_range(-0.6, 0.6)) * _rng.randf_range(1.5, 3.0)
 			break
 	if los:
 		var hoehen: Vector2 = a.flughoehe
-		f.ziel = ziel
+		f.ziel = ziel if weicht else _platz(f.heim, f.revier)
 		f.zustand = GANG
 		f.bis = 30.0
 		f.gipfel = _rng.randf_range(hoehen.x, hoehen.y)
@@ -623,26 +762,6 @@ func _gaukle(f: Dictionary, delta: float) -> void:
 
 
 # --- Zeichnen -----------------------------------------------------------------------
-
-func _zeichne(mesh: Mesh, rig: Dictionary, xf: Transform3D, daten: Color) -> void:
-	var key := mesh.get_instance_id()
-	if not _mm.has(key):
-		_mm[key] = {"mm": null, "n": 0, "node": null, "rig": rig}
-		_anlegen(_mm[key], mesh, 16)
-	var e: Dictionary = _mm[key]
-	var mm: MultiMesh = e.mm
-	if e.n >= mm.instance_count:
-		# Voll: doppelt so groß neu anlegen.
-		var alt: MultiMesh = mm
-		_anlegen(e, mesh, alt.instance_count * 2)
-		mm = e.mm
-		for i in e.n:
-			mm.set_instance_transform(i, alt.get_instance_transform(i))
-			mm.set_instance_custom_data(i, alt.get_instance_custom_data(i))
-	mm.set_instance_transform(e.n, xf)
-	mm.set_instance_custom_data(e.n, daten)
-	e.n += 1
-
 
 func _anlegen(e: Dictionary, mesh: Mesh, platz: int) -> void:
 	var mm := MultiMesh.new()
