@@ -25,10 +25,12 @@ const Zaun = preload("res://scripts/aufbau/inhalt/dekor/d_zaun.gd")
 const Markt = preload("res://scripts/aufbau/inhalt/dekor/d_markt.gd")
 const Stimmung = preload("res://scripts/aufbau/inhalt/dekor/d_stimmung.gd")
 const Platten = preload("res://scripts/aufbau/inhalt/dekor/d_platten.gd")
+const Garten = preload("res://scripts/aufbau/inhalt/dekor/d_garten.gd")
+const Prunk = preload("res://scripts/aufbau/inhalt/dekor/d_prunk.gd")
 
 ## Farbe für Dekor, das keinem Volk gehört.
 const NEUTRAL := Color("#b9a27c")
-const GRUPPEN: Array[String] = ["wege", "zaun", "lager", "markt", "licht", "stimmung", "platten"]
+const GRUPPEN: Array[String] = ["wege", "zaun", "lager", "markt", "licht", "stimmung", "platten", "garten", "prunk"]
 const KATEGORIEN: Array[String] = ["deko", "platte", "platte_mauer"]
 ## Raster der Bodenplatten: Kachel 4 × 4 wie die Wege; Streifen in den Teilern 2 und 1.
 const RASTER := Platten.RASTER
@@ -92,7 +94,8 @@ static var ARTEN := {
 }
 
 ## Lichtpunkt je leuchtendem Teil (im Bezug des Teils). Der Aufbau setzt dort abends ein OmniLight3D.
-const LICHT := {
+## Die neueren Bibliotheken tragen ihre Lichtpunkte in _static_init nach.
+static var LICHT := {
 	"fackel": {"pos": Vector3(0, 1.95, 0), "farbe": Color("#ffb869"), "energie": 1.6, "weite": 7.0},
 	"laterne": {"pos": Vector3(0.55, 2.05, 0), "farbe": Color("#ffd9a0"), "energie": 1.3, "weite": 8.0},
 	"lagerfeuer": {"pos": Vector3(0, 0.7, 0), "farbe": Color("#ffa758"), "energie": 2.4, "weite": 10.0},
@@ -161,11 +164,14 @@ static func _static_init() -> void:
 	for biom in BIOME:
 		ARTEN["deko_" + biom] = {"name": "Beiwerk %s" % biome[biom], "r": 1.0, "gruppe": "stimmung", "biom": biom}  # i18n: aus
 	# Neue Bibliotheken bringen ihre Einträge fertig mit (mit kategorie und stufe); _modul merkt, wer sie baut.
-	for modul in [Platten]:
+	for modul in [Platten, Garten, Prunk]:
 		var neu: Dictionary = modul.arten()
 		for typ in neu:
 			ARTEN[typ] = neu[typ]
 			_modul[typ] = modul
+		var lichter: Dictionary = (modul as Script).get_script_constant_map().get("LICHT", {})
+		for typ in lichter:
+			LICHT[typ] = lichter[typ]
 
 
 static func _bauen(typ: String, farbe: Color) -> Dictionary:
@@ -366,7 +372,7 @@ static func platte_an_mauer(typ: String, mauer_pos: Vector2, mauer_dreh: float, 
 	return Platten.platte_an_mauer(mauer_anker(typ), mauer_pos, mauer_dreh, seite, versatz)
 
 
-## Alle Typen einer Gruppe (wege, zaun, lager, markt, licht, stimmung, platten), in fester Reihenfolge.
+## Alle Typen einer Gruppe (wege, zaun, lager, markt, licht, stimmung, platten, garten, prunk), in fester Reihenfolge.
 static func typen(gruppe_ := "") -> Array[String]:
 	var out: Array[String] = []
 	for typ in ARTEN:
