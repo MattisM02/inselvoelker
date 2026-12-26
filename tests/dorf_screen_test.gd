@@ -359,6 +359,8 @@ func _run() -> void:
 	await _way_night()
 	await _farm_animals()
 	await _biome_mix()
+	await _trail_around_decor()
+	await _wallpiece_ghost()
 	await _pause_button()
 	await _building_info()
 	await _presence_card()
@@ -2837,4 +2839,90 @@ func _plate_menu() -> void:
 	check(hud.PAL_SLOT.x >= 44.0 and hud.PAL_SLOT.y >= 44.0, "Plätze groß genug zum Tippen")
 	check(hud.pal_rect(marmor).end.y <= hud.pal_panel().end.y, "letzte Reihe in der Tafel")
 	hud.pal_open = false
+	await frames(1)
+
+
+## Trampelpfade weichen Schmuck aus (Mattis 25.12.2026, Foto: Fässer mitten auf dem Weg): Steht ein Teil auf der
+## geraden Linie, schlängelt sich der Pfad drumherum; ein Tor lässt ihn durch.
+func _trail_around_decor() -> void:
+	await open(7)
+	var g: DGame = scr.game
+	var w = scr.world
+	var s: Vector2 = g.players[0].start
+	for nd in g.nodes:
+		if Vector2(nd.x, nd.z).distance_to(s) < 34.0:
+			nd.left = 0
+	g.decor = g.decor.filter(func(d): return Vector2(d.x, d.z).distance_to(s) > 34.0)
+	var h := g._add_building("huette", 0, s.x + 20.0, s.y, 4, true)
+	w.sync()
+	w._path_key = ""
+	w._sync_paths()
+	# Mitte des Pfads zur Hütte; dorthin kommen Fässer.
+	var line: PackedVector2Array = PackedVector2Array()
+	for l in w.trail_lines:
+		if (l as PackedVector2Array)[-1].distance_to(Vector2(h.x, h.z)) < 6.0 or (l as PackedVector2Array)[0].distance_to(Vector2(h.x, h.z)) < 6.0:
+			line = l
+	if not check(line.size() > 4, "Pfad zur Hütte"):
+		return
+	var mid: Vector2 = line[line.size() / 2]
+	g.decor.append({"id": 900, "type": "faesser", "p": 0, "x": mid.x, "z": mid.y, "rot": 0, "gift": false})
+	g.decor_rev += 1
+	w.sync()
+	w._sync_paths()
+	var gap: float = w.trail_decor_r("faesser") - 0.05
+	var hit := false
+	for l in w.trail_lines:
+		for q in l:
+			hit = hit or q.distance_to(mid) < gap
+	check(not hit, "der Pfad geht um die Fässer herum")
+	# Ein Tor auf dem Pfad: Der Pfad bleibt, wo er ist.
+	g.decor = g.decor.filter(func(d): return int(d.id) != 900)
+	g.decor.append({"id": 901, "type": "zauntor", "p": 0, "x": mid.x, "z": mid.y, "rot": 2, "gift": false})
+	g.decor_rev += 1
+	w.sync()
+	w._sync_paths()
+	var through := false
+	for l in w.trail_lines:
+		for q in l:
+			through = through or q.distance_to(mid) < 0.6
+	check(through, "durch ein Tor läuft der Pfad hindurch")
+
+
+## Boden an der Mauer in der Hand (Mattis 25.12.2026): Nah an einer Mauer rastet die Bordkante bündig an, auf die
+## Seite, auf der der Finger liegt; das Pflaster in der Tafel ist frei, der Wehrgang wartet auf Stufe 3.
+func _wallpiece_ghost() -> void:
+	await open(7, true)
+	var g: DGame = scr.game
+	var hud = scr.hud
+	g.players[0].res = [500, 500, 500, 500, 500]
+	var s: Vector2 = g.players[0].start
+	var w := Vector2(s.x + 10.0, s.y + 10.0)
+	for k in 40:
+		var q := s + Vector2.from_angle(k * 0.6) * (9.0 + k * 0.4)
+		if g.why_not_place(0, "palisade", q.x, q.y, false, 0) == "":
+			w = q
+			break
+	var wall := g._add_building("palisade", 0, w.x, w.y, 0, true)
+	g.decor_rev += 1
+	InputRouter.set_touch_mode(true)
+	scr._mouse = true
+	hud.ghost = "mauer_bordkante"
+	hud.ghost_pal = true
+	scr._finger_at = w + Vector2(0.4, 1.3)
+	scr._aim()
+	check(scr._ghost_at.distance_to(w + Vector2(0, 0.5)) < 0.05, "Bordkante rastet bündig an die Mauer (%s)" % str(scr._ghost_at))
+	eq(scr._ghost_rot, 0, "entlang der Mauer")
+	scr._finger_at = w + Vector2(0.0, -1.3)
+	scr._aim()
+	check(scr._ghost_at.distance_to(w - Vector2(0, 0.5)) < 0.05, "andere Seite der Mauer")
+	eq(scr._ghost_rot, 4, "gedreht auf die andere Seite")
+	check(scr._ghost_valid, "an der Mauer setzbar")
+	hud.ghost = ""
+	hud.ghost_pal = false
+	scr._finger_at = null
+	InputRouter.set_touch_mode(false)
+	var wg: int = (hud.palette as Array).find("mauer_wehrgang")
+	check(wg >= 0 and hud.pal_locked(wg) and hud.pal_stage(wg) == 3, "Wehrgang in der Tafel, ab Stufe 3")
+	check(not hud.pal_locked((hud.palette as Array).find("mauer_bordkante")), "Bordkante frei")
+	g.buildings.erase(wall)
 	await frames(1)

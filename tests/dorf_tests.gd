@@ -24,7 +24,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -2841,15 +2841,121 @@ func _test_plates() -> void:
 		check(g.paths.has(c), "die Platte bleibt unter der Mauer liegen")
 	else:
 		check(false, "Mauer auf der Kante setzbar (%s)" % why)
-	# Ein Haus mitten auf der Platte verdrängt sie weiterhin.
+	# Ein Haus mitten auf der Platte: Die Platte bleibt als Boden darunter (Belag, Mattis 25.12.2026).
 	var c2 := _free_cell(g, "platte_kies", {c: true, c + Vector2i(0, 1): true})
 	check(g.cmd(0, "path", ["platte_kies", c2.x, c2.y]), "Kies gelegt")
 	var m2 := g.path_mid(c2)
 	if g.why_not_place(0, "acker", m2.x, m2.y) == "":
 		g.cmd(0, "build", ["acker", m2.x, m2.y, 0])
-		check(not g.paths.has(c2), "unter dem Haus weicht die Platte")
+		check(g.paths.has(c2), "unter dem Haus bleibt die Platte liegen")
 	# Stand: Platten kommen mit.
 	var g2 := DGame.new()
 	check(g2.from_dict(_staged, JSON.parse_string(JSON.stringify(g.to_dict()))), "Stand lädt")
 	eq(str(g2.paths.get(c, {}).get("art", "")), "platte_kopfstein", "Platte im Stand")
 	eq(g2.checksum(), g.checksum(), "gleiche Prüfsumme")
+
+
+## Schmuck und gelegte Wege schließen sich aus (Mattis 25.12.2026: Fässer mitten auf dem Weg): nicht mitten auf eine
+## Wegkachel, am Rand (WAY_EDGE) schon; kein Weg unter stehenden Schmuck; Tore gehören quer auf den Weg.
+func _test_way_decor() -> void:
+	var g := _new(1, 7)
+	g.players[0].res = [99, 99, 99, 99, 99]
+	var c := _free_cell(g, "pfad")
+	check(c.x < 900, "freie Wegzelle")
+	check(g.cmd(0, "path", ["pfad", c.x, c.y]), "Pfad gelegt")
+	var m := g.path_mid(c)
+	var fb := g._decor_body("faesser")
+	check(g._in_way(m, fb), "Fässer mitten auf dem Weg: auf dem Weg")
+	eq(g.why_not_decor(0, "faesser", m.x, m.y, 0), "blocked", "Fässer nicht mitten auf den Pfad")
+	var lb := g._decor_body("laterne")
+	var edge := m + Vector2(DGame.PATH_CELL * 0.5 - DGame.WAY_EDGE + lb + 0.05, 0)
+	check(not g._in_way(edge, lb), "Laterne am Rand: neben dem Weg")
+	check(not g._in_way(m + Vector2(0, DGame.PATH_CELL * 0.5), 0.3), "Zaun entlang der Kante: neben dem Weg")
+	check(bool(g.decor_spec("zauntor").get("way", false)), "ein Tor gehört auf den Weg")
+	# Kein Weg unter Schmuck.
+	var c2 := _free_cell(g, "pfad", {c: true})
+	var m2 := g.path_mid(c2)
+	g.decor.append({"id": 950, "type": "faesser", "p": 0, "x": m2.x + 0.4, "z": m2.y, "rot": 0, "gift": true})
+	eq(g.why_not(0, "path", ["pfad", c2.x, c2.y]), "blocked", "kein Pfad unter die Fässer")
+	g.decor = g.decor.filter(func(d): return int(d.id) != 950)
+	g.decor.append({"id": 951, "type": "zauntor", "p": 0, "x": m2.x, "z": m2.y, "rot": 2, "gift": false})
+	check(g.why_not(0, "path", ["pfad", c2.x, c2.y]) != "blocked", "unter ein Tor geht der Weg")
+
+
+## Figuren nehmen den Weg nur bei kleinem Umweg: liegt die Wegkachel nah an der Strecke, steuern sie sie an; liegt
+## sie weit ab, gehen sie direkt; ohne Wege direkt. Gleiche Lage, gleiches Ziel.
+func _test_way_pull() -> void:
+	var g := _new(1, 7)
+	var at := Vector2(0.0, 0.0)
+	var to := Vector2(40.0, 0.0)
+	eq(g._way_aim(at, to), to, "ohne Wege direkt")
+	# Eine Kachel knapp neben der Strecke: angesteuert.
+	var near := g.path_cell(4.5, 1.0)
+	g.paths[near] = {"art": "pflaster", "p": 0}
+	check(g._way_aim(at, to).distance_to(g.path_mid(near)) < 0.01, "Weg knapp neben der Strecke: die Figur nimmt ihn")
+	g.paths.erase(near)
+	# Weit ab (6 m quer bei kurzer Strecke): kein Umweg.
+	var far := g.path_cell(2.0, 6.5)
+	g.paths[far] = {"art": "pflaster", "p": 0}
+	eq(g._way_aim(at, Vector2(10.0, 0.0)), Vector2(10.0, 0.0), "Weg weit ab: die Figur geht direkt")
+	# Hinter der Figur: nicht zurück.
+	g.paths.erase(far)
+	var back := g.path_cell(-4.5, 0.5)
+	g.paths[back] = {"art": "pflaster", "p": 0}
+	eq(g._way_aim(at, to), to, "Weg hinter der Figur: nicht zurück")
+	check(DGame.WAY_DETOUR <= 0.25 and DGame.WAY_PULL > 0.7, "Augenmaß: kleiner Umweg, mäßiger Zug")
+
+
+## Belag als Bodenschicht (Mattis 25.12.2026): Pflaster liegt unter Häusern und Schmuck, erst Haus dann Pflaster und
+## umgekehrt; Schmuck darf auf Pflaster, nicht auf den Pfad. Boden an der Mauer rastet bündig an eine Mauer, auf die
+## Seite des Zeigers; die Eckplatte unter ein Mauerende.
+func _test_floor() -> void:
+	var g := _new(1, 7)
+	g.players[0].res = [99, 99, 99, 99, 99]
+	check(g.is_floor("pflaster") and g.is_floor("platte_kies") and g.is_floor("mauer_wehrgang"), "Pflaster, Platten, Mauerboden sind Belag")
+	check(not g.is_floor("pfad"), "der Pfad ist kein Belag")
+	# Erst das Haus, dann Pflaster darunter.
+	var at := _spot(g, 0, "huette")
+	check(g.cmd(0, "build", ["huette", at.x, at.y, 0]), "Hütte gesetzt")
+	var c := g.path_cell(at.x, at.y)
+	eq(g.why_not(0, "path", ["pflaster", c.x, c.y]), "", "Pflaster unter das stehende Haus")
+	eq(g.why_not(0, "path", ["pfad", c.x, c.y]), "blocked", "einen Pfad nicht")
+	check(g.cmd(0, "path", ["pflaster", c.x, c.y]), "Pflaster gelegt")
+	# Erst Pflaster, dann das Haus: Das Pflaster bleibt.
+	var c2 := _free_cell(g, "pflaster", {c: true})
+	check(g.cmd(0, "path", ["pflaster", c2.x, c2.y]), "Pflaster vorher gelegt")
+	var m2 := g.path_mid(c2)
+	if g.why_not_place(0, "huette", m2.x, m2.y) == "":
+		check(g.cmd(0, "build", ["huette", m2.x, m2.y, 0]), "Hütte aufs Pflaster")
+		check(g.paths.has(c2), "das Pflaster bleibt unter der Hütte")
+	# Schmuck auf Pflaster ja.
+	var c3 := _free_cell(g, "pflaster", {c: true, c2: true})
+	check(g.cmd(0, "path", ["pflaster", c3.x, c3.y]), "Platz gepflastert")
+	var m3 := g.path_mid(c3)
+	eq(g.why_not_decor(0, "faesser", m3.x, m3.y, 0), "", "Fässer auf dem Pflaster")
+	# Boden an der Mauer.
+	var w := _spot(g, 0, "palisade")
+	check(g.cmd(0, "build", ["palisade", w.x, w.y, 0]), "Mauer gesetzt")
+	var along: Vector2 = DGame.DIRS[0]
+	var n := Vector2(-along.y, along.x)
+	var sn: Dictionary = g.wallpiece_snap("mauer_bordkante", w.x + 0.6, w.y + n.y * 1.2, 3, 0)
+	check(Vector2(sn.x, sn.z).distance_to(w + n * 0.5) < 0.01, "Bordkante bündig an der Mauer, Seite des Zeigers")
+	eq(int(sn.rot), 0, "läuft entlang der Mauer")
+	var so: Dictionary = g.wallpiece_snap("mauer_bordkante", w.x, w.y - n.y * 1.2, 3, 0)
+	check(Vector2(so.x, so.z).distance_to(w - n * 0.5) < 0.01, "andere Seite: gespiegelt")
+	eq(int(so.rot), 4, "andere Seite: gedreht")
+	var sw: Dictionary = g.wallpiece_snap("mauer_wehrgang", w.x, w.y + 2.0, 0, 0)
+	check(Vector2(sw.x, sw.z).distance_to(w + n * 1.0) < 0.01, "Wehrgang (2 tief) liegt neben der Mauer")
+	var ss: Dictionary = g.wallpiece_snap("mauer_sockel", w.x + 0.3, w.y + 0.5, 0, 0)
+	check(Vector2(ss.x, ss.z).distance_to(w) < 0.01, "Sockel mittig unter der Mauer")
+	var ends: Array = g.wall_ends("palisade", w.x, w.y, 0)
+	var se: Dictionary = g.wallpiece_snap("mauer_eckplatte", ends[1].x + 0.4, ends[1].y + 0.3, 0, 0)
+	check(Vector2(se.x, se.z).distance_to(ends[1]) < 0.01, "Eckplatte unter dem Mauerende")
+	var far: Dictionary = g.wallpiece_snap("mauer_bordkante", w.x + 9.0, w.y + 9.0, 2, 0)
+	check(Vector2(far.x, far.z).distance_to(w + Vector2(9, 9)) < 0.01 and int(far.rot) == 2, "fern der Mauer: kein Einrasten")
+	eq(g.why_not_decor(0, "mauer_bordkante", float(sn.x), float(sn.z), int(sn.rot)), "", "Bordkante setzbar, direkt an der Mauer")
+	eq(g.why_not_decor(0, "mauer_sockel", float(ss.x), float(ss.z), int(ss.rot)), "stufe", "Sockel erst ab Rathaus Stufe 2")
+	check(g.cmd(0, "decor", ["mauer_bordkante", float(sn.x), float(sn.z), int(sn.rot)]), "Bordkante gelegt")
+	var g2 := DGame.new()
+	check(g2.from_dict(_cfg, JSON.parse_string(JSON.stringify(g.to_dict()))), "Stand lädt")
+	eq(g2.checksum(), g.checksum(), "gleiche Prüfsumme mit Belag")
