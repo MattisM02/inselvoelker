@@ -24,7 +24,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -2798,3 +2798,58 @@ func _test_hall() -> void:
 	eq(g3.stage_of("gibtsnicht"), 1, "unbekannt: Stufe 1")
 
 
+## Bodenplatten (Dekor, Kategorie „platte“): liegen im Wege-Raster, tragen die Rathaus-Stufe aus der Bibliothek, und
+## Mauern rasten mit der Mittellinie auf ihre Kanten (nur an eigenen Platten). Die Platten bleiben unter der Mauer.
+func _test_plates() -> void:
+	var Dekor = load("res://scripts/aufbau/inhalt/dekor/dekor.gd")
+	eq(float(Dekor.RASTER), DGame.PATH_CELL, "Platten-Raster = Wege-Raster")
+	var g := DGame.new()
+	g.setup(_staged, ["bergvolk", "handelsliga"], 7)
+	g.players[0].res = [99, 99, 99, 99, 99]
+	var plates := 0
+	for t in g.cfg.decor_order:
+		if Dekor.kategorie(str(t)) == "platte":
+			plates += 1
+			var spec: Dictionary = g.decor_spec(str(t))
+			check(bool(spec.get("plate", false)) and bool(spec.get("path", false)), "%s liegt als Platte im Raster" % t)
+			eq(int(spec.get("stufe", 1)), Dekor.stufe(str(t)), "%s: Stufe wie in der Bibliothek" % t)
+	eq(plates, Dekor.typen_kategorie("platte").size(), "alle Bodenplatten der Bibliothek im Menü")
+	var c := _free_cell(g, "platte_kopfstein")
+	check(c.x < 900, "freie Zelle")
+	eq(g.why_not(0, "path", ["platte_marmor", c.x, c.y]), "stufe", "Marmor erst ab Rathaus Stufe 4")
+	check(g.cmd(0, "path", ["platte_kopfstein", c.x, c.y]), "Kopfstein gelegt")
+	var mid := g.path_mid(c)
+	# Mauer entlang X nahe der Kante +Z: rastet genau auf die Kante.
+	var snap := g.snap_wall("palisade", mid.x + 0.7, mid.y + 2.0 + 0.6, 0, 0)
+	check(snap.distance_to(mid + Vector2(0, 2)) < 0.001, "Mauer rastet auf die Kante +Z (%s)" % str(snap - mid))
+	snap = g.snap_wall("palisade", mid.x - 2.0 - 0.5, mid.y - 0.9, 2, 0)
+	check(snap.distance_to(mid + Vector2(-2, 0)) < 0.001, "quer: auf die Kante −X (%s)" % str(snap - mid))
+	snap = g.snap_wall("palisade", mid.x + 0.7, mid.y + 2.6, 2, 0)
+	check(snap.distance_to(mid + Vector2(0, 2)) > 0.5, "nicht parallel: kein Einrasten")
+	snap = g.snap_wall("palisade", mid.x + 0.7, mid.y + 2.6, 0, 1)
+	check(snap.distance_to(mid + Vector2(0, 2)) > 0.5, "an fremden Platten rastet nichts")
+	snap = g.snap_wall("palisade", mid.x + 0.7, mid.y + 2.0 + 0.6, 0)
+	check(snap.distance_to(mid + Vector2(0, 2)) > 0.5, "ohne Spieler (alte Aufrufe) wie bisher")
+	# Gezogene Linie ab der Kante: Abschnitt für Abschnitt im Raster.
+	var line: Array = g.wall_line("palisade", mid + Vector2(-2.3, 2.4), mid + Vector2(10.0, 2.4), 0)
+	check(line.size() >= 2 and Vector2(line[0].x, line[0].z).distance_to(mid + Vector2(0, 2)) < 0.001, "Linie beginnt auf der Kante")
+	# Die Mauer auf der Kante lässt die Platte liegen.
+	var at := mid + Vector2(0, 2)
+	var why := g.why_not_place(0, "palisade", at.x, at.y, true, 0)
+	if why == "":
+		check(g.cmd(0, "build", ["palisade", at.x, at.y, 0]), "Mauer auf der Kante gesetzt")
+		check(g.paths.has(c), "die Platte bleibt unter der Mauer liegen")
+	else:
+		check(false, "Mauer auf der Kante setzbar (%s)" % why)
+	# Ein Haus mitten auf der Platte verdrängt sie weiterhin.
+	var c2 := _free_cell(g, "platte_kies", {c: true, c + Vector2i(0, 1): true})
+	check(g.cmd(0, "path", ["platte_kies", c2.x, c2.y]), "Kies gelegt")
+	var m2 := g.path_mid(c2)
+	if g.why_not_place(0, "acker", m2.x, m2.y) == "":
+		g.cmd(0, "build", ["acker", m2.x, m2.y, 0])
+		check(not g.paths.has(c2), "unter dem Haus weicht die Platte")
+	# Stand: Platten kommen mit.
+	var g2 := DGame.new()
+	check(g2.from_dict(_staged, JSON.parse_string(JSON.stringify(g.to_dict()))), "Stand lädt")
+	eq(str(g2.paths.get(c, {}).get("art", "")), "platte_kopfstein", "Platte im Stand")
+	eq(g2.checksum(), g.checksum(), "gleiche Prüfsumme")

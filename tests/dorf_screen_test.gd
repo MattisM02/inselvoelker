@@ -354,6 +354,7 @@ func _run() -> void:
 	await _wall_icons()
 	await _tap_feel()
 	await _hall_menu()
+	await _plate_menu()
 	await _way_night()
 	await _biome_mix()
 	await _pause_button()
@@ -2732,3 +2733,27 @@ func _biome_mix() -> void:
 		if c is MultiMeshInstance3D:
 			mms += 1
 	check(mms <= 170, "höchstens 170 MultiMeshes in der Welt (%d)" % mms)
+
+
+## Bodenplatten in der Schmucktafel: alle Platten der Bibliothek, Gesperrtes ausgegraut mit der Stufe; jeder Platz
+## mindestens 44 pt; die Tafel bleibt im Bild über der Leiste.
+func _plate_menu() -> void:
+	await open(7, true)
+	var g: DGame = scr.game
+	var hud = scr.hud
+	g.players[0].res = [500, 500, 500, 500, 500]
+	hud.pal_open = true
+	await frames(2)
+	var kies: int = (hud.palette as Array).find("platte_kies")
+	var marmor: int = (hud.palette as Array).find("platte_marmor")
+	check(kies >= 0 and marmor >= 0, "Platten in der Schmucktafel")
+	eq(hud.pal_stage(kies), 0, "Kies: Stufe 1, frei")
+	check(not hud.pal_locked(kies), "Kies wählbar")
+	eq(hud.pal_stage(marmor), 4, "Marmor braucht Stufe 4")
+	check(hud.pal_locked(marmor), "Marmor ausgegraut")
+	var view := Rect2(Vector2.ZERO, hud.size)
+	check(view.encloses(hud.pal_panel()), "Tafel mit Platten im Bild")
+	check(hud.PAL_SLOT.x >= 44.0 and hud.PAL_SLOT.y >= 44.0, "Plätze groß genug zum Tippen")
+	check(hud.pal_rect(marmor).end.y <= hud.pal_panel().end.y, "letzte Reihe in der Tafel")
+	hud.pal_open = false
+	await frames(1)

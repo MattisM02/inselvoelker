@@ -569,7 +569,7 @@ func _aim() -> void:
 		else:
 			if game.is_wall(hud.ghost):
 				# Mauern und Tore rasten bündig an Mauerenden und Türme an.
-				_ghost_at = game.snap_wall(hud.ghost, at.x, at.y, _ghost_rot)
+				_ghost_at = game.snap_wall(hud.ghost, at.x, at.y, _ghost_rot, me)
 			_ghost_valid = game.why_not_place(me, hud.ghost, _ghost_at.x, _ghost_at.y, true, _ghost_rot) == "" and game.explored(me, _ghost_at.x, _ghost_at.y)
 			# Mauer ziehen: vom Anfang bis zum Zeiger eine ganze Linie, mit Vorschau und Gesamtkosten.
 			if _line_from.x < 1e8 and _line_type(hud.ghost):
@@ -1488,7 +1488,7 @@ func _wall_span() -> float:
 func _wall_line(to: Vector2) -> Array:
 	if to.distance_to(_line_from) < _wall_span() * 0.75:
 		return [{"x": _ghost_at.x, "z": _ghost_at.y, "rot": _ghost_rot}]
-	return game.wall_line(hud.ghost, _line_from, to)
+	return game.wall_line(hud.ghost, _line_from, to, me)
 
 
 ## Setzt die ganze Linie: jeden Abschnitt, der geht, der Reihe nach, bis der Vorrat nicht mehr reicht.

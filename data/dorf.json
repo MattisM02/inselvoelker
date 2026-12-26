@@ -320,7 +320,7 @@
     "drill_ticks": 100,
     "ring": 2.2
   },
-  "decor": {
+  "decor": {"platte_kopfstein": {"path": true, "plate": true, "stufe": 1, "speed": 1.3, "cost": {"brick": 1}}, "platte_dielen": {"path": true, "plate": true, "stufe": 1, "speed": 1.3, "cost": {"wood": 1}}, "platte_kies": {"path": true, "plate": true, "stufe": 1, "speed": 1.3, "cost": {}}, "platte_sand": {"path": true, "plate": true, "stufe": 1, "speed": 1.3, "cost": {}}, "platte_rasen": {"path": true, "plate": true, "stufe": 1, "speed": 1.3, "cost": {}}, "platte_rasenkante": {"path": true, "plate": true, "stufe": 1, "speed": 1.3, "cost": {"brick": 1}}, "platte_trittsteine": {"path": true, "plate": true, "stufe": 1, "speed": 1.3, "cost": {}}, "platte_ziegel": {"path": true, "plate": true, "stufe": 2, "speed": 1.3, "cost": {"brick": 2}}, "platte_naturstein": {"path": true, "plate": true, "stufe": 2, "speed": 1.3, "cost": {"brick": 2}}, "platte_terrakotta": {"path": true, "plate": true, "stufe": 2, "speed": 1.3, "cost": {"brick": 2}}, "platte_fliesen": {"path": true, "plate": true, "stufe": 3, "speed": 1.3, "cost": {"brick": 3}}, "platte_marmor": {"path": true, "plate": true, "stufe": 4, "speed": 1.3, "cost": {"brick": 3, "ore": 1}}, "platte_mosaik": {"path": true, "plate": true, "stufe": 5, "speed": 1.3, "cost": {"brick": 3, "ore": 1, "wool": 1}}, 
     "pfad": {
       "path": true,
       "speed": 1.15,
@@ -542,5 +542,5 @@
     "faesser",
     "kisten",
     "sackstapel"
-  ]
+  , "platte_kopfstein", "platte_dielen", "platte_kies", "platte_sand", "platte_rasen", "platte_rasenkante", "platte_trittsteine", "platte_ziegel", "platte_naturstein", "platte_terrakotta", "platte_fliesen", "platte_marmor", "platte_mosaik"]
 }
