@@ -64,6 +64,30 @@ func _ready() -> void:
 	scr.world.cam_at = scr.game.players[0].start
 	scr.world._place_camera(true)
 	await _frames_wait(30)
+	# --pfade: Kosten des Pfad-Netzes (Speicher voll, dann alle neu).
+	if "--pfade" in OS.get_cmdline_user_args():
+		var w = scr.world
+		for rep in 3:
+			var t := Time.get_ticks_usec()
+			w._cover_update()
+			var t1 := Time.get_ticks_usec()
+			w._trail_index()
+			var t2 := Time.get_ticks_usec()
+			var tn = w._build_trails()
+			var t3 := Time.get_ticks_usec()
+			w._path_key = ""
+			w._sync_paths()
+			var t4 := Time.get_ticks_usec()
+			print("MESSUNG pfade cover=%.1f index=%.1f trails=%.1f sync_paths=%.1f pfade=%d spuren=%d" % [(t1 - t) / 1000.0,
+				(t2 - t1) / 1000.0, (t3 - t2) / 1000.0, (t4 - t3) / 1000.0, scr.game.paths.size(), w.trail_lines.size()])
+			if tn != null:
+				tn.free()
+		w._trail_cache = {}
+		var tk := Time.get_ticks_usec()
+		var tn2 = w._build_trails()
+		print("MESSUNG pfade alle_neu=%.1f ms je_pfad=%.2f" % [(Time.get_ticks_usec() - tk) / 1000.0, (Time.get_ticks_usec() - tk) / 1000.0 / maxi(1, w.trail_lines.size())])
+		get_tree().quit()
+		return
 	if "--spur" in OS.get_cmdline_user_args():
 		scr.game.players[0].res = [9999, 9999, 9999, 9999, 9999]
 		var sp := _spots(8)
@@ -127,6 +151,12 @@ func _ready() -> void:
 	scr.game.players[0].res = [9999, 9999, 9999, 9999, 9999]
 	var spots := _spots(40)
 	var placed := [0]
+	# --platz_ohne=hud,leben,ton: diese Knoten rechnen beim Platzieren nicht (wer kostet das Setzen?).
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--platz_ohne="):
+			for nm in a.get_slice("=", 1).split(","):
+				var nd: Node = {"hud": scr.hud, "leben": scr.world.leben, "ton": scr.ton}[nm]
+				nd.process_mode = Node.PROCESS_MODE_DISABLED
 	await _measure("platzieren", func(t):
 		var k := int(t * 6.0)
 		if k < spots.size() and k >= placed[0]:
@@ -141,7 +171,7 @@ func _ready() -> void:
 			var u1 := Time.get_ticks_usec()
 			var parts := []
 			var w = scr.world
-			for f in [w._sync_buildings, w._sync_posts, w._sync_stock, w._sync_paths, w._sync_decor, w._sync_farm, w._refresh_nodes]:
+			for f in [w._sync_buildings, w._sync_posts, w._sync_stock, w._sync_paths.bind(w.TRAIL_BUDGET_USEC), w._sync_decor, w._sync_farm, w._refresh_nodes]:
 				var v0 := Time.get_ticks_usec()
 				f.call()
 				parts.append("%s=%.1f" % [f.get_method(), (Time.get_ticks_usec() - v0) / 1000.0])

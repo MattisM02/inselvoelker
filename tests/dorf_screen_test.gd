@@ -363,6 +363,8 @@ func _run() -> void:
 	await _tap_feel()
 	await _hall_menu()
 	await _ausbau_models()
+	await _quiet_hud()
+	await _trails_spread()
 	await _plate_menu()
 	await _way_night()
 	await _farm_animals()
@@ -3106,6 +3108,78 @@ func _hall_menu() -> void:
 
 ## Ausbau-Stufen sichtbar (Gebäude-Bibliothek mesh_ausbau): Jede Stufe zeigt ihr eigenes Modell am selben Platz, ohne
 ## Verkleinern; das Rathaus baut mit Bauzeit um (die neue Stufe wächst sichtbar), Rauch und Turmspitze folgen.
+## Ruhige Tafel (Kern 6, Perf): Die Tafel zeichnet nur neu, wenn sich etwas zeigt; das Aufleuchten einer Münze,
+## Blickring, Fadenkreuz und Alarm liegen auf eigenen Ebenen. Der Zähler der Spieländerungen gehört nicht zum Spielstand.
+func _quiet_hud() -> void:
+	await open(7, true)
+	var g: DGame = scr.game
+	var hud = scr.hud
+	check(hud._low != null and hud._top != null and hud._low.get_parent() == hud and hud._top.get_parent() == hud, "Tafel hat zwei Ebenen")
+	check(hud._low.show_behind_parent and not hud._top.show_behind_parent, "Ebene unten liegt unter der Tafel, oben darüber")
+	check(not g.to_dict().has("rev"), "Änderungszähler nicht im Spielstand")
+	var rev0 := g.rev
+	g.step()
+	check(g.rev > rev0, "ein Schritt zählt als Änderung")
+	# Spiel und Zeiger angehalten: nichts ändert sich, die Tafel zeichnet nicht neu (nach den Vorschaubildern).
+	scr.set_process(false)
+	for k in 240:
+		if hud.thumbs_ready():
+			break
+		await frames(1)
+	await frames(2)
+	var n0: int = hud.redraws
+	await frames(10)
+	check(hud.redraws - n0 <= 1, "ohne Änderung kein Neuzeichnen (%d in 10 Bildern)" % (hud.redraws - n0))
+	# Der Vorrat ändert sich: einmal neu, das Aufleuchten danach ohne Neuzeichnen.
+	g.players[0].res[0] = int(g.players[0].res[0]) + 5
+	await frames(1)
+	check(float(hud._flash[0]) > 0.0, "die Münze leuchtet auf")
+	await frames(1)
+	var n1: int = hud.redraws
+	check(n1 > n0, "neuer Vorrat zeichnet die Tafel neu")
+	await frames(4)
+	check(hud.redraws - n1 <= 1, "das Aufleuchten zeichnet die Tafel nicht neu (%d)" % (hud.redraws - n1))
+	# Sicherheitsnetz: spätestens alle REDRAW_MAX Bilder einmal.
+	var n2: int = hud.redraws
+	await frames(hud.REDRAW_MAX + 4)
+	check(hud.redraws > n2, "spätestens nach %d Bildern neu" % hud.REDRAW_MAX)
+	# Ein eigenes Feld der Tafel ändert sich: gleich im nächsten Bild neu.
+	var n3: int = hud.redraws
+	hud.bm_open = not hud.bm_open
+	await frames(2)
+	check(hud.redraws > n3, "geändertes Feld zeichnet neu")
+	hud.bm_open = not hud.bm_open
+	scr.set_process(true)
+
+
+## Pfade über mehrere Bilder (Kern 6, Perf): Mit Budget rechnet ein Bild nur einen Teil der neuen Pfade, das alte Netz
+## bleibt stehen, bis alle da sind; am Ende liegen genau dieselben Pfade wie sofort gerechnet.
+func _trails_spread() -> void:
+	await open(7, true)
+	var g: DGame = scr.game
+	var w = scr.world
+	var s: Vector2 = g.players[0].start
+	for k in 5:
+		var at := s + Vector2.from_angle(TAU * k / 5.0 + 0.3) * 16.0
+		g._add_building("huette", 0, at.x, at.y, k, true)
+	w.sync()
+	var full: Array = w.trail_lines.duplicate()
+	check(full.size() >= 5, "Pfade zu den Hütten (%d)" % full.size())
+	var node0 = w._trail_node
+	w._trail_cache = {}
+	w._path_key = ""
+	w._sync_paths(1)
+	check(w._trail_pending, "über dem Budget: Pfade folgen später")
+	check(w._trail_node == node0 and w.trail_lines.size() == full.size(), "bis dahin bleibt das alte Netz")
+	var rounds := 1
+	while w._trail_pending and rounds < 200:
+		w._sync_paths(1)
+		rounds += 1
+	check(not w._trail_pending and rounds > 2, "über mehrere Bilder fertig (%d)" % rounds)
+	eq(w.trail_lines, full, "am Ende dieselben Pfade wie sofort gerechnet")
+	check(w._trail_node != node0, "das Netz ist neu gebaut")
+
+
 func _ausbau_models() -> void:
 	await open(7, true)
 	var g: DGame = scr.game

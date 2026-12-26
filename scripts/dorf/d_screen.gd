@@ -1478,19 +1478,19 @@ func _choose_prof(k: int) -> void:
 	match act:
 		"upgrade":
 			if _cmd("upgrade", [int(b.id)]):
-				world.sync()
+				world.sync(world.TRAIL_BUDGET_USEC)
 				Audio.play("ui_confirm")
 		"gate":
 			# Mauer → Tor: gleich ausgerichtet an derselben Stelle; ein Weg darf hindurch.
 			if _cmd("gate", [int(b.id), hud.gate_of(b)]):
 				_deselect()
-				world.sync()
+				world.sync(world.TRAIL_BUDGET_USEC)
 				Audio.play("ui_confirm")
 		"tower":
 			# Mauer → Turm: der Abschnitt weicht, an seiner Stelle entsteht die Baustelle des Turms.
 			if _cmd("tower", [int(b.id), hud.tower_of(b)]):
 				_deselect()
-				world.sync()
+				world.sync(world.TRAIL_BUDGET_USEC)
 				Audio.play("ui_confirm")
 		"enlist":
 			_cmd("enlist", hud.enlist_args())
@@ -1506,7 +1506,7 @@ func _choose_prof(k: int) -> void:
 				Audio.play("ui_move")
 			elif _cmd("raze", ["b", int(b.id)]):
 				_deselect()
-				world.sync()
+				world.sync(world.TRAIL_BUDGET_USEC)
 
 
 ## Ist eine Karte oder Tafel offen, die ein Klick oder Tippen ins Leere schließt?
@@ -1647,7 +1647,7 @@ func _place_line() -> void:
 		hud.deny_bm(hud.bm_index(hud.ghost))
 		Audio.play("not_allowed")
 		return
-	world.sync()
+	world.sync(world.TRAIL_BUDGET_USEC)
 	if game.why_not_place(me, hud.ghost, 0.0, 0.0) == "cost" or hud.bm_locked(hud.bm_index(hud.ghost)):
 		_stop_ghost()
 
@@ -1719,7 +1719,7 @@ func _place() -> void:
 			Audio.play("not_allowed")
 		return
 	_painted = _ghost_at
-	world.sync()
+	world.sync(world.TRAIL_BUDGET_USEC)
 	# Reicht der Vorrat, bleibt dasselbe Gebäude am Zeiger (mehrere Hütten hintereinander setzen).
 	if game.why_not_place(me, hud.ghost, 0.0, 0.0) == "cost" or hud.bm_locked(hud.bm_index(hud.ghost)):
 		_stop_ghost()
@@ -1825,11 +1825,11 @@ func _on_game_event(kind: String, data: Dictionary) -> void:
 	match kind:
 		"gone":
 			world.fell(int(data.node))
-			world.sync()
+			world.sync(world.TRAIL_BUDGET_USEC)
 		"regrow":
-			world.sync()
+			world.sync(world.TRAIL_BUDGET_USEC)
 		"built", "canceled", "upgraded", "razed":
-			world.sync()
+			world.sync(world.TRAIL_BUDGET_USEC)
 			Audio.set_music(music_mood())
 		"guard":
 			Audio.set_music(music_mood())
