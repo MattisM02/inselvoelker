@@ -2015,6 +2015,15 @@ const TRAIL_TONE := Color("#b6976d")
 ## (dorf.json "door", Standard ja; Eingang nach +Z, mit der Drehung) bekommen einen kurzen Stich gerade aus der Tür
 ## (TRAIL_STUB Meter); der Pfad läuft um die Grundfläche herum, nie durch sie. Ohne Tür (Platz, Acker, Pferch …): am Rand.
 const TRAIL_STUB := 1.6
+## Freier Rand (m) zwischen Pfadkante und Schmuck.
+const TRAIL_DECOR_GAP := 0.35
+
+
+## Wie weit die Pfadmitte von der Mitte eines Schmuckteils bleibt: sein Radius, die halbe Pfadbreite, der Rand.
+func trail_decor_r(type: String) -> float:
+	if game.decor_len(type) > 0.0:
+		return 0.3 + TRAIL_HALF + TRAIL_DECOR_GAP
+	return float(game.decor_spec(type).get("r", 1.0)) + TRAIL_HALF + TRAIL_DECOR_GAP
 var _trail_node: MeshInstance3D
 var _trail_n := 0
 ## Stützpunkte jedes Pfads (für Tests und Ansicht): Array von PackedVector2Array.
@@ -2118,6 +2127,15 @@ func _trail(st: SurfaceTool, a: Dictionary, b: Dictionary) -> void:
 	for pt in game.patches:
 		if str(pt.kind) == "teich":
 			obst.append([Vector2(pt.x, pt.z), float(pt.r) * DGame.POND_WATER + 0.8])
+	# Schmuck und die Dinge vor dem Dorfplatz (Fässer, Kisten …): Der Pfad schlängelt sich drumherum (Mattis 25.12.2026).
+	# Abschnitte (Zaun, Mauer) mit ihren Punkten; ein Tor lässt den Pfad durch.
+	for d in game.decor:
+		if bool(game.decor_spec(str(d.type)).get("way", false)):
+			continue
+		var body := trail_decor_r(str(d.type))
+		for q in game.decor_points(d):
+			if box.has_point(q):
+				obst.append([q, body])
 	for it in 5:
 		for k in range(1, n):
 			for o in obst:
@@ -2130,6 +2148,13 @@ func _trail(st: SurfaceTool, a: Dictionary, b: Dictionary) -> void:
 		for k in range(1, n):
 			sm[k] = pts[k] * 0.5 + (pts[k - 1] + pts[k + 1]) * 0.25
 		pts = sm
+	# Zum Schluss noch einmal hinausschieben, damit das Glätten den Pfad nicht wieder in ein Hindernis zieht.
+	for k in range(1, n):
+		for o in obst:
+			var c: Vector2 = o[0]
+			var off: Vector2 = pts[k] - c
+			if off.length() < float(o[1]):
+				pts[k] = c + (off.normalized() if off.length() > 0.01 else side) * float(o[1])
 	# Der Stich aus der Tür: gerade hinaus bis vor den Bogen.
 	if da != Vector2.ZERO:
 		pts.insert(0, s0)

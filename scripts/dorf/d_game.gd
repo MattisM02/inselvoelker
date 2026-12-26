@@ -1347,6 +1347,12 @@ func why_not_decor(p: int, type: String, x: float, z: float, rot: int, check_cos
 		for nd in nodes:
 			if int(nd.left) > 0 and (pt as Vector2).distance_to(Vector2(nd.x, nd.z)) < float(cfg.nodes[nd.kind].radius) * 0.6 + body:
 				return "tree"
+	# Nicht mitten auf einen gelegten Weg (Mattis 25.12.2026: Fässer mitten auf dem Weg); am Rand darf es stehen, ein
+	# Tor („way“) gehört quer auf den Weg.
+	if not bool(spec.get("way", false)):
+		for pt in pts:
+			if _in_way(pt as Vector2, body):
+				return "blocked"
 	for d in decor:
 		var other := Vector2(d.x, d.z)
 		var oln := decor_len(str(d.type))
@@ -1376,6 +1382,33 @@ func why_not_decor(p: int, type: String, x: float, z: float, rot: int, check_cos
 
 
 ## Warum hier kein Weg liegen kann: "" = geht, sonst "args", "edge", "blocked", "tree", "steep", "cost".
+## Rand einer Wegkachel (m), auf dem Schmuck noch stehen darf: Laterne, Bank und Zaun gehören an den Weg, nicht darauf.
+const WAY_EDGE := 0.6
+
+
+## Ragt ein Teil (Mitte q, halbe Breite body) weiter als bis WAY_EDGE auf eine gelegte Wegkachel?
+func _in_way(q: Vector2, body: float) -> bool:
+	var c0 := path_cell(q.x, q.y)
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var c := c0 + Vector2i(dx, dz)
+			if paths.has(c) and _in_way_cell(q, body, c):
+				return true
+	return false
+
+
+## Wie _in_way, aber für eine (noch nicht gelegte) Kachel c.
+func _in_way_cell(q: Vector2, body: float, c: Vector2i) -> bool:
+	var m := path_mid(c)
+	var h := PATH_CELL * 0.5 - WAY_EDGE + body
+	return absf(q.x - m.x) < h and absf(q.y - m.y) < h
+
+
+## Halbe Breite eines Schmuckteils am Boden (Abschnitte schmal, sonst nach Radius).
+func _decor_body(type: String) -> float:
+	return 0.3 if decor_len(type) > 0.0 else float(decor_spec(type).get("r", 1.0)) * DECOR_BODY
+
+
 func why_not_path(p: int, art: String, cx: int, cz: int, check_cost := true) -> String:
 	var spec := decor_spec(art)
 	if spec.is_empty() or not bool(spec.get("path", false)):
@@ -1393,6 +1426,13 @@ func why_not_path(p: int, art: String, cx: int, cz: int, check_cost := true) -> 
 		return "blocked"
 	if paths.has(c) and str(paths[c].art) == art:
 		return "blocked"
+	# Umgekehrt: kein Weg unter stehenden Schmuck (Tore ausgenommen).
+	for d in decor:
+		if bool(decor_spec(str(d.type)).get("way", false)):
+			continue
+		for pt in decor_points(d):
+			if (pt as Vector2).distance_to(mid) < PATH_CELL * 1.5 and _in_way_cell(pt as Vector2, _decor_body(str(d.type)), c):
+				return "blocked"
 	for b in buildings:
 		# Durch ein Tor läuft der Weg hindurch (Mattis 25.12.2026).
 		if is_gate(b):
@@ -2435,6 +2475,43 @@ func _outside(to: Vector2, skip: int) -> Vector2:
 
 
 ## Ein Schritt auf das Ziel zu, um Gebäude herum (außer dem Zielgebäude). Gibt den Abstand zum Ziel zurück.
+## Figuren nehmen gelegte Wege mit Augenmaß (Mattis 25.12.2026): Eine Wegkachel in Reichweite (WAY_REACH m) wird
+## angesteuert, wenn der Weg über sie höchstens WAY_DETOUR (Anteil der Strecke, höchstens WAY_DETOUR_MAX m) länger
+## ist; der Rest ab dort zählt mit WAY_PULL (Weg ist bequemer). Sonst geht die Figur direkt quer. Nur die 5×5 Kacheln
+## um die Figur, feste Reihenfolge: gleich auf allen Rechnern.
+const WAY_REACH := 7.0
+const WAY_DETOUR := 0.2
+const WAY_DETOUR_MAX := 4.0
+const WAY_PULL := 0.85
+
+
+func _way_aim(at: Vector2, to: Vector2) -> Vector2:
+	if paths.is_empty():
+		return to
+	var d := at.distance_to(to)
+	if d < PATH_CELL:
+		return to
+	var here := path_cell(at.x, at.y)
+	var best := d
+	var aim := to
+	var cap := minf(d * WAY_DETOUR, WAY_DETOUR_MAX)
+	for dz in range(-2, 3):
+		for dx in range(-2, 3):
+			var c := here + Vector2i(dx, dz)
+			if c == here or not paths.has(c):
+				continue
+			var m := path_mid(c)
+			var a := at.distance_to(m)
+			var b := m.distance_to(to)
+			if a > WAY_REACH or b > d - 0.5 or a + b - d > cap:
+				continue
+			var score := a + b * WAY_PULL
+			if score < best - 0.001:
+				best = score
+				aim = m
+	return aim
+
+
 func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 	var at := Vector2(isl.x, isl.z)
 	to = _outside(to, skip)
@@ -2456,6 +2533,8 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 	var own := int(isl.get("p", -1))
 	if own >= 0:
 		aim = _gate_via(own, at, to, isl)
+		if aim == to and str(isl.get("task", "")) != "guard":
+			aim = _way_aim(at, to)
 	var da := maxf(at.distance_to(aim), 0.001)
 	pace = minf(pace, da)
 	var dir := (aim - at) / da

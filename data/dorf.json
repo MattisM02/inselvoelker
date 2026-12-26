@@ -355,6 +355,7 @@
       }
     },
     "zauntor": {
+      "way": true,
       "r": 2.0,
       "len": 4.0,
       "cost": {
@@ -388,6 +389,7 @@
       "post": true
     },
     "mauertor": {
+      "way": true,
       "r": 2.0,
       "len": 4.0,
       "cost": {
