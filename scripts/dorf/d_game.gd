@@ -2942,7 +2942,7 @@ func _lose_guard(p: int, squad: Array) -> void:
 			_idle(isl)
 			isl.kind = ""
 			isl.hp = max_hp(isl)
-			event.emit("guard_lost", {"p": p, "isl": int(isl.id)})
+			event.emit("guard_lost", {"p": p, "isl": int(isl.id), "x": float(isl.x), "z": float(isl.z)})
 			return
 
 
