@@ -21,7 +21,7 @@ func _initialize() -> void:
 	ErrorGuard.install()
 	_cfg = DGame.load_config()
 	for t in ["_test_values", "_test_levels", "_test_same_moves", "_test_save", "_test_wish", "_test_four", "_test_feierabend",
-			"_test_easy_passive", "_test_raids", "_test_ladder", "_test_bonus", "_test_weights", "_test_sim"]:
+			"_test_easy_passive", "_test_raids", "_test_ladder", "_test_bonus", "_test_weights", "_test_sim", "_test_hall"]:
 		var before := _fails
 		call(t)
 		print("%s %s" % ["ok  " if _fails == before else "FEHL", t])
@@ -423,3 +423,21 @@ func _test_sim() -> void:
 	var one := Sim.play(_cfg, ["hard", "medium"], [{}, {}], 4, 20, 30.0)
 	eq(int(one.refused), 0, "kein abgelehnter Befehl")
 	check(int(one.winner) >= 0 and float(one.minutes) > 1.0, "Sieger mit Dauer (%s)" % str(one))
+
+
+## Rathaus-Stufen: Schwer baut das Rathaus aus, sobald sein nächster Wunsch gesperrt ist, und baut danach, was die
+## neue Stufe freigibt; nie etwas Gesperrtes.
+func _test_hall() -> void:
+	var made := _new(["hard"], 7)
+	var g: DGame = made[0]
+	_run(g, made[1], 20.0)
+	var lv := g.hall_level(0)
+	check(lv >= 2, "Schwer baut das Rathaus aus (Stufe %d)" % lv)
+	var stage2 := 0
+	for b in g.buildings:
+		if int(b.p) == 0:
+			check(g.stage_of(str(b.type)) <= maxi(lv, g.hall_level(0)), "%s erst ab Stufe %d" % [b.type, g.stage_of(str(b.type))])
+			if g.stage_of(str(b.type)) >= 2:
+				stage2 += 1
+	check(stage2 > 0, "danach Gebäude der neuen Stufe (%d)" % stage2)
+	print("  Rathaus: Stufe %d nach 20 Minuten, %d Gebäude ab Stufe 2" % [lv, stage2])

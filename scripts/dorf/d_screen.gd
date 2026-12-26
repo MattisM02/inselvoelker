@@ -1302,7 +1302,7 @@ func _own_building(target: Dictionary) -> int:
 	if target.is_empty() or str(target.tk) != "b":
 		return -1
 	var b := game.building(int(target.t))
-	return int(b.id) if not b.is_empty() and int(b.p) == me and not (bool(b.done) and str(b.type) == "dorfplatz") else -1
+	return int(b.id) if not b.is_empty() and int(b.p) == me else -1
 
 
 ## Kurzer Ruck in der Hand beim Antippen (nur mit dem Finger; Richtwert in Millisekunden).

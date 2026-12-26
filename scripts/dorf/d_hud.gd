@@ -634,7 +634,7 @@ func bm_locked(i: int) -> bool:
 	var type := bm_kind(i)
 	if type == "":
 		return true
-	return game.has_unique(me, type) or not Res.covers(game.players[me].res, game.cost_of(type))
+	return game.has_unique(me, type) or game.locked(me, type) or not Res.covers(game.players[me].res, game.cost_of(type))
 
 
 ## Schritt im Bau-Panel mit den Richtungstasten: waagrecht innerhalb der Reihe, senkrecht in die nächste belegte
@@ -1510,6 +1510,11 @@ func _bm_tip() -> void:
 		if rk >= 0 and marks.size() < 5:
 			marks.append(["res", rk])
 	var y := r.position.y + 52.0
+	if game.locked(me, type):
+		# Noch gesperrt: statt der Wirkung, ab welcher Rathaus-Stufe es geht.
+		_txt(UITheme.font_body(), Vector2(r.position.x, y + 5), tr("ab Rathaus Stufe %d") % game.stage_of(type), 14, UITheme.PARCHMENT,
+			HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		return
 	var x := r.get_center().x - marks.size() * 22.0
 	for m in marks:
 		match str(m[0]):
