@@ -170,16 +170,45 @@ func _ready() -> void:
 		_build_thumbs()
 
 
-## Rendert je Schmuckteil einmal ein kleines Bild seines Modells (eigene kleine Welt je Bild).
+## Namen für Schmuck, den es auch als Gebäude gibt (Mattis 26.12.2026: Mauer und Zier-Mäuerchen sahen gleich aus):
+## In der Schmucktafel heißt er anders als im Bau-Panel.
+const DECOR_LABEL := {"steinmauer": "Mäuerchen", "brunnen": "Zierbrunnen"}
+
+
+## Name eines Teils: aus der Schmucktafel (pal) als Schmuck, sonst als Gebäude.
+func shown_name(type: String, pal: bool) -> String:
+	if pal:
+		return tr(str(DECOR_LABEL.get(type, Dekor.name_von(type))))
+	return tr(Gebaeude.name_von(type)) if Gebaeude.ARTEN.has(type) else type
+
+
+## Schlüssel des Bilds: Schmuck und Gebäude gleichen Namens haben je ihr eigenes Bild.
+static func thumb_key(type: String, pal: bool) -> String:
+	return ("d:" if pal else "b:") + type
+
+
+## Welche Bilder es gibt: je Schmuckteil der Tafel (als Schmuck gezeichnet) und je Gebäude des Bau-Panels.
+func thumb_list() -> Array:
+	var out: Array = []
+	for t in palette:
+		if not str(t) in ["", "abriss"]:
+			out.append({"type": str(t), "key": thumb_key(str(t), true), "house": false})
+	for row in menu:
+		for t in row:
+			if not str(t) in ["", "abriss"]:
+				out.append({"type": str(t), "key": thumb_key(str(t), false), "house": game.cfg.buildings.has(str(t))})
+	return out
+
+
+## Rendert je Schmuckteil und Gebäude einmal ein kleines Bild seines Modells (eigene kleine Welt je Bild).
 func _build_thumbs() -> void:
 	var col := Color(str((KtArt.PEOPLE.get(str(game.players[me].people), {}) as Dictionary).get("color", "#b9a27c")))
-	var types: Array = palette.duplicate()
-	for row in menu:
-		types.append_array(row)
-	for type in types:
-		if str(type) in ["", "abriss"] or _thumbs.has(str(type)):
+	for entry in thumb_list():
+		var type: String = entry.type
+		var house: bool = entry.house
+		var key: String = entry.key
+		if _thumbs.has(key):
 			continue
-		var house: bool = game.cfg.buildings.has(str(type))
 		var typ := str(type) + "_gerade" if Dekor.WEG_ARTEN.has(str(type)) else str(type)
 		var mesh: Mesh = DWorld.building_mesh(typ, col) if house else Dekor.dekor_mesh(typ, col)
 		if mesh == null:
@@ -222,7 +251,7 @@ func _build_thumbs() -> void:
 		cam.size = maxf(maxf(box.size.x, box.size.z) * (1.05 if flat else 1.0), box.size.y * 1.15) + 0.3
 		vp.add_child(cam)
 		cam.look_at_from_position(mid + from.normalized() * 30.0, mid, Vector3.UP)
-		_thumbs[str(type)] = vp.get_texture()
+		_thumbs[key] = vp.get_texture()
 
 
 func _process(delta: float) -> void:
@@ -1283,14 +1312,14 @@ func _ghost_info() -> void:
 		var cr := Rect2(r.end.x - 170.0, r.position.y + 4.0, 160.0, r.size.y - 8.0)
 		_small_costs(cr, line_cost, 0.0)
 		_txt(UITheme.font_bold(), Vector2(cr.position.x - 52.0, r.get_center().y + 7), "× %d" % line_n, 20, UITheme.GOLD_LIGHT)
-		var nm0 := tr(Gebaeude.name_von(ghost)) if Gebaeude.ARTEN.has(ghost) else ghost
+		var nm0 := shown_name(ghost, ghost_pal)
 		_txt(UITheme.font_bold(), Vector2(r.position.x + 14, r.get_center().y + 5), nm0, 15, UITheme.GOLD_LIGHT)
 		return
 	var fb := UITheme.font_bold()
-	var nm := tr(Gebaeude.name_von(ghost)) if Gebaeude.ARTEN.has(ghost) else ghost
+	var nm := shown_name(ghost, ghost_pal)
 	var nw := fb.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 	_txt(fb, Vector2(r.position.x + 14, r.get_center().y + 5), nm, 15, UITheme.GOLD_LIGHT)
-	_lines(Rect2(r.position.x + 26 + nw, r.position.y + 3, r.size.x - 40 - nw, r.size.y - 6), info_of(ghost), 12, UITheme.PARCHMENT)
+	_lines(Rect2(r.position.x + 26 + nw, r.position.y + 3, r.size.x - 40 - nw, r.size.y - 6), info_of(ghost) if not ghost_pal else "", 12, UITheme.PARCHMENT)
 
 
 ## Ein Tausch auf einem Platz der Handelstafel: Wappen des Anbieters, darunter Gabe und Wunsch (je trade_lot Stück).
@@ -1374,8 +1403,8 @@ func _palette() -> void:
 		for r in cost.size():
 			paid = paid or int(cost[r]) > 0
 		var art := Rect2(rect.position + Vector2(9, 3 if paid else 9), Vector2(44, 44))
-		if _thumbs.has(kind):
-			draw_texture_rect(_thumbs[kind], art, false, Color(1, 1, 1, 0.5) if locked else Color.WHITE)
+		if _thumbs.has(thumb_key(kind, true)):
+			draw_texture_rect(_thumbs[thumb_key(kind, true)], art, false, Color(1, 1, 1, 0.5) if locked else Color.WHITE)
 		else:
 			_glyph(kind if kind == "abriss" else "schmuck", art.get_center() + Vector2(0, 2), UITheme.ASH_TEXT if locked else UITheme.GOLD_LIGHT)
 		# Preis klein unter dem Bild.
@@ -1431,8 +1460,8 @@ func _menu() -> void:
 				state = "disabled"
 			_box("neutral", rect, state)
 			var art := Rect2(rect.position + Vector2((rect.size.x - 46.0) * 0.5, 3), Vector2(46, 46))
-			if _thumbs.has(type):
-				draw_texture_rect(_thumbs[type], art, false, Color(1, 1, 1, 0.5) if locked else Color.WHITE)
+			if _thumbs.has(thumb_key(type, false)):
+				draw_texture_rect(_thumbs[thumb_key(type, false)], art, false, Color(1, 1, 1, 0.5) if locked else Color.WHITE)
 			else:
 				_glyph(type, art.get_center() + Vector2(0, 2), UITheme.ASH_TEXT if locked else UITheme.GOLD_LIGHT)
 			_small_costs(rect, game.cost_of(type), _deny if i == _deny_bm else 0.0)
@@ -1626,8 +1655,8 @@ func _profile() -> void:
 	var light := Color(str(KtArt.PEOPLE_LIGHT.get(id, "#ecd08f")))
 	# Bildnis: das Haus selbst (wie im Bau-Panel), das Wappen des Volks klein in der Ecke.
 	var pr := _portrait_frame()
-	if _thumbs.has(str(b.type)):
-		draw_texture_rect(_thumbs[str(b.type)], pr.grow(-6.0), false)
+	if _thumbs.has(thumb_key(str(b.type), false)):
+		draw_texture_rect(_thumbs[thumb_key(str(b.type), false)], pr.grow(-6.0), false)
 		KtArt.draw(self, KtArt.shield(id, 26.0), Rect2(pr.end - Vector2(24, 24), Vector2(26, 26)))
 	else:
 		# Ohne Bild (Dorfplatz): das Wappen groß.

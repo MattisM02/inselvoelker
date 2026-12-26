@@ -340,6 +340,7 @@ func _run() -> void:
 	await _wall_drag()
 	await _ghost_over_fog()
 	await _stones_under_paths()
+	await _wall_icons()
 	await _way_night()
 	await _pause_button()
 	await _building_info()
@@ -2500,3 +2501,26 @@ func _pause_button() -> void:
 	check(scr.pause_menu != null, "ein Mausklick öffnet sie auch")
 	scr.close_pause()
 	await frames(2)
+
+
+## Wehrmauer und Zier-Mäuerchen sind zu unterscheiden (Mattis 26.12.2026): je ein eigenes Bild (Schmuck und Gebäude
+## gleichen Namens teilen keins mehr) und eindeutige Namen.
+func _wall_icons() -> void:
+	await open(7)
+	var hud = scr.hud
+	await frames(4)
+	for t in ["steinmauer", "brunnen"]:
+		if not hud.palette.has(t):
+			continue
+		var kd: String = hud.thumb_key(t, true)
+		var kb: String = hud.thumb_key(t, false)
+		var ents: Array = hud.thumb_list().filter(func(e): return e.type == t)
+		check(ents.size() == 2 and ents[0].key != ents[1].key, "%s: je ein Bild als Schmuck und als Gebäude" % t)
+		check(ents.any(func(e): return e.key == kd and not e.house) and ents.any(func(e): return e.key == kb and e.house), "%s: als Schmuck das Schmuckmodell" % t)
+		# Mit Fenster (Bilder werden nur dort gerendert): die beiden Bilder unterscheiden sich wirklich.
+		if hud._thumbs.has(kd) and hud._thumbs.has(kb):
+			var a: Image = hud._thumbs[kd].get_image()
+			var b: Image = hud._thumbs[kb].get_image()
+			check(a != null and b != null and a.get_data() != b.get_data(), "%s: die beiden Bilder sind verschieden" % t)
+		check(hud.shown_name(t, true) != hud.shown_name(t, false), "%s: verschiedene Namen (%s / %s)" % [t, hud.shown_name(t, true), hud.shown_name(t, false)])
+	eq(hud.shown_name("steinmauer", true), "Mäuerchen", "das Zier-Mäuerchen heißt so")
