@@ -24,7 +24,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1997,8 +1997,8 @@ func _test_raid_intercept() -> void:
 ## Mattis 25.12.2026: Jedes Schaf taugt als Ziel; mehrere Gewählte an ein Schaf verteilen sich auf die Schafe ringsum.
 func _test_sheep_spread() -> void:
 	var g := _new()
-	# 20 je Schaf in dorf.json, mit node_scale 0,8 (Wolle war knapp) 16.
-	eq(int(g.cfg.nodes.schaf.amount), 16, "ein Schaf gibt 16 Wolle")
+	# 60 je Schaf in dorf.json (Kern 6: Quellen halten), mit node_scale 0,8 (Wolle war knapp) 48.
+	eq(int(g.cfg.nodes.schaf.amount), 48, "ein Schaf gibt 48 Wolle")
 	# Eine Herde: das Schaf mit den meisten Nachbarn.
 	var herd: Array = []
 	for nd in g.nodes:
@@ -2410,11 +2410,12 @@ func _test_regrow() -> void:
 	var back := DGame.new()
 	check(back.from_dict(_cfg, JSON.parse_string(JSON.stringify(h.to_dict()))), "Stand geladen")
 	eq(int(back.nodes[0].dry), 5, "Wartezeit übersteht den Spielstand")
-	# Lehm und Fels geben mehr her, Holz nicht; die Kosten bleiben teuer.
-	eq(int(g.cfg.nodes.clay.amount), 42, "Lehm: 42 je Grube")
-	eq(int(g.cfg.nodes.rock.amount), 39, "Fels: 39 je Brocken")
-	eq(int(g.cfg.nodes.tree.amount), 7, "Baum: 7 Holz")
-	eq(int(g.cfg.nodes.schaf.amount), 16, "Schaf: 16 Wolle")
+	# Lehm und Fels geben mehr her als ein Baum; seit Kern 6 halten alle Quellen ein ganzes Spiel (Mattis: Ressourcen
+	# viel länger haltbar). Die Kosten bleiben teuer.
+	eq(int(g.cfg.nodes.clay.amount), 168, "Lehm: 168 je Grube")
+	eq(int(g.cfg.nodes.rock.amount), 156, "Fels: 156 je Brocken")
+	eq(int(g.cfg.nodes.tree.amount), 42, "Baum: 42 Holz")
+	eq(int(g.cfg.nodes.schaf.amount), 48, "Schaf: 48 Wolle")
 	eq(g.cfg.buildings.huette.cost, {"wood": 9, "brick": 5}, "Hütte kostet weiter 9 Holz, 5 Lehm")
 
 
@@ -2593,6 +2594,82 @@ func _test_regrow_village() -> void:
 	var h := _new()
 	for nd in h.nodes:
 		check(h.village_zone(Vector2(nd.x, nd.z)) == _new().village_zone(Vector2(nd.x, nd.z)), "gleiche Zone") if nd.id < 5 else null
+
+
+## Sägewerk (Kern 6, Mattis): In seinem Umkreis wachsen gefällte Bäume nach „grow.ticks“ Takten nach, auch in der
+## Dorf-Zone, aber nicht unter Gebautem; weiter weg wie sonst nicht im Dorf. Holzfällen geht dort schneller. Abgeleitet
+## aus den Gebäuden: Ein geladener Stand wächst genauso.
+func _test_saw_grow() -> void:
+	var g := _new()
+	var gw: Dictionary = _cfg.buildings.saegewerk.grow
+	eq(str(gw.kind), "tree", "das Sägewerk lässt Bäume nachwachsen")
+	var trees: Array = g.nodes.filter(func(o): return str(o.kind) == "tree")
+	var st: Vector2 = g.players[0].start
+	trees.sort_custom(func(a, b): return Vector2(a.x, a.z).distance_to(st) < Vector2(b.x, b.z).distance_to(st))
+	var near: Dictionary = {}
+	for o in trees:
+		if Vector2(o.x, o.z).distance_to(st) > 30.0:
+			near = o
+			break
+	var c := Vector2(near.x, near.z)
+	# Sägewerk 10 m neben dem Baum, eine Hütte daneben macht die Stelle zur Dorf-Zone.
+	var saw_at := c + Vector2(10.0, 0.0)
+	g._add_building("saegewerk", 0, saw_at.x, saw_at.y, 0, true)
+	check(g.village_zone(c), "der Baum steht in der Dorf-Zone")
+	var inside: Array = trees.filter(func(o): return Vector2(o.x, o.z).distance_to(saw_at) <= float(gw.near) and o != near)
+	var outside: Array = trees.filter(func(o): return Vector2(o.x, o.z).distance_to(saw_at) > float(gw.near) + 3.0 \
+		and Vector2(o.x, o.z).distance_to(saw_at) < float(gw.near) + 12.0 and g.village_zone(Vector2(o.x, o.z)))
+	for nd in [near] + inside.slice(0, 3) + outside.slice(0, 2):
+		nd.left = 0
+		nd.dry = g.tick
+	eq(g.grow_ticks(near), int(gw.ticks), "im Umkreis: kurze Frist")
+	if not outside.is_empty():
+		eq(g.grow_ticks(outside[0]), -1, "außerhalb: keine Frist vom Sägewerk")
+	for k in int(gw.ticks) + DGame.REGROW_EVERY * 2:
+		g.step()
+	eq(int(near.left), int(_cfg.nodes.tree.amount), "am Sägewerk wächst der Baum voll nach")
+	for nd in inside.slice(0, 3):
+		if g.regrow_free(nd, true):
+			check(int(nd.left) > 0, "im Umkreis wächst auch der nächste nach")
+	for nd in outside.slice(0, 2):
+		eq(int(nd.left), 0, "außerhalb im Dorf wächst nichts nach")
+	check(int(gw.ticks) < int(_cfg.regrow.tree), "schneller als in der Wildnis")
+	# Unter einem Haus wächst nichts, auch am Sägewerk nicht.
+	near.left = 0
+	near.dry = g.tick
+	g._add_building("lager", 0, c.x, c.y, 0, true)
+	check(not g.regrow_free(near, true), "unter dem Lager ist kein Platz")
+	for k in int(gw.ticks) + DGame.REGROW_EVERY * 2:
+		g.step()
+	eq(int(near.left), 0, "unter dem Lager wächst nichts nach")
+	# Gleich in einer zweiten Partie: kein eigener Zustand, nur die Gebäude zählen.
+	var h := _new()
+	h._add_building("saegewerk", 0, saw_at.x, saw_at.y, 0, true)
+	eq(h.grow_ticks(h.nodes[int(near.id)]), int(gw.ticks), "gleiche Frist in einer zweiten Partie")
+
+
+## Quellen halten (Kern 6, Mattis: „Ressourcen viel länger haltbar, so dass sie im ganzen Spiel gar nicht erst neu
+## erscheinen müssen“): Zwei Bot-Partien bis 20 Bewohner leeren kaum eine Quelle, Nachwachsen bleibt die Ausnahme.
+func _test_lasting() -> void:
+	check(int(_cfg.nodes.tree.amount) >= 40, "Richtwert Baum: 42 Gänge (vorher 7)")
+	check(int(_cfg.nodes.rock.amount) >= 150 and int(_cfg.nodes.clay.amount) >= 150, "Fels und Lehm halten über 150 Gänge")
+	var DBot = load("res://scripts/dorf/d_bot.gd")
+	var g := _new(2)
+	var bots := [DBot.new(g, 0, "brutal", {}), DBot.new(g, 1, "mittel", {})]
+	var regrown := [0]
+	g.event.connect(func(kind, _d): if kind == "regrow": regrown[0] += 1)
+	for t in 6 * 60 * DGame.TICKS_PER_SECOND:
+		g.step()
+		for b in bots:
+			b.tick()
+		if g.winner >= 0:
+			break
+	var empty := 0
+	for nd in g.nodes:
+		if int(nd.left) <= 0:
+			empty += 1
+	check(empty <= 12, "nach 6 Minuten kaum leere Quellen (%d)" % empty)
+	eq(regrown[0], 0, "in den ersten 6 Minuten wächst nichts nach")
 
 
 ## Wetter je Partie (Mattis 26.12.2026): Die Folge kommt aus dem Seed: anderer Seed, anderes Wetter; gleicher Seed, gleiches
