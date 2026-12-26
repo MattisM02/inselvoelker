@@ -2343,6 +2343,10 @@ func _sync_buildings() -> void:
 			var look := level_look(b)
 			(e.body as MeshInstance3D).mesh = building_mesh(look, _colors[int(b.p)])
 			e.k = minf(1.0, Gebaeude.radius(str(b.type)) / Gebaeude.radius(look)) if look != str(b.type) and Gebaeude.ARTEN.has(look) else 1.0
+			# Rathaus: wächst mit jeder Stufe (dorf.json up.scale).
+			var sc = (game.btype(b).get("up", {}) as Dictionary).get("scale")
+			if sc is Array and game.level(b) - 1 < (sc as Array).size():
+				e.k = float(sc[game.level(b) - 1])
 			_place_smoke(e, look)
 			if not fresh:
 				e.pop = 0.0

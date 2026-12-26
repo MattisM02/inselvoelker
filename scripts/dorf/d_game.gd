@@ -877,11 +877,55 @@ func level(b: Dictionary) -> int:
 	return maxi(1, int(b.get("lvl", 1)))
 
 
-## Höchste Stufe dieser Art (1 = kein Ausbau).
+## Höchste Stufe dieser Art (1 = kein Ausbau). Mit „up“.„costs“ (feste Preise je Stufe, das Rathaus) so viele Stufen
+## mehr, wie Preise dastehen.
 func max_level(type: String) -> int:
-	if not (cfg.buildings.get(type, {}) as Dictionary).has("up"):
+	var up = (cfg.buildings.get(type, {}) as Dictionary).get("up")
+	if not (up is Dictionary):
 		return 1
+	if (up as Dictionary).get("costs") is Array:
+		return 1 + (up.costs as Array).size()
 	return 1 + _up_factors(type).size()
+
+
+# --- Rathaus-Stufen ---------------------------------------------------------------
+# Der Dorfplatz ist das Rathaus: Er lässt sich bis Stufe MAX_HALL ausbauen (dorf.json dorfplatz.up: costs = Preis je
+# Stufe, time = Bauzeit in Sekunden je Stufe, scale = Größe je Stufe in der Welt). Jede Gebäudeart trägt „stufe“ (fehlt:
+# 1): Gebaut werden darf nur, was die eigene Rathaus-Stufe schon erreicht hat (why_not „stufe“).
+
+const MAX_HALL := 5
+
+
+## Rathaus-Stufe des Spielers (Stufe seines fertigen Dorfplatzes; ohne Dorfplatz 1).
+func hall_level(p: int) -> int:
+	for b in buildings:
+		if int(b.p) == p and str(b.type) == "dorfplatz" and bool(b.done):
+			return level(b)
+	return 1
+
+
+## Ab welcher Rathaus-Stufe eine Art gebaut werden darf (dorf.json „stufe“, 1 bis MAX_HALL).
+func stage_of(type: String) -> int:
+	return clampi(int((cfg.buildings.get(type, {}) as Dictionary).get("stufe", 1)), 1, MAX_HALL)
+
+
+## Noch gesperrt für diesen Spieler?
+func locked(p: int, type: String) -> bool:
+	return stage_of(type) > hall_level(p)
+
+
+## Läuft gerade ein Ausbau (mit Bauzeit)? Bis zu diesem Takt; 0 = nein.
+func upgrading(b: Dictionary) -> int:
+	return int(b.get("ut", 0))
+
+
+## Bauzeit des nächsten Ausbaus in Takten (0 = sofort; dorf.json up.time je Stufe in Sekunden).
+func upgrade_ticks(b: Dictionary) -> int:
+	var times = (btype(b).get("up", {}) as Dictionary).get("time")
+	var k := level(b) - 1
+	if times is Array and k >= 0 and k < (times as Array).size():
+		return maxi(0, int(float(times[k]) * TICKS_PER_SECOND))
+	return 0
 
 
 ## Preisfaktoren der Ausbaustufen: je Art eigene („up“.„cost“, z. B. Türme teurer), sonst die allgemeinen.
@@ -897,6 +941,9 @@ func upgrade_cost(b: Dictionary) -> Array:
 	var lv := level(b)
 	if lv >= max_level(str(b.type)):
 		return Res.empty()
+	var costs = (btype(b).get("up", {}) as Dictionary).get("costs")
+	if costs is Array and (costs[lv - 1] is Dictionary):
+		return Res.from_dict(costs[lv - 1])
 	var f := float(_up_factors(str(b.type))[lv - 1])
 	var base := cost_of(str(b.type))
 	var out := Res.empty()
@@ -1366,6 +1413,8 @@ func why_not(p: int, name: String, args: Array) -> String:
 			# Unerkundetes Land (nie gesehen) bleibt unbebaubar; erkundet, aber gerade außer Sicht geht.
 			if not explored(p, float(args[1]), float(args[2])):
 				return "fog"
+			if cfg.buildings.has(str(args[0])) and locked(p, str(args[0])):
+				return "stufe"
 			return why_not_place(p, str(args[0]), float(args[1]), float(args[2]), true, posmod(int(args[3]), 8))
 		"train":
 			if not Res.covers(players[p].res, islander_cost()):
@@ -1483,6 +1532,8 @@ func why_not(p: int, name: String, args: Array) -> String:
 				return "nothing"
 			if level(b) >= max_level(str(b.type)):
 				return "max"
+			if upgrading(b) > 0:
+				return "busy"
 			if not Res.covers(players[p].res, upgrade_cost(b)):
 				return "cost"
 		"decor":
@@ -1715,8 +1766,14 @@ func cmd(p: int, name: String, args: Array) -> bool:
 		"upgrade":
 			var b := building(int(args[0]))
 			_pay(p, upgrade_cost(b))
-			b.lvl = level(b) + 1
-			event.emit("upgraded", {"b": int(b.id), "p": p, "lvl": int(b.lvl)})
+			var wait := upgrade_ticks(b)
+			if wait > 0:
+				# Mit Bauzeit (das Rathaus): Die Stufe gilt, wenn die Zeit um ist (step).
+				b.ut = tick + wait
+				event.emit("upgrading", {"b": int(b.id), "p": p, "lvl": level(b) + 1, "until": int(b.ut)})
+			else:
+				b.lvl = level(b) + 1
+				event.emit("upgraded", {"b": int(b.id), "p": p, "lvl": int(b.lvl)})
 		"raze":
 			if str(args[0]) == "b":
 				var house := building(int(args[1]))
@@ -2007,6 +2064,11 @@ func step() -> void:
 	if phase != "run":
 		return
 	tick += 1
+	for b in buildings:
+		if upgrading(b) > 0 and tick >= upgrading(b):
+			b.ut = 0
+			b.lvl = mini(level(b) + 1, max_level(str(b.type)))
+			event.emit("upgraded", {"b": int(b.id), "p": int(b.p), "lvl": int(b.lvl)})
 	for b in buildings:
 		if int(b.queue) > 0:
 			b.train = int(b.train) - 1
@@ -2451,7 +2513,7 @@ func weather_plan() -> Array:
 	if not wx_seeded or _wx_plan.size() < 2:
 		return _wx_plan
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("wetter:%d" % seed_value)
+	rng.seed = hash("wetter:%d" % seed_value)  # i18n: aus
 	for i in range(_wx_plan.size() - 1, 1, -1):
 		var j := rng.randi_range(1, i)
 		var tmp = _wx_plan[i]
@@ -2470,7 +2532,7 @@ func _wx_start() -> float:
 	if plan.is_empty() or not wx_seeded:
 		return 0.0
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("wetterstart:%d" % seed_value)
+	rng.seed = hash("wetterstart:%d" % seed_value)  # i18n: aus
 	return roundf(rng.randf_range(0.0, float(plan[0][2]) * 0.5))
 
 
@@ -3379,6 +3441,8 @@ func checksum() -> int:
 	for b in buildings:
 		a.append_array([int(b.id), str(b.type).hash(), int(b.p), roundi(float(b.x) * 1000.0), roundi(float(b.z) * 1000.0),
 			int(b.done), int(b.work), int(b.queue), int(b.train), level(b), int(b.get("hp", 0))])
+		if upgrading(b) > 0:
+			a.append(upgrading(b))
 	a.append_array([fight.hash(), wild.hash(), goal.hash(), goal_n, winner, roundi(sky0 * 1000.0), roundi(wx0 * 1000.0), int(wx_seeded)])
 	for c in camps:
 		a.append_array([int(c.men), int(c.hp), int(c.next), int(c.raids), int(c.gone), int(c.pt), roundi(float(c.px) * 1000.0),
@@ -3507,6 +3571,9 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 			"done": bool(b.done), "work": int(b.work), "queue": int(b.queue), "train": int(b.train),
 			"lvl": clampi(int(b.get("lvl", 1)), 1, max_level(str(b.type))),
 			"hp": clampi(int(b.get("hp", (cfg.buildings[str(b.type)] as Dictionary).get("hp", 0))), 0, int((cfg.buildings[str(b.type)] as Dictionary).get("hp", 0)))})
+		# Laufender Ausbau (Rathaus) kommt mit; ist die Stufe schon die höchste, gibt es nichts mehr auszubauen.
+		if int(b.get("ut", 0)) > 0 and level(buildings[-1]) < max_level(str(b.type)):
+			buildings[-1].ut = int(b.ut)
 	islanders = []
 	for i in d.islanders:
 		if int(i.p) < 0 or int(i.p) >= players.size():

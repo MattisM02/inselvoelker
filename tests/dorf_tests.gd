@@ -10,15 +10,21 @@ const ErrorGuard = preload("res://tests/error_guard.gd")
 var _fails := 0
 var _checks := 0
 var _cfg := {}
+## Die Regeln wie geliefert, mit Rathaus-Stufen (_test_hall). _cfg ohne Stufen: Die übrigen Tests prüfen Bau, Kampf und
+## Wirtschaft und bauen dafür alles gleich.
+var _staged := {}
 
 
 func _initialize() -> void:
 	ErrorGuard.install()
-	_cfg = DGame.load_config()
+	_staged = DGame.load_config()
+	_cfg = _staged.duplicate(true)
+	for t in _cfg.buildings:
+		(_cfg.buildings[t] as Dictionary).erase("stufe")
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -43,9 +49,10 @@ func eq(a, b, msg: String) -> bool:
 	return check(a == b, "%s (ist %s, soll %s)" % [msg, str(a), str(b)])
 
 
-func _new(players := 1, seed_value := 7) -> DGame:
+## staged: mit Rathaus-Stufen wie geliefert (Online: Das Abbild des Gastes lädt die echten Regeln).
+func _new(players := 1, seed_value := 7, staged := false) -> DGame:
 	var g := DGame.new()
-	g.setup(_cfg, ["bergvolk", "handelsliga", "waldlaeufer", "seefahrerbund"].slice(0, players), seed_value)
+	g.setup(_staged if staged else _cfg, ["bergvolk", "handelsliga", "waldlaeufer", "seefahrerbund"].slice(0, players), seed_value)
 	return g
 
 
@@ -805,7 +812,7 @@ func _test_online_start() -> void:
 	var NetDorf = load("res://scripts/net/net_dorf.gd")
 	var NetProto = load("res://scripts/net/net_proto.gd")
 	var DBot = load("res://scripts/dorf/d_bot.gd")
-	var host := _new(4, 9)
+	var host := _new(4, 9, true)
 	var kit = NetDorf.new(host)
 	var guest = NetDorf.mirror_from(_wire(NetProto, NetDorf.full_of(host)))[0]
 	var bots := [DBot.new(host, 1, "hard"), DBot.new(host, 2, "medium"), DBot.new(host, 3, "easy")]
@@ -828,7 +835,7 @@ func _test_online() -> void:
 	var NetDorf = load("res://scripts/net/net_dorf.gd")
 	var NetProto = load("res://scripts/net/net_proto.gd")
 	var DBot = load("res://scripts/dorf/d_bot.gd")
-	var host := _new(3, 9)
+	var host := _new(3, 9, true)
 	var bots := [DBot.new(host, 1, "hard"), DBot.new(host, 2, "medium")]
 	_play(host, 30.0)
 	host.players[0].res = [40, 40, 40, 40, 40]
@@ -2728,3 +2735,64 @@ func _test_gate_stuck() -> void:
 		copy._move(w3, goal2, -1)
 	check(absf(float(w2.x) - float(w3.x)) < 0.0001 and absf(float(w2.z) - float(w3.z)) < 0.0001, "geladen derselbe Weg")
 	check(Vector2(w2.x, w2.z).distance_to(goal2) < 0.5, "und angekommen")
+
+
+## Rathaus-Stufen: Der Dorfplatz baut sich bis Stufe 5 aus (Preis und Bauzeit je Stufe aus dorf.json); jede Art trägt
+## „stufe“ und lässt sich erst bauen, wenn das Rathaus so weit ist. Laufender Ausbau übersteht Speichern und Laden.
+func _test_hall() -> void:
+	var g := DGame.new()
+	g.setup(_staged, ["bergvolk"], 7)
+	var hall: Dictionary = g.buildings.filter(func(b): return str(b.type) == "dorfplatz")[0]
+	eq(g.hall_level(0), 1, "Start: Rathaus Stufe 1")
+	eq(g.max_level("dorfplatz"), DGame.MAX_HALL, "Rathaus bis Stufe 5")
+	for t in g.cfg.buildings:
+		check(g.stage_of(str(t)) >= 1 and g.stage_of(str(t)) <= DGame.MAX_HALL, "%s: Stufe 1 bis 5" % t)
+	check(g.locked(0, "schmiede") and g.locked(0, "wahrzeichen") and not g.locked(0, "huette"), "Stufe 1: Hütte ja, Schmiede und Wahrzeichen nein")
+	var s: Vector2 = g.players[0].start
+	g.players[0].res = [999, 999, 999, 999, 999]
+	eq(g.why_not(0, "build", ["schmiede", s.x + 12.0, s.y, 0]), "stufe", "Schmiede gesperrt: Grund „stufe“")
+	var beds0 := g.beds(0)
+	var t0: int = g.cfg.buildings.dorfplatz.up.time[0]
+	var cost := g.upgrade_cost(hall)
+	eq(cost, Res.from_dict(g.cfg.buildings.dorfplatz.up.costs[0]), "Preis der Stufe 2 aus dorf.json")
+	check(g.cmd(0, "upgrade", [int(hall.id)]), "Ausbau beginnt")
+	eq(int(g.players[0].res[0]), 999 - int(cost[0]), "gleich bezahlt")
+	eq(g.hall_level(0), 1, "während des Ausbaus noch Stufe 1")
+	eq(g.why_not(0, "upgrade", [int(hall.id)]), "busy", "zweimal zugleich geht nicht")
+	# Mitten im Ausbau speichern: Der Stand kommt mit und endet zur selben Zeit.
+	for k in t0 * DGame.TICKS_PER_SECOND / 2:
+		g.step()
+	var g2 := DGame.new()
+	check(g2.from_dict(_staged, JSON.parse_string(JSON.stringify(g.to_dict()))), "Stand mitten im Ausbau lädt")
+	eq(g2.checksum(), g.checksum(), "gleiche Prüfsumme")
+	var done_at := -1
+	for k in t0 * DGame.TICKS_PER_SECOND:
+		g.step()
+		g2.step()
+		if done_at < 0 and g.hall_level(0) == 2:
+			done_at = g.tick
+	check(done_at > 0, "Stufe 2 nach der Bauzeit")
+	eq(g2.hall_level(0), 2, "geladener Stand auch")
+	eq(g2.checksum(), g.checksum(), "beide gleich")
+	eq(g.beds(0), beds0 + int(g.cfg.buildings.dorfplatz.up.beds), "ein Bett mehr")
+	check(not g.locked(0, "schmiede"), "Stufe 2: Schmiede frei")
+	check(g.why_not(0, "build", ["schmiede", s.x + 12.0, s.y, 0]) != "stufe", "Schmiede baubar")
+	check(g.locked(0, "steinmauer"), "Steinmauer erst ab Stufe 3")
+	for lv in range(3, DGame.MAX_HALL + 1):
+		check(g.cmd(0, "upgrade", [int(hall.id)]), "Ausbau auf Stufe %d" % lv)
+		for k in int(g.cfg.buildings.dorfplatz.up.time[lv - 2]) * DGame.TICKS_PER_SECOND + 1:
+			g.step()
+		eq(g.hall_level(0), lv, "Stufe %d erreicht" % lv)
+	eq(g.why_not(0, "upgrade", [int(hall.id)]), "max", "über Stufe 5 hinaus nicht")
+	check(not g.locked(0, "wahrzeichen"), "Stufe 5: alles frei")
+	# Eine neue Art in den Daten: nur „stufe“ setzen, schon gilt die Sperre (datengetrieben).
+	var cfg2: Dictionary = _staged.duplicate(true)
+	cfg2.buildings["testhaus"] = (cfg2.buildings.huette as Dictionary).duplicate(true)
+	cfg2.buildings.testhaus.stufe = 3
+	cfg2.buildings["ohnestufe"] = (cfg2.buildings.huette as Dictionary).duplicate(true)
+	cfg2.buildings.ohnestufe.erase("stufe")
+	var g3 := DGame.new()
+	g3.setup(cfg2, ["bergvolk"], 7)
+	check(g3.locked(0, "testhaus"), "neue Art mit Stufe 3 gesperrt")
+	check(not g3.locked(0, "ohnestufe"), "ohne Angabe: Stufe 1")
+	eq(g3.stage_of("gibtsnicht"), 1, "unbekannt: Stufe 1")

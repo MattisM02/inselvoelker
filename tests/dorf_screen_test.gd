@@ -47,7 +47,8 @@ func frames(n: int) -> void:
 		await get_tree().process_frame
 
 
-func open(seed_value := 7) -> void:
+## staged: mit Rathaus-Stufen wie geliefert. Sonst ohne: Die übrigen Prüfungen bauen Kaserne, Schmiede, Mauern … gleich.
+func open(seed_value := 7, staged := false) -> void:
 	if scr != null:
 		scr.queue_free()
 		await frames(2)
@@ -55,6 +56,9 @@ func open(seed_value := 7) -> void:
 	scr.settings = {"bot_speed": "normal", "reduce_motion": false}
 	add_child(scr)
 	scr.start([{"device": KB, "people": "waldlaeufer", "bot": false, "name": "Test"}], {"test": true}, seed_value)
+	if not staged:
+		for t in scr.game.cfg.buildings:
+			(scr.game.cfg.buildings[t] as Dictionary).erase("stufe")
 	await frames(3)
 
 
@@ -350,6 +354,7 @@ func _run() -> void:
 
 
 	await _tap_feel()
+	await _hall_menu()
 	await _way_night()
 	await _pause_button()
 	await _building_info()
@@ -2644,3 +2649,30 @@ func _tap_feel() -> void:
 		w.update(1.0, 0.02, false)
 	eq(w.poke_of_figure(int(isl.id)), 0.0, "danach wieder ruhig")
 	check(w.POKE_TIME <= 0.2 and w.POKE_SCALE <= 0.1, "kurz und dezent")
+
+
+## Rathaus-Stufen im Bau-Menü: Gesperrtes ist ausgegraut („ab Rathaus Stufe N“), mit dem Ausbau wird es frei; das
+## Rathaus (Dorfplatz) lässt sich antippen und zeigt den Ausbau.
+func _hall_menu() -> void:
+	await open(7, true)
+	var g: DGame = scr.game
+	var hud = scr.hud
+	g.players[0].res = [500, 500, 500, 500, 500]
+	var idx := -1
+	for row in (hud.menu as Array).size():
+		var col: int = (hud.menu[row] as Array).find("schmiede")
+		if col >= 0:
+			idx = row * hud.BM_COLS + col
+	check(idx >= 0, "Schmiede steht im Menü")
+	check(g.locked(0, "schmiede") and hud.bm_locked(idx), "Stufe 1: Schmiede ausgegraut")
+	check(tr("ab Rathaus Stufe %d") % g.stage_of("schmiede") != "", "Hinweis auf die Stufe")
+	var hall: Dictionary = g.buildings.filter(func(b): return int(b.p) == 0 and str(b.type) == "dorfplatz")[0]
+	eq(scr._own_building({"tk": "b", "t": int(hall.id)}), int(hall.id), "das Rathaus lässt sich wählen")
+	scr._select(int(hall.id))
+	eq(hud.prof_act(0), "upgrade", "Karte des Rathauses zeigt den Ausbau")
+	eq(hud.prof_act(2), "", "das Rathaus lässt sich nicht abreißen")
+	scr._deselect()
+	hall.lvl = 2
+	await frames(2)
+	check(not hud.bm_locked(idx), "Stufe 2: Schmiede frei")
+	hall.lvl = 1

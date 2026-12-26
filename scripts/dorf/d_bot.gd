@@ -188,6 +188,12 @@ func _plan() -> void:
 	if want == "":
 		_decorate()
 		return
+	# Noch nicht freigeschaltet: zuerst das Rathaus ausbauen (das Wahrzeichen hält auch dabei den Schmuck nicht auf).
+	if want != "insulaner" and game.locked(player, want):
+		_raise_hall()
+		if want == "wahrzeichen":
+			_decorate()
+		return
 	if want == "wahrzeichen":
 		# Das Wahrzeichen hält den Ausbau nie auf: Geht es gerade nicht (Vorrat, Platz, Baustellen), schmückt er weiter.
 		if _sites() < 2 and Res.covers(game.players[player].res, game.cost_of(want)):
@@ -214,10 +220,25 @@ func _plan() -> void:
 	_do("build", [want, at.x, at.y, _facing(at)])
 
 
+## Rathaus eine Stufe höher: sofort, wenn es geht, sonst wird der Preis sein Sammelziel ("rathaus").
+func _raise_hall() -> void:
+	var hall := _first("dorfplatz")
+	if hall.is_empty():
+		return
+	var why := game.why_not(player, "upgrade", [int(hall.id)])
+	if why == "":
+		_do("upgrade", [int(hall.id)])
+	elif why == "cost":
+		goal = "rathaus"
+
+
 ## Kosten des Ziels, das er gerade nicht bezahlen kann (sonst leer).
 func _goal_cost() -> Array:
 	if goal == "":
 		return Res.empty()
+	if goal == "rathaus":
+		var hall := _first("dorfplatz")
+		return game.upgrade_cost(hall) if not hall.is_empty() else Res.empty()
 	return game.islander_cost() if goal == "insulaner" else game.cost_of(goal)
 
 
