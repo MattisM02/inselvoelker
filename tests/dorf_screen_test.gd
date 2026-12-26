@@ -355,6 +355,7 @@ func _run() -> void:
 	await _tap_feel()
 	await _hall_menu()
 	await _way_night()
+	await _farm_animals()
 	await _biome_mix()
 	await _pause_button()
 	await _building_info()
@@ -2679,6 +2680,32 @@ func _hall_menu() -> void:
 	await frames(2)
 	check(not hud.bm_locked(idx), "Stufe 2: Schmiede frei")
 	hall.lvl = 1
+
+
+## Hoftiere an den Gebäuden: jede Art aus der Tier-Bibliothek und zahm (Lebensraum „hof“); am fertigen Lager steht
+## der Ochse, am Dorfplatz laufen Ferkel und Spatzen.
+func _farm_animals() -> void:
+	await open(7)
+	var g: DGame = scr.game
+	var w = scr.world
+	var TierArt = load("res://scripts/aufbau/inhalt/tiere/tier_art.gd")
+	var hof := {}
+	for e in TierArt.LEBENSRAUM.hof:
+		hof[str(e[0])] = true
+	for type in w.FARM_ANIMALS:
+		check(g.cfg.buildings.has(type), "%s ist ein Gebäude" % type)
+		for e in w.FARM_ANIMALS[type]:
+			check(TierArt.gibt(str(e[0])), "%s gibt es in der Bibliothek" % e[0])
+			# Schaf und Lamm im Pferch kommen von der Heide, sie sind ebenso zahm.
+			check(hof.has(str(e[0])) or str(e[0]) in ["schaf", "lamm"], "%s ist ein zahmes Hoftier" % e[0])
+	w.sync()
+	var kinds := {}
+	for id in w.leben.ids():
+		kinds[w.leben.art_von(id)] = true
+	if w._tree_low:
+		check(not kinds.has("ferkel") and not kinds.has("spatz"), "unter Stufe high: nur die alten Hoftiere")
+	else:
+		check(kinds.has("ferkel") and kinds.has("spatz"), "am Dorfplatz Ferkel und Spatzen")
 
 
 ## Landschaften in der Welt: Bäume je Landschaft (Windflüchter auf Heide und Fels, Weide am Teich), Saum an den
