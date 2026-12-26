@@ -147,16 +147,26 @@ func _fx(szene: PackedScene, werte: Dictionary, wo := Vector3.ZERO) -> void:
 
 # --- Die sechs Biome ----------------------------------------------------------------------------
 
-## Wiese: Bauland. Die Mitte bleibt frei, am Rand Blumen, Gras, ein paar Büsche und Steine.
+## Wiese: Bauland. Die Mitte bleibt frei, am Rand Blumeninseln, Blumen, Gras, ein paar Büsche und Steine;
+## an einer Stelle des Rands eine feuchte Senke mit Weide, Schilf und Binsen.
 func _wiese() -> void:
 	_belegt.append(Vector3(0, radius * 0.34, 0))
+	var feucht := _rng.randf() * TAU
+	var senke := Vector3(cos(feucht), 0, sin(feucht)) * radius * 0.7
+	_belegt.append(Vector3(senke.x, 1.3, senke.z))
+	_schmuck("tree", 9, Vector3(senke.x, _hoehe(senke.x, senke.z), senke.z), 0.8, 0.9)
+	for k in 5:
+		var a := feucht + 1.6 + k * 0.75
+		var p := senke + Vector3(cos(a), 0, sin(a)) * (1.9 + 0.5 * (k % 2))
+		_belegt.append(Vector3(p.x, 0.5, p.z))
+		_schmuck("schilf", k % 3, Vector3(p.x, _hoehe(p.x, p.z), p.z), 0.85, 1.1)
 	_streue("busch", 5, 1.2, 0.55, 0.88)
 	_streue("stein", 4, 0.8, 0.5, 0.9)
+	_streue("blumeninsel", 4, 1.1, 0.45, 0.88, 0.9, 1.15)
 	_belegt.pop_front()
 	_streue("blume", 26, 0.45, 0.1, 0.9)
 	_streue("gras", 46, 0.3, 0.0, 0.92)
 	_fx(INSEKTEN, {"anzahl": 7, "radius": radius * 0.55})
-
 
 ## Wald: Tannen als Grundton, dazwischen Laubbäume, Birken, Fichte, Eiche, Pappel und Zwiesel-Buche; am Boden
 ## Farn, Moos, Wurzeln, Stümpfe, Reisig, Pilze und Hasel.
@@ -218,6 +228,8 @@ func _korn() -> void:
 			p.y = _hoehe(p.x, p.z)
 			_quelle("grain", (a + b) & 1, p, 0.92, 1.1)
 	_streue("garbe", 4, 0.6, 0.78, 0.9, 1.0, 1.1)
+	# Feldrain: Mohn und Kornblumen, Lesesteinhaufen, Disteln.
+	_streue("rain", 10, 0.8, 0.79, 0.93, 0.9, 1.15)
 	_streue("blume", 8, 0.4, 0.76, 0.92)
 	_streue("gras", 14, 0.3, 0.78, 0.93)
 	_fx(INSEKTEN, {"anzahl": 4, "radius": radius * 0.5})
@@ -229,6 +241,11 @@ func _heide() -> void:
 	for k in 6:
 		_quelle("schaf", k % 2, _platz(1.3, 0.0, 0.7), 0.9, 1.1)
 	_streue("busch", 3, 1.2, 0.5, 0.88, 0.7, 1.0)
+	# Wenige Tupfer am Rand: Ginster, ein hoher Heidebusch, ein Steinmann.
+	_schmuck("busch", 7, _platz(1.0, 0.6, 0.88), 0.85, 1.05)
+	_schmuck("busch", 7, _platz(1.0, 0.6, 0.88), 0.7, 0.9)
+	_schmuck("heidekraut", 4, _platz(0.8, 0.55, 0.88), 0.9, 1.1)
+	_schmuck("findling", 3, _platz(0.9, 0.6, 0.88), 0.8, 0.95)
 	_streue("gras", 30, 0.3, 0.0, 0.92)
 	_streue("blume", 6, 0.45, 0.2, 0.9)
 	_fx(INSEKTEN, {"anzahl": 5, "radius": radius * 0.5})

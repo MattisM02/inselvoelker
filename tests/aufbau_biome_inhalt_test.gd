@@ -11,7 +11,9 @@ const Boden = preload("res://scripts/aufbau/inhalt/biome/bi_boden.gd")
 const Quelle = preload("res://scripts/aufbau/inhalt/biome/bi_quelle.gd")
 const Flicken = preload("res://scripts/aufbau/inhalt/biome/bi_flicken.gd")
 const Bogen = preload("res://scripts/aufbau/inhalt/biome/werkzeug/beiwerk_bogen.gd")
+const Saum = preload("res://scripts/aufbau/inhalt/biome/bi_saum.gd")
 const DEMO := "res://scenes/aufbau/demo_biome.tscn"
+const DEMO_SAUM := "res://scenes/aufbau/demo_saum.tscn"
 const FX_ORDNER := "res://scripts/aufbau/inhalt/biome/fx/"
 const FX: Array = ["fx_staub", "fx_splitter", "fx_rauch", "fx_blaetter", "fx_voegel", "fx_insekten", "fx_wind"]
 const BUDGET := 1500
@@ -42,6 +44,7 @@ func _ready() -> void:
 	_props()
 	_boden()
 	_beiwerk()
+	await _saum()
 	await _effekte()
 	await _abbau()
 	await _demo()
@@ -105,7 +108,7 @@ func _props() -> void:
 ## Neues Beiwerk: Die Vorschaubögen nennen nur, was es gibt; jeder Flicken bleibt sparsam (wenige MultiMeshes,
 ## überschaubare Flächenzahl), damit das Beiwerk auf dem iPad nichts kostet.
 func _beiwerk() -> void:
-	for art in ["wurzel", "moos", "geroell", "scholle"]:
+	for art in ["wurzel", "moos", "geroell", "scholle", "schilf", "blumeninsel", "rain"]:
 		check(P.varianten(art) >= 2 and not P.ist_rohstoff(art), "Beiwerk %s vorhanden" % art)
 	for name_ in Bogen.SAETZE:
 		var satz: Dictionary = Bogen.SAETZE[name_]
@@ -128,6 +131,71 @@ func _beiwerk() -> void:
 		print("  Flicken %s: %d Deko-MultiMeshes, %d Instanzen, %d Flächen" % [biom, zuege, instanzen, flaechen])
 		check(zuege <= 45 and flaechen <= 40000, "Flicken %s: Deko bleibt sparsam (%d Züge, %d Flächen)" % [biom, zuege, flaechen])
 		f.free()
+
+
+## Saum zwischen Biomen: nur Deko, die es gibt; gleiche Zahl, gleicher Saum; tief im eigenen Land überwiegt das
+## eigene Biom, ganz außen dünnt der Streifen aus; sparsam genug fürs iPad.
+func _saum() -> void:
+	for biom in F.BIOME:
+		check(Saum.RAND.has(biom) and Saum.RAND[biom].size() >= 4, "Saum: Randliste für %s" % biom)
+		for e in Saum.RAND.get(biom, []):
+			check(not P.ist_rohstoff(e[0]) and int(e[1]) < P.varianten(e[0]), "Saum %s: %s/%d ist Deko, die es gibt" % [biom, e[0], e[1]])
+	var linie := PackedVector3Array([Vector3(-10, 0, 0), Vector3(0, 0, 1), Vector3(10, 0, 0)])
+	var eins: Dictionary = Saum.streu("wald", "wiese", linie, 3.0, 4)
+	var zwei: Dictionary = Saum.streu("wald", "wiese", linie, 3.0, 4)
+	check(str(eins) == str(zwei) and not eins.is_empty(), "Saum: gleicher Startwert, gleicher Saum")
+	check(str(Saum.streu("wald", "wiese", linie, 3.0, 5)) != str(eins), "Saum: anderer Startwert, anderer Saum")
+	# Die Linie läuft nach +X: a (Wald) liegt links davon, also bei kleinerem z.
+	var wald_arten := {}
+	for e in Saum.RAND["wald"]:
+		wald_arten["%s/%d" % [e[0], e[1]]] = true
+	var hinten := 0
+	var vorn := 0
+	for key in eins:
+		if not wald_arten.has(key):
+			continue
+		for xf: Transform3D in eins[key]:
+			check(absf(xf.origin.z) < 4.6, "Saum: bleibt im Streifen (%.1f)" % xf.origin.z)
+			if xf.origin.z < 0.5:
+				hinten += 1
+			else:
+				vorn += 1
+	check(hinten > vorn, "Saum: Waldteile stehen überwiegend auf der Waldseite (%d zu %d)" % [hinten, vorn])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var mitte := 0
+	var aussen := 0
+	for k in 400:
+		if not Saum.wahl("fels", "heide", 0.0, rng).is_empty():
+			mitte += 1
+		if not Saum.wahl("fels", "heide", 1.0, rng).is_empty():
+			aussen += 1
+	check(mitte > 300 and aussen < mitte / 2, "Saum: an der Kante dicht, außen dünn (%d, %d)" % [mitte, aussen])
+	check(Saum.wahl("gibtsnicht", "auchnicht", 0.0, rng).is_empty(), "Saum: unbekannte Biome liefern nichts")
+	var knoten: Node3D = Saum.neu("fels", "wiese", linie, 3.0, 4)
+	var zuege := 0
+	var instanzen := 0
+	var flaechen := 0
+	for c in knoten.get_children():
+		if c is MultiMeshInstance3D:
+			zuege += 1
+			instanzen += c.multimesh.instance_count
+			flaechen += c.multimesh.instance_count * M.flaechen(c.multimesh.mesh)
+			check(c.multimesh.mesh.surface_get_material(0) == M.material(), "Saum: das gemeinsame Material")
+	print("  Saum fels/wiese, 20 m: %d MultiMeshes, %d Instanzen, %d Flächen" % [zuege, instanzen, flaechen])
+	check(zuege >= 4 and zuege <= 18 and instanzen <= 120 and flaechen <= 12000, "Saum bleibt sparsam (%d Züge, %d Instanzen, %d Flächen)" % [zuege, instanzen, flaechen])
+	knoten.free()
+	var szene: PackedScene = load(DEMO_SAUM)
+	if check(szene != null, "Saum-Demo lädt"):
+		var demo = szene.instantiate()
+		add_child(demo)
+		await frames(3)
+		for nr in demo.PAARE.size():
+			demo.zeige(nr)
+			await frames(2)
+			check(demo.saum != null and demo.saum.get_child_count() >= 3, "Saum-Demo %s/%s zeigt einen Saum" % demo.PAARE[nr])
+		demo.queue_free()
+		await frames(2)
 
 
 func _boden() -> void:

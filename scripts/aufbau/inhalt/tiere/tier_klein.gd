@@ -1,5 +1,5 @@
 extends RefCounted
-## Kleintiere der Tier-Bibliothek: Hase, Feldhase, Kaninchen, Eichhörnchen, Murmeltier, Maus, Igel, Wiesel, Frosch.
+## Kleintiere der Tier-Bibliothek: Hase, Feldhase, Kaninchen, Eichhörnchen, Murmeltier, Maus, Igel, Wiesel, Frosch, Marder, Biber, Otter, Kröte.
 ## Ein Körperbau (Hoppler), ein Satz Tätigkeiten; jede Art ist eine Zeile Maße und Farben (ARTEN).
 ## Vorzeichen: Rumpf x < 0 = aufrichten, Kopf x > 0 = senken, Vorderpfoten x < 0 = nach vorn,
 ## Hinterläufe x > 0 = nach hinten strecken, Ohren x < 0 = anlegen, Schwanz x > 0 = heben.
@@ -81,6 +81,27 @@ const ARTEN := {
 		"lang": 0.1, "dick": 0.03, "ohr": Vector2(0.024, 0.026), "ohr_w": 0.9, "schwanz": "faden", "schwanz_l": 0.1,
 		"fell": Color("#8c7b6c"), "bauch": Color("#d9cfc0"), "schwanz_f": Color("#c9a79a"), "satz": 0.13,
 		"sprung": 0.012, "takt": 1.9, "halter": true, "scheu": 3.0,
+	},
+	# Runde 3: Marder, Biber, Otter (Schwanz "rute" = dick und waagerecht, "kelle" = platt), Kröte.
+	"marder": {
+		"lang": 0.42, "dick": 0.052, "kopf": 0.045, "ohr": Vector2(0.03, 0.032), "ohr_w": 0.6, "schwanz": "rute",
+		"schwanz_l": 0.24, "fell": Color("#6f4f38"), "bauch": Color("#ecd9a8"), "schwanz_f": Color("#5a3f2d"),
+		"satz": 0.35, "sprung": 0.07, "takt": 1.5, "halter": true, "scheu": 7.0,
+	},
+	"biber": {
+		"lang": 0.58, "dick": 0.15, "kopf": 0.088, "ohr": Vector2(0.025, 0.03), "ohr_w": 1.0, "schwanz": "kelle",
+		"schwanz_l": 0.26, "fell": Color("#735640"), "bauch": Color("#a58a6a"), "schwanz_f": Color("#4a3d34"),
+		"satz": 0.25, "sprung": 0.03, "takt": 0.9, "halter": true, "scheu": 6.0,
+	},
+	"otter": {
+		"lang": 0.6, "dick": 0.085, "kopf": 0.066, "ohr": Vector2(0.018, 0.022), "ohr_w": 1.0, "schwanz": "rute",
+		"schwanz_l": 0.32, "fell": Color("#7d7062"), "bauch": Color("#e2d8c2"), "schwanz_f": Color("#6a5e52"),
+		"satz": 0.38, "sprung": 0.06, "takt": 1.3, "halter": true, "scheu": 7.0,
+	},
+	"kroete": {
+		"lang": 0.12, "dick": 0.055, "kopf": 0.04, "ohr": Vector2(0.005, 0.005), "schwanz": "kein",
+		"fell": Color("#8a7450"), "bauch": Color("#d6c9a0"), "glupsch": true, "satz": 0.12, "sprung": 0.035,
+		"takt": 0.8, "scheu": 2.0,
 	},
 }
 
@@ -299,6 +320,13 @@ static func _schwanz(st: SurfaceTool, a: Dictionary) -> void:
 			if a.schwanz_spitze != null:
 				var ende := Basis.from_euler(Vector3(-0.3, 0, 0)) * Vector3(0, 0, -sl * 0.42)
 				N.teil(st, N.box(d * 0.2, d * 0.2, sl * 0.3), N.at(fuss.x, fy + ende.y, fuss.z - sl * 0.45 + ende.z, Vector3(-0.3, 0, 0)), a.schwanz_spitze, SCHWANZ)
+		"rute":
+			# Dicker Fellschwanz, fast waagerecht nach hinten (Marder, Otter).
+			var ry := maxf(d * 0.7, sl * 0.2)
+			N.teil(st, N.box(d * 0.5, d * 0.45, sl), N.at(fuss.x, ry, fuss.z - sl * 0.42, Vector3(-0.2, 0, 0)), farbe, SCHWANZ, N.MASKE_STOFF)
+		"kelle":
+			# Platte, breite Kelle flach über dem Boden (Biber).
+			N.teil(st, N.box(d * 0.9, d * 0.16, sl), N.at(fuss.x, d * 0.25, fuss.z - sl * 0.42), farbe, SCHWANZ)
 		"busch":
 			# Hoch über den Rücken, oben nach vorn gebogen.
 			N.teil(st, N.cyl(d * 1.0, d * 0.5, sl * 0.8, 6), N.at(fuss.x, fuss.y + sl * 0.36, fuss.z - d * 0.5, Vector3(-0.22, 0, 0)), fell.lightened(0.06), SCHWANZ, N.MASKE_STOFF)

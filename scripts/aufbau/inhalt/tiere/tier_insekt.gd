@@ -1,5 +1,6 @@
 extends RefCounted
-## Insekten der Tier-Bibliothek: Schmetterling, Weißling, Zitronenfalter, Bläuling, Biene, Hummel, Libelle.
+## Insekten der Tier-Bibliothek: Schmetterling, Weißling, Zitronenfalter, Bläuling, Biene, Hummel, Libelle, Marienkäfer,
+## Pfauenauge, Admiral.
 ## Bewusst größer als in echt,
 ## damit man sie aus der Höhe der Aufbau-Kamera noch sieht.
 ## Ein Körperbau, ein Satz Tätigkeiten; jede Art ist eine Zeile Maße und Farben (ARTEN).
@@ -63,6 +64,15 @@ const ARTEN := {
 		"sitzt": 0.15, "wackel": 0.03, "leib": Color("#4f9aa8"), "fluegel_f": Color("#e8eef0"),
 		"rand_f": Color("#b9c9cf"), "scheu": 1.5,
 	},
+	# Runde 3
+	"marienkaefer": {
+		"lang": 0.05, "dick": 0.024, "fluegel": Vector2(0.042, 0.03), "hinter": null, "weite": 0.7, "schlag": 50.0,
+		"flug": 1.2, "flughoehe": Vector2(0.2, 0.6), "rast": Vector2(3.0, 7.0), "sitzt": 0.9, "wackel": 0.08,
+		"leib": Color("#c9483a"), "streifen": Color("#2f2520"), "fluegel_f": Color("#e8eef0"),
+		"rand_f": Color("#cfd8dc"), "scheu": 0.8,
+	},
+	"pfauenauge": {"fluegel_f": Color("#a5482f"), "rand_f": Color("#5a6f9a"), "flug": 0.95},
+	"admiral": {"fluegel_f": Color("#3a302c"), "rand_f": Color("#d9703a"), "flug": 1.1, "wackel": 0.2},
 }
 
 static var _arten := {}

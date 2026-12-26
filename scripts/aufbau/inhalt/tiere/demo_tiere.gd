@@ -47,6 +47,8 @@ const TITEL := {
 	"ochse": "Ochse", "pony": "Pony", "hirschkuh": "Hirschkuh", "wolf": "Wolf",  # i18n: aus
 	"reiher": "Reiher", "kranich": "Kranich", "schwan": "Schwan", "kueken": "Küken", "eule": "Eule",  # i18n: aus
 	"elster": "Elster", "spatz": "Spatz", "amsel": "Amsel", "auerhahn": "Auerhahn", "falke": "Falke",  # i18n: aus
+	"marder": "Marder", "biber": "Biber", "otter": "Otter", "kroete": "Kröte", "marienkaefer": "Marienkäfer",  # i18n: aus
+	"pfauenauge": "Pfauenauge", "admiral": "Admiral",  # i18n: aus
 }
 ## Tätigkeiten, die der Bogen in der Luft zeigt.
 const IN_DER_LUFT: Array = ["fliegen", "gleiten", "schweben"]

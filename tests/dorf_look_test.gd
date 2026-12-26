@@ -99,6 +99,17 @@ func _run() -> void:
 			vor = gruen
 		check(steigt, "Farbkurve: steigt durchgehend (keine Umkehr, kein Abriss)")
 	check(look.sonne != null and look.sonne.shadow_blur > 1.0, "Schattenkanten sind weicher")
+	# Schatten sitzen am Fuß (kleiner Versatz) und nachts weicher; jede Stufe trägt eigene Werte.
+	for st in Look.STUFEN:
+		var sv: Dictionary = Look.STUFEN[st]
+		check(float(sv["normal_bias"]) <= 1.1 and float(sv["bias"]) <= 0.04, "Stufe %s: Schatten löst sich nicht vom Fuß" % st)
+	check(look.sonne.shadow_normal_bias <= 1.1, "Sonne: kleiner Versatz")
+	if look.mond != null:
+		check(look.mond.shadow_blur > look.sonne.shadow_blur, "Mondschatten weicher als die Sonne")
+	check(int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality")) == 3,
+			"Rechner: feinere weiche Schatten")
+	check(int(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size.mobile", 2048)) <= 2048,
+			"Tablet: Schattenatlas bleibt sparsam")
 	check(float(look.boden_material.get_shader_parameter("fein")) > 0.0, "Boden: feine Tupfen nah an der Kamera")
 	check("RENDERER_COMPATIBILITY" in Look.BODEN.code, "Boden: im Web nicht doppelt dunkel (eigener Zweig für GLES3)")
 	var ground := world.get_node_or_null(^"Ground") as MeshInstance3D
