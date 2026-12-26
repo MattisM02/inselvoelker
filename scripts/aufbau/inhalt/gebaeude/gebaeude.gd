@@ -20,6 +20,7 @@ const Runde3 = preload("res://scripts/aufbau/inhalt/gebaeude/g_runde3.gd")
 const Runde4 = preload("res://scripts/aufbau/inhalt/gebaeude/g_runde4.gd")
 const Runde5 = preload("res://scripts/aufbau/inhalt/gebaeude/g_runde5.gd")
 const Runde6 = preload("res://scripts/aufbau/inhalt/gebaeude/g_runde6.gd")
+const Runde7 = preload("res://scripts/aufbau/inhalt/gebaeude/g_runde7.gd")
 
 const GRUNDRISS := 0
 const HALBFERTIG := 1
@@ -87,6 +88,17 @@ const ARTEN := {
 	"signalturm": {"name": "Signalturm", "r": 1.7, "gruppe": "militaer", "stufe": 3, "rauch": Vector3(0, 6.7, 0)},  # i18n: aus
 	"reiterstall": {"name": "Reiterstall", "r": 3.1, "gruppe": "militaer", "stufe": 4},  # i18n: aus
 	"zeughaus": {"name": "Zeughaus", "r": 3.3, "gruppe": "militaer", "stufe": 5},  # i18n: aus
+	# Runde 7: Bürger, Prunk und Zier.
+	"kraeutergarten": {"name": "Kräutergarten", "r": 2.4, "gruppe": "zier", "stufe": 1},  # i18n: aus
+	"marktsaeule": {"name": "Marktsäule", "r": 1.5, "gruppe": "zier", "stufe": 2},  # i18n: aus
+	"torbogen": {"name": "Torbogen", "r": 2.3, "gruppe": "zier", "stufe": 2},  # i18n: aus
+	"kapelle": {"name": "Kapelle", "r": 2.6, "gruppe": "dorf", "stufe": 3},  # i18n: aus
+	"goepel": {"name": "Göpelmühle", "r": 2.9, "gruppe": "arbeit", "stufe": 3},  # i18n: aus
+	"buehne": {"name": "Theaterbühne", "r": 2.8, "gruppe": "zier", "stufe": 3},  # i18n: aus
+	"zunfthaus": {"name": "Zunfthaus", "r": 2.7, "gruppe": "dorf", "stufe": 4},  # i18n: aus
+	"badehaus": {"name": "Badehaus", "r": 2.8, "gruppe": "dorf", "stufe": 4, "rauch": Vector3(1.75, 3.7, -1.32)},  # i18n: aus
+	"denkmal": {"name": "Denkmal", "r": 1.7, "gruppe": "zier", "stufe": 4},  # i18n: aus
+	"gildenhalle": {"name": "Gildenhalle", "r": 3.5, "gruppe": "dorf", "stufe": 5, "rauch": Vector3(-2.0, 7.15, -0.9)},  # i18n: aus
 }
 
 ## Farben der vier Völker (Stand data/balance.json); nur für die Zuordnung Farbe -> Volk und die Demo.
@@ -269,6 +281,26 @@ static func _bauen(typ: String, farbe: Color, stufe: int) -> Dictionary:
 			Runde6.reiterstall(b)
 		"zeughaus":
 			Runde6.zeughaus(b)
+		"kraeutergarten":
+			Runde7.kraeutergarten(b)
+		"marktsaeule":
+			Runde7.marktsaeule(b)
+		"torbogen":
+			Runde7.torbogen(b)
+		"kapelle":
+			Runde7.kapelle(b)
+		"goepel":
+			Runde7.goepel(b)
+		"buehne":
+			Runde7.buehne(b)
+		"zunfthaus":
+			Runde7.zunfthaus(b)
+		"badehaus":
+			Runde7.badehaus(b)
+		"denkmal":
+			Runde7.denkmal(b)
+		"gildenhalle":
+			Runde7.gildenhalle(b)
 		"wahrzeichen":
 			Wahrzeichen.bauen(b, b.s.volk)
 		_:

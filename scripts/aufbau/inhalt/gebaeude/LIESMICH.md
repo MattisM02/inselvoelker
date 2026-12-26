@@ -87,6 +87,16 @@ ist. `Gebaeude.rathausstufe(typ)` liest sie (Arten ohne Angabe: 1). Gruppen: `do
 | `signalturm` | Signalturm: schlanker Steinturm mit Feuerkorb (Stufe 3) | 1,7 |
 | `reiterstall` | Reiterstall mit Halbtüren, Pferden, Tränke (Stufe 4) | 3,1 |
 | `zeughaus` | Zeughaus: Arsenal mit Treppengiebeln, Ecktürmchen, Balliste (Stufe 5) | 3,3 |
+| `kraeutergarten` | Kräutergarten: Hochbeete, Rosenbogen, Vogelscheuche (Stufe 1) | 2,4 |
+| `marktsaeule` | Marktsäule mit Laternenhäuschen und Bannern (Stufe 2) | 1,5 |
+| `torbogen` | Torbogen: Steinbogen mit Ziegelkrone und Bannern (Durchgang entlang Z) (Stufe 2) | 2,3 |
+| `kapelle` | Kapelle mit Apsis und Glockentürmchen (Stufe 3) | 2,6 |
+| `goepel` | Göpelmühle: rundes Mühlenhaus, ein Esel dreht den Göpel (Stufe 3) | 2,9 |
+| `buehne` | Theaterbühne mit Kulisse, Vorhängen und Bänken (Stufe 3) | 2,8 |
+| `zunfthaus` | Zunfthaus: hohes Giebelhaus mit Treppengiebel und Zunftzeichen (Stufe 4) | 2,7 |
+| `badehaus` | Badehaus mit Kuppel, Kesselhaus und Zuber (Stufe 4) | 2,8 |
+| `denkmal` | Denkmal: Stufensockel, Insulaner mit Banner (Stufe 4) | 1,7 |
+| `gildenhalle` | Gildenhalle: Laubengang, Fachwerksaal, Dachreiter (Stufe 5) | 3,5 |
 | `wahrzeichen` | Wahrzeichen des Volks, dem die Farbe gehört | 4,0 |
 | `wahrzeichen_handelsliga` … `_seefahrerbund` | Kontor, Bergfried, Hüterbaum, Leuchtfeuer | 4,0 |
 
@@ -97,7 +107,7 @@ ist. `Gebaeude.rathausstufe(typ)` liest sie (Arten ohne Angabe: 1). Gruppen: `do
   `satteldach`, `kegeldach`, `tuer`, `fenster`, `kaminkopf`; `giebelhaus` = Haus mit dem Giebel nach vorn,
   `fenster_um` = Fenster an runder oder seitlicher Wand).
 - `g_zivil.gd`, `g_militaer.gd`, `g_wahrzeichen.gd`, `g_neu.gd`, `g_runde3.gd`, `g_runde4.gd`, `g_runde5.gd`,
-  `g_runde6.gd` – die Gebäude.
+  `g_runde6.gd`, `g_runde7.gd` – die Gebäude.
 - `demo_gebaeude.gd` + `scenes/aufbau/demo_gebaeude.tscn` – Demo, Tasten 1–9 wechseln die Ansicht, Pfeil
   links/rechts blättert durch alle.
 - Test: `godot --headless --audio-driver Dummy --path . res://tests/aufbau_gebaeude_test.tscn`
