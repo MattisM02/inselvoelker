@@ -16,6 +16,7 @@ Wolle, Knien, Ohren und dem ganzen Leben, und lösen das einfache Schaf der Figu
 | `tier_leben.gd` | Das Leben: Tiere ruhen, äsen, wandern, sichern, fliehen, fliegen auf und kreisen von selbst |
 | `demo_tiere.gd`, `scenes/aufbau/demo_tiere.tscn` | Vorschau je Lebensraum |
 | `tiere_test.gd` | Test |
+| `tiere_bench.gd` | Messung: Zeit von `schritt()` bei 700 Tieren |
 
 ## Arten
 
@@ -127,6 +128,38 @@ Ausgenommen sind der Lebensraum `hof` (`Art.DICHTE_VOLL`) und alles, was gezielt
 überschreibt den Wert für ein einzelnes Leben; die Vorschau und der Test stellen dort `1.0` ein, um jede Art zu
 zeigen. Standardkarte (Keim 7): 501 Stück Wild bei `1.0`, 112 bei `0.25`. Vergleichsbilder an festen Stellen:
 `godot --audio-driver Dummy --screen 1 --path . res://tools/tiere_dichte_shots.tscn -- --out=<ordner>`.
+
+### Sparsam rechnen
+
+`schritt()` rechnet nur, was man sieht, in jedem Bild (Stand 26.12.2026):
+
+- Tiere außerhalb aller Blicke (mehr als 5 m neben dem Bild) leben nur jedes vierte Bild weiter, dann mit der
+  aufgesammelten Zeit: gleiches Tempo, gleiche Wege, nur seltener gerechnet. Kommt eins ins Bild, läuft es spätestens
+  nach drei Bildern wieder in jedem Bild. `leben.sparsam = false` schaltet das ab.
+- Die Kameras sucht das Leben selbst (alle aktiven `Camera3D` seiner 3D-Welt, alle zwei Sekunden neu; am geteilten
+  Bildschirm beide Blicke). Wer es genauer will, setzt `leben.kameras = [kamera, …]`. Ohne Kamera (Tests ohne Bild)
+  rechnen alle Tiere jedes Bild, wie früher.
+- Die Bodenhöhe (`boden`) wird nur gemessen, wenn sich das Tier bewegt hat. Ändert sich das Gelände unter einem
+  stehenden Tier, stimmt seine Höhe erst wieder, wenn es weitergeht oder mit `setze()` versetzt wird.
+- Jedes Tier hat einen festen Platz in seinem MultiMesh; neu vergeben wird nur nach `tier()`, `entferne()` oder
+  `raeume()`. Im Bild entstehen keine Listen oder Wörterbücher mehr.
+- Falter, Bienen und Libellen schauen wie das übrige Wild viermal je Sekunde nach Störern statt in jedem Bild.
+
+Das Leben der Tiere ist reine Ansicht (jedes Gerät rechnet es mit seiner Bildrate für sich); gleich auf jedem Gerät
+ist, wo welche Tiere stehen (`besiedle()` aus dem Keim). Bei festem Zeitschritt ohne Kamera läuft es Bild für Bild
+gleich ab.
+
+| Messung | vorher | jetzt |
+| --- | --- | --- |
+| Spiel, Standardkarte, 578 Tiere (Dichte 1,0): `schritt()` je Bild | 9,3 ms | 2,9 ms |
+| … Bilder je Sekunde | 43 | 67 |
+| Spiel, Standardkarte, 189 Tiere (Dichte 0,25): `schritt()` je Bild | 3,0 ms | 0,85 ms |
+| … Bilder je Sekunde | 69 | 85 |
+| `tiere_bench.gd`, 701 Tiere, ohne Bild | 7,2 ms | 2,8 ms |
+
+Nachmessen: `godot --audio-driver Dummy --screen 1 --path . res://tools/tiere_schritt_messung.tscn` (im Spiel) und
+`godot --headless --audio-driver Dummy --path . -s res://scripts/aufbau/inhalt/tiere/tiere_bench.gd` (nur die
+Bibliothek; mit `-- --alle` ohne Sparen).
 
 Jedes Tier hat 270 bis 1 450 Flächen (Insekten um 300, Vögel und Kleintiere um 550, Vierbeiner um 1 100; der Test erlaubt höchstens 1 500): Schulter und Keule, Knie, spitze Ohren
 mit heller Innenseite, Augen mit Glanzpunkt; Vögel mit Schenkeln und gefächertem Schwanz.

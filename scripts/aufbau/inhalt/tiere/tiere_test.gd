@@ -44,6 +44,7 @@ func _lauf() -> void:
 	_test_fuesse()
 	_test_leben()
 	_test_dichte()
+	_test_sparsam()
 	_test_rudel_und_raeuber()
 	_test_luft()
 	await _test_demo()
@@ -228,6 +229,86 @@ func _test_dichte() -> void:
 		soll += int(e[1])
 	_ok(hof.size() == soll, "Hof: %d von %d Tieren" % [hof.size(), soll])  # i18n: aus
 	leben.free()
+
+
+## Ein Leben mit je einer Kuh im Blick der Kamera und weit dahinter; beide gehen 6 m. Liefert [Leben, nah, fern].
+func _zwei_kuehe(sparsam: bool, zaehler: Array) -> Array:
+	var leben := TierLeben.new()
+	leben.keim = 5
+	leben.sparsam = sparsam
+	leben.set_process(false)
+	leben.boden = func(x: float, _z: float) -> float:
+		zaehler[0] += 1
+		return x * 0.1
+	root.add_child(leben)
+	var nah := leben.tier("kuh", Vector3.ZERO)  # i18n: aus
+	var fern := leben.tier("kuh", Vector3(0, 0, 600))  # i18n: aus
+	leben.gehe(nah, Vector3(6, 0, 0))
+	leben.gehe(fern, Vector3(6, 0, 600))
+	return [leben, nah, fern]
+
+
+## Sparsam rechnen: Ferne Tiere leben nur jedes vierte Bild, kommen aber gleich weit; der Boden wird nur bei
+## Bewegung gemessen; nach dem Entfernen stimmen die gezeichneten Tiere.
+func _test_sparsam() -> void:
+	var kamera := Camera3D.new()
+	root.add_child(kamera)
+	kamera.look_at_from_position(Vector3(0, 30, 26), Vector3.ZERO)
+	kamera.current = true
+	var z_voll: Array = [0]
+	var z_spar: Array = [0]
+	var voll := _zwei_kuehe(false, z_voll)
+	var spar := _zwei_kuehe(true, z_spar)
+	var l_voll: TierLeben = voll[0]
+	var l_spar: TierLeben = spar[0]
+	# 40 Bilder gehen: Die ferne Kuh rechnet nur jedes vierte Bild, ist danach aber am selben Ort.
+	for i in 40:
+		l_voll.schritt(1.0 / 60.0)
+		l_spar.schritt(1.0 / 60.0)
+	_ok(l_spar._tiere[spar[1]].nah and not l_spar._tiere[spar[2]].nah, "nah/fern falsch erkannt")  # i18n: aus
+	_ok(l_voll.ort(voll[1]).x > 0.3, "die Kuh geht nicht: %s" % l_voll.ort(voll[1]))  # i18n: aus
+	_ok(l_spar.ort(spar[1]).distance_to(l_voll.ort(voll[1])) < 0.0001, "nahe Kuh: sparsam %s, voll %s" % [l_spar.ort(spar[1]), l_voll.ort(voll[1])])  # i18n: aus
+	# (Bis zu drei Bilder Zeit liegen bei ihr noch aufgesammelt: höchstens 3 cm Rückstand.)
+	_ok(l_spar.ort(spar[2]).distance_to(l_voll.ort(voll[2])) < 0.03, "ferne Kuh: sparsam %s, voll %s" % [l_spar.ort(spar[2]), l_voll.ort(voll[2])])  # i18n: aus
+	# Beide kommen am selben Ziel an.
+	for i in 1200:
+		if l_voll.zustand(voll[2]) != "gang" and l_spar.zustand(spar[2]) != "gang":  # i18n: aus
+			break
+		l_voll.schritt(1.0 / 60.0)
+		l_spar.schritt(1.0 / 60.0)
+	_ok(l_spar.ort(spar[2]).distance_to(l_voll.ort(voll[2])) < 0.0001 and absf(l_spar.ort(spar[2]).x - 6.0) < 0.001, "ferne Kuh am Ziel: sparsam %s, voll %s" % [l_spar.ort(spar[2]), l_voll.ort(voll[2])])  # i18n: aus
+	_ok(z_spar[0] < z_voll[0] * 0.75, "sparsam misst den Boden %d-mal, voll %d-mal" % [z_spar[0], z_voll[0]])  # i18n: aus
+	# Stehende Tiere messen den Boden nicht neu.
+	l_voll.spiele(voll[1], "stehen")  # i18n: aus
+	l_voll.spiele(voll[2], "stehen")  # i18n: aus
+	l_voll.schritt(0.1)
+	z_voll[0] = 0
+	for i in 30:
+		l_voll.schritt(0.1)
+	_ok(z_voll[0] == 0, "stehende Tiere messen den Boden %d-mal" % z_voll[0])  # i18n: aus
+	# Versetzen misst neu.
+	l_voll.setze(voll[1], Vector3(20, 0, 0))
+	l_voll.schritt(0.1)
+	_ok(z_voll[0] == 1 and absf(l_voll.ort(voll[1]).y - 2.0) < 0.001, "nach setze(): %d Messungen, Höhe %s" % [z_voll[0], l_voll.ort(voll[1]).y])  # i18n: aus
+	# Entfernen und Dazusetzen: gezeichnet wird genau, wer lebt.
+	l_spar.entferne(spar[1])
+	l_spar.schritt(0.1)
+	_ok(_gezeichnet(l_spar) == 1, "nach entferne() %d gezeichnet" % _gezeichnet(l_spar))  # i18n: aus
+	for i in 40:
+		l_spar.tier("huhn", Vector3(i, 0, 0))  # i18n: aus
+	l_spar.schritt(0.1)
+	_ok(_gezeichnet(l_spar) == 41 and l_spar.anzahl() == 41, "nach 40 Hühnern %d gezeichnet" % _gezeichnet(l_spar))  # i18n: aus
+	# Ohne Kamera rechnen alle jedes Bild.
+	kamera.free()
+	l_spar._blick_zeit = 0.0
+	l_spar.schritt(0.1)
+	l_spar.schritt(0.1)
+	var alle_nah := true
+	for id in l_spar.ids():
+		alle_nah = alle_nah and is_zero_approx(l_spar._tiere[id].dt)
+	_ok(alle_nah, "ohne Kamera wartet ein Tier")  # i18n: aus
+	l_voll.free()
+	l_spar.free()
 
 
 func _test_leben() -> void:
