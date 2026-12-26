@@ -18,6 +18,8 @@ const GRUPPEN: Array = [
 	["neudorf", "Markt und Dorf", ["markt", "brunnen", "werkstatt", "taverne"]],  # i18n: aus
 	["runde3", "Speicher, Jagd, Ziegel und Heilung", ["kornspeicher", "jaegerhuette", "ziegelei", "heilerhaus"]],  # i18n: aus
 	["runde4", "Wohnen und Dorfleben", ["bauernkate", "reihenhaus", "stadthaus", "rundhaus", "herrenhaus", "speicherhaus", "backhaus"]],  # i18n: aus
+	["runde5", "Handwerk", ["koehlerei", "imkerei", "weberei", "toepferei", "steinmetz", "saegewerk", "raeucherhaus", "gerberei", "brauerei"]],  # i18n: aus
+	["runde6", "Wehr und Waffen", ["uebungsplatz", "bogenturm", "schildmacherei", "waffenkammer", "signalturm", "reiterstall", "zeughaus"]],  # i18n: aus
 	["wahrzeichen", "Wahrzeichen", ["wahrzeichen_handelsliga", "wahrzeichen_bergvolk", "wahrzeichen_waldlaeufer", "wahrzeichen_seefahrerbund"]],  # i18n: aus
 ]
 const DORF: Array[String] = ["huette", "wohnhaus_mittel", "lager", "schmiede", "wachturm"]
@@ -134,7 +136,8 @@ func _licht() -> void:
 
 func _boden() -> void:
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(900, 900)
+	# Die Reihe ist lang geworden: Der Boden reicht weit über sie hinaus.
+	plane.size = Vector2(4000, 1200)
 	var mi := MeshInstance3D.new()
 	mi.mesh = plane
 	var mat := StandardMaterial3D.new()

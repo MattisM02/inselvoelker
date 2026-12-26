@@ -1744,9 +1744,117 @@ func _regrow() -> void:
 		event.emit("regrow", {"node": int(nd.id)})
 
 
-## Ist die Stelle einer leeren Quelle frei genug, dass sie nachwachsen darf?
+## Dorf-Zone (Mattis 26.12.2026: „Auf Fläche, die zum Bauen erschlossen wurde, wachsen die Ressourcen nicht nach“):
+## erschlossen ist, was nahe an einem fertigen Gebäude liegt (REGROW_VILLAGE_R Meter über seinen Rand hinaus), auf oder
+## neben einem Weg oder Pflaster (REGROW_PATH_CELLS Felder) oder innerhalb eines geschlossenen Mauerrings (Mauern und Tore,
+## auch im Bau). Nachwachsen gibt es nur draußen in der Wildnis. Richtwerte zum Nachjustieren.
+const REGROW_VILLAGE_R := 8.0
+const REGROW_PATH_CELLS := 1
+## Raster für den Mauerring (Meter je Feld).
+const RING_CELL := 1.0
+var _ring_key := 0
+var _ring_out := PackedByteArray()
+var _ring_nx := 0
+var _ring_nz := 0
+var _ring_lo := Vector2.ZERO
+
+
+func village_zone(q: Vector2) -> bool:
+	for b in buildings:
+		if bool(b.done) and not is_wall(str(b.type)) and q.distance_to(Vector2(float(b.x), float(b.z))) < float(btype(b).radius) + REGROW_VILLAGE_R:
+			return true
+	if not paths.is_empty():
+		var c := path_cell(q.x, q.y)
+		for dx in range(-REGROW_PATH_CELLS, REGROW_PATH_CELLS + 1):
+			for dz in range(-REGROW_PATH_CELLS, REGROW_PATH_CELLS + 1):
+				if paths.has(c + Vector2i(dx, dz)):
+					return true
+	return walled_in(q)
+
+
+## Liegt q innerhalb eines geschlossenen Rings aus Mauern und Toren (oder auf der Mauer)? Raster wird nur neu gefüllt,
+## wenn sich eine Mauer ändert: Von außen her flutet die Fläche; was die Flut nicht erreicht, ist umschlossen.
+func walled_in(q: Vector2) -> bool:
+	var key: Array = []
+	for w in buildings:
+		if is_wall(str(w.type)):
+			key.append_array([int(w.id), roundi(float(w.x) * 100.0), roundi(float(w.z) * 100.0), int(w.rot)])
+	if key.is_empty():
+		return false
+	var k := hash(key)
+	if k != _ring_key or _ring_out.is_empty():
+		_ring_key = k
+		_fill_ring()
+	var ix := floori((q.x - _ring_lo.x) / RING_CELL)
+	var iz := floori((q.y - _ring_lo.y) / RING_CELL)
+	if ix < 0 or iz < 0 or ix >= _ring_nx or iz >= _ring_nz:
+		return false
+	return _ring_out[iz * _ring_nx + ix] != 1
+
+
+## Raster über den Mauern (mit Rand): 0 = noch offen, 1 = von außen erreicht, 2 = Mauer.
+func _fill_ring() -> void:
+	var lo := Vector2(INF, INF)
+	var hi := Vector2(-INF, -INF)
+	for w in buildings:
+		if is_wall(str(w.type)):
+			for e in wall_ends(str(w.type), float(w.x), float(w.z), int(w.rot)):
+				lo = Vector2(minf(lo.x, e.x), minf(lo.y, e.y))
+				hi = Vector2(maxf(hi.x, e.x), maxf(hi.y, e.y))
+	_ring_lo = lo - Vector2.ONE * 4.0
+	_ring_nx = ceili((hi.x - lo.x + 8.0) / RING_CELL)
+	_ring_nz = ceili((hi.y - lo.y + 8.0) / RING_CELL)
+	var nx := _ring_nx
+	_ring_out = PackedByteArray()
+	_ring_out.resize(nx * _ring_nz)
+	_ring_out.fill(0)
+	for w in buildings:
+		if not is_wall(str(w.type)):
+			continue
+		var e := wall_ends(str(w.type), float(w.x), float(w.z), int(w.rot))
+		# Breit genug, dass die Flut nicht schräg durch eine Mauer sickert; schmal genug, dass eine fehlende 4-m-Lücke offen bleibt.
+		var reach := wall_thick(str(w.type)) * 0.5 + RING_CELL * 0.75
+		var a := Vector2(minf(e[0].x, e[1].x), minf(e[0].y, e[1].y)) - Vector2.ONE * reach - _ring_lo
+		var b := Vector2(maxf(e[0].x, e[1].x), maxf(e[0].y, e[1].y)) + Vector2.ONE * reach - _ring_lo
+		for iz in range(maxi(0, floori(a.y / RING_CELL)), mini(_ring_nz, floori(b.y / RING_CELL) + 1)):
+			for ix in range(maxi(0, floori(a.x / RING_CELL)), mini(nx, floori(b.x / RING_CELL) + 1)):
+				var c := _ring_lo + Vector2((ix + 0.5) * RING_CELL, (iz + 0.5) * RING_CELL)
+				if _seg_point(e[0], e[1], c) < reach:
+					_ring_out[iz * nx + ix] = 2
+	var todo: Array[int] = []
+	for ix in nx:
+		for at in [ix, (_ring_nz - 1) * nx + ix]:
+			if _ring_out[at] == 0:
+				_ring_out[at] = 1
+				todo.append(at)
+	for iz in _ring_nz:
+		for at in [iz * nx, iz * nx + nx - 1]:
+			if _ring_out[at] == 0:
+				_ring_out[at] = 1
+				todo.append(at)
+	while not todo.is_empty():
+		var at: int = todo.pop_back()
+		var x := at % nx
+		var z := at / nx
+		if x > 0 and _ring_out[at - 1] == 0:
+			_ring_out[at - 1] = 1
+			todo.append(at - 1)
+		if x < nx - 1 and _ring_out[at + 1] == 0:
+			_ring_out[at + 1] = 1
+			todo.append(at + 1)
+		if z > 0 and _ring_out[at - nx] == 0:
+			_ring_out[at - nx] = 1
+			todo.append(at - nx)
+		if z < _ring_nz - 1 and _ring_out[at + nx] == 0:
+			_ring_out[at + nx] = 1
+			todo.append(at + nx)
+
+
+## Ist die Stelle einer leeren Quelle frei genug, dass sie nachwachsen darf (und liegt sie in der Wildnis)?
 func regrow_free(nd: Dictionary) -> bool:
 	var q := Vector2(float(nd.x), float(nd.z))
+	if village_zone(q):
+		return false
 	var r := float(cfg.nodes[nd.kind].radius)
 	for b in buildings:
 		var room := wall_thick(str(b.type)) * 0.5 if is_wall(str(b.type)) else float(btype(b).radius)
