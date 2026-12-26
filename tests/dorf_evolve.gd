@@ -1,18 +1,18 @@
 extends SceneTree
 ## Aufbau NEU („Dorf“): trainiert die Gewichte der Stufe Brutal (scripts/dorf/d_bot.gd WEIGHT_SPEC) per
 ## Evolutionsstrategie. Ändert KEINE Spielwerte, nur data/dorf_bot_weights.json.
-##   godot --headless --audio-driver Dummy --path . --script res://tests/aufbau_evolve.gd -- [--hours=8] [--rounds=0]
-##       [--games=24] [--lambda=6] [--confirm=40] [--seed=1] [--fresh] [--dir=user://aufbau_evolve]
+##   godot --headless --audio-driver Dummy --path . --script res://tests/dorf_evolve.gd -- [--hours=8] [--rounds=0]
+##       [--games=24] [--lambda=6] [--confirm=40] [--seed=1] [--fresh] [--dir=user://dorf_evolve]
 ##       [--out=res://data/dorf_bot_weights.json]
 ## Je Runde: λ Mutationen der besten Gewichte (Gauß, Schrittweite relativ zur Spanne). Fitness eines Kandidaten = sein
 ## Anteil an den Siegen gegen die besten Gewichte, Brutal gegen Brutal, --games Partien mit getauschten Plätzen (feste
-## Welten je Runde, tests/aufbau_sim.gd). Der beste Kandidat muss über 50 % liegen und das in --confirm frischen
+## Welten je Runde, tests/dorf_sim.gd). Der beste Kandidat muss über 50 % liegen und das in --confirm frischen
 ## Partien bestätigen, dann wird er übernommen. Schrittweite bei Erfolg größer, sonst kleiner.
 ## Zustand in <dir>/state.json (Fortsetzen ist Standard, --fresh beginnt neu), Fortschritt in <dir>/evolve.log.
 
 const DBot = preload("res://scripts/dorf/d_bot.gd")
 const DGame = preload("res://scripts/dorf/d_game.gd")
-const Sim = preload("res://tests/aufbau_sim.gd")
+const Sim = preload("res://tests/dorf_sim.gd")
 
 const SIGMA_START := 0.12
 const SIGMA_MIN := 0.02
@@ -27,7 +27,7 @@ var lam := 6
 var confirm := 40
 var base_seed := 1
 var fresh := false
-var dir := "user://aufbau_evolve"
+var dir := "user://dorf_evolve"
 var out_path := DBot.WEIGHTS_PATH
 var state := {}
 var _cfg := {}

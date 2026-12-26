@@ -31,8 +31,8 @@ extends RefCounted
 
 ## Trainierbare Gewichte der stärksten Stufe (Brutal): Name → [Standard, kleinster, größter Wert]. Jedes Gewicht ist
 ## ein Faktor auf den gleichnamigen Stufenwert aus dorf.json (bot.<Wert>.brutal); need_* gewichten den Grundbedarf je
-## Rohstoff (BASE_NEED). Alle 1,0 = spielt genau wie ohne Gewichte. Trainiert mit tests/aufbau_evolve.gd, gespielt mit
-## tests/aufbau_sim.gd; die besten stehen in WEIGHTS_PATH (fehlt die Datei: Standard). Der Ertragsvorteil
+## Rohstoff (BASE_NEED). Alle 1,0 = spielt genau wie ohne Gewichte. Trainiert mit tests/dorf_evolve.gd, gespielt mit
+## tests/dorf_sim.gd; die besten stehen in WEIGHTS_PATH (fehlt die Datei: Standard). Der Ertragsvorteil
 ## (yield_bonus) ist bewusst nicht trainierbar: Er bleibt so, wie die Wahl der Stufe ihn ansagt.
 const WEIGHT_SPEC := {
 	"need_wood": [1.0, 0.2, 3.0], "need_clay": [1.0, 0.2, 3.0], "need_wool": [1.0, 0.2, 3.0],

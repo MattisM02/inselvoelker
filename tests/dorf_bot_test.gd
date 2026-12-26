@@ -7,7 +7,7 @@ const DGame = preload("res://scripts/dorf/d_game.gd")
 const DBot = preload("res://scripts/dorf/d_bot.gd")
 const Res = preload("res://scripts/core/res.gd")
 const ErrorGuard = preload("res://tests/error_guard.gd")
-const Sim = preload("res://tests/aufbau_sim.gd")
+const Sim = preload("res://tests/dorf_sim.gd")
 
 const LEVELS: Array = ["easy", "medium", "hard"]
 const PEOPLES: Array = ["bergvolk", "handelsliga", "waldlaeufer", "seefahrerbund"]
@@ -412,7 +412,7 @@ func _test_weights() -> void:
 	eq(int(hd._opt("guards", 0.0)), int(_cfg.bot.guards.hard), "Schwer: Gewichte gelten nicht")
 
 
-## aufbau_sim: Partien laufen ohne Fenster durch, ohne Fehler, gleich bei gleichen Angaben; Brutal schlägt Leicht.
+## dorf_sim: Partien laufen ohne Fenster durch, ohne Fehler, gleich bei gleichen Angaben; Brutal schlägt Leicht.
 func _test_sim() -> void:
 	var r1 := Sim.run_games(_cfg, 2, 3, ["brutal", "easy"], [{}, {}], 20, 30.0)
 	var r2 := Sim.run_games(_cfg, 2, 3, ["brutal", "easy"], [{}, {}], 20, 30.0)
