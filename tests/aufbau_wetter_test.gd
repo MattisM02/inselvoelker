@@ -98,6 +98,11 @@ func _himmel() -> void:
 		check(not h.mond.visible or h.mond.basis.z.y > sin(deg_to_rad(6.0)), "Mondlicht nicht zu flach " + wo)
 		check(h.sonne.visible or h.mond.visible or h.umgebung.environment.ambient_light_energy > 0.4, "nie ohne Licht " + wo)
 		check(_gueltig(h.horizontfarbe()) and _gueltig(h.zenitfarbe()), "Himmelsfarben " + wo)
+		# Nacht hell genug fürs iPad (Mattis 26.12.2026), aber Nacht: Mindestwerte aus den Konstanten.
+		if h.nacht() > 0.99:
+			check(h.umgebung.environment.ambient_light_energy >= Himmel.NACHT_UMGEBUNG_MIN - 0.001, "Nacht nicht zu dunkel " + wo)
+			check(h.fuell.light_energy >= Himmel.NACHT_FUELL_MIN - 0.001, "Fülllicht nachts " + wo)
+			check(h.fuell.light_color.b > h.fuell.light_color.r, "nachts kühl blau " + wo)
 		if t > 13.0 and t <= 23.0:
 			check(h.nacht() >= vorher - 0.0001, "es wird zum Abend hin nur dunkler " + wo)
 		vorher = h.nacht()

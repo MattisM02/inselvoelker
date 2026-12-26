@@ -1,7 +1,7 @@
 extends Node3D
 ## Aufbau-Inhalt, Gebäude: Demo. Alle Gebäude in einer Reihe, je Gebäude drei Bau-Zustände hintereinander
 ## (vorn Grundriss, Mitte halbfertig, hinten fertig), daneben die vier Völker im Vergleich und der Höhen-Schnitt.
-## Tasten 1–9 wechseln die Ansicht.
+## Tasten 1–9 wechseln die Ansicht, Pfeil links/rechts blättert durch alle.
 ## Aufruf: godot --path . --audio-driver Dummy --screen 1 res://scenes/aufbau/demo_gebaeude.tscn
 ## Vorschaubilder (Beschriftung als Streifen unter dem Bild): … --resolution 1600x900 -- --shots=<ordner>
 ## Ein Bild je Gebäude (fertig, schräg von vorn): … -- --einzeln=<ordner> [--typen=kornspeicher,ziegelei] [--nah=0.5]
@@ -17,6 +17,7 @@ const GRUPPEN: Array = [
 	["mauern", "Mauern und Türme", ["steinmauer", "steinmauertor", "steinturm", "eckturm"]],  # i18n: aus
 	["neudorf", "Markt und Dorf", ["markt", "brunnen", "werkstatt", "taverne"]],  # i18n: aus
 	["runde3", "Speicher, Jagd, Ziegel und Heilung", ["kornspeicher", "jaegerhuette", "ziegelei", "heilerhaus"]],  # i18n: aus
+	["runde4", "Wohnen und Dorfleben", ["bauernkate", "reihenhaus", "stadthaus", "rundhaus", "herrenhaus", "speicherhaus", "backhaus"]],  # i18n: aus
 	["wahrzeichen", "Wahrzeichen", ["wahrzeichen_handelsliga", "wahrzeichen_bergvolk", "wahrzeichen_waldlaeufer", "wahrzeichen_seefahrerbund"]],  # i18n: aus
 ]
 const DORF: Array[String] = ["huette", "wohnhaus_mittel", "lager", "schmiede", "wachturm"]
@@ -32,6 +33,7 @@ var _orte := {}
 ## Einzelbilder: Abstand der Kamera als Anteil (0.5 = doppelt so nah).
 var _nah := 1.0
 var _zeit := 0.0
+var _ansicht := 0
 
 
 func _ready() -> void:
@@ -68,8 +70,14 @@ func _process(delta: float) -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var k := event as InputEventKey
-	if k != null and k.pressed and k.keycode >= KEY_1 and k.keycode < KEY_1 + ansichten.size():
+	if k == null or not k.pressed:
+		return
+	if k.keycode >= KEY_1 and k.keycode <= KEY_9 and k.keycode < KEY_1 + ansichten.size():
 		zeige(k.keycode - KEY_1)
+	elif k.keycode == KEY_RIGHT:
+		zeige((_ansicht + 1) % ansichten.size())
+	elif k.keycode == KEY_LEFT:
+		zeige((_ansicht + ansichten.size() - 1) % ansichten.size())
 
 
 func farbe(volk: String) -> Color:
@@ -232,6 +240,7 @@ func _schnitt() -> void:
 
 
 func zeige(i: int) -> void:
+	_ansicht = i
 	var a: Dictionary = ansichten[i]
 	_blick(a.mitte, float(a.breite), float(a.tiefe))
 
