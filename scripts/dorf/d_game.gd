@@ -2087,6 +2087,11 @@ func why_not(p: int, name: String, args: Array) -> String:
 
 # --- Befehle ----------------------------------------------------------------------
 
+## Zählt jede Änderung des Spiels (Schritt, Befehl, Laden): Die Oberfläche zeichnet nur neu, wenn er weiterläuft.
+## Kein Teil des Spielstands (nicht in to_dict, nicht in der Prüfsumme).
+var rev := 0
+
+
 func cmd(p: int, name: String, args: Array) -> bool:
 	if journal != null:
 		args = _wire_args(args)
@@ -2094,6 +2099,7 @@ func cmd(p: int, name: String, args: Array) -> bool:
 		return false
 	if journal != null:
 		journal.append(["c", p, name, args])
+	rev += 1
 	match name:
 		"send":
 			_send(p, str(args[0]), int(args[1]))
@@ -2636,6 +2642,7 @@ func regrow_free(nd: Dictionary, in_village := false) -> bool:
 # --- Zeit -------------------------------------------------------------------------
 
 func step() -> void:
+	rev += 1
 	if journal != null:
 		journal.append(["s"])
 	if phase != "run":
@@ -4158,6 +4165,7 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 	if int(d.get("v", 0)) != 1 or not (d.get("players") is Array) or (d.players as Array).is_empty():
 		return false
 	d = _migrate(d.duplicate())
+	rev += 1
 	load_skipped = {}
 	for key in ["patches", "nodes", "buildings", "islanders"]:
 		if not (d.get(key) is Array):
