@@ -9,7 +9,7 @@ Wolle, Knien, Ohren und dem ganzen Leben, und lösen das einfache Schaf der Figu
 | Datei | Inhalt |
 | --- | --- |
 | `tier_art.gd` | Katalog: Art → Mesh, Gerüst, Material, Tätigkeiten, Tempo; Besetzung je Lebensraum |
-| `tier_vier.gd` | Vierbeiner: Reh, Rehbock, Kitz, Hirsch, Wildschwein, Frischling, Fuchs, Dachs, Ziege, Steinbock, Schaf, Widder, Lamm, Heidschnucke, Kuh, Rind, Kalb, Schwein, Esel, Pferd, Fohlen, Hund, Katze |
+| `tier_vier.gd` | Vierbeiner: Reh, Rehbock, Kitz, Hirsch, Wildschwein, Frischling, Fuchs, Dachs, Ziege, Steinbock, Schaf, Widder, Lamm, Heidschnucke, Kuh, Rind, Kalb, Schwein, Esel, Pferd, Fohlen, Hund, Katze, Hausziege, Ziegenbock, Zicklein, Ferkel, Ochse, Pony, Hirschkuh, Wolf |
 | `tier_klein.gd` | Kleintiere: Hase, Feldhase, Kaninchen, Eichhörnchen, Murmeltier, Maus, Igel, Wiesel, Frosch |
 | `tier_vogel.gd` | Vögel: Krähe, Taube, Steinadler, Bussard, Rebhuhn, Fasan, Storch, Ente, Erpel, Gans, Huhn, Hahn |
 | `tier_insekt.gd` | Insekten: Schmetterling, Weißling, Zitronenfalter, Bläuling, Biene, Hummel, Libelle |
@@ -75,6 +75,14 @@ Art auf etwa 0,55 skaliert.
 | Teich | Ente | `ente` | 0,28 | 4 | braun; schwimmt, wo das Leben Wasser kennt |
 | Teich | Erpel | `erpel` | 0,3 | 4 | grüner Kopf, heller Halsring; schwimmt |
 | Teich | Frosch | `frosch` | 0,1 | 2,5 | hüpft in weiten Sätzen |
+| Hof | Hausziege | `hausziege` | 0,73 | zahm | braun mit hellen Flecken, kurze Hörner, Bart, Euter; kaut im Liegen wieder |
+| Hof | Ziegenbock | `ziegenbock` | 0,82 | zahm | dunkel, geschwungene Hörner, Bart |
+| Hof | Zicklein | `zicklein` | 0,42 | zahm | hell gefleckt, ohne Hörner, hüpft hoch |
+| Hof | Ferkel | `ferkel` | 0,33 | zahm | rosig, Ringelschwanz, wühlt, lebt im Wurf |
+| Hof | Ochse | `ochse` | 1,36 | zahm | schwer, hellgrau mit dunklem Maul, weite Hörner; das Zugtier |
+| Hof | Pony | `pony` | 0,98 | zahm | falbfarben, helle Mähne und heller Schweif |
+| Wald, Bergwald | Hirschkuh | `hirschkuh` | 1,1 | 11 | ohne Geweih, heller als der Hirsch, lebt im Rudel |
+| Wald (selten), Bergwald | Wolf | `wolf` | 0,68 | 12 | grau, buschiger Schwanz; Rehe, Hirschkühe, Frischlinge, Hasen und Murmeltiere weichen ihm |
 
 Zahme Tiere fliehen nie; kommt jemand näher als 3 m, heben sie nur den Kopf.
 
@@ -83,6 +91,11 @@ Zahme Tiere fliehen nie; kommt jemand näher als 3 m, heben sie nur den Kopf.
 `Art.BIOM` nennt je Landschaft des Aufbaus (`wiese`, `wald`, `fels`, `lehm`, `korn`, `heide`) die Arten, die dort
 frei im Gelände stehen können, häufige zuerst. `Art.LEBENSRAUM` gibt dazu eine fertige Besetzung mit Anzahl und
 Rudel, zusätzlich für `hof` und `teich`.
+
+Das Spiel besiedelt `wald`, `fels`, `wiese`, `korn`, `heide` und `teich` aus `Art.LEBENSRAUM`; was dort steht,
+erscheint sofort im Spiel. `hof` und `bergwald` besiedelt bisher nur die Vorschau. Ein vierter Wert im Eintrag
+macht eine Art selten: `["wolf", 1, false, 0.2]` heißt, der Wolf kommt nur an jedem fünften Waldfleck vor
+(aus dem Keim des Lebens gewürfelt, also auf jedem Gerät gleich).
 
 Jedes Tier hat 270 bis 1 450 Flächen (Insekten um 300, Vögel und Kleintiere um 550, Vierbeiner um 1 100; der Test erlaubt höchstens 1 500): Schulter und Keule, Knie, spitze Ohren
 mit heller Innenseite, Augen mit Glanzpunkt; Vögel mit Schenkeln und gefächertem Schwanz.
@@ -190,7 +203,7 @@ leben.boden = func(x, z): return welt.ground(x, z)       # optional
 leben.begehbar = func(x, z): return welt.frei(x, z)      # optional: keine Ziele in Häusern oder Bäumen
 leben.wasser = func(x, z): return welt.teich(x, z)       # optional: dort schwimmen Ente, Erpel und Gans
 add_child(leben)
-leben.besiedle("wald", mitte, 14.0)                       # übliche Besetzung: wald, fels, wiese, korn, heide, hof, teich
+leben.besiedle("wald", mitte, 14.0)                       # übliche Besetzung: wald, fels, wiese, korn, heide, hof, teich, bergwald
 leben.rudel("reh", mitte, 8.0, 4)                         # oder gezielt: lebt und flieht zusammen
 leben.schwarm("biene", blumenfleck, 2.5, 6)               # Insekten um einen Fleck
 var id := leben.tier("fuchs", ort, 6.0)                   # ein einzelnes Tier mit Revier-Radius
