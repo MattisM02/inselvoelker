@@ -114,6 +114,20 @@ erscheint sofort im Spiel. `hof`, `bergwald` und `weiher` besiedelt bisher nur d
 macht eine Art selten: `["wolf", 1, false, 0.2]` heißt, der Wolf kommt nur an jedem fünften Waldfleck vor
 (aus dem Keim des Lebens gewürfelt, also auf jedem Gerät gleich).
 
+### Wie viele Tiere: `Art.DICHTE`
+
+Ein Wert stellt die ganze Tierwelt dichter oder dünner: `DICHTE` in `tier_art.gd` (Stand 26.12.2026: `0.25`,
+Mattis: „Mache Tiere viel seltener“). Er ist der Anteil der Flecken, an denen eine Art vorkommt: `1.0` setzt jede
+Art an jeden Fleck wie früher, `0.25` nur an jeden vierten. Kommt eine Art vor, dann in ihrer üblichen Zahl – ein
+Rudel bleibt ein Rudel, ein Schwarm ein Schwarm. Ganz leer bleibt kein Fleck: Würfelt er niemanden, lebt dort eine der gewöhnlichen Arten. Bei seltenen Arten zählt Dichte mal ihr vierter Wert. Gewürfelt
+wird aus dem Keim des Lebens: gleicher Keim, gleiche Tiere auf jedem Gerät.
+
+Ausgenommen sind der Lebensraum `hof` (`Art.DICHTE_VOLL`) und alles, was gezielt mit `tier()`, `rudel()` oder
+`schwarm()` gesetzt wird (Hoftiere an Gebäuden, scherbare Schafe, die Tiere der Lehmgrube). `leben.dichte`
+überschreibt den Wert für ein einzelnes Leben; die Vorschau und der Test stellen dort `1.0` ein, um jede Art zu
+zeigen. Standardkarte (Keim 7): 501 Stück Wild bei `1.0`, 112 bei `0.25`. Vergleichsbilder an festen Stellen:
+`godot --audio-driver Dummy --screen 1 --path . res://tools/tiere_dichte_shots.tscn -- --out=<ordner>`.
+
 Jedes Tier hat 270 bis 1 450 Flächen (Insekten um 300, Vögel und Kleintiere um 550, Vierbeiner um 1 100; der Test erlaubt höchstens 1 500): Schulter und Keule, Knie, spitze Ohren
 mit heller Innenseite, Augen mit Glanzpunkt; Vögel mit Schenkeln und gefächertem Schwanz.
 

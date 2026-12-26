@@ -664,7 +664,12 @@ func _living_world() -> void:
 	var kinds := {}
 	for id in w.leben.ids():
 		kinds[w.leben.art_von(id)] = true
-	check(kinds.has("reh") and kinds.has("ziege"), "Wild im Wald und am Fels")
+	# Welche Art, würfelt die Tier-Bibliothek (TierArt.DICHTE): irgendein Wild des Walds und irgendeins des Felslands,
+	# ohne die Arten, die auch fest in der Lehmgrube stehen.
+	var wild := {}
+	for raum in ["wald", "fels"]:
+		wild[raum] = (w.TierArt.LEBENSRAUM[raum] as Array).any(func(e): return kinds.has(e[0]) and not (e[0] in w.TierArt.BIOM.lehm))
+	check(wild.wald and wild.fels, "Wild im Wald und am Fels")
 	check(not kinds.has("huhn"), "ohne Acker keine Hühner")
 	eq(w.path_tiles(), 0, "ohne Gebäude keine Pfade")
 	g.players[0].res = [60, 60, 60, 60, 60]
