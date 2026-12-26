@@ -8,6 +8,9 @@ Vorschau: `scenes/aufbau/demo_wetter.tscn` – ein Tag von früh bis nachts, dan
 Jahreszeiten. Tasten: Leertaste Ablauf anhalten, N weiter, 1–6 Wetter, T Uhr laufen lassen, Pfeile Uhr stellen,
 J Jahreszeit, W Wind, B Blitz, V Blick wechseln.
 Test: `godot --headless --audio-driver Dummy --path . res://tests/aufbau_wetter_test.tscn`
+
+Bildfolge „Wolkenschatten haften an der Welt“ (Kamera fährt, dann weht Wind):
+`godot --audio-driver Dummy --screen 1 --resolution 960x540 --path . -s res://scripts/aufbau/inhalt/wetter/demo_wolkenschatten.gd -- --aus=<Ordner>`
 (noch nicht in der CI-Reihe „aufbau“ – der Eintrag in `.github/workflows/tests.yml` fehlt absichtlich, weil diese
 Bibliothek keine bestehende Datei ändert).
 Vorschaubilder: `… --screen 1 --resolution 1600x900 res://scenes/aufbau/demo_wetter.tscn -- --shots=<ordner>`
@@ -53,7 +56,7 @@ Sättigung 0,82, Kontrast 1,06, Belichtung 0,97).
 | --- | --- |
 | Tageszeit | Sonne zieht von Osten (+X) über Süden (+Z) nach Westen (-X); Lichtfarbe, Schattenwinkel und Himmel folgen. Warme Dämmerung, blau-violette Nacht, die nie schwarz wird. Nachts scheint der Mond (eigener Schatten), dazu Sterne. |
 | Himmel | Farbverlauf Zenit → Horizont → Boden, Sonne und Mond als Achtecke, Sterne als Rauten (`we_himmel.gdshader`). |
-| Wolken | bis zu 26 Low-Poly-Wolken in vier Formen, ziehen mit dem Wind, Dichte 0..1; die ersten neun werfen ziehende Schatten. |
+| Wolken | bis zu 26 Low-Poly-Wolken in vier Formen, ziehen mit dem Wind, Dichte 0..1; die ersten neun werfen ziehende Schatten. Die Wolken haften an der Welt (Raster, das sich alle 2 · `radius` wiederholt); die Kamera wählt nur den Ausschnitt, Wolken und Schatten fahren nicht mit ihr mit. |
 | Regen | fallende Striche, mit dem Wind schräg; Boden und Dächer werden dunkler und schimmern im flachen Blick. Keine Pfützen, keine Wasserfläche. Nässe wächst im Regen und trocknet danach. |
 | Schnee | fallende Flocken; dünne weiße Schicht, zuerst in Flecken auf flachem Boden, dann auf Dächern und Kronen, nie an steilen Wänden. Bleibt im Winter liegen, schmilzt sonst. |
 | Nebel | Tiefennebel: Das Land verschwindet nach hinten, der Himmel mit. |
@@ -70,7 +73,7 @@ Jedes Teil läuft auch allein, ohne `wetter.gd`.
 | --- | --- |
 | `wetter.gd` | Schnittstelle: Uhr, Wetterarten, Wind, Jahreszeit, Blitz, Spielstand; verbindet alle Teile |
 | `we_himmel.gd`, `we_himmel.gdshader` | Umgebung, Sonne, Mond, Fülllicht, Blitzlicht; `setze_zeit`, `setze_bedeckung`, `setze_nebel`, `nacht()`, `sonnenhoehe()` |
-| `we_wolken.gd`, `we_wolke.gdshader` | Wolken: `setze_dichte`, `setze_wind`, `schatten`, `mitte`, `radius`, `hoehe` |
+| `we_wolken.gd`, `we_wolke.gdshader` | Wolken: `setze_dichte`, `setze_wind`, `schatten`, `mitte`, `radius`, `hoehe`, `welt_ort(i)` |
 | `we_niederschlag.gd`, `we_niederschlag.gdshader` | Regen und Schnee als ein Mesh aus 3.600 Flächen, bewegt im Vertex-Shader: `Niederschlag.neu("regen")`, `setze_menge`, `setze_wind`, `kasten` |
 | `we_decke.gd`, `we_decke.gdshader` | Nässe, Schnee, Jahreszeit als `material_overlay` über fremden Meshes: `belege`, `loese`, `setze_nass`, `setze_schnee`, `setze_saison` |
 | `we_lichter.gd`, `we_leuchten.gdshader` | `fenster(breite, höhe)`, `fackel()`, `feuerstelle()`, `schein()`, `setze_nacht` |
