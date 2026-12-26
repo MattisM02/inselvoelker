@@ -81,7 +81,9 @@ var units: Array = []
 var box := Rect2()
 var lasso := false
 ## Schmucktafel über der Leiste: festes Raster, je Platz ein Teil aus dorf.json ("" = leer), zuletzt der Abriss.
-const PAL_COLS := 8
+## 9 Spalten (vorher 8): Mit dem Mauerboden bleibt die Tafel 6 Reihen hoch; sie passt auch in 1152 × 648 zwischen
+## Vorrat und Fingerknöpfe.
+const PAL_COLS := 9
 const PAL_SLOT := Vector2(62, 62)
 const PAL_GAP := 6.0
 const PAL_PAD := 10.0

@@ -24,7 +24,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -426,8 +426,6 @@ func _test_smithy() -> void:
 
 
 ## Kaserne: Aus einem freien Insulaner und einer Waffe wird ein Wächter. Wächter sammeln nicht, stehen an der
-
-
 ## Kaserne und ziehen zum Sammelbanner.
 func _test_guards() -> void:
 	var g := _new()
@@ -709,8 +707,6 @@ func _test_decor() -> void:
 
 
 ## Völker-Identität: jedes Volk beginnt mit eigenen Dingen am Dorfplatz und kann sein Wahrzeichen bauen (einmal).
-
-
 ## Alles nur Aussehen: Startvorrat, Kosten und Tempo sind für alle Völker gleich.
 func _test_peoples() -> void:
 	var g := _new(4)
@@ -897,8 +893,6 @@ func _wire(NetProto, d: Dictionary) -> Dictionary:
 
 
 ## Räuberlager: weit weg, eigener Zufall (die Welt bleibt gleich), Raubzug auf den größten Vorrat, Abwehr durch
-
-
 ## Wächter zu Hause, sanfte Steigerung, Räumen mit Wächtern am Banner, Stufen, Speichern und gleicher Lauf.
 func _test_bandits() -> void:
 	var calm := _wild(2, "aus")
@@ -1010,8 +1004,6 @@ func _test_bandits() -> void:
 
 
 ## Nebel: Der Dorfplatz ist offen, die Ferne nicht; wer hinläuft, lichtet ihn, und was gesehen ist, bleibt offen.
-
-
 ## Jeder Spieler hat seinen eigenen Nebel; Speichern und Laden behalten ihn.
 func _test_fog() -> void:
 	var g := _wild(2, "mittel")
@@ -1058,8 +1050,6 @@ func _goal(players: int, name: String, value := 0, level := "aus") -> DGame:
 
 
 ## Siegziel: frei ohne Ende; Wahrzeichen, großes Dorf, reiches Dorf, Räuber vertrieben. Gewonnen ist einmal, danach
-
-
 ## läuft die Partie weiter. Schwellen wählbar, Stand und gleicher Lauf.
 func _test_goal() -> void:
 	var free := _goal(2, "frei")
@@ -1227,8 +1217,6 @@ func _fight(peoples: Array, mode: String, level := "mittel") -> DGame:
 
 
 ## Kampf-Schalter: friedlich ohne Räuber und Anführer; mit Kampf je Volk genau ein Anführer mit seiner Stärke,
-
-
 ## Räuber wehren sich, bei „alle“ plündert man Nachbarn mit Übermacht. Stand und gleicher Lauf.
 func _test_fight() -> void:
 	var calm := _fight(["bergvolk", "handelsliga"], "friedlich")
@@ -1414,8 +1402,6 @@ func _test_upgrade() -> void:
 
 
 ## Mehrere Einheiten gemeinsam befehlen: Insulaner an eine Quelle (höchstens so viele, wie Plätze frei sind), an einen
-
-
 ## Ort (sie warten dort), Wächter an einen Ort und an ein Räuberlager (eigener Posten, zählt als Belagerung). Fremde
 ## Nummern und Unsinn werden abgelehnt. Spielstand und Prüfsumme kennen den Posten.
 func _test_units() -> void:
@@ -1471,8 +1457,6 @@ func _test_units() -> void:
 
 
 ## Befestigung und Hilfsbauten: Kosten im Bau-Menü; Mauern stoßen bündig an, Türme dürfen hinein; eine Mauer sperrt
-
-
 ## Fremde (sie schlagen auf sie ein, bis sie fällt), das eigene Tor lässt eigene Leute durch, Fremde nicht; Türme sehen
 ## weiter und wehren mit; Markt, Brunnen, Werkstatt und Taverne beschleunigen bzw. legen drauf. Stand und Prüfsumme.
 func _test_walls() -> void:
@@ -1600,8 +1584,6 @@ func _test_walls() -> void:
 
 
 ## Sicht im Nebel: der Anführer sieht weiter als Bewohner und Wächter, mit „Tempo und Sicht“ (Waldläufer) am weitesten;
-
-
 ## Erkunden und „in Sicht“ nehmen dieselben Quellen; gleiche Partie, gleicher Nebel (online gleich).
 func _test_sight() -> void:
 	var g := DGame.new()
@@ -1644,8 +1626,6 @@ func _siege(n: int) -> Array:
 
 
 ## Balancing-Kern (Runde 3): Kämpfe dauern und kosten, Übermacht lohnt; der Start reicht für den ersten Bau,
-
-
 ## aber nicht für alles; große Bauten kosten spürbar mehr als kleine.
 func _test_balance() -> void:
 	var one := _siege(1)
@@ -1696,8 +1676,6 @@ func _troop(g: DGame, p: int, kind: String, at: Vector2) -> Dictionary:
 
 
 ## Neue Truppen (Runde 3): Bogenschütze (Fernkampf, schwach im Nahkampf), Speerträger (zäh, gut gegen Übermacht,
-
-
 ## langsamer), Späher (schnell, sieht weit, schwach im Kampf). Ausbildung in der Kaserne, Befehle wie Wächter.
 func _test_troops() -> void:
 	var g := _new()
@@ -1803,8 +1781,6 @@ func _test_troops() -> void:
 
 
 ## Neue Gebäude (Runde 3): Kornspeicher (Ablage für Getreide und Wolle, Räuber holen sie nicht), Jägerhütte (langsam
-
-
 ## Nahrung, schneller mit Wald), Ziegelei (Lehm schneller, Steinbauten in der Nähe schneller), Heilerhaus
 ## (Truppen in der Nähe erholen sich schneller). Im Bau-Menü, Werte in dorf.json.
 func _test_new_buildings() -> void:
@@ -1897,8 +1873,6 @@ func _test_new_buildings() -> void:
 
 
 ## Das eigene Dorf liegt nie im Nebel (Mattis 25.12.2026): Um jedes eigene Gebäude ist alles erkundet und in Sicht,
-
-
 ## auch wenn gerade niemand dort steht; der Dorfplatz hält die Lichtung offen.
 func _test_village_clear() -> void:
 	var g := _new()
@@ -2020,8 +1994,6 @@ func _test_raid_intercept() -> void:
 	var h := DGame.new()
 	check(h.from_dict(_cfg, JSON.parse_string(JSON.stringify(g.to_dict()))), "Stand lädt")
 	eq(h.checksum(), g.checksum(), "gleiche Prüfsumme")
-
-
 ## Mattis 25.12.2026: Jedes Schaf taugt als Ziel; mehrere Gewählte an ein Schaf verteilen sich auf die Schafe ringsum.
 func _test_sheep_spread() -> void:
 	var g := _new()
@@ -2058,8 +2030,6 @@ func _test_sheep_spread() -> void:
 	for t in at:
 		eq(str(g.nodes[int(t)].kind), "schaf", "und es ist ein Schaf")
 		check(g.workers_at("n", int(t)) <= g.slots_at("n", int(t)), "kein Schaf überbelegt")
-
-
 ## Mattis 25.12.2026 („Deko-Raster zu grob“): Zwei Bänke dürfen dicht beieinander stehen, nur nicht ineinander.
 func _test_decor_close() -> void:
 	var g := _new()
@@ -2079,8 +2049,6 @@ func _test_decor_close() -> void:
 	eq(g.why_not(0, "decor", ["bank", at.x + 0.4, at.y, 0]), "blocked", "0,4 m: ineinander")
 	check(g.cmd(0, "decor", ["bank", at.x + 0.65, at.y, 3]), "zweite Bank, um 135° gedreht")
 	eq(int(g.decor[g.decor.size() - 1].rot), 3, "Drehung in 45°-Schritten")
-
-
 ## Mattis 25.12.2026: Nie gesehenes Land ist unbebaubar; erkundet, aber gerade außer Sicht, geht.
 func _test_build_fog() -> void:
 	var g := _new()
@@ -2183,8 +2151,6 @@ func _test_no_jitter() -> void:
 
 
 ## Räuber lungern wie Barbaren (Mattis 25.12.2026): Zwischen den Raubzügen streift ein kleiner Trupp mit Pausen ums
-
-
 ## Lager, einmal ein Stück aufs Dorf zu, und kehrt heim; ein Raubzug kommt mal geradewegs, mal über die Flanke.
 ## Alles ohne Zufall: zwei gleiche Welten bleiben gleich, ein Spielstand mitten im Streifzug lädt gleich.
 func _test_roam() -> void:
@@ -2269,8 +2235,6 @@ func _test_roam() -> void:
 
 
 ## Türme (Mattis 25.12.2026): Sie schießen selbst auf Räubertrupps in Reichweite, je Stufe weiter, stärker und
-
-
 ## schneller; der Ausbau ist teuer. Eine Mauer lässt sich zu einem Turm aufwerten.
 func _test_towers() -> void:
 	var g := _wild(1, "mittel")
@@ -2338,8 +2302,6 @@ func _test_towers() -> void:
 
 
 ## Mauer ziehen (Mattis 25.12.2026): Eine Linie von A nach B besteht aus bündigen 4-m-Abschnitten in einer der acht
-
-
 ## Richtungen; an Enden, Ecken, T und Kreuzungen steht ein Pfeiler, in der geraden Linie und am Tor nicht.
 func _test_wall_line() -> void:
 	var g := _new()
@@ -2382,8 +2344,6 @@ func _test_wall_line() -> void:
 
 
 ## Rauch steigt aus dem Kaminkopf, nicht aus dem Dach (Mattis 25.12.2026): Der Rauchpunkt jedes Hauses mit Kamin
-
-
 ## liegt dicht über den Tonrohren seines Modells (ein Eckpunkt keine 0,55 m entfernt; die Esse der Schmiede ist breit) und oben am Haus.
 func _test_chimney_smoke() -> void:
 	var _GB = load("res://scripts/aufbau/inhalt/gebaeude/gebaeude.gd")
@@ -2406,8 +2366,6 @@ func _test_chimney_smoke() -> void:
 
 
 ## Quellen kommen nach (Mattis 25.12.2026: nach 20 Minuten war rund ums Dorf alles leer): Eine leere Quelle wächst
-
-
 ## nach „regrow“ Takten an derselben Stelle voll nach, nicht unter einem Haus; die Kosten bleiben, wie sie sind.
 func _test_regrow() -> void:
 	var g := _new()
@@ -2461,8 +2419,6 @@ func _test_regrow() -> void:
 
 
 ## Spielstände halten über Versionen (Mattis 26.12.2026): Die Fassung steht im Stand; ein älterer Stand ohne neue Felder
-
-
 ## lädt mit Standardwerten; unbekannte Inhalte einer neueren Fassung fallen heraus, ohne Absturz; kaputte Stände nicht.
 func _test_save_versions() -> void:
 	var g := _wild(2, "mittel")
@@ -2550,8 +2506,6 @@ func _test_save_versions() -> void:
 
 
 ## Tor in der Mauerlinie (Mattis 25.12.2026): Ein Mauerabschnitt wird an derselben Stelle, gleich ausgerichtet, zum Tor;
-
-
 ## ein Weg läuft durch das Tor hindurch, an der Mauer nicht.
 func _test_gate_line() -> void:
 	var g := _new()
@@ -2577,8 +2531,6 @@ func _test_gate_line() -> void:
 
 
 ## Im Dorf wächst nichts nach (Mattis 26.12.2026): nahe an Gebäuden, an Wegen und in einem geschlossenen Mauerring
-
-
 ## bleiben leere Quellen leer; draußen in der Wildnis wachsen sie nach. Ein offener Ring schließt nichts ein.
 func _test_regrow_village() -> void:
 	var g := _new()
@@ -2644,8 +2596,6 @@ func _test_regrow_village() -> void:
 
 
 ## Wetter je Partie (Mattis 26.12.2026): Die Folge kommt aus dem Seed: anderer Seed, anderes Wetter; gleicher Seed, gleiches
-
-
 ## Wetter; im Stand und in der Prüfsumme; ältere Stände ohne „wxs“ behalten die feste Folge.
 func _test_weather_seed() -> void:
 	var a := _wild(1, "aus", 3)
@@ -2701,8 +2651,6 @@ func _test_weather_seed() -> void:
 
 
 ## Figuren bleiben nicht in Toren hängen (Mattis 26.12.2026): Von vielen Stellen beider Seiten, schräg und gerade, in
-
-
 ## Holz und Stein, laufen eigene Leute durch das Tor ans Ziel, ohne hin und her zu pendeln, und gehen senkrecht hindurch.
 func _test_gate_stuck() -> void:
 	for kind in [["palisade", "palisadentor"], ["steinmauer", "steinmauertor"]]:
@@ -2790,8 +2738,6 @@ func _test_gate_stuck() -> void:
 
 
 ## Rathaus-Stufen: Der Dorfplatz baut sich bis Stufe 5 aus (Preis und Bauzeit je Stufe aus dorf.json); jede Art trägt
-
-
 ## „stufe“ und lässt sich erst bauen, wenn das Rathaus so weit ist. Laufender Ausbau übersteht Speichern und Laden.
 func _test_hall() -> void:
 	var g := DGame.new()
@@ -2853,8 +2799,6 @@ func _test_hall() -> void:
 
 
 ## Bodenplatten (Dekor, Kategorie „platte“): liegen im Wege-Raster, tragen die Rathaus-Stufe aus der Bibliothek, und
-
-
 ## Mauern rasten mit der Mittellinie auf ihre Kanten (nur an eigenen Platten). Die Platten bleiben unter der Mauer.
 func _test_plates() -> void:
 	var Dekor = load("res://scripts/aufbau/inhalt/dekor/dekor.gd")
@@ -2897,13 +2841,13 @@ func _test_plates() -> void:
 		check(g.paths.has(c), "die Platte bleibt unter der Mauer liegen")
 	else:
 		check(false, "Mauer auf der Kante setzbar (%s)" % why)
-	# Ein Haus mitten auf der Platte verdrängt sie weiterhin.
+	# Ein Haus mitten auf der Platte: Die Platte bleibt als Boden darunter (Belag, Mattis 25.12.2026).
 	var c2 := _free_cell(g, "platte_kies", {c: true, c + Vector2i(0, 1): true})
 	check(g.cmd(0, "path", ["platte_kies", c2.x, c2.y]), "Kies gelegt")
 	var m2 := g.path_mid(c2)
 	if g.why_not_place(0, "acker", m2.x, m2.y) == "":
 		g.cmd(0, "build", ["acker", m2.x, m2.y, 0])
-		check(not g.paths.has(c2), "unter dem Haus weicht die Platte")
+		check(g.paths.has(c2), "unter dem Haus bleibt die Platte liegen")
 	# Stand: Platten kommen mit.
 	var g2 := DGame.new()
 	check(g2.from_dict(_staged, JSON.parse_string(JSON.stringify(g.to_dict()))), "Stand lädt")
@@ -2912,37 +2856,33 @@ func _test_plates() -> void:
 
 
 ## Schmuck und gelegte Wege schließen sich aus (Mattis 25.12.2026: Fässer mitten auf dem Weg): nicht mitten auf eine
-
-
 ## Wegkachel, am Rand (WAY_EDGE) schon; kein Weg unter stehenden Schmuck; Tore gehören quer auf den Weg.
 func _test_way_decor() -> void:
 	var g := _new(1, 7)
 	g.players[0].res = [99, 99, 99, 99, 99]
-	var c := _free_cell(g, "pflaster")
+	var c := _free_cell(g, "pfad")
 	check(c.x < 900, "freie Wegzelle")
-	check(g.cmd(0, "path", ["pflaster", c.x, c.y]), "Pflaster gelegt")
+	check(g.cmd(0, "path", ["pfad", c.x, c.y]), "Pfad gelegt")
 	var m := g.path_mid(c)
 	var fb := g._decor_body("faesser")
 	check(g._in_way(m, fb), "Fässer mitten auf dem Weg: auf dem Weg")
-	eq(g.why_not_decor(0, "faesser", m.x, m.y, 0), "blocked", "Fässer nicht mitten auf den Weg")
+	eq(g.why_not_decor(0, "faesser", m.x, m.y, 0), "blocked", "Fässer nicht mitten auf den Pfad")
 	var lb := g._decor_body("laterne")
 	var edge := m + Vector2(DGame.PATH_CELL * 0.5 - DGame.WAY_EDGE + lb + 0.05, 0)
 	check(not g._in_way(edge, lb), "Laterne am Rand: neben dem Weg")
 	check(not g._in_way(m + Vector2(0, DGame.PATH_CELL * 0.5), 0.3), "Zaun entlang der Kante: neben dem Weg")
 	check(bool(g.decor_spec("zauntor").get("way", false)), "ein Tor gehört auf den Weg")
 	# Kein Weg unter Schmuck.
-	var c2 := _free_cell(g, "pflaster", {c: true})
+	var c2 := _free_cell(g, "pfad", {c: true})
 	var m2 := g.path_mid(c2)
 	g.decor.append({"id": 950, "type": "faesser", "p": 0, "x": m2.x + 0.4, "z": m2.y, "rot": 0, "gift": true})
-	eq(g.why_not(0, "path", ["pflaster", c2.x, c2.y]), "blocked", "kein Pflaster unter die Fässer")
+	eq(g.why_not(0, "path", ["pfad", c2.x, c2.y]), "blocked", "kein Pfad unter die Fässer")
 	g.decor = g.decor.filter(func(d): return int(d.id) != 950)
 	g.decor.append({"id": 951, "type": "zauntor", "p": 0, "x": m2.x, "z": m2.y, "rot": 2, "gift": false})
-	check(g.why_not(0, "path", ["pflaster", c2.x, c2.y]) != "blocked", "unter ein Tor geht der Weg")
+	check(g.why_not(0, "path", ["pfad", c2.x, c2.y]) != "blocked", "unter ein Tor geht der Weg")
 
 
 ## Figuren nehmen den Weg nur bei kleinem Umweg: liegt die Wegkachel nah an der Strecke, steuern sie sie an; liegt
-
-
 ## sie weit ab, gehen sie direkt; ohne Wege direkt. Gleiche Lage, gleiches Ziel.
 func _test_way_pull() -> void:
 	var g := _new(1, 7)
@@ -2964,3 +2904,58 @@ func _test_way_pull() -> void:
 	g.paths[back] = {"art": "pflaster", "p": 0}
 	eq(g._way_aim(at, to), to, "Weg hinter der Figur: nicht zurück")
 	check(DGame.WAY_DETOUR <= 0.25 and DGame.WAY_PULL > 0.7, "Augenmaß: kleiner Umweg, mäßiger Zug")
+
+
+## Belag als Bodenschicht (Mattis 25.12.2026): Pflaster liegt unter Häusern und Schmuck, erst Haus dann Pflaster und
+## umgekehrt; Schmuck darf auf Pflaster, nicht auf den Pfad. Boden an der Mauer rastet bündig an eine Mauer, auf die
+## Seite des Zeigers; die Eckplatte unter ein Mauerende.
+func _test_floor() -> void:
+	var g := _new(1, 7)
+	g.players[0].res = [99, 99, 99, 99, 99]
+	check(g.is_floor("pflaster") and g.is_floor("platte_kies") and g.is_floor("mauer_wehrgang"), "Pflaster, Platten, Mauerboden sind Belag")
+	check(not g.is_floor("pfad"), "der Pfad ist kein Belag")
+	# Erst das Haus, dann Pflaster darunter.
+	var at := _spot(g, 0, "huette")
+	check(g.cmd(0, "build", ["huette", at.x, at.y, 0]), "Hütte gesetzt")
+	var c := g.path_cell(at.x, at.y)
+	eq(g.why_not(0, "path", ["pflaster", c.x, c.y]), "", "Pflaster unter das stehende Haus")
+	eq(g.why_not(0, "path", ["pfad", c.x, c.y]), "blocked", "einen Pfad nicht")
+	check(g.cmd(0, "path", ["pflaster", c.x, c.y]), "Pflaster gelegt")
+	# Erst Pflaster, dann das Haus: Das Pflaster bleibt.
+	var c2 := _free_cell(g, "pflaster", {c: true})
+	check(g.cmd(0, "path", ["pflaster", c2.x, c2.y]), "Pflaster vorher gelegt")
+	var m2 := g.path_mid(c2)
+	if g.why_not_place(0, "huette", m2.x, m2.y) == "":
+		check(g.cmd(0, "build", ["huette", m2.x, m2.y, 0]), "Hütte aufs Pflaster")
+		check(g.paths.has(c2), "das Pflaster bleibt unter der Hütte")
+	# Schmuck auf Pflaster ja.
+	var c3 := _free_cell(g, "pflaster", {c: true, c2: true})
+	check(g.cmd(0, "path", ["pflaster", c3.x, c3.y]), "Platz gepflastert")
+	var m3 := g.path_mid(c3)
+	eq(g.why_not_decor(0, "faesser", m3.x, m3.y, 0), "", "Fässer auf dem Pflaster")
+	# Boden an der Mauer.
+	var w := _spot(g, 0, "palisade")
+	check(g.cmd(0, "build", ["palisade", w.x, w.y, 0]), "Mauer gesetzt")
+	var along: Vector2 = DGame.DIRS[0]
+	var n := Vector2(-along.y, along.x)
+	var sn: Dictionary = g.wallpiece_snap("mauer_bordkante", w.x + 0.6, w.y + n.y * 1.2, 3, 0)
+	check(Vector2(sn.x, sn.z).distance_to(w + n * 0.5) < 0.01, "Bordkante bündig an der Mauer, Seite des Zeigers")
+	eq(int(sn.rot), 0, "läuft entlang der Mauer")
+	var so: Dictionary = g.wallpiece_snap("mauer_bordkante", w.x, w.y - n.y * 1.2, 3, 0)
+	check(Vector2(so.x, so.z).distance_to(w - n * 0.5) < 0.01, "andere Seite: gespiegelt")
+	eq(int(so.rot), 4, "andere Seite: gedreht")
+	var sw: Dictionary = g.wallpiece_snap("mauer_wehrgang", w.x, w.y + 2.0, 0, 0)
+	check(Vector2(sw.x, sw.z).distance_to(w + n * 1.0) < 0.01, "Wehrgang (2 tief) liegt neben der Mauer")
+	var ss: Dictionary = g.wallpiece_snap("mauer_sockel", w.x + 0.3, w.y + 0.5, 0, 0)
+	check(Vector2(ss.x, ss.z).distance_to(w) < 0.01, "Sockel mittig unter der Mauer")
+	var ends: Array = g.wall_ends("palisade", w.x, w.y, 0)
+	var se: Dictionary = g.wallpiece_snap("mauer_eckplatte", ends[1].x + 0.4, ends[1].y + 0.3, 0, 0)
+	check(Vector2(se.x, se.z).distance_to(ends[1]) < 0.01, "Eckplatte unter dem Mauerende")
+	var far: Dictionary = g.wallpiece_snap("mauer_bordkante", w.x + 9.0, w.y + 9.0, 2, 0)
+	check(Vector2(far.x, far.z).distance_to(w + Vector2(9, 9)) < 0.01 and int(far.rot) == 2, "fern der Mauer: kein Einrasten")
+	eq(g.why_not_decor(0, "mauer_bordkante", float(sn.x), float(sn.z), int(sn.rot)), "", "Bordkante setzbar, direkt an der Mauer")
+	eq(g.why_not_decor(0, "mauer_sockel", float(ss.x), float(ss.z), int(ss.rot)), "stufe", "Sockel erst ab Rathaus Stufe 2")
+	check(g.cmd(0, "decor", ["mauer_bordkante", float(sn.x), float(sn.z), int(sn.rot)]), "Bordkante gelegt")
+	var g2 := DGame.new()
+	check(g2.from_dict(_cfg, JSON.parse_string(JSON.stringify(g.to_dict()))), "Stand lädt")
+	eq(g2.checksum(), g.checksum(), "gleiche Prüfsumme mit Belag")

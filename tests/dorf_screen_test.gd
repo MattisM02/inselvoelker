@@ -360,6 +360,7 @@ func _run() -> void:
 	await _farm_animals()
 	await _biome_mix()
 	await _trail_around_decor()
+	await _wallpiece_ghost()
 	await _pause_button()
 	await _building_info()
 	await _presence_card()
@@ -380,8 +381,6 @@ func _run() -> void:
 
 
 ## Jede Arbeit hat ihre eigene Bewegung und ihr Werkzeug; die Welt lebt (Wind, Vögel), und „Bewegung reduzieren“
-
-
 ## beruhigt sie.
 func _animations() -> void:
 	var DMesh = load("res://scripts/dorf/d_mesh.gd")
@@ -516,8 +515,6 @@ func _animations() -> void:
 
 
 ## Militär in der Oberfläche: Wächter und Banner sind gesperrt, bis Kaserne, Waffe und Wächter da sind. Die Plätze
-
-
 ## der Leiste bleiben dabei, wo sie sind.
 func _military() -> void:
 	var DMesh = load("res://scripts/dorf/d_mesh.gd")
@@ -585,8 +582,6 @@ func _military() -> void:
 
 
 ## Neue Truppen tragen ihre eigene Figur aus der Bibliothek, nicht das Wächter-Mesh; der Bogenschütze schießt
-
-
 ## einen fliegenden Pfeil, der Späher bläst im Kampf das Horn.
 func _troop_looks() -> void:
 	var DMesh = load("res://scripts/dorf/d_mesh.gd")
@@ -631,8 +626,6 @@ func _troop_looks() -> void:
 
 
 ## Wetter, Vorräte, Pfade und Tiere aus den Bibliotheken: je eine Lichtstimmung, sichtbare Stapel, Pfade folgen dem
-
-
 ## Boden, Hoftiere am fertigen Acker.
 func _living_world() -> void:
 	await open(7)
@@ -899,8 +892,6 @@ func off_ground(node: Node3D, local: Vector3) -> float:
 
 
 ## Der Spieler setzt selbst: Schmucktafel mit Tasten und Maus, Wege auf dem Raster, Zäune bündig aneinander und
-
-
 ## auf dem Boden, Abriss. Kein Platz der Oberfläche bewegt sich dabei.
 func _decor() -> void:
 	await open(7)
@@ -1396,8 +1387,6 @@ func _finger_drag(from: Vector2, to: Vector2, index := 0) -> void:
 
 
 ## Tippen und so lange warten, dass das nächste Tippen kein Doppeltippen ist.
-
-
 ## Leerer Boden nahe einem Ort, im Bild und frei von Zielen, Figuren und Tafeln (INF = keiner gefunden).
 func _empty_spot(center: Vector2) -> Vector2:
 	for r in [3.0, 4.5, 6.0, 7.5]:
@@ -1411,8 +1400,6 @@ func _empty_spot(center: Vector2) -> Vector2:
 				continue
 			return p
 	return Vector2.INF
-
-
 ## Rechtsklick wie die Maus: erst die Markierung unter dem Zeiger, dann gilt „Zurück“ oder der Ersatz dort.
 func rclick(pos: Vector2) -> void:
 	InputRouter.mouse_active = true
@@ -1425,8 +1412,6 @@ func rclick(pos: Vector2) -> void:
 
 
 ## Rechtsklick mit einem Gebäude am Zeiger bricht das Bauen ab und öffnet das Bau-Panel nicht wieder (Mattis
-
-
 ## 25.12.2026); Esc führt weiter ins Panel zurück.
 func _right_drop() -> void:
 	await open(7)
@@ -1474,8 +1459,6 @@ func _sheep_target() -> void:
 
 
 ## Mattis 25.12.2026 („präsenter, wie Civ 6“): Die Auswahlkarte ist unten links fest verankert, mit Bildnis, Namen und
-
-
 ## Knopfreihe; sie bewegt sich nie und verdeckt keine feste Fläche – für Gebäude wie für gewählte Figuren.
 func _presence_card() -> void:
 	await open(7)
@@ -1515,8 +1498,6 @@ func _presence_card() -> void:
 
 
 ## Mattis 25.12.2026: größere Herden auf der Heide, und jedes Schaf ist mit dem Finger (iPad) antippbar – auch weit
-
-
 ## herausgezoomt: Die Trefferfläche ist mindestens 44 pt groß.
 func _sheep_touch() -> void:
 	await open(7)
@@ -1592,8 +1573,6 @@ func _mouse_ev(pos: Vector2, button := 0, down := false) -> void:
 
 
 ## Auswahlrahmen per Maus (Mattis 25.12.2026, „wie Windows“): Linksziehen zieht ihn auf und wählt beim Loslassen;
-
-
 ## ein Klick ohne Ziehen bleibt ein Klick (ins Leere: abwählen); die Kamera fährt dabei nicht.
 func _marquee() -> void:
 	await open(7)
@@ -1636,8 +1615,6 @@ func _marquee() -> void:
 
 
 ## Mauer ziehen (Mattis 25.12.2026): Mit der Maus drücken, ziehen, loslassen setzt eine ganze Reihe, mit Vorschau und
-
-
 ## Gesamtkosten; am Finger tippt man Anfang und Ende.
 func _wall_drag() -> void:
 	await open(7)
@@ -1700,8 +1677,6 @@ func _wall_drag() -> void:
 
 
 ## Angriff wird angezeigt (Mattis 25.12.2026): Zieht ein Trupp aufs eigene Dorf, steht der Alarm fest unter dem
-
-
 ## Vorrat und ein roter Ring auf der Minikarte; Antippen fährt die Kamera hin; danach verschwindet er wieder.
 func _raid_alarm() -> void:
 	if scr != null:
@@ -1755,8 +1730,6 @@ func _raid_alarm() -> void:
 
 
 ## Freie Insulaner in der Kopfleiste (Mattis 25.12.2026): Antippen wählt reihum einen, der nichts zu tun hat, und fährt
-
-
 ## die Kamera zu ihm; Maus, Finger und Controller (Stick drücken) gleich.
 func _idle_button() -> void:
 	await open(7)
@@ -1863,8 +1836,6 @@ func _stones_under_paths() -> void:
 
 
 ## Zweck je Gebäude (Mattis 25.12.2026): Jedes baubare Gebäude hat einen Satz in dorf.json; das Bau-Panel zeigt ihn in
-
-
 ## einer festen Infozeile für die Wahl (Maus, Tasten, Finger), die Plakette beim Platzieren und jede Profilkarte.
 func _building_info() -> void:
 	await open(7)
@@ -2214,8 +2185,6 @@ func _won_play() -> void:
 
 
 ## Gebäude wählen: Klick oder A auf ein eigenes Haus zeigt sein Profil (Name, Stufe, Zustand) mit festen Knöpfen;
-
-
 ## Ausbauen, Einsatz und Abreißen (zweimal) wirken; B, Zurück oder ✕ wählt ab, ins Leere nicht. Nichts verschiebt sich.
 func _profile() -> void:
 	await open(7)
@@ -2376,8 +2345,6 @@ func _profile() -> void:
 
 
 ## Mehrere Einheiten wählen und gemeinsam befehlen: Klick auf eine Figur, Rahmen, Kreis ums Fadenkreuz (X), Finger
-
-
 ## (Rahmen-Knopf, mehrere antippen); Befehl an einen Ort und an eine Quelle; B wählt ab.
 func _units() -> void:
 	await open(7)
@@ -2498,8 +2465,6 @@ func _units() -> void:
 
 
 ## Mauern aus dem Bau-Panel: gedrückt halten und ziehen legt Abschnitt an Abschnitt, bündig eingerastet; das Profil
-
-
 ## zeigt, wie viel die Mauer aushält.
 func _walls() -> void:
 	await open(7)
@@ -2582,8 +2547,6 @@ func _double_tap_stays() -> void:
 
 
 ## Wege bei Nacht (Mattis 26.12.2026): Trampelpfade und gelegte Wege tragen ein eigenes Material, das nachts kühler und
-
-
 ## dunkler wird wie der Boden, statt rötlich hell herauszustechen; am Tag bleibt es unverändert.
 func _way_night() -> void:
 	await open(7)
@@ -2619,8 +2582,6 @@ func _way_night() -> void:
 
 
 ## Pause-Knopf (Mattis 26.12.2026: auf dem iPad gibt es kein Esc): fest rechts neben dem Wappen, groß genug für den Finger,
-
-
 ## öffnet die Pause wie Esc, per Finger und per Maus; er steht in keiner Lage im Weg.
 func _pause_button() -> void:
 	await open(7)
@@ -2650,8 +2611,6 @@ func _pause_button() -> void:
 
 
 ## Trampelpfade docken an der Tür an (Mattis 26.12.2026): Aus der Tür (Eingang nach +Z, mit der Drehung) ein kurzer
-
-
 ## gerader Stich, dann um das Haus herum; kein Pfad läuft durch eine Grundfläche oder den Mittelpunkt eines Hauses.
 func _trail_doors() -> void:
 	await open(7)
@@ -2694,8 +2653,6 @@ func _trail_doors() -> void:
 
 
 ## Wehrmauer und Zier-Mäuerchen sind zu unterscheiden (Mattis 26.12.2026): je ein eigenes Bild (Schmuck und Gebäude
-
-
 ## gleichen Namens teilen keins mehr) und eindeutige Namen.
 func _wall_icons() -> void:
 	await open(7)
@@ -2719,8 +2676,6 @@ func _wall_icons() -> void:
 
 
 ## Antippen fühlt sich an (Mattis 26.12.2026): Gebäude und Figur federn kurz (1 → 1,08 → 1, rund 0,14 s), die Figur nickt,
-
-
 ## ein Ring läuft aus und verschwindet; danach ist alles wie vorher.
 func _tap_feel() -> void:
 	await open(7)
@@ -2758,8 +2713,6 @@ func _tap_feel() -> void:
 
 
 ## Rathaus-Stufen im Bau-Menü: Gesperrtes ist ausgegraut („ab Rathaus Stufe N“), mit dem Ausbau wird es frei; das
-
-
 ## Rathaus (Dorfplatz) lässt sich antippen und zeigt den Ausbau.
 func _hall_menu() -> void:
 	await open(7, true)
@@ -2787,8 +2740,6 @@ func _hall_menu() -> void:
 
 
 ## Hoftiere an den Gebäuden: jede Art aus der Tier-Bibliothek und zahm (Lebensraum „hof“); am fertigen Lager steht
-
-
 ## der Ochse, am Dorfplatz laufen Ferkel und Spatzen.
 func _farm_animals() -> void:
 	await open(7)
@@ -2815,8 +2766,6 @@ func _farm_animals() -> void:
 
 
 ## Landschaften in der Welt: Bäume je Landschaft (Windflüchter auf Heide und Fels, Weide am Teich), Saum an den
-
-
 ## Grenzen, reicheres Beiwerk; alles in wenigen MultiMeshes (eines je Art und Variante).
 func _biome_mix() -> void:
 	await open(7)
@@ -2870,8 +2819,6 @@ func _biome_mix() -> void:
 
 
 ## Bodenplatten in der Schmucktafel: alle Platten der Bibliothek, Gesperrtes ausgegraut mit der Stufe; jeder Platz
-
-
 ## mindestens 44 pt; die Tafel bleibt im Bild über der Leiste.
 func _plate_menu() -> void:
 	await open(7, true)
@@ -2896,8 +2843,6 @@ func _plate_menu() -> void:
 
 
 ## Trampelpfade weichen Schmuck aus (Mattis 25.12.2026, Foto: Fässer mitten auf dem Weg): Steht ein Teil auf der
-
-
 ## geraden Linie, schlängelt sich der Pfad drumherum; ein Tor lässt ihn durch.
 func _trail_around_decor() -> void:
 	await open(7)
@@ -2941,3 +2886,43 @@ func _trail_around_decor() -> void:
 		for q in l:
 			through = through or q.distance_to(mid) < 0.6
 	check(through, "durch ein Tor läuft der Pfad hindurch")
+
+
+## Boden an der Mauer in der Hand (Mattis 25.12.2026): Nah an einer Mauer rastet die Bordkante bündig an, auf die
+## Seite, auf der der Finger liegt; das Pflaster in der Tafel ist frei, der Wehrgang wartet auf Stufe 3.
+func _wallpiece_ghost() -> void:
+	await open(7, true)
+	var g: DGame = scr.game
+	var hud = scr.hud
+	g.players[0].res = [500, 500, 500, 500, 500]
+	var s: Vector2 = g.players[0].start
+	var w := Vector2(s.x + 10.0, s.y + 10.0)
+	for k in 40:
+		var q := s + Vector2.from_angle(k * 0.6) * (9.0 + k * 0.4)
+		if g.why_not_place(0, "palisade", q.x, q.y, false, 0) == "":
+			w = q
+			break
+	var wall := g._add_building("palisade", 0, w.x, w.y, 0, true)
+	g.decor_rev += 1
+	InputRouter.set_touch_mode(true)
+	scr._mouse = true
+	hud.ghost = "mauer_bordkante"
+	hud.ghost_pal = true
+	scr._finger_at = w + Vector2(0.4, 1.3)
+	scr._aim()
+	check(scr._ghost_at.distance_to(w + Vector2(0, 0.5)) < 0.05, "Bordkante rastet bündig an die Mauer (%s)" % str(scr._ghost_at))
+	eq(scr._ghost_rot, 0, "entlang der Mauer")
+	scr._finger_at = w + Vector2(0.0, -1.3)
+	scr._aim()
+	check(scr._ghost_at.distance_to(w - Vector2(0, 0.5)) < 0.05, "andere Seite der Mauer")
+	eq(scr._ghost_rot, 4, "gedreht auf die andere Seite")
+	check(scr._ghost_valid, "an der Mauer setzbar")
+	hud.ghost = ""
+	hud.ghost_pal = false
+	scr._finger_at = null
+	InputRouter.set_touch_mode(false)
+	var wg: int = (hud.palette as Array).find("mauer_wehrgang")
+	check(wg >= 0 and hud.pal_locked(wg) and hud.pal_stage(wg) == 3, "Wehrgang in der Tafel, ab Stufe 3")
+	check(not hud.pal_locked((hud.palette as Array).find("mauer_bordkante")), "Bordkante frei")
+	g.buildings.erase(wall)
+	await frames(1)

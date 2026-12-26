@@ -2130,7 +2130,7 @@ func _trail(st: SurfaceTool, a: Dictionary, b: Dictionary) -> void:
 	# Schmuck und die Dinge vor dem Dorfplatz (Fässer, Kisten …): Der Pfad schlängelt sich drumherum (Mattis 25.12.2026).
 	# Abschnitte (Zaun, Mauer) mit ihren Punkten; ein Tor lässt den Pfad durch.
 	for d in game.decor:
-		if bool(game.decor_spec(str(d.type)).get("way", false)):
+		if bool(game.decor_spec(str(d.type)).get("way", false)) or game.is_floor(str(d.type)):
 			continue
 		var body := trail_decor_r(str(d.type))
 		for q in game.decor_points(d):

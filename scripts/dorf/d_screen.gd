@@ -558,6 +558,12 @@ func _aim() -> void:
 				var cell: Vector2i = game.path_cell(at.x, at.y)
 				_ghost_at = game.path_mid(cell)
 				_ghost_valid = game.why_not_path(me, hud.ghost, cell.x, cell.y) == ""
+			elif bool(game.decor_spec(hud.ghost).get("wallpiece", false)):
+				# Boden an der Mauer rastet bündig an die nächste Mauer, auf die Seite des Zeigers.
+				var snap: Dictionary = game.wallpiece_snap(hud.ghost, at.x, at.y, _ghost_rot, me)
+				_ghost_at = Vector2(float(snap.x), float(snap.z))
+				_ghost_rot = int(snap.rot)
+				_ghost_valid = game.why_not_decor(me, hud.ghost, _ghost_at.x, _ghost_at.y, _ghost_rot) == ""
 			else:
 				_ghost_at = game.snap_decor(hud.ghost, at.x, at.y, _ghost_rot)
 				_ghost_valid = game.why_not_decor(me, hud.ghost, _ghost_at.x, _ghost_at.y, _ghost_rot) == ""
