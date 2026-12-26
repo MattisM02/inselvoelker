@@ -5,7 +5,9 @@ shader_type spatial;
 //   Säumen ineinander statt entlang der Rasterkanten. Ohne Karte gilt die Vertexfarbe.
 // - Aus der Farbe liest der Shader, was dort liegt (Gras, Erde, Fels), und gibt jeder Oberfläche ihr eigenes Korn:
 //   Gras fleckig mit trockenen und satten Stellen, Erde mit Krümeln und feinen Rissen, Fels mit Bändern und Sprüngen.
-// - Ein sanftes Relief (nur in der Normale, die Höhe bleibt) lässt das Licht leicht über den Boden spielen.
+// - Ein sanftes Relief (nur in der Normale, die Höhe bleibt) lässt das Licht leicht über den Boden spielen – nur bei
+//   hohem Taglicht. Nachts und bei tiefer Sonne trägt stattdessen eine matte Struktur in der Farbe (Büschel, Krumen):
+//   Der Boden sieht dann nie wie stehendes Wasser aus, auch nass nicht.
 // - Kontaktschatten unter Gebäuden, Bäumen und Felsen (Textur von look.gd).
 // Alles Rauschen kommt aus zwei kleinen, kachelbaren Texturen mit Mipmaps: In der Ferne mittelt es sich von selbst
 // heraus (kein Flimmern), und es kostet auf dem iPad nur ein paar Texturzugriffe.
@@ -32,6 +34,27 @@ uniform float waerme = 0.045;
 uniform float fein = 0.09;
 // Sanftes Relief im Licht (0 aus).
 uniform float relief = 0.3;
+// Die folgenden fünf Werte setzt look.gd laufend aus Tageszeit, Lichthöhe und Nässe (Richtwerte dort als Konstanten):
+// Matte Struktur in der Farbe selbst (Grasbüschel, Erdkrumen, Steinchen) – unabhängig vom Licht. Sie macht den
+// Boden auch im flachen Nachtlicht griffig; ohne sie ist eine weich schattierte Fläche nachts ein Teich.
+uniform float struktur = 0.5;
+// Anteil der großen, weichen Flecken (Helligkeit, Wärme, trockene und satte Stellen). Nachts kleiner: Weiche helle
+// Flecken auf dunklem Grund lesen sich wie Wolken, die sich in stehendem Wasser spiegeln.
+uniform float flecken = 1.0;
+// Anteil des Reliefs im Licht. Nachts und bei tiefem Licht aus: Dann werden die weichen Buckel zu Kräuselwellen.
+uniform float relief_licht = 1.0;
+// Nachts den Boden ins Erdige ziehen (0 aus): weniger Blau in der Farbe, denn Gras unter blauem Mondlicht wird
+// sonst türkis wie ein See. (Entsättigen hilft nicht: Grau nimmt die Farbe des Lichts an und wird blau.)
+uniform float erdig = 0.0;
+// Helligkeit des nassen Bodens (1 trocken). Nasse Erde ist dunkler, aber nicht glatt und ohne Schimmer: Die Struktur
+// bleibt. Die Wetter-Decke lässt den Boden dafür aus (boden_eigen in we_decke.gdshader).
+uniform float nass_ton = 1.0;
+
+// Büschel und Krumen: ab welchem Wert des Rauschens (Mittel 0,5) ein Fleck beginnt und wie breit seine Kante ist.
+const float BUESCHEL_AB = 0.545;
+const float BUESCHEL_KANTE = 0.035;
+// Ton, zu dem der Boden bei „erdig“ = 1 wandert (Rot, Grün, Blau als Faktor; gleich hell wie vorher).
+const vec3 ERDIG = vec3(1.07, 1.0, 0.72);
 
 varying vec3 wpos;
 
@@ -87,9 +110,9 @@ void fragment() {
 
 	// Helligkeit: große, mittlere und kleine Flecken; nie so groß und stark, dass sie wie ein Schatten wirken.
 	float hell = (gross - 0.5) * 1.0 + (mittel - 0.5) * 0.75 + (klein - 0.5) * 0.3;
-	c *= 1.0 + hell * 2.0 * verlauf * (1.0 - 0.4 * fels);
+	c *= 1.0 + hell * 2.0 * verlauf * flecken * (1.0 - 0.4 * fels);
 	// Farbton: großflächig mal sonniger (gelblicher), mal frischer (kühler) – ohne heller oder dunkler zu werden.
-	float warm = (smoothstep(0.3, 0.7, texture(korn, dreh_b(p) / 71.0 + 0.53).r) - 0.5) * 2.0;
+	float warm = (smoothstep(0.3, 0.7, texture(korn, dreh_b(p) / 71.0 + 0.53).r) - 0.5) * 2.0 * flecken;
 	c *= vec3(1.0 + warm * waerme, 1.0 + warm * waerme * 0.15, 1.0 - warm * waerme * 1.6);
 
 	// Gras: einzelne trockene, gelbliche Stellen und satte, dunklere Büschel; aus der Nähe feine Halme (zwei
@@ -99,9 +122,19 @@ void fragment() {
 	float strich_a = texture(korn, dreh_a(p) * vec2(4.6, 0.8) + 0.11).r;
 	float strich_b = texture(korn, dreh_b(p) * vec2(0.9, 5.2) + 0.67).r;
 	float halme = mix(strich_a, strich_b, smoothstep(0.4, 0.6, mittel)) - 0.5;
-	vec3 g = c * mix(vec3(1.0), vec3(1.07, 1.02, 0.86), trocken * 0.3);
-	g *= mix(vec3(1.0), vec3(0.9, 0.96, 0.9), satt * 0.45);
+	vec3 g = c * mix(vec3(1.0), vec3(1.07, 1.02, 0.86), trocken * 0.3 * flecken);
+	g *= mix(vec3(1.0), vec3(0.9, 0.96, 0.9), satt * 0.45 * flecken);
 	g *= 1.0 + (halme * 2.0 + (halm - 0.5) * 0.7 + (krume - 0.5) * 0.6) * fein * 2.0;
+	// Matte Struktur: kurze Striche von etwa 10 x 60 cm (lang gezogenes Korn, leicht verbogen), in Gruppen von knapp
+	// einem Meter gebündelt – dichte, dunkle Büschel und helle, trockene Halme mit fester Kante. Striche statt
+	// weicher Verläufe: so liest sich die Fläche als Bewuchs. In der Ferne mitteln sich beide Lagen heraus (das Korn
+	// liegt dann bei 0,5, unter beiden Schwellen), und weil sie gleich groß sind, bleibt die Helligkeit dieselbe.
+	float strich = texture(korn, dreh_a(p + (vec2(klein, mittel) - 0.5) * 1.6) * vec2(1.5, 0.3) + 0.29).r;
+	float lage = strich * 0.62 + klein * 0.38;
+	float dicht = smoothstep(BUESCHEL_AB, BUESCHEL_AB + BUESCHEL_KANTE, lage);
+	float licht = smoothstep(BUESCHEL_AB, BUESCHEL_AB + BUESCHEL_KANTE, 1.0 - lage);
+	g *= 1.0 - dicht * struktur * 0.2;
+	g *= mix(vec3(1.0), vec3(1.13, 1.11, 0.97), licht * struktur);
 
 	// Erde: krümelig, mit helleren Steinchen; feine dunkle Trockenrisse nur stellenweise.
 	float riss = texture(zellen, dreh_b(p) / 3.1 + (klein - 0.5) * 0.08).r;
@@ -109,6 +142,9 @@ void fragment() {
 	vec3 e = c * (1.0 + ((krume - 0.5) * 1.5 + (halm - 0.5) * 0.9) * fein * 2.0);
 	e *= 1.0 - kante * 0.17 * smoothstep(0.45, 0.65, halm * 0.5 + klein * 0.5);
 	e *= 1.0 + smoothstep(0.7, 0.82, krume) * fein * 1.6;
+	// Erde: dunkle, feuchte Krumen und helle Steinchen, dieselben Lagen wie die Büschel.
+	e *= 1.0 - dicht * struktur * 0.16;
+	e *= 1.0 + licht * struktur * 0.11;
 
 	// Fels: Bänder im Gestein, vereinzelte Sprünge, etwas warmer Bewuchs.
 	float platte = texture(zellen, dreh_a(p) / 8.5 + 0.23 + (klein - 0.5) * 0.05).r;
@@ -120,8 +156,12 @@ void fragment() {
 	float ader = (1.0 - smoothstep(0.0, 0.035, abs(klein - 0.5))) * smoothstep(0.45, 0.6, mittel);
 	f *= 1.0 - ader * 0.16;
 	f *= mix(vec3(1.0), vec3(1.04, 1.02, 0.92), smoothstep(0.62, 0.82, klein) * 0.4);
+	f *= 1.0 - dicht * struktur * 0.09;
+	f *= 1.0 + licht * struktur * 0.06;
 
 	c = g * gras + e * erde + f * fels;
+	// Nacht: wärmerer, erdiger Ton. Die Helligkeit bleibt (die Nacht-Mindesthelligkeit der Wetter-Bibliothek gilt).
+	c *= mix(vec3(1.0), ERDIG, erdig) * nass_ton;
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	// GLES3 (Web, iPad) beleuchtet im sRGB-Raum (wie bi_wind.gdshader): die Farbe geht dort als sRGB hinaus, sonst
 	// wird der Boden doppelt dunkel und viel satter als am PC.
@@ -135,12 +175,12 @@ void fragment() {
 
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	// Sanftes Relief: nur die Normale kippt ein wenig, der Boden bleibt, wo er ist. Im Web gespart.
-	if (relief > 0.0) {
+	if (relief * relief_licht > 0.001) {
 		float h0 = hoehe(p);
 		float schritt = 0.35;
 		vec2 hang = vec2(hoehe(p + vec2(schritt, 0.0)) - h0, hoehe(p + vec2(0.0, schritt)) - h0) / schritt;
 		// Fels kantiger, Gras weicher; Risse und Sprünge drücken sich leicht ein.
-		hang *= relief * (0.7 + 0.8 * fels);
+		hang *= relief * relief_licht * (0.7 + 0.8 * fels);
 		vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 		n = normalize(n - vec3(hang.x, 0.0, hang.y));
 		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
