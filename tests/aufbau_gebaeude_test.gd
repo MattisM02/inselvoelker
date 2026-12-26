@@ -12,7 +12,7 @@ const AUFBAU := {"dorfplatz": 3.4, "huette": 2.0, "lager": 2.1, "acker": 2.8, "p
 
 const GRUPPEN: Array[String] = ["dorf", "arbeit", "militaer", "wahrzeichen", "zier"]
 ## So viele Arten mit Rathaus-Stufe gibt es mindestens (Runde 4 und später).
-const NEU_MINDESTENS := 16
+const NEU_MINDESTENS := 23
 
 var _fails := 0
 var _checks := 0

@@ -19,6 +19,7 @@ const Neu = preload("res://scripts/aufbau/inhalt/gebaeude/g_neu.gd")
 const Runde3 = preload("res://scripts/aufbau/inhalt/gebaeude/g_runde3.gd")
 const Runde4 = preload("res://scripts/aufbau/inhalt/gebaeude/g_runde4.gd")
 const Runde5 = preload("res://scripts/aufbau/inhalt/gebaeude/g_runde5.gd")
+const Runde6 = preload("res://scripts/aufbau/inhalt/gebaeude/g_runde6.gd")
 
 const GRUNDRISS := 0
 const HALBFERTIG := 1
@@ -78,6 +79,14 @@ const ARTEN := {
 	"raeucherhaus": {"name": "Räucherhaus", "r": 2.0, "gruppe": "arbeit", "stufe": 2, "rauch": Vector3(-0.3, 5.2, -0.35)},  # i18n: aus
 	"gerberei": {"name": "Gerberei", "r": 2.7, "gruppe": "arbeit", "stufe": 3},  # i18n: aus
 	"brauerei": {"name": "Brauerei", "r": 2.8, "gruppe": "arbeit", "stufe": 3, "rauch": Vector3(1.4, 3.8, -0.5)},  # i18n: aus
+	# Runde 6: Militär.
+	"uebungsplatz": {"name": "Übungsplatz", "r": 2.6, "gruppe": "militaer", "stufe": 1},  # i18n: aus
+	"bogenturm": {"name": "Bogenschützenturm", "r": 1.8, "gruppe": "militaer", "stufe": 2},  # i18n: aus
+	"schildmacherei": {"name": "Schildmacherei", "r": 2.4, "gruppe": "militaer", "stufe": 2, "rauch": Vector3(0.6, 4.3, -0.95)},  # i18n: aus
+	"waffenkammer": {"name": "Waffenkammer", "r": 2.4, "gruppe": "militaer", "stufe": 3},  # i18n: aus
+	"signalturm": {"name": "Signalturm", "r": 1.7, "gruppe": "militaer", "stufe": 3, "rauch": Vector3(0, 6.7, 0)},  # i18n: aus
+	"reiterstall": {"name": "Reiterstall", "r": 3.1, "gruppe": "militaer", "stufe": 4},  # i18n: aus
+	"zeughaus": {"name": "Zeughaus", "r": 3.3, "gruppe": "militaer", "stufe": 5},  # i18n: aus
 }
 
 ## Farben der vier Völker (Stand data/balance.json); nur für die Zuordnung Farbe -> Volk und die Demo.
@@ -246,6 +255,20 @@ static func _bauen(typ: String, farbe: Color, stufe: int) -> Dictionary:
 			Runde5.gerberei(b)
 		"brauerei":
 			Runde5.brauerei(b)
+		"uebungsplatz":
+			Runde6.uebungsplatz(b)
+		"bogenturm":
+			Runde6.bogenturm(b)
+		"schildmacherei":
+			Runde6.schildmacherei(b)
+		"waffenkammer":
+			Runde6.waffenkammer(b)
+		"signalturm":
+			Runde6.signalturm(b)
+		"reiterstall":
+			Runde6.reiterstall(b)
+		"zeughaus":
+			Runde6.zeughaus(b)
 		"wahrzeichen":
 			Wahrzeichen.bauen(b, b.s.volk)
 		_:
