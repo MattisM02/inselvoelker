@@ -2451,7 +2451,7 @@ func weather_plan() -> Array:
 	if not wx_seeded or _wx_plan.size() < 2:
 		return _wx_plan
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("wetter:%d" % seed_value)
+	rng.seed = hash("wetter:%d" % seed_value)  # i18n: aus
 	for i in range(_wx_plan.size() - 1, 1, -1):
 		var j := rng.randi_range(1, i)
 		var tmp = _wx_plan[i]
@@ -2470,7 +2470,7 @@ func _wx_start() -> float:
 	if plan.is_empty() or not wx_seeded:
 		return 0.0
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash("wetterstart:%d" % seed_value)
+	rng.seed = hash("wetterstart:%d" % seed_value)  # i18n: aus
 	return roundf(rng.randf_range(0.0, float(plan[0][2]) * 0.5))
 
 
