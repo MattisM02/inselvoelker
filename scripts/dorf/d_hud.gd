@@ -40,11 +40,12 @@ const BM_COLS := 6
 const BM_ROWS := 3
 ## Plätze je Art: Ein Platz im Bau-Panel ist Art * BM_PAGE + Platz im Raster.
 const BM_PAGE := BM_COLS * BM_ROWS
-## Höhe 88 (vorher 74): Platz für zwei Preiszeilen unter dem Bild.
-const BM_SLOT := Vector2(64, 88)
+## Höhe 88 (vorher 74): Platz für zwei Preiszeilen unter dem Bild. Breite 68: zwei zweistellige Preise innerhalb der
+## inneren Rahmenlinie.
+const BM_SLOT := Vector2(68, 88)
 const BM_HEAD := 52.0
 const BM_TAB_GAP := 3.0
-const BM_INFO := 40.0
+const BM_INFO := 46.0
 var menu: Array = []
 var bm_open := false
 ## Reiter (Art), dessen Gebäude das Raster gerade zeigt. Folgt der Wahl und dem Zeiger.
@@ -82,7 +83,8 @@ const PROF_SIZE := Vector2(340, 250)
 const PROF_W_MAX := 420.0
 ## Bildnis des gewählten Gebäudes (oder der Figuren) oben links in der Karte.
 const PROF_PORTRAIT := Vector2(92, 92)
-const PROF_BTN := Vector2(84, 62)
+## Höhe 70: Bild und bis zu zwei Preiszeilen, beides innerhalb der Rahmenlinie.
+const PROF_BTN := Vector2(84, 70)
 const PROF_CLOSE := 3
 ## Nummer des gewählten Gebäudes (-1 = keins), mit Tasten gewählter Knopf und der unter der Maus.
 var sel := -1
@@ -476,12 +478,12 @@ func _alarm() -> void:
 	var r := ALARM
 	_box("tafel", r, "focus" if alarm_hover else "")
 	# Siegel mit Ausrufezeichen, wie am scharfen Abriss: pocht, solange der Alarm frisch ist.
-	var c := r.position + Vector2(24, r.size.y * 0.5)
-	var beat := 1.0 + 0.12 * sin(float(alarm.t) * 9.0)
+	var c := r.position + Vector2(29, r.size.y * 0.5)
+	var beat := 1.0 + 0.08 * sin(float(alarm.t) * 9.0)
 	_cv.draw_circle(c, 13.0 * beat, UITheme.GOLD, true, -1.0, true)
 	_cv.draw_circle(c, 11.0 * beat, UITheme.LACQUER, true, -1.0, true)
 	_txt(UITheme.font_bold(), c + Vector2(-4, 7), "!", 20, UITheme.PARCHMENT)
-	_txt(UITheme.font_bold(), r.position + Vector2(46, 30), tr("Räuber greifen an!"), 17, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 56.0)
+	_txt(UITheme.font_bold(), r.position + Vector2(52, 29), tr("Räuber greifen an!"), 17, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 72.0)
 
 
 var alarm_hover := false
@@ -740,6 +742,41 @@ func bm_panel() -> Rect2:
 	var inner := Vector2(BM_HEAD + BM_COLS * BM_SLOT.x + (BM_COLS - 1) * PAL_GAP, BM_ROWS * BM_SLOT.y + (BM_ROWS - 1) * PAL_GAP)
 	var full := inner + Vector2(PAL_PAD, PAL_PAD) * 2.0 + Vector2(0, BM_INFO)
 	return Rect2(Vector2(PANEL_LEFT, size.y - SLOT.y - 14.0 - 10.0 - full.y), full)
+
+
+## Knopf des Chats (nur online, d_chat.gd): fest neben der Pause; ist das Bild dafür zu schmal, links unter der Minikarte.
+func chat_button() -> Rect2:
+	var r := Rect2(PAUSE.end.x + 8.0, PAUSE.position.y, 50.0, 46.0)
+	if r.end.x > map_rect().position.x - 9.0:
+		r.position = Vector2(map_rect().position.x, neighbour_rect(0).position.y)
+	return r
+
+
+## Freie Fläche für die Chatzeilen: links unter dem Alarm bis über eine offene Tafel; ist dort zu wenig Platz (kleines Bild),
+## rechts neben ihr.
+const CHAT_POS := Vector2(14, 122)
+const CHAT_W := 380.0
+const CHAT_MIN_H := 82.0
+
+
+func chat_area() -> Rect2:
+	var bottom := size.y - SLOT.y - 24.0
+	var panel := Rect2()
+	if bm_open:
+		panel = bm_panel()
+	elif pal_open:
+		panel = pal_panel()
+	elif tr_open:
+		panel = tr_panel()
+	if not selected().is_empty() or not units.is_empty() or not picked().is_empty():
+		panel = prof_panel() if panel.size == Vector2.ZERO else panel.merge(prof_panel())
+	if panel.size == Vector2.ZERO:
+		return Rect2(CHAT_POS, Vector2(CHAT_W, bottom - CHAT_POS.y))
+	if panel.position.y - 8.0 - CHAT_POS.y >= CHAT_MIN_H:
+		return Rect2(CHAT_POS, Vector2(CHAT_W, panel.position.y - 8.0 - CHAT_POS.y))
+	var x := panel.end.x + 10.0
+	# Unten rechts stehen die Tastenhinweise.
+	return Rect2(x, CHAT_POS.y, clampf(map_rect().position.x - 15.0 - x, 200.0, CHAT_W), bottom - 40.0 - CHAT_POS.y)
 
 
 ## Feste Infozeile oben im Bau-Panel: Name und Zweck des Gebäudes, auf dem Zeiger, Wahl oder Finger liegen. Sie wächst
@@ -1135,6 +1172,11 @@ func pick_info(pk: Dictionary) -> String:
 	return ""
 
 
+## Name in der Kopfzeile einer Karte: Passt er mit Zusatz („Bohlengang (an der Mauer)“) auch kleiner nicht, ohne ihn.
+func _card_name(nm: String, width: float) -> String:
+	return nm if UITheme.fit_draw(UITheme.font_bold(), nm, width, 20)[0] == nm else nm.get_slice(" (", 0)
+
+
 ## Pfotenabdruck (Bildnis eines Tiers auf der Auswahl-Karte), Größe k.
 func _paw(c: Vector2, k: float, col: Color) -> void:
 	_cv.draw_circle(c + Vector2(0, 8) * k, 9.0 * k, col, true, -1.0, true)
@@ -1176,7 +1218,7 @@ func _pick_panel() -> void:
 	elif k == "n":
 		var r := Res.KEYS.find(str(game.cfg.nodes[game.nodes[int(pk.id)].kind].res))
 		if r >= 0:
-			ResCoin.draw_coin(_cv, pr.get_center(), 30.0, r, false, 0.0)
+			_coin(pr.get_center(), 30.0, r, false, 0.0)
 	elif k == "f":
 		var owner := str(game.players[int(game.building(int(pk.id)).p)].people)
 		KtArt.draw(_cv, KtArt.shield(owner, 64.0), Rect2(pr.get_center() - Vector2(32, 32), Vector2(64, 64)))
@@ -1187,7 +1229,7 @@ func _pick_panel() -> void:
 	else:
 		KtArt.draw(_cv, KtArt.shield(id, 64.0), Rect2(pr.get_center() - Vector2(32, 32), Vector2(64, 64)))
 	var tx := PROF_PORTRAIT.x + 26.0
-	_txt(fb, p.position + Vector2(tx, 36), pick_name(pk), 20, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_LEFT, p.size.x - tx - 60.0)
+	_txt(fb, p.position + Vector2(tx, 36), _card_name(pick_name(pk), p.size.x - tx - 60.0), 20, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_LEFT, p.size.x - tx - 60.0)
 	_lines(Rect2(p.position.x + tx, p.position.y + 56, p.size.x - tx - 12, 50), pick_info(pk), 13, UITheme.PARCHMENT)
 	var y := p.position.y + 128.0
 	var x := p.position.x + 16.0
@@ -1196,7 +1238,7 @@ func _pick_panel() -> void:
 			var nd: Dictionary = game.nodes[int(pk.id)]
 			var r := Res.KEYS.find(str(game.cfg.nodes[nd.kind].res))
 			if r >= 0:
-				_cv.draw_texture_rect(Res.icon(r), Rect2(x, y - 11, 22, 22), false)
+				_icon(r, Rect2(x, y - 11, 22, 22))
 				_txt(fb, Vector2(x + 28, y + 7), str(int(nd.left)), 17, UITheme.GOLD_LIGHT)
 				x += 70.0
 			var total := game.slots_at("n", int(pk.id))
@@ -1225,7 +1267,7 @@ func _pick_panel() -> void:
 			state = "disabled"
 		_box("neutral", rect, state)
 		var col := UITheme.ASH_TEXT if locked else UITheme.GOLD_LIGHT
-		var c := rect.get_center() + Vector2(0, -8 if kb != PROF_CLOSE else 0)
+		var c := rect.get_center() + Vector2(0, -12 if kb != PROF_CLOSE else 0)
 		var alarm := _deny if kb == _deny_prof else 0.0
 		match act:
 			"remove":
@@ -1353,7 +1395,7 @@ func _stage_mark(rect: Rect2, need: int) -> void:
 	var fb := UITheme.font_bold()
 	var rn: String = ["", "I", "II", "III", "IV", "V"][clampi(need, 0, 5)]
 	var rw := fb.get_string_size(rn, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-	_txt(fb, Vector2(rect.end.x - rw - 5.0, rect.position.y + 14.0), rn, 12, UITheme.ASH_TEXT)
+	_txt(fb, Vector2(rect.end.x - rw - 9.0, rect.position.y + 18.0), rn, 12, UITheme.ASH_TEXT)
 
 
 func pal_locked(i: int) -> bool:
@@ -1465,21 +1507,76 @@ func deny(i: int) -> void:
 	_deny_pal = -1
 
 
+## Textprüfung (Tests, tools/dorf_text_shots.gd): Ist sie an, merkt sich die Tafel je Ebene, was sie zeichnet –
+## {"k": "box" | "text" | "icon", "r": Fläche, "s": Text, "cut": gekürzt}, bei Tafeln dazu der Abstand der inneren Linie
+## („inset“) und der Radius der eingezogenen Ecken („corner“). text_findings() wertet es aus.
+static var log_text := false
+var _drawn := {}
+
+
+func _log(k: String, r: Rect2, s := "", cut := false, inset := 0.0, corner := 0.0) -> void:
+	if log_text:
+		var key := str(_cv.get_path())
+		if not _drawn.has(key):
+			_drawn[key] = []
+		_drawn[key].append({"k": k, "r": r, "s": s, "cut": cut, "inset": inset, "corner": corner})
+
+
+## Fläche, die eine Textzeile wirklich bedeckt: Ziffern und Versalien stehen auf der Grundlinie, nur Text mit
+## Unterlängen reicht darunter.
+static func ink(pos: Vector2, w: float, fsize: int, s: String) -> Rect2:
+	var low := 0.02
+	for ch in s:
+		if ch in "gjpqyQJ,;/()ß":  # i18n: aus
+			low = 0.2
+			break
+	return Rect2(pos.x, pos.y - fsize * 0.68, w, fsize * (0.68 + low))
+
+
+## Text auf der Grundlinie pos. Mit width passt er immer hinein: erst kleinere Schrift, dann „…“.
 func _txt(font: Font, pos: Vector2, s: String, fsize: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
+	var whole := s
+	if width >= 0.0:
+		var fit := UITheme.fit_draw(font, s, width, fsize)
+		s = fit[0]
+		fsize = fit[1]
+	if log_text:
+		var w := font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x
+		var x := 0.0 if align == HORIZONTAL_ALIGNMENT_LEFT else (width - w) * (0.5 if align == HORIZONTAL_ALIGNMENT_CENTER else 1.0)
+		_log("text", ink(pos + Vector2(x, 0), w, fsize, s), s, s != whole)
 	_cv.draw_string(font, pos + Vector2(0, 1), s, align, width, fsize, Color(0.04, 0.03, 0.01, 0.7))
 	_cv.draw_string(font, pos, s, align, width, fsize, col)
 
 
-## Text in höchstens zwei Zeilen, senkrecht mittig im Feld (mit leichtem Schatten wie _txt).
+## Umbrochener Text, senkrecht mittig im Feld (mit leichtem Schatten wie _txt). Er passt immer ganz hinein: erst kleinere
+## Schrift, dann „…“.
 func _lines(r: Rect2, s: String, fsize: int, col: Color) -> void:
+	if s == "":
+		return
 	var font := UITheme.font_body()
-	var h := font.get_multiline_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, fsize, 2).y
-	var pos := Vector2(r.position.x, r.get_center().y - h * 0.5 + font.get_ascent(fsize))
-	_cv.draw_multiline_string(font, pos + Vector2(0, 1), s, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, fsize, 2, Color(0.04, 0.03, 0.01, 0.7))
-	_cv.draw_multiline_string(font, pos, s, HORIZONTAL_ALIGNMENT_LEFT, r.size.x, fsize, 2, col)
+	var fit := UITheme.fit_draw_lines(font, s, r.size, fsize)
+	var px: int = fit[1]
+	var h: float = fit[2]
+	var pos := Vector2(r.position.x, r.get_center().y - h * 0.5 + font.get_ascent(px))
+	_log("text", Rect2(r.position.x, r.get_center().y - h * 0.5, r.size.x, h), str(fit[0]), str(fit[0]) != s)
+	_cv.draw_multiline_string(font, pos + Vector2(0, 1), fit[0], HORIZONTAL_ALIGNMENT_LEFT, r.size.x, px, -1, Color(0.04, 0.03, 0.01, 0.7))
+	_cv.draw_multiline_string(font, pos, fit[0], HORIZONTAL_ALIGNMENT_LEFT, r.size.x, px, -1, col)
+
+
+## Ware als Zeichen.
+func _coin(c: Vector2, rad: float, r: int, gray: bool, flash: float) -> void:
+	_log("icon", Rect2(c - Vector2(rad, rad), Vector2(rad, rad) * 2.0), str(Res.KEYS[r]))
+	ResCoin.draw_coin(_cv, c, rad, r, gray, flash)
+
+
+func _icon(r: int, rect: Rect2, tint := Color.WHITE) -> void:
+	_log("icon", rect, str(Res.KEYS[r]))
+	_cv.draw_texture_rect(Res.icon(r), rect, false, tint)
 
 
 func _box(preset: String, rect: Rect2, state := "") -> void:
+	var kt: Dictionary = UITheme.KT.get(preset, UITheme.KT.tafel)
+	_log("box", rect, preset, false, float(kt.get("inner", kt.lw)), float(kt.r))
 	UITheme.kt(preset, state).draw(_cv.get_canvas_item(), rect)
 
 
@@ -1708,7 +1805,7 @@ func _costs(c: Vector2, cost: Array, alarm: float) -> void:
 		if n <= 0:
 			continue
 		var lack: bool = int(game.players[me].res[r]) < n
-		_cv.draw_texture_rect(Res.icon(r), Rect2(x, c.y - 9, 18, 18), false, Color(1, 1, 1, 0.55) if lack else Color.WHITE)
+		_icon(r, Rect2(x, c.y - 9, 18, 18), Color(1, 1, 1, 0.55) if lack else Color.WHITE)
 		var col := UITheme.LACQUER_LINE if lack else UITheme.GOLD_LIGHT
 		if lack and alarm > 0.0:
 			col = col.lerp(Color("#ffd9cc"), alarm)
@@ -1716,14 +1813,23 @@ func _costs(c: Vector2, cost: Array, alarm: float) -> void:
 		x += pitch
 
 
+## Breite einer Zahl neben ihrer Münze (vierstellig in voller Größe, längere kleiner): bis kurz vor die nächste Münze.
+const STOCK_NUM_W := 33.0
+
+
+## Mitte der Münze r im Vorrat.
+func _stock_at(r: int) -> Vector2:
+	return Vector2(STOCK.position.x + 28.0 + r * 69.0, STOCK.get_center().y)
+
+
 func _stock() -> void:
 	_box("tafel", STOCK)
 	var fb := UITheme.font_bold()
 	var res: Array = game.players[me].res
 	for r in Res.COUNT:
-		var c := Vector2(STOCK.position.x + 30 + r * 70, STOCK.get_center().y)
+		var c := _stock_at(r)
 		# Das Aufleuchten einer geänderten Münze zeichnet die Ebene _top darüber (_stock_flash).
-		ResCoin.draw_coin(_cv, c, 14.0, r, int(res[r]) <= 0, 0.0)
+		_coin(c, 14.0, r, int(res[r]) <= 0, 0.0)
 		# Stand und Lagerplatz (Kern 6): die Zahl, darunter klein „/120“. Volles Lager und Hunger (Getreide) in Rot.
 		var cap := game.stock_cap(me, r)
 		var full := int(res[r]) >= cap
@@ -1731,10 +1837,10 @@ func _stock() -> void:
 		if full or (r == Res.GRAIN and game.hungry(me)):
 			col = UITheme.LACQUER_LINE
 		if cap >= (1 << 30):
-			_txt(fb, c + Vector2(19, 7), str(int(res[r])), 19, col)
+			_txt(fb, c + Vector2(19, 7), str(int(res[r])), 19, col, HORIZONTAL_ALIGNMENT_LEFT, STOCK_NUM_W)
 			continue
-		_txt(fb, c + Vector2(19, 3), str(int(res[r])), 17, col)
-		_txt(UITheme.font_body(), c + Vector2(20, 16), "/%d" % cap, 11, UITheme.LACQUER_LINE if full else UITheme.ASH_TEXT)
+		_txt(fb, c + Vector2(19, 2), str(int(res[r])), 17, col, HORIZONTAL_ALIGNMENT_LEFT, STOCK_NUM_W)
+		_txt(UITheme.font_body(), c + Vector2(20, 14), "/%d" % cap, 11, UITheme.LACQUER_LINE if full else UITheme.ASH_TEXT, HORIZONTAL_ALIGNMENT_LEFT, STOCK_NUM_W)
 
 
 ## Aufleuchtende Münzen (Ebene _top): Die ganze Tafel zeichnet dafür nicht jedes Bild neu.
@@ -1742,7 +1848,7 @@ func _stock_flash() -> void:
 	var res: Array = game.players[me].res
 	for r in Res.COUNT:
 		if float(_flash[r]) > 0.0:
-			var c := Vector2(STOCK.position.x + 30 + r * 70, STOCK.get_center().y)
+			var c := _stock_at(r)
 			ResCoin.draw_coin(_cv, c, 14.0, r, int(res[r]) <= 0, float(_flash[r]))
 
 
@@ -1843,8 +1949,11 @@ func _bar() -> void:
 ## Plakette oben in der Mitte, solange ein Gebäude am Zeiger hängt: Name und Zweck (auch am Finger, wo das Panel
 ## beim Antippen gleich schließt). Sie steht fest und nimmt keine Eingaben.
 func ghost_info_rect() -> Rect2:
-	var w := minf(560.0, size.x - 28.0)
-	return Rect2((size.x - w) * 0.5, 70.0, w, 46.0)
+	# Mittig, aber nie über dem Alarm links oder der Minikarte rechts.
+	var left := ALARM.end.x + 10.0
+	var right := map_rect().position.x - 15.0
+	var w := clampf(right - left, 300.0, 560.0)
+	return Rect2(clampf((size.x - w) * 0.5, left, maxf(left, right - w)), 70.0, w, 46.0)
 
 
 ## Gezogene Mauerlinie: wie viele Abschnitte und was alle zusammen kosten (0 = keine Linie).
@@ -1873,7 +1982,7 @@ func _ghost_info() -> void:
 		var bt := "+%d %% %s" % [ghost_bonus, tr(BIOME_NAMES.get(game.field_biome(ghost), ""))]
 		bw = fb.get_string_size(bt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 16.0
 		_txt(fb, Vector2(r.end.x - bw, r.get_center().y + 5), bt, 14, UITheme.OK)
-	_lines(Rect2(r.position.x + 26 + nw, r.position.y + 3, r.size.x - 40 - nw - bw, r.size.y - 6), info_of(ghost) if not ghost_pal else "", 12, UITheme.PARCHMENT)
+	_lines(Rect2(r.position.x + 26 + nw, r.position.y + 6, r.size.x - 40 - nw - bw, r.size.y - 12), info_of(ghost) if not ghost_pal else "", 12, UITheme.PARCHMENT)
 
 
 ## Grünes „+25 %“ mit der Ware über dem Bauteil am Zeiger, wenn es auf seiner Landschaft steht (Feld-Bonus).
@@ -1891,7 +2000,7 @@ func _bonus_tag() -> void:
 	_box("plakette", r)
 	var res := Res.KEYS.find(str(game.cfg.buildings.get(ghost, {}).get("res", "")))
 	if res >= 0:
-		_cv.draw_texture_rect(Res.icon(res), Rect2(r.position + Vector2(7, 4), Vector2(18, 18)), false)
+		_icon(res, Rect2(r.position + Vector2(9, 5.5), Vector2(15, 15)))
 	_txt(UITheme.font_bold(), Vector2(r.position.x + 28, r.position.y + 19), "+%d %%" % ghost_bonus, 16, UITheme.OK)
 
 
@@ -1899,11 +2008,11 @@ func _bonus_tag() -> void:
 func _deal(rect: Rect2, p: int, give: int, want: int, dim: bool) -> void:
 	var tint := Color(1, 1, 1, 0.5) if dim else Color.WHITE
 	KtArt.draw(_cv, KtArt.shield(str(game.players[p].people), 20.0), Rect2(rect.position + Vector2(rect.size.x * 0.5 - 10, 4), Vector2(20, 20)))
-	_cv.draw_texture_rect(Res.icon(give), Rect2(rect.position + Vector2(4, 27), Vector2(20, 20)), false, tint)
+	_icon(give, Rect2(rect.position + Vector2(4, 27), Vector2(20, 20)), tint)
 	var col := UITheme.ASH_TEXT if dim else UITheme.GOLD_LIGHT
 	_line([rect.position + Vector2(25, 37), rect.position + Vector2(34, 37)], col, 1.8)
 	_cv.draw_colored_polygon(PackedVector2Array([rect.position + Vector2(33, 33), rect.position + Vector2(38, 37), rect.position + Vector2(33, 41)]), col)
-	_cv.draw_texture_rect(Res.icon(want), Rect2(rect.position + Vector2(38, 27), Vector2(20, 20)), false, tint)
+	_icon(want, Rect2(rect.position + Vector2(38, 27), Vector2(20, 20)), tint)
 	_txt(UITheme.font_bold(), Vector2(rect.position.x, rect.end.y - 3), str(game.trade_lot()), 14, col, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x)
 
 
@@ -1940,7 +2049,7 @@ func _trade() -> void:
 			continue
 		var r := (i - TR_COLS) % TR_COLS
 		var alarm := _deny if i == _deny_tr else 0.0
-		ResCoin.draw_coin(_cv, rect.get_center() + Vector2(0, -6), 15.0, r, locked, 0.0)
+		_coin(rect.get_center() + Vector2(0, -6), 15.0, r, locked, 0.0)
 		# Reihe „ich gebe“: Pfeil hinaus (nach oben), Reihe „ich will“: Pfeil hinein (nach unten).
 		var col := UITheme.ASH_TEXT if locked else UITheme.GOLD_LIGHT
 		if locked and alarm > 0.0:
@@ -1989,7 +2098,7 @@ func _palette() -> void:
 		var paid := false
 		for r in cost.size():
 			paid = paid or int(cost[r]) > 0
-		var art := Rect2(rect.position + Vector2(9, 3 if paid else 9), Vector2(44, 44))
+		var art := Rect2(rect.position + (Vector2(11, 3) if paid else Vector2(9, 9)), Vector2(40, 40) if paid else Vector2(44, 44))
 		if _thumbs.has(thumb_key(kind, true)):
 			_cv.draw_texture_rect(_thumbs[thumb_key(kind, true)], art, false, Color(1, 1, 1, 0.5) if locked else Color.WHITE)
 		else:
@@ -1997,23 +2106,7 @@ func _palette() -> void:
 		if pal_stage(i) > 0:
 			_stage_mark(rect, pal_stage(i))
 		# Preis klein unter dem Bild.
-		var shown := 0
-		for r in cost.size():
-			if int(cost[r]) > 0:
-				shown += 1
-		var x := rect.get_center().x - shown * 13.0
-		var alarm := _deny if i == _deny_pal else 0.0
-		for r in cost.size():
-			var n := int(cost[r])
-			if n <= 0:
-				continue
-			var lack: bool = int(game.players[me].res[r]) < n
-			_cv.draw_texture_rect(Res.icon(r), Rect2(x, rect.end.y - 17, 13, 13), false, Color(1, 1, 1, 0.55) if lack else Color.WHITE)
-			var col := UITheme.LACQUER_LINE if lack else UITheme.GOLD_LIGHT
-			if lack and alarm > 0.0:
-				col = col.lerp(Color("#ffd9cc"), alarm)
-			_txt(fb, Vector2(x + 14, rect.end.y - 6), str(n), 14, col)
-			x += 26.0
+		_small_costs(rect, cost, _deny if i == _deny_pal else 0.0)
 
 
 ## Das Bau-Panel: links je Reihe das Zeichen ihrer Art, rechts die Gebäude mit Bild und Preis.
@@ -2034,7 +2127,7 @@ func _menu() -> void:
 		var say := info_of(it)
 		if game.locked(me, it):
 			say = (tr("ab Rathaus Stufe %d") % game.stage_of(it)) + " – " + say
-		_lines(Rect2(ir.position.x + 24 + nw, ir.position.y + 2, ir.size.x - 36 - nw - mw, ir.size.y - 4), say, 12, UITheme.PARCHMENT)
+		_lines(Rect2(ir.position.x + 24 + nw, ir.position.y + 5, ir.size.x - 36 - nw - mw, ir.size.y - 10), say, 12, UITheme.PARCHMENT)
 	# Reiter links: der offene hell hinterlegt, unter dem Zeiger hervorgehoben; Leeres bekommt keinen.
 	for row in menu.size():
 		if (menu[row] as Array).is_empty():
@@ -2109,7 +2202,7 @@ func _effect_marks(type: String, right: float, y: float) -> float:
 	for m in marks:
 		match str(m[0]):
 			"res":
-				_cv.draw_texture_rect(Res.icon(int(m[1])), Rect2(x + 7, y - 9, 18, 18), false)
+				_icon(int(m[1]), Rect2(x + 7, y - 9, 18, 18))
 			"beds":
 				_person(Vector2(x + 10, y + 1), 18.0, light)
 				_txt(fb, Vector2(x + 19, y + 6), str(m[1]), 13, UITheme.GOLD_LIGHT)
@@ -2123,38 +2216,65 @@ func _effect_marks(type: String, right: float, y: float) -> float:
 	return marks.size() * MARK_W
 
 
-## Preis klein unten in einem Platz des Bau-Panels; fehlt etwas, steht die Zahl rot. stacked (Bau-Panel): Ab drei
-## Waren zwei Zeilen (oben zwei, unten der Rest), damit sich zweistellige Zahlen nicht überlappen.
+## Preis klein unten in einem Platz oder Knopf; fehlt etwas, steht die Zahl rot. stacked (Bau-Panel): Ab drei Waren zwei
+## Zeilen (oben zwei, unten der Rest). Sonst zwei Zeilen nur, wenn eine auch in der kleinsten Schrift nicht reicht. Zahlen
+## und Zeichen bleiben immer innerhalb der inneren Rahmenlinie und berühren einander nicht.
 func _small_costs(rect: Rect2, cost: Array, alarm: float, stacked := false) -> void:
 	var parts: Array = []
 	for r in cost.size():
 		if int(cost[r]) > 0:
 			parts.append(r)
-	if stacked and parts.size() >= 3:
-		_cost_line(Rect2(rect.position, rect.size - Vector2(0, 18)), cost, parts.slice(0, 2), alarm)
-		_cost_line(rect, cost, parts.slice(2), alarm)
+	if (stacked and parts.size() >= 3) or (parts.size() >= 3 and _cost_size(rect, cost, parts) < COST_FS[-1]):
+		var top := 2 if stacked else ceili(parts.size() / 2.0)
+		_cost_line(Rect2(rect.position, rect.size - Vector2(0, 16)), cost, parts.slice(0, top), alarm)
+		_cost_line(rect, cost, parts.slice(top), alarm)
 		return
 	_cost_line(rect, cost, parts, alarm)
 
 
+## Schriftgrößen der Preise (14 auch am Finger lesbar), Rand links (Zeichen) und rechts (Zahl) bis hinter die
+## eingezogene Ecke, kleinster Abstand zwischen zwei Preisen.
+const COST_FS: Array = [14, 13, 12]
+const COST_LEFT := 4.5
+const COST_RIGHT := 7.5
+const COST_GAP := 2.5
+
+
+func _cost_width(cost: Array, parts: Array, fsize: int) -> float:
+	var w := 0.0
+	for r in parts:
+		w += 13.0 + UITheme.font_bold().get_string_size(str(int(cost[r])), HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x
+	return w
+
+
+## Größte Schrift, in der die Preise in eine Zeile von rect passen (0: keine).
+func _cost_size(rect: Rect2, cost: Array, parts: Array) -> int:
+	for fsize in COST_FS:
+		if _cost_width(cost, parts, fsize) + (parts.size() - 1) * COST_GAP <= rect.size.x - COST_LEFT - COST_RIGHT:
+			return fsize
+	return 0
+
+
 func _cost_line(rect: Rect2, cost: Array, parts: Array, alarm: float) -> void:
+	if parts.is_empty():
+		return
 	var fb := UITheme.font_bold()
-	var shown := parts.size()
-	var wide := false
+	var fsize := _cost_size(rect, cost, parts)
+	if fsize == 0:
+		fsize = COST_FS[-1]
+	var w := _cost_width(cost, parts, fsize)
+	var gap := clampf((rect.size.x - COST_LEFT - COST_RIGHT - w) / maxf(1.0, parts.size() - 1), COST_GAP, 8.0)
+	var full := w + (parts.size() - 1) * gap
+	var x := clampf(rect.get_center().x - full * 0.5, rect.position.x + COST_LEFT, maxf(rect.position.x + COST_LEFT, rect.end.x - COST_RIGHT - full))
 	for r in parts:
-		wide = wide or int(cost[r]) >= 10
-	# Schrift 14 (vorher 12): lesbar auch am Finger.
-	var pitch := minf(28.0 if not wide else 33.0, (rect.size.x - 4.0) / maxf(1.0, shown))
-	var x := rect.get_center().x - shown * pitch * 0.5
-	for r in parts:
-		var n := int(cost[r])
-		var lack: bool = int(game.players[me].res[r]) < n
-		_cv.draw_texture_rect(Res.icon(r), Rect2(x, rect.end.y - 18, 13, 13), false, Color(1, 1, 1, 0.55) if lack else Color.WHITE)
+		var n := str(int(cost[r]))
+		var lack: bool = int(game.players[me].res[r]) < int(cost[r])
+		_icon(r, Rect2(x, rect.end.y - 21, 13, 13), Color(1, 1, 1, 0.55) if lack else Color.WHITE)
 		var col := UITheme.LACQUER_LINE if lack else UITheme.GOLD_LIGHT
 		if lack and alarm > 0.0:
 			col = col.lerp(Color("#ffd9cc"), alarm)
-		_txt(fb, Vector2(x + 13, rect.end.y - 6), str(n), 14, col)
-		x += pitch
+		_txt(fb, Vector2(x + 13, rect.end.y - 9), n, fsize, col)
+		x += 13.0 + fb.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x + gap
 
 
 ## Tafel der gewählten Einheiten (am Platz des Profils): wie viele Arbeiter, Wächter und ob der Anführer dabei ist.
@@ -2272,7 +2392,7 @@ func _profile() -> void:
 	var looks: Array = (game.btype(b).get("up", {}) as Dictionary).get("look", [])
 	var look := str(looks[mini(game.level(b) - 2, looks.size() - 1)]) if game.level(b) >= 2 and not looks.is_empty() else str(b.type)
 	var name := tr(Gebaeude.name_von(look)) if Gebaeude.ARTEN.has(look) else str(b.type)
-	_txt(fb, p.position + Vector2(tx, 36), name, 20, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_LEFT, p.size.x - tx - 60.0)
+	_txt(fb, p.position + Vector2(tx, 36), _card_name(name, p.size.x - tx - 60.0), 20, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_LEFT, p.size.x - tx - 60.0)
 	# Stufe: volle und leere Punkte unter dem Namen.
 	var top := game.max_level(str(b.type))
 	for k in top:
@@ -2298,7 +2418,7 @@ func _profile() -> void:
 	else:
 		var r := Res.KEYS.find(str(game.btype(b).get("res", "")))
 		if r >= 0:
-			_cv.draw_texture_rect(Res.icon(r), Rect2(x, y - 11, 22, 22), false)
+			_icon(r, Rect2(x, y - 11, 22, 22))
 			x += 32.0
 			# Feld-Bonus: Das Gebäude steht auf seiner Landschaft.
 			var bonus := game.field_bonus_pct(str(b.type), Vector2(b.x, b.z))
@@ -2337,7 +2457,7 @@ func _profile() -> void:
 			for k in (game.btype(b).get("store_only", Res.KEYS) as Array):
 				var rk := Res.KEYS.find(str(k))
 				if rk >= 0:
-					_cv.draw_texture_rect(Res.icon(rk), Rect2(x, y - 10, 20, 20), false)
+					_icon(rk, Rect2(x, y - 10, 20, 20))
 					x += 26.0
 	# Ausbildung (Dorfplatz: Neue, Kaserne: Rekruten): je ein Balken unter der Zeile, der weiteste zuerst.
 	var trains: Array = game.training(b) if bool(b.done) else []
@@ -2363,7 +2483,7 @@ func _profile() -> void:
 			state = "disabled"
 		_box("neutral", rect, state)
 		var col := UITheme.ASH_TEXT if locked else UITheme.GOLD_LIGHT
-		var c := rect.get_center() + Vector2(0, -8 if k != PROF_CLOSE else 0)
+		var c := rect.get_center() + Vector2(0, -12 if k != PROF_CLOSE else 0)
 		var alarm := _deny if k == _deny_prof else 0.0
 		match k:
 			0 when act == "troop":
@@ -2403,8 +2523,8 @@ func _profile() -> void:
 						acol = acol.lerp(Color("#ffd9cc"), alarm)
 					if int(u.arms) > 0:
 						var ax := rect.get_center().x - 8 if paid == 0 else rect.position.x + 14
-						_arm(Vector2(ax, rect.end.y - 11), 13.0, acol)
-						_txt(fb, Vector2(ax + 10, rect.end.y - 6), str(int(u.arms)), 12, acol)
+						_arm(Vector2(ax, rect.end.y - 14), 13.0, acol)
+						_txt(fb, Vector2(ax + 10, rect.end.y - 9), str(int(u.arms)), 12, acol)
 					if paid > 0:
 						var off := 26.0 if int(u.arms) > 0 else 0.0
 						_small_costs(Rect2(rect.position + Vector2(off, 0), rect.size - Vector2(off, 0)), cost, alarm)
@@ -2449,7 +2569,7 @@ func _hover() -> void:
 	_box("plakette", rect)
 	var y := rect.position.y + 15
 	if r >= 0:
-		_cv.draw_texture_rect(Res.icon(r), Rect2(rect.get_center().x - (22 if left >= 0 else 10), y - 10, 20, 20), false)
+		_icon(r, Rect2(rect.get_center().x - (22 if left >= 0 else 10), y - 10, 20, 20))
 		if left >= 0:
 			_txt(UITheme.font_bold(), Vector2(rect.get_center().x + 2, y + 6), str(left), 16, UITheme.GOLD_LIGHT)
 		y += 24
@@ -2574,7 +2694,7 @@ func _key(cmd: StringName) -> String:
 const REDRAW_MAX := 30
 ## Felder, die nicht ins Gesicht der Tafel gehen: jedes Bild neu (Ebenen), reine Zähler oder große Zwischenspeicher.
 const SIG_SKIP := ["hover_px", "map_view", "box", "_tip_t", "_map_base", "_map_tex", "_sig", "_sig_n", "_sig_names",
-	"_cv", "_low", "_top", "redraws", "alarm", "_flash", "_rev", "_rev_wait", "_rev_last"]
+	"_cv", "_low", "_top", "redraws", "alarm", "_flash", "_rev", "_rev_wait", "_rev_last", "_drawn"]
 var _cv: CanvasItem = self
 var _low: Control
 var _top: Control
@@ -2644,6 +2764,7 @@ func _draw_low() -> void:
 	if game == null or waiting:
 		return
 	_cv = _low
+	_drawn.erase(str(_low.get_path()))
 	if reticle and not paused:
 		var c := size * 0.5
 		var col := UITheme.GOLD_LIGHT if ghost == "" or ghost_ok else UITheme.LACQUER_LINE
@@ -2663,6 +2784,7 @@ func _draw_top() -> void:
 	if game == null or waiting:
 		return
 	_cv = _top
+	_drawn.erase(str(_top.get_path()))
 	var v := world_to_map(map_view)
 	if map_rect().has_point(v):
 		_cv.draw_circle(v, 9.0, UITheme.PARCHMENT, false, 1.6, true)
@@ -2675,6 +2797,7 @@ func _draw_top() -> void:
 func _draw() -> void:
 	_cv = self
 	redraws += 1
+	_drawn.erase(str(get_path()))
 	if game == null:
 		return
 	if waiting:
@@ -2766,3 +2889,70 @@ func layout_findings() -> Array[String]:
 			if (rects[a] as Rect2).intersects(rects[b]):
 				out.append("Flächen %d und %d überlappen" % [a, b])  # i18n: aus
 	return out
+
+
+## Prüft den zuletzt gezeichneten Text (log_text an): nichts gekürzt, nichts über dem Rahmen, in dem er steht, nichts aus
+## dem Bild, keine zwei Texte übereinander, kein Text auf dem Zeichen einer Ware oder halb unter einer späteren Tafel.
+func text_findings() -> Array[String]:
+	return find_text_faults(text_log(), Rect2(Vector2.ZERO, size))
+
+
+## Alles zuletzt Gezeichnete in Zeichenreihenfolge (log_text an).
+func text_log() -> Array:
+	var all: Array = []
+	for layer in [_low, self, _top]:
+		all.append_array(_drawn.get(str(layer.get_path()), []))
+	return all
+
+
+## Auswertung einer Zeichenliste (siehe _log) in Zeichenreihenfolge; auch für den Chat (d_chat.gd).
+static func find_text_faults(all: Array, screen: Rect2) -> Array[String]:
+	var out: Array[String] = []
+	for i in all.size():
+		var a: Dictionary = all[i]
+		if a.k == "box" or (a.k == "text" and str(a.s).strip_edges() == ""):
+			continue
+		var r: Rect2 = a.r
+		var hidden := false
+		var frame := {}
+		for j in all.size():
+			var b: Dictionary = all[j]
+			if b.k != "box":
+				continue
+			if j > i:
+				hidden = hidden or (b.r as Rect2).encloses(r)
+			elif (b.r as Rect2).has_point(r.get_center()) and (frame.is_empty() or (b.r as Rect2).get_area() < (frame.r as Rect2).get_area()):
+				frame = b
+		if hidden:
+			continue
+		var what := "„%s“" % a.s  # i18n: aus
+		if a.cut:
+			out.append("gekürzt: " + what)  # i18n: aus
+		if not screen.encloses(r):
+			out.append("aus dem Bild: %s %s" % [what, r])  # i18n: aus
+		if not frame.is_empty() and not in_frame(r, a.k == "icon", frame):
+			out.append("über dem Rahmen: %s %s in %s" % [what, r, frame.r])  # i18n: aus
+		for j in all.size():
+			var b: Dictionary = all[j]
+			var cut := r.intersection(b.r)
+			if j == i or cut.size.x <= 0.5 or cut.size.y <= 0.5:
+				continue
+			if b.k == "box":
+				if j > i and (frame.is_empty() or not (frame.r as Rect2).encloses(b.r) or a.k == "text"):
+					out.append("halb verdeckt: %s %s von %s" % [what, r, b.r])  # i18n: aus
+			elif a.k == "text" and (b.k == "icon" or j > i):
+				out.append("übereinander: %s und „%s“ (%.0f × %.0f)" % [what, b.s, cut.size.x, cut.size.y])  # i18n: aus
+	return out
+
+
+## Liegt die Fläche ganz innerhalb der inneren Linie einer Tafel, auch an den eingezogenen Ecken (Viertelkreise)?
+static func in_frame(r: Rect2, disc: bool, frame: Dictionary) -> bool:
+	var room := (frame.r as Rect2).grow(-float(frame.get("inset", 0.0)) - 0.5)
+	if not room.encloses(r):
+		return false
+	var need := float(frame.get("corner", 0.0)) + (r.size.x * 0.5 if disc else 0.0)
+	for c in [room.position, Vector2(room.end.x, room.position.y), room.end, Vector2(room.position.x, room.end.y)]:
+		var near: Vector2 = r.get_center() if disc else (c as Vector2).clamp(r.position, r.end)
+		if near.distance_to(c) < need:
+			return false
+	return true

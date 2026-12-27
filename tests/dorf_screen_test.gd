@@ -3378,7 +3378,7 @@ func _chat_view() -> void:
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.pressed = true
-	click.position = get_tree().root.get_final_transform() * cv.BUTTON.get_center()
+	click.position = get_tree().root.get_final_transform() * scr.hud.chat_button().get_center()
 	Input.parse_input_event(click)
 	await frames(2)
 	check(cv.open, "Knopf öffnet")

@@ -264,6 +264,7 @@ func _chat_setup() -> void:
 	chat_view.name_of = func(p: int) -> String: return player_name(p)
 	chat_view.people_of = func(p: int) -> String: return str(game.players[p].people) if p >= 0 and p < game.players.size() else ""
 	chat_view.active = func() -> bool: return not is_paused()
+	chat_view.hud = hud
 	_canvas.add_child(chat_view)
 
 

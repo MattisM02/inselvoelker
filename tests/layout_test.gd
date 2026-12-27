@@ -10,6 +10,8 @@ const GameScreen = preload("res://scripts/game/game_screen.gd")
 const Game = preload("res://scripts/core/game.gd")
 const TestSaves = preload("res://tests/test_saves.gd")
 const TextFit = preload("res://tools/text_fit.gd")
+const LayoutAudit = preload("res://tools/layout_audit.gd")
+const WebEnv = preload("res://scripts/platform/web_env.gd")
 const KB := -1
 const TOL := 0.5
 
@@ -27,6 +29,8 @@ func _ready() -> void:
 	await test_odd_screens()
 	await test_workbench_low()
 	await test_main_menu()
+	await test_frames()
+	await test_menu_corner()
 	await test_lobby()
 	await test_game()
 	TestSaves.clear(saves)
@@ -200,6 +204,77 @@ func test_main_menu() -> void:
 
 
 # --- Lobby -------------------------------------------------------------------------
+
+## Gegenprobe zur Rahmenprüfung des Audits: Ein Text, der über seine Tafel oder deren innere Linie ragt, fällt auf.
+func test_frames() -> void:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(1280, 720)
+	add_child(vp)
+	var panel := Panel.new()
+	panel.add_theme_stylebox_override("panel", UITheme.kt("tafel"))
+	panel.position = Vector2(200, 200)
+	panel.size = Vector2(200, 60)
+	vp.add_child(panel)
+	var l := UITheme.label("Text", "body", UITheme.PARCHMENT)
+	panel.add_child(l)
+	for c in [["Text", Vector2(30, 15), 0], ["Text", Vector2(30, -20), 1], ["Text", Vector2(1, 15), 1], ["Ein viel zu langer Text für diese Tafel", Vector2(30, 15), 1]]:
+		l.text = c[0]
+		l.position = c[1]
+		l.reset_size()
+		await frames(2)
+		var found: Array = LayoutAudit.check(vp).filter(func(f): return "Rahmen" in f)
+		check(found.size() == c[2], "Rahmenprüfung „%s“ bei %s: %d Befunde (%s)" % [c[0], c[1], c[2], found])
+	vp.queue_free()
+	await frames(2)
+
+
+## Ecke unten rechts im Menü (Versionsnummer, Speicherhinweis des Browsers), auch mit langer Versionsnummer: ganz im Bild,
+## nichts überschneidet sich, auch nicht mit Knöpfen und Tastenhinweisen.
+func test_menu_corner() -> void:
+	var key := "application/config/version"
+	var old = ProjectSettings.get_setting(key)
+	var keep := UITheme.text_scale
+	ProjectSettings.set_setting(key, "0.9.0 (Build 999)")
+	WebEnv.force = 1
+	WebEnv.private_window = true
+	for scale in [1.0, 1.3]:
+		UITheme.text_scale = scale
+		for sz in [Vector2i(1280, 720), Vector2i(1024, 576), Vector2i(1024, 768), Vector2i(1720, 720)]:
+			var vp := SubViewport.new()
+			vp.size = sz
+			add_child(vp)
+			var menu = MainMenu.new()
+			menu.settings_path = ""
+			vp.add_child(menu)
+			await frames(4)
+			for page in ["main", "options", "credits"]:
+				if page == "credits":
+					menu._show_credits()
+				elif page != "main":
+					menu._on_main_choice(page)
+				await frames(8)
+				var tag := "Ecke %dx%d Schrift %.1f %s" % [sz.x, sz.y, scale, page]
+				var v: Label = menu._version
+				var n: Label = menu._storage_note
+				var view := Rect2(Vector2.ZERO, Vector2(sz)).grow(-12.0)
+				var spots: Array = [v] if page != "main" else [v, n]
+				check(n.visible == (page == "main"), "%s: Speicherhinweis nur neben der Spalte" % tag)
+				for l in spots:
+					var r: Rect2 = l.get_global_rect()
+					check(view.encloses(r) and r.size.x >= 1.0, "%s: %s im Rahmen des Bildes (%s)" % [tag, l.name, r])
+					check(not r.intersects(menu._hints.get_global_rect()), "%s: %s nicht auf den Tastenhinweisen (%s)" % [tag, l.name, r])
+					check(not r.intersects(menu._widget.get_global_rect()), "%s: %s nicht auf der Tafel (%s, %s)" % [tag, l.name, r, menu._widget.get_global_rect()])
+				if page == "main":
+					check(not v.get_global_rect().intersects(n.get_global_rect()), "%s: Version und Hinweis getrennt" % tag)
+					var w := v.get_theme_font("font").get_string_size(v.text, HORIZONTAL_ALIGNMENT_LEFT, -1, v.get_theme_font_size("font_size")).x
+					check(v.size.x >= w, "%s: Version ungekürzt (%.0f von %.0f)" % [tag, v.size.x, w])
+			vp.queue_free()
+			await frames(2)
+	UITheme.text_scale = keep
+	WebEnv.force = -1
+	WebEnv.private_window = false
+	ProjectSettings.set_setting(key, old)
+
 
 func test_lobby() -> void:
 	var lobby = LobbyScript.new()
