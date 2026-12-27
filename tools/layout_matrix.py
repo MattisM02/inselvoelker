@@ -32,7 +32,7 @@ def tag(size, lang, ui, text):
     return f"{size}_{lang}_ui{ui}_t{text}"
 
 
-def run(godot, out, combo):
+def run(godot, out, combo, long=False):
     size, lang, ui, text = combo
     w, h = size.split("x")
     args = [godot, "--path", ROOT, "--audio-driver", "Dummy", "--screen", "1", "--fixed-fps", "60",
@@ -44,6 +44,8 @@ def run(godot, out, combo):
         args.append(f"--ui={ui}")
     if text != 100:
         args.append(f"--text={text}")
+    if long:
+        args.append("--long")
     t0 = time.time()
     with open(os.path.join(out, tag(*combo) + ".log"), "w", encoding="utf-8", errors="replace") as log:
         rc = subprocess.call(args, stdout=log, stderr=subprocess.STDOUT, timeout=900)
@@ -58,6 +60,7 @@ def main():
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--combo", action="append", default=[],
                     help="nur diese Kombination, z. B. 1280x720_de_ui125_t130 (mehrfach möglich)")
+    ap.add_argument("--long", action="store_true", help="längste Namen, Version und Speicherhinweis (bilder_tour --long)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     combos = list(itertools.product(SIZES, LANGS, UIS, TEXTS))
@@ -67,13 +70,13 @@ def main():
         combos = [c for c in combos if tag(*c) in a.combo]
     t0 = time.time()
     with ThreadPoolExecutor(a.jobs) as ex:
-        results = list(ex.map(lambda c: run(a.godot, a.out, c), combos))
+        results = list(ex.map(lambda c: run(a.godot, a.out, c, a.long), combos))
     per = {}
     where = defaultdict(list)
     crashed = []
     for combo, rc, secs in results:
         t = tag(*combo)
-        path = os.path.join(a.out, t + "_befunde.txt")
+        path = os.path.join(a.out, t + ("_lang" if a.long else "") + "_befunde.txt")
         if rc != 0 or not os.path.exists(path):
             crashed.append(f"{t}: Rundgang abgebrochen (Exit {rc}), siehe {t}.log")
             continue

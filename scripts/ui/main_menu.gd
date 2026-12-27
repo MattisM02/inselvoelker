@@ -100,6 +100,11 @@ var _main_fit: Container
 var _widget: Control
 var _hints: HBoxContainer
 var _storage_note: Label
+## Kasten unten rechts mit Speicherhinweis und Versionsnummer; Abstand zum Rand und größte Breite.
+var _corner: VBoxContainer
+var _version: Label
+const CORNER_X := 48.0
+const CORNER_W := 460.0
 ## Geräteart des zuletzt benutzten Geräts: bestimmt die Tastenbilder.
 var _kind := "keyboard"
 var _page_tween: Tween
@@ -235,31 +240,37 @@ func _build_ui() -> void:
 
 	var hint_row := CenterContainer.new()
 	root.add_child(hint_row)
-	# Versionsnummer klein unten rechts (außerhalb des Layouts: verschiebt nichts).
-	var ver := UITheme.label(CreditsView.version_text(), "body", UITheme.PARCHMENT_DIM)
-	ver.name = "Version"
-	ver.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
-	ver.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	ver.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	ver.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	# Rechts unten innerhalb des Rahmens, neben der Eckniete.
-	ver.offset_right = -48
-	ver.offset_bottom = -22
-	ver.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(ver)
-	# Browser, privates Fenster: Hinweis klein unten links (außerhalb des Layouts wie die Versionsnummer).
-	_storage_note = UITheme.label(WebEnv.storage_note(), "body", UITheme.PARCHMENT_DIM)
+	# Unten rechts innerhalb des Rahmens, neben der Eckniete: Versionsnummer und darüber (Browser, privates Fenster) der
+	# Speicherhinweis. Beide untereinander in einem Kasten außerhalb des Layouts: Sie verschieben nichts und können sich
+	# nicht überschneiden; ihre Breite endet vor Knopfspalte und Tastenhinweisen (_place_corner).
+	_corner = VBoxContainer.new()
+	_corner.name = "Ecke"  # i18n: aus
+	_corner.add_theme_constant_override("separation", 2)
+	_corner.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_corner.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_corner.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_corner.offset_right = -CORNER_X
+	_corner.offset_bottom = -22
+	_corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_corner)
+	_storage_note = UITheme.label(WebEnv.storage_note(), "body", UITheme.PARCHMENT)
 	_storage_note.name = "Speicherhinweis"  # i18n: aus
-	_storage_note.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
-	_storage_note.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_storage_note.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_storage_note.offset_left = 48
-	_storage_note.offset_bottom = -22
-	_storage_note.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_storage_note)
+	_storage_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_version = UITheme.label(CreditsView.version_text(), "body", UITheme.PARCHMENT)
+	_version.name = "Version"
+	for l in [_storage_note, _version]:
+		l.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		# Weicher dunkler Saum: auch über dem hellen Strand der Insel lesbar.
+		l.add_theme_color_override("font_outline_color", Color(UITheme.TUSCHE, 0.55))
+		l.add_theme_constant_override("outline_size", 5)
+		_corner.add_child(l)
+	UITheme.fit_text(_version, UITheme.fs(UITheme.FS_SMALL))
 	_hints = HBoxContainer.new()
 	_hints.add_theme_constant_override("separation", UITheme.GAP_L)
 	hint_row.add_child(_hints)
+	_hints.resized.connect(_place_corner)
 
 
 ## Kopfornament über dem Spielnamen, Trenner darunter (Breiten wie im Entwurf, gemessen an der Titelbreite).
@@ -293,6 +304,7 @@ func _refit() -> void:
 	if not is_inside_tree() or not is_instance_valid(_widget):
 		return
 	_apply_frame()
+	_place_corner()
 	var room := page_room()
 	if _widget.has_method("fit_room"):
 		_widget.fit_room(room)
@@ -311,6 +323,7 @@ func _set_widget(w: Control) -> void:
 		var phone_pages := ["mode", "new", "host", "load", "test", "dorf"] if TouchScale.raised else []
 		_title_box.visible = page not in ["options", "credits", "achievements", "join"] + phone_pages
 	_place_column()
+	_place_corner()
 	if is_instance_valid(_widget) and _widget != w:
 		if _widget == _main_box:
 			_center.remove_child(_main_fit)
@@ -374,6 +387,20 @@ func _place_column() -> void:
 func refresh_storage_note() -> void:
 	if is_instance_valid(_storage_note):
 		_storage_note.text = WebEnv.storage_note()
+		_place_corner()
+
+
+## Breite der Ecke unten rechts: bis vor die linke Spalte (Hauptmenü, Online), auf den mittigen Tafeln bis vor die
+## Tastenhinweise. Der Speicherhinweis steht nur neben der linken Spalte, dort ist rechts nichts anderes.
+func _place_corner() -> void:
+	if not is_instance_valid(_corner) or _hints == null:
+		return
+	var vp := get_viewport_rect().size if is_inside_tree() else Vector2(1280, 720)
+	var side := is_side()
+	var from := SIDE_LEFT + SIDE_W if side else (vp.x + _hints.get_combined_minimum_size().x) * 0.5
+	_corner.offset_left = -CORNER_X - clampf(vp.x - CORNER_X - from - 16.0, 0.0, CORNER_W)
+	_corner.offset_right = -CORNER_X
+	_storage_note.visible = side and _storage_note.text != ""
 
 
 func _animate_in(w: Control) -> void:

@@ -127,6 +127,8 @@ REIHEN = [
      "Aufbau NEU (Dorf): Regelkern – Sammeln, Bauen, Wachsen, Schmiede, Wächter, Speichern"),
     ("dorf_bildschirm", ["res://tests/dorf_screen_test.tscn"], 600, True, 1, False,
      "Aufbau NEU (Dorf): Bildschirm, Bedienung, Menü, Fortsetzen"),
+    ("dorf_text", ["res://tests/dorf_text_test.tscn"], 600, True, 1, False,
+     "Aufbau NEU (Dorf): Text bleibt in seinem Rahmen (Leiste, Tafeln, alle Karten, Chat; drei Bildgrößen, de/en)"),
     ("aufbau_gebaeude", ["res://tests/aufbau_gebaeude_test.tscn"], 600, True, 1, False,
      "Aufbau-Inhalt: Gebäude-Bibliothek"),
     ("aufbau_biome", ["res://tests/aufbau_biome_inhalt_test.tscn"], 600, True, 1, False,
@@ -167,6 +169,12 @@ KERNE = {"invarianten_klassisch": 6, "invarianten_archipel": 6}
 ERGEBNIS = re.compile(r"(\d+) Prüfungen(?: bestanden)?, (\d+) (?:fehlgeschlagen|Fehler)")
 
 
+# Inhalts-Bibliotheken (figuren, helden, tiere) melden anders: „HELDEN-TEST OK (138 Prüfungen)“ bzw.
+# „HELDEN-TEST: 2 von 138 Prüfungen fehlgeschlagen“.
+INHALT_OK = re.compile(r"^[A-ZÄÖÜ]+-TEST OK \((\d+) Prüfungen")
+INHALT_FEHLER = re.compile(r"^[A-ZÄÖÜ]+-TEST: (\d+) von (\d+) Prüfungen fehlgeschlagen")
+
+
 def godot_pfad():
     if os.environ.get("GODOT"):
         return os.environ["GODOT"]
@@ -190,6 +198,15 @@ def auswerten(name, text, streng):
             return None
         schritte = sum(int(x) for x in re.findall(r"Partien, (\d+) Schritte", text))
         return schritte, int(m[-1])
+    if name.startswith("aufbau_"):
+        for zeile in text.splitlines():
+            m = INHALT_FEHLER.match(zeile)
+            if m:
+                return int(m[2]) - int(m[1]), int(m[1])
+        for zeile in text.splitlines():
+            m = INHALT_OK.match(zeile)
+            if m:
+                return int(m[1]), 0
     # Letzte Ergebniszeile des Hosts (die Gäste melden ihre eigene, mit „(Gast)“).
     treffer = None
     for zeile in text.splitlines():

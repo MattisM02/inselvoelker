@@ -1015,14 +1015,17 @@ func _player_tile(game, p) -> Control:
 	name_l.name = "TileName"
 	# Spielername; Computer heißen wie im Protokoll „Computer – Bergvolk“, passt das nicht, kurz „Bergvolk (PC)“.
 	var tn := tile_name(p, TILE.x - 78, 15)
+	# Abschneiden vor dem Text: Sonst merkt sich das Schild die Breite des ganzen Namens und ragt über die Tafel.
+	name_l.clip_text = true
 	name_l.text = tn.text
 	name_l.tooltip_text = p.display_name()
 	name_l.position = Vector2(72, 2)
-	name_l.size = Vector2(TILE.x - 78, 22)
-	name_l.clip_text = true
-	name_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_l.add_theme_font_override("font", UITheme.font_title())
 	name_l.add_theme_font_size_override("font_size", int(tn.px))
+	# Lange Namen werden kleiner, dann „…“.
+	UITheme.fit_text(name_l, int(tn.px))
+	name_l.custom_minimum_size.y = 0.0
+	name_l.size = Vector2(TILE.x - 84, 22)
 	name_l.add_theme_color_override("font_color", UITheme.FOCUS_TEXT if is_active else UITheme.PARCHMENT)
 	tile.add_child(name_l)
 	_tile_body(tile, game, p)

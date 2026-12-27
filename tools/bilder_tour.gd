@@ -10,7 +10,9 @@ extends Node
 ##                   Sprachen, UI- und Schriftgrößen und Auflösungen auf.
 ## Aufruf: godot --path . --audio-driver Dummy --screen 1 --fixed-fps 60 --resolution 1280x720
 ##   res://tools/bilder_tour.tscn -- [--golden=compare|update] [--audit] [--out=<ordner>] [--size=1280x720]
-##   [--lang=en] [--ui=125] [--text=130] [--only=name1,name2]
+##   [--lang=en] [--ui=125] [--text=130] [--only=name1,name2] [--long]
+## --long: längste Texte statt der üblichen – Name mit 24 Zeichen (online erlaubt), „Version 0.9.0 (Build 999)“ und der
+## Speicherhinweis des Browsers im Hauptmenü.
 
 const Bot = preload("res://scripts/ai/bot.gd")
 const Game = preload("res://scripts/core/game.gd")
@@ -40,6 +42,8 @@ var lang := ""
 var text := 0
 var ui := 0
 var only: PackedStringArray = []
+var long := false
+const LONG_NAME := "Wilhelmine-Maximiliane W"
 var shots: Array[String] = []
 var golden_fail: Array[String] = []
 var findings: Array[String] = []
@@ -54,6 +58,8 @@ func _ready() -> void:
 			golden = v
 		elif a == "--audit":
 			audit = true
+		elif a == "--long":
+			long = true
 		elif a.begins_with("--out="):
 			out = v
 		elif a.begins_with("--lang="):
@@ -92,6 +98,10 @@ func _run() -> void:
 		get_tree().quit(2)
 		return
 	seed(7)
+	if long:
+		ProjectSettings.set_setting("application/config/version", "0.9.0 (Build 999)")
+		preload("res://scripts/platform/web_env.gd").force = 1
+		preload("res://scripts/platform/web_env.gd").private_window = true
 	load("res://scripts/ui/main_menu.gd").force_dev = true
 	_main = load("res://scenes/main.tscn").instantiate()
 	_main.game_seed = 7
@@ -221,6 +231,9 @@ func _classic() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var built: Array = TestSetup.build(InputRouter.KEYBOARD, {"mode": "bots", "opponents": 3, "speed": "fast"}, rng)
+	if long:
+		for seat in built[0]:
+			seat.name = LONG_NAME
 	_main._start_game(built[0], built[1])
 	await _frames(30)
 	var gs = _main.get("_game")
@@ -392,6 +405,9 @@ func _archipel() -> void:
 		{"device": -10, "people": "waldlaeufer", "bot": true, "name": "", "level": "medium"},
 		{"device": -10, "people": "seefahrerbund", "bot": true, "name": "", "level": "medium"},
 	]
+	if long:
+		for seat in seats:
+			seat.name = LONG_NAME
 	_main._start_game(seats, {"mode": "archipel", "speed": "normal", "test": true})
 	await _frames(90)
 	var screen = _main._game
@@ -607,7 +623,7 @@ func _hud():
 
 
 func _tag() -> String:
-	return "%dx%d_%s_ui%d_t%d" % [size.x, size.y, lang if lang != "" else "de", ui if ui > 0 else 100, text if text > 0 else 100]
+	return "%dx%d_%s_ui%d_t%d%s" % [size.x, size.y, lang if lang != "" else "de", ui if ui > 0 else 100, text if text > 0 else 100, "_lang" if long else ""]
 
 
 func _finish() -> void:

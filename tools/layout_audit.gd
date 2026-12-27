@@ -3,6 +3,7 @@ extends RefCounted
 ## - Überdeckung: sichtbare Knöpfe, Texte, Wappen, Münzen und Zahlen, die sich gegenseitig überdecken.
 ## - Mindestgröße: jede Bedienfläche (Button) ist im Bild mindestens MIN_PX hoch und breit.
 ## - Fokus: Zahl der gewählten Flächen (KtBox mit focus) – der Aufrufer entscheidet, wie viele es sein dürfen.
+## - Rahmen: Text, der über die Tafel oder den Knopf ragt, in dem er steht (Meta "frame_ok" = gewollt).
 ## Nutzung: LayoutAudit.check(get_tree().root) -> Array[String] (eine Zeile je Befund), focus_count(root) -> int.
 ## Gewollte Überlagerung (z. B. Zahl auf einer Münze, die nicht ihr Kind ist) trägt die Meta "overlap_ok"
 ## an sich oder einem Vorfahren.
@@ -17,6 +18,8 @@ const OVERLAP_PX := 3.0
 ## Selbst gezeichnete Flächen (Wappen, Münzen, Zahlenchips) gelten bis zu dieser Größe als Inhalt, größere als
 ## Hintergrund.
 const ICON_MAX := 200.0
+## So weit (in Bildpunkten der Oberfläche) darf die Zeilenhöhe eines Textes seinen Rahmen berühren.
+const FRAME_SLACK := 1.0
 
 static var _draws := {}
 
@@ -27,6 +30,7 @@ static func check(root: Node) -> Array[String]:
 	var items: Array = []
 	_collect(root, root.get_viewport().get_visible_rect(), 1.0, items)
 	_overlaps(items, out, root.get_viewport().get_visible_rect())
+	_frames(items, out)
 	for it in items:
 		if it.kind == "button" and not it.tiny_ok:
 			var px: Vector2 = it.rect.size * it.scale
@@ -168,12 +172,14 @@ static func _text_rect(c: Control, box: Rect2, sc: Vector2) -> Rect2:
 		w = l.size.x
 		lines = maxi(1, l.get_visible_line_count())
 	var h := minf(l.size.y, lines * l.get_line_height())
-	var x := 0.0
+	# Eigenes Schild: Der Text beginnt erst nach dessen Rand.
+	var sb := l.get_theme_stylebox(&"normal")
+	var x := sb.get_margin(SIDE_LEFT)
 	match l.horizontal_alignment:
 		HORIZONTAL_ALIGNMENT_CENTER:
-			x = (l.size.x - w) * 0.5
+			x = (l.size.x - w + x - sb.get_margin(SIDE_RIGHT)) * 0.5
 		HORIZONTAL_ALIGNMENT_RIGHT:
-			x = l.size.x - w
+			x = l.size.x - w - sb.get_margin(SIDE_RIGHT)
 	var y := 0.0
 	match l.vertical_alignment:
 		VERTICAL_ALIGNMENT_CENTER:
@@ -228,6 +234,44 @@ static func _overlaps(items: Array, out: Array[String], view: Rect2) -> void:
 				continue
 			seen[key] = true
 			out.append("Überdeckung %s „%s“ und %s „%s“ (%d×%d px)" % [a.path, a.text, b.path, b.text, r.size.x, r.size.y])
+
+
+## Text ragt über den Rahmen, in dem er steht: Die Fläche des Textes muss ganz in der nächsten Tafel (PanelContainer,
+## Panel, Knopf mit eigener Fläche) über ihm liegen, auch wenn diese nicht abschneidet.
+static func _frames(items: Array, out: Array[String]) -> void:
+	for it in items:
+		if it.kind != "text" or _flag(it.node, "frame_ok"):
+			continue
+		var f := _frame_of(it.node)
+		if f == null:
+			continue
+		var xf := f.get_global_transform_with_canvas()
+		var fr := Rect2(xf.origin, f.size * xf.get_scale())
+		# Kartentisch-Tafeln haben eine zweite Linie innen: Auch sie bleibt frei.
+		var sb := f.get_theme_stylebox(&"panel" if f is PanelContainer or f is Panel else &"normal")
+		var inner := 0.0
+		if sb is KtBox and minf(f.size.x, f.size.y) > (sb.inner_gap + sb.corner) * 2.0 + 2.0:
+			inner = float(sb.inner_gap) * xf.get_scale().y
+		# Oben und unten zählt die Schrift, nicht die Luft der Zeile (rund ein Sechstel ihrer Höhe).
+		var air := minf(it.rect.size.y / 6.0, 8.0 * xf.get_scale().y)
+		if not fr.grow(FRAME_SLACK - inner).encloses(it.rect.grow_individual(0.0, -air, 0.0, -air)):
+			out.append("%s: Text ragt über den Rahmen %s (%s in %s) – „%s“" % [it.path, f.name, it.rect, fr, it.text])
+
+
+## Nächste Tafel über einem Text (sich selbst eingeschlossen, wenn das Label ein eigenes Schild hat) oder null.
+static func _frame_of(n: Control) -> Control:
+	var p: Node = n
+	while p is Control:
+		var c := p as Control
+		for key in [&"panel", &"normal"]:
+			if (key == &"panel" and (c is PanelContainer or c is Panel)) or (key == &"normal" and (c is Button or (c is Label and c.has_theme_stylebox_override(key)))):
+				var sb := c.get_theme_stylebox(key)
+				if sb != null and not sb is StyleBoxEmpty and not (c is Button and (c as Button).flat):
+					return c
+		if c is ScrollContainer:
+			return null
+		p = p.get_parent()
+	return null
 
 
 static func _small(n: Node) -> bool:

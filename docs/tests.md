@@ -74,6 +74,7 @@ controller und layout als Unterprozesse; der Läufer startet sie als eigene Reih
 | online_partie | `tests/online_game_test.tscn` | zwei Instanzen spielen online eine ganze Partie |
 | archipel_online | `tests/archipel_online_test.tscn` | dasselbe im Archipel |
 | aufbau_online | `tests/aufbau_online_test.tscn` | dasselbe im Aufbau: Modus in der Lobby, Startplätze, Menü ohne Pause, Abbruch und Rückkehr, zurück in die Lobby |
+| dorf_text | `tests/dorf_text_test.tscn` | Aufbau: kein Text ragt über Rahmen, innere Linie oder Nachbarn (Leiste, Tafeln, alle Karten, Chat) |
 | online_stress(_archipel) | `tests/online_stress_test.tscn` | Host und zwei Gäste unter schlechter Leitung bis zum Sieg |
 | online_mehrprozess | `tests/online_multi_test.gd` | Online in 2–4 Prozessen, Zustandsvergleich nach jedem Schritt |
 | invarianten_klassisch/_archipel | `tests/invarianten.gd` | Regel-Invarianten über 200 Zufallspartien (wie der Nachtlauf) |

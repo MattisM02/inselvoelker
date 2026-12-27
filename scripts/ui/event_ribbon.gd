@@ -189,12 +189,12 @@ func _layout() -> void:
 	_title_l.add_theme_font_override("font", UITheme.font_bold() if small else UITheme.font_title())
 	_title_l.position = Vector2(title_x, _band.position.y)
 	_title_l.size = Vector2(_band.end.x - title_x - (0.0 if centered else 12.0), band_h - 4.0)
+	_text_l.clip_text = true
+	_text_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_text_l.text = text
 	_text_l.visible = show_text
 	_text_l.position = _plank.position + Vector2(8, 0)
 	_text_l.size = _plank.size - Vector2(16, 2)
-	_text_l.clip_text = true
-	_text_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_kick_l.text = kicker
 	_kick_l.visible = kicker != ""
 	_kick_l.position = Vector2(_band.position.x, 0)

@@ -42,6 +42,14 @@ Läuft den Rundgang mit `--audit` für alle Bildschirme × Deutsch/Englisch × U
 - `tools/layout_audit.gd`: Überdeckung von Knöpfen, Texten, Wappen, Münzen und Zahlen (verdeckt durch eine
   bildschirmfüllende Überblendung oder ein Textschild zählt nicht; gewollte Fälle mit Meta `overlap_ok`),
   Knöpfe mindestens 22 × 22 Bildpunkte im Fenster (Meta `tiny_ok` für Ausnahmen), Fokus sichtbar auf höchstens
-  einer Fläche (außer Lobby, Zugwechsel, Angebot, Erfolgsmeldung).
+  einer Fläche (außer Lobby, Zugwechsel, Angebot, Erfolgsmeldung). Text muss ganz in seiner Tafel liegen, auch
+  innerhalb ihrer zweiten Linie (gewollte Fälle mit Meta `frame_ok`).
+
+Mit `--long` laufen alle Bildschirme mit den längsten Texten: Namen mit 24 Zeichen, „Version 0.9.0 (Build 999)“ und dem
+Speicherhinweis des Browsers.
+
+Die selbst gezeichnete Leiste des Aufbaus prüft `tests/dorf_text_test.tscn` (Reihe `dorf_text`): `d_hud.gd` und `d_chat.gd`
+führen beim Zeichnen Buch über Tafeln, Texte und Zeichen, `find_text_faults` wertet es aus. Mit Fenster und
+`-- --shots=<ordner>` entstehen dabei Bilder.
 
 Die Bilder jeder Kombination liegen mit im Ausgabeordner (`<größe>_<sprache>_ui<n>_t<n>_<bildschirm>.png`).

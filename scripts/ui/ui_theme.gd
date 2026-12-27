@@ -753,6 +753,37 @@ static func fit_text_now(l: Label) -> void:
 	l.add_theme_font_size_override("font_size", fs)
 
 
+## Selbst gezeichneter Text (draw_string) in einer Zeile: die größte Schrift von size bis min_size (Vorgabe 80 %), in der
+## s in width passt; passt es auch dann nicht, mit „…“ gekürzt. -> [Text, Schriftgröße]
+static func fit_draw(font: Font, s: String, width: float, size: int, min_size := -1) -> Array:
+	var lo := mini(size, min_size if min_size > 0 else int(ceil(size * 0.8)))
+	var px := size
+	while px > lo and font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > width:
+		px -= 1
+	if font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x <= width:
+		return [s, px]
+	var cut := s
+	while cut != "" and font.get_string_size(cut + "…", HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > width:
+		cut = cut.left(-1).strip_edges(false, true)
+	return [cut + "…", px]
+
+
+## Wie fit_draw für umbrochenen Text: die größte Schrift, in der s ganz in area passt; sonst an der letzten Wortgrenze mit
+## „…“ gekürzt. -> [Text, Schriftgröße, Höhe]
+static func fit_draw_lines(font: Font, s: String, area: Vector2, size: int, min_size := -1) -> Array:
+	var lo := mini(size, min_size if min_size > 0 else int(ceil(size * 0.8)))
+	var px := size
+	var h := font.get_multiline_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, area.x, px).y
+	while px > lo and h > area.y:
+		px -= 1
+		h = font.get_multiline_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, area.x, px).y
+	var cut := s
+	while h > area.y and " " in cut:
+		cut = cut.substr(0, cut.rfind(" "))
+		h = font.get_multiline_string_size(cut + " …", HORIZONTAL_ALIGNMENT_LEFT, area.x, px).y
+	return [s if cut == s else cut + " …", px, h]
+
+
 ## Überschrift in einer Zeile: die größte Stufe aus steps (FS_*-Werte, über fs()), bei der der Text in die Breite
 ## des Labels passt. Nie abgeschnitten: Passt er nicht einmal in der kleinsten Stufe, bricht er dort um. Die Höhe
 ## der größten Stufe bleibt reserviert, damit nichts darunter verrutscht. fit_line_off nimmt es zurück.
@@ -1188,7 +1219,8 @@ static func draw_head_divider(l: Label) -> void:
 	var tw := font.get_string_size(shown.to_upper() if l.uppercase else shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x
 	var w := roundf(clampf(tw + 48.0, 160.0, l.size.x))
 	var tex: Texture2D = load("res://scripts/ui/kt_art.gd").divider(w)
-	var y := l.size.y - font.get_descent(fsz) + 1.0
+	# Abstand zur Schrift: Die Raute darf keinen Buchstaben berühren (Füße von R und S reichen unter die Grundlinie).
+	var y := l.size.y - font.get_descent(fsz) + 1.0 + maxf(2.5, roundf(fsz * 0.1))
 	l.draw_texture_rect(tex, Rect2((l.size.x - w) * 0.5, y, w, 13.33), false)
 
 
