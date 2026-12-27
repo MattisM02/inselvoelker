@@ -118,7 +118,15 @@ func bar_rects() -> Array:
 
 func _ready() -> void:
 	ErrorGuard.install()
-	await _run()
+	# Einzelne Prüfungen: -- --only=_pick_cards,_wall_corner_card
+	var only: PackedStringArray = []
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--only="):
+			only = arg.trim_prefix("--only=").split(",")
+	if only.is_empty():
+		await _run()
+	for t in only:
+		await call(t)
 	print("dorf_screen_test: %d Prüfungen, %d Fehler" % [_checks, _fails])
 	get_tree().quit(ErrorGuard.code(_fails == 0))
 
@@ -377,6 +385,7 @@ func _run() -> void:
 	await _quiet_hud()
 	await _trails_spread()
 	await _pick_cards()
+	await _wall_corner_card()
 	await _steuerung()
 	await _chat_view()
 	await _plate_menu()
@@ -3230,6 +3239,102 @@ func _trails_spread() -> void:
 	check(not w._trail_pending and rounds > 2, "über mehrere Bilder fertig (%d)" % rounds)
 	eq(w.trail_lines, full, "am Ende dieselben Pfade wie sofort gerechnet")
 	check(w._trail_node != node0, "das Netz ist neu gebaut")
+
+
+## Mauerecke (Mattis 26.12.2026): Zielen auf die Ecke trifft die Ecke (nicht den Abschnitt und nicht den Turm daneben), sie
+## hat eine eigene Karte, und erst deren Knopf macht einen Turm daraus. Maus, Finger und Controller gleich.
+func _wall_corner_card() -> void:
+	await open(7)
+	var g: DGame = scr.game
+	var w = scr.world
+	var hud = scr.hud
+	g.players[0].res = [500, 500, 500, 500, 500]
+	var a: Vector2 = g.players[0].start + Vector2(-4, 14)
+	var flat := g._add_building("palisade", 0, a.x + 2.0, a.y, 0, true)
+	var near := g._add_building("palisade", 0, a.x + 6.0, a.y, 0, true)
+	var side := g._add_building("palisade", 0, a.x, a.y + 2.0, 2, true)
+	var tower := g._add_building("wachturm", 0, a.x + 6.0, a.y, 0, true)
+	tower["on_wall"] = int(near.id)
+	w.sync()
+	for dist in [16.0, 24.0, 38.0]:
+		w.cam_at = a
+		w.cam_dist = dist
+		w._place_camera(true)
+		await frames(3)
+		for up in [0.2, 1.2, 2.2]:
+			scr._deselect()
+			await _mouse_click(w.screen_of(a, up))
+			eq(str(hud.picked().get("k", "")), "e", "Abstand %d, Höhe %.1f: Klick auf die Ecke wählt die Ecke" % [int(dist), up])
+			eq(hud.sel, -1, "und kein Gebäude daneben")
+		for b in [flat, side]:
+			scr._deselect()
+			await _mouse_click(w.screen_of(Vector2(b.x, b.z), 0.8))
+			eq(hud.sel, int(b.id), "Abstand %d: Klick auf den Abschnitt wählt den Abschnitt" % int(dist))
+		scr._deselect()
+		await _mouse_click(w.screen_of(Vector2(tower.x, tower.z), 2.5))
+		eq(hud.sel, int(tower.id), "Abstand %d: der Turm daneben bleibt der Turm" % int(dist))
+	w.cam_at = a
+	w.cam_dist = 20.0
+	w._place_camera(true)
+	await frames(3)
+	var count: int = g.buildings.size()
+	await _mouse_click(w.screen_of(a, 1.0))
+	await _mouse_click(w.screen_of(a, 1.0))
+	eq(g.buildings.size(), count, "bloßes Klicken baut nichts, auch nicht zweimal")
+	var pk: Dictionary = hud.picked()
+	eq(hud.pick_name(pk), tr("Ecke der Palisade"), "eigener Name auf der Karte")
+	check(hud.pick_info(pk) != "", "ein Satz dazu")
+	eq([hud.prof_act(0), hud.prof_act(1), hud.prof_act(2)], ["corner", "", ""], "ein Knopf: zum Turm aufwerten")
+	check(not hud.prof_locked(0), "bezahlbar")
+	await frames(2)
+	check(w._cursor(0).marker.visible and Vector2(w._cursor(0).marker.position.x, w._cursor(0).marker.position.z).distance_to(a) < 0.1, "der Ring liegt um die Ecke")
+	check(hud.layout_findings().is_empty(), "Karte sauber: %s" % str(hud.layout_findings()))
+	g.players[0].res = [0, 0, 0, 0, 0]
+	await _mouse_click(hud.prof_rect(0).get_center())
+	eq(g.buildings.size(), count, "ohne Vorrat gesperrt")
+	g.players[0].res = [500, 500, 500, 500, 500]
+	await _mouse_click(hud.prof_rect(0).get_center())
+	eq(g.buildings.size(), count + 1, "der Knopf macht den Turm")
+	var tw: Dictionary = g.buildings[-1]
+	check(str(tw.type) == "wachturm" and Vector2(tw.x, tw.z).distance_to(a) < 0.05, "genau auf der Ecke")
+	check(not g.building(int(flat.id)).is_empty() and not g.building(int(side.id)).is_empty(), "beide Abschnitte stehen noch")
+	check(hud.picked().is_empty(), "die Karte der Ecke ist zu")
+	tw.done = true
+	tw.work = 0
+	g.step()
+	w.sync()
+	await frames(3)
+	check(w._built.has(int(tw.id)) and (w._built[int(tw.id)].body as MeshInstance3D).mesh != null, "das Modell des Turms steht")
+	scr._deselect()
+	await _mouse_click(w.screen_of(a, 1.5))
+	eq(hud.sel, int(tw.id), "jetzt trifft ein Klick dort den Eckturm")
+	# Controller: Fadenkreuz auf eine Ecke, A zeigt ihre Karte.
+	var c2: Vector2 = a + Vector2(0, 12)
+	g._add_building("steinmauer", 0, c2.x + 2.0, c2.y, 0, true)
+	g._add_building("steinmauer", 0, c2.x, c2.y + 2.0, 2, true)
+	w.sync()
+	w.cam_at = c2
+	w._place_camera(true)
+	await frames(3)
+	scr._deselect()
+	InputRouter.mouse_active = false
+	press(&"right")
+	await frames(2)
+	w.cam_at = c2
+	w._place_camera(true)
+	scr._mouse = false
+	scr._aim()
+	scr._send()
+	eq(str(hud.picked().get("k", "")), "e", "Controller: A auf der Ecke zeigt ihre Karte")
+	eq(hud.pick_cmd("corner"), ["corner", [hud.pick.x, hud.pick.z, "eckturm"]], "aus Stein wird der Eckturm")
+	# Finger: Tippen zeigt die Karte.
+	scr._deselect()
+	InputRouter.set_touch_mode(true)
+	await frames(2)
+	await _tap(w.screen_of(c2, 1.0))
+	eq(str(hud.picked().get("k", "")), "e", "Finger: Tippen auf die Ecke zeigt ihre Karte")
+	InputRouter.set_touch_mode(false)
+	await frames(2)
 
 
 ## Auswahl-System (Kern 6): Schmuck, Beiwerk der Landschaft und Quellen haben eine eigene Karte an der Stelle der
