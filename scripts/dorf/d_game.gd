@@ -1144,11 +1144,16 @@ func _route_nodes(p: int) -> Dictionary:
 
 ## Erste Station auf dem kürzesten Weg von at nach to (to selbst, wenn kein Weg bekannt ist).
 func _route_first(p: int, at: Vector2, to: Vector2) -> Vector2:
+	return _route_plan(p, at, to)[0]
+
+
+## Kürzester Weg um die Mauern: [erste Station, Länge]; ohne Weg [to, INF].
+func _route_plan(p: int, at: Vector2, to: Vector2) -> Array:
 	var gr := _route_nodes(p)
 	var pts: Array = gr.pts
 	var n := pts.size()
 	if n == 0:
-		return to
+		return [to, INF]
 	var dist: Array = []
 	var first: Array = []
 	var done: Array = []
@@ -1180,7 +1185,7 @@ func _route_first(p: int, at: Vector2, to: Vector2) -> Vector2:
 			if nd < float(dist[v]) - 0.0001:
 				dist[v] = nd
 				first[v] = first[u]
-	return to if best_first < 0 else pts[best_first]
+	return [to, INF] if best_first < 0 else [pts[best_first], best]
 
 
 ## Eigene Leute: Liegt eine Mauer zwischen ihnen und dem Ziel, gehen sie über die geplante Station (durchs Tor, um Ecken).
@@ -1206,16 +1211,129 @@ func _gate_via(p: int, at: Vector2, to: Vector2, isl: Dictionary = {}) -> Vector
 	return wp
 
 
-## Räuber schlagen auf die Mauer ein, die sie aufhält; fällt sie, ist der Weg frei.
-func _hit_wall(id: int, dmg: int) -> void:
+## Räuber und Mauern (Mattis 26.12.2026: Sie liefen stumpf dagegen und zitterten). Liegt eine Mauer im Weg, geht der Trupp
+## um sie herum oder durch eine Lücke, wenn der Umweg klein ist. Sonst nimmt er sich einen Abschnitt vor („wl“ im Stand),
+## stellt sich davor und schlägt zu, bis er fällt. Ohne Zufall, feste Reihenfolge: gleich auf allen Rechnern.
+## Größter Umweg (m) auf dem Weg ins Dorf und mit Beute nach Hause (da nimmt er die Lücke, durch die er kam).
+const RAID_DETOUR := 16.0
+const RAID_DETOUR_HOME := 80.0
+## Abstand zur Kappe der Mauer, aus dem der Trupp zuschlägt.
+const RAID_STRIKE := 0.35
+## So weit (m) um den Abschnitt im Weg sucht der Trupp einen besseren: ohne Turm darauf und ohne Türme an den Enden.
+const RAID_PICK_R := 9.0
+
+
+## Ein Schritt des Trupps auf to zu; Abstand zum Ziel, INF solange er einen Umweg geht oder eine Mauer einschlägt.
+## detour < 0: Er schlägt keine Mauern ein (Streifzug, Flanke); ohne Weg gilt das Ziel als erreicht (0).
+func _party_move(c: Dictionary, to: Vector2, skip: int, detour: float) -> float:
+	var at := Vector2(float(c.px), float(c.pz))
+	var aim := to
+	var wall := {}
+	var goal := [snappedf(to.x, 0.01), snappedf(to.y, 0.01)]
+	if c.get("wg", goal) != goal:
+		_party_forget(c)
+	if c.has("wl"):
+		wall = building(int(c.wl))
+		if wall.is_empty():
+			_party_forget(c)
+	if wall.is_empty() and _wall_between(-1, at, to):
+		c["wg"] = goal
+		var via = c.get("via", [])
+		var keep: bool = via is Array and (via as Array).size() == 2 and tick < int(c.get("vt", 0))
+		if keep:
+			aim = Vector2(float(via[0]), float(via[1]))
+			keep = at.distance_to(aim) > 0.3 and not _wall_between(-1, at, aim)
+		if not keep:
+			var plan := _route_plan(-1, at, to)
+			var longer := float(plan[1]) - at.distance_to(to)
+			if detour < 0.0 and float(plan[1]) == INF:
+				_party_forget(c)
+				return 0.0
+			if detour < 0.0 or longer <= detour:
+				c["via"] = [snappedf((plan[0] as Vector2).x, 0.001), snappedf((plan[0] as Vector2).y, 0.001)]
+				c["vt"] = tick + ROUTE_REPLAN
+				aim = Vector2(float(c.via[0]), float(c.via[1]))
+			else:
+				wall = _wall_to_break(at, to)
+				aim = to
+				if not wall.is_empty():
+					c["wl"] = int(wall.id)
+	elif wall.is_empty() and c.has("wg"):
+		_party_forget(c)
+	if not wall.is_empty():
+		var e := _wall_core(str(wall.type), float(wall.x), float(wall.z), int(wall.rot))
+		aim = Geometry2D.get_closest_point_to_segment(at, e[0], e[1])
+		var ends := wall_ends(str(wall.type), float(wall.x), float(wall.z), int(wall.rot))
+		if _seg_point(ends[0], ends[1], at) <= _wall_reach(str(wall.type)) + RAID_STRIKE:
+			if tick % int(_combat().get("strike_every", 50)) == 0:
+				_hit_wall(int(wall.id), party_men(c) * int(cfg.bandits.get("wall_hit", 10)), int(c.id))
+			return INF
+	var mover := {"x": at.x, "z": at.y}
+	var left := _move(mover, aim, skip if aim == to else -1)
+	if mover.has("hit") and not wall.is_empty():
+		# Ein anderer Abschnitt steht davor (Ecke): Er ist jetzt das Ziel.
+		c["wl"] = int(mover.hit)
+	c.px = mover.x
+	c.pz = mover.z
+	return left if aim == to else INF
+
+
+func _party_forget(c: Dictionary) -> void:
+	for key in ["wl", "wg", "via", "vt"]:
+		c.erase(key)
+
+
+## Abschnitt, den der Trupp einschlägt: der nächste zwischen ihm und dem Ziel; steht ein Turm darauf oder daneben, lieber
+## einer in der Nähe, hinter dem wirklich eine Lücke entsteht. {} = keiner im Weg.
+func _wall_to_break(at: Vector2, to: Vector2) -> Dictionary:
+	var first := {}
+	var first_d := INF
+	for w in buildings:
+		if bool(w.done) and is_wall(str(w.type)) and _wall_crosses(w, at, to):
+			var e := wall_ends(str(w.type), float(w.x), float(w.z), int(w.rot))
+			if _seg_seg(at, to, e[0], e[1]) < _wall_reach(str(w.type)) and _seg_point(e[0], e[1], at) < first_d:
+				first = w
+				first_d = _seg_point(e[0], e[1], at)
+	if first.is_empty():
+		return {}
+	var best := first
+	var best_s := INF
+	for w in buildings:
+		if not bool(w.done) or not is_wall(str(w.type)) or not _wall_crosses(w, at, to) \
+				or Vector2(float(w.x), float(w.z)).distance_to(Vector2(float(first.x), float(first.z))) > RAID_PICK_R:
+			continue
+		var e := wall_ends(str(w.type), float(w.x), float(w.z), int(w.rot))
+		var score := _seg_point(e[0], e[1], at)
+		if not tower_on(int(w.id)).is_empty():
+			score += 12.0
+		for b in buildings:
+			if bool(b.done) and bool(btype(b).get("joins", false)):
+				for q in e:
+					if (q as Vector2).distance_to(Vector2(float(b.x), float(b.z))) < 1.0:
+						score += 4.0
+		if score < best_s - 0.001:
+			best_s = score
+			best = w
+	return best
+
+
+## Liegen at und to auf verschiedenen Seiten der Mauerlinie?
+func _wall_crosses(w: Dictionary, at: Vector2, to: Vector2) -> bool:
+	var e := wall_ends(str(w.type), float(w.x), float(w.z), int(w.rot))
+	var ab: Vector2 = (e[1] as Vector2) - (e[0] as Vector2)
+	return signf(ab.cross(at - (e[0] as Vector2))) != signf(ab.cross(to - (e[0] as Vector2)))
+
+
+## Räuber schlagen auf die Mauer ein, die sie aufhält; fällt sie, ist der Weg frei. camp: Lager des Trupps (Ansicht).
+func _hit_wall(id: int, dmg: int, camp_id := -1) -> void:
 	var b := building(id)
 	if b.is_empty():
 		return
 	b.hp = int(b.get("hp", 0)) - dmg
-	event.emit("wall_hit", {"b": id, "p": int(b.p)})
+	event.emit("wall_hit", {"b": id, "p": int(b.p), "n": dmg, "camp": camp_id})
 	if int(b.hp) <= 0:
 		buildings.erase(b)
-		event.emit("wall_broken", {"b": id, "p": int(b.p)})
+		event.emit("wall_broken", {"b": id, "p": int(b.p), "type": str(b.type), "x": float(b.x), "z": float(b.z), "rot": int(b.rot)})
 
 
 ## Steinbau (mehr Lehm als Holz) nahe einer eigenen fertigen Ziegelei: geht schneller (Anteil der Bauzeit, 1 = normal).
@@ -3862,6 +3980,7 @@ func _intercept(c: Dictionary) -> bool:
 		_break_party(c, win)
 		return true
 	if tick % int(_combat().get("strike_every", 40)) == 0:
+		event.emit("camp_hit", {"camp": int(c.id), "party": true})
 		for q in by_p:
 			var mine: Array = squad.filter(func(i): return int(i.p) == int(q))
 			_strike_back(c, int(q), mine, clampi(ceili(float(c.php) / per), 1, party_men(c)))
@@ -3988,6 +4107,7 @@ func _step_camp(c: Dictionary) -> void:
 			return
 		# Die Räuber wehren sich: Jeder Gegenschlag kostet einen Wächter Lebenskraft, bis er aufgibt.
 		if tick % int(_combat().get("strike_every", 40)) == 0:
+			event.emit("camp_hit", {"camp": int(c.id), "party": false})
 			for p in players.size():
 				var squad := _siege_squad(c, p)
 				if not squad.is_empty():
@@ -4021,11 +4141,8 @@ func _step_camp(c: Dictionary) -> void:
 	var tp := int(c.pt)
 	if _intercept(c):
 		return
-	var mover := {"x": float(c.px), "z": float(c.pz)}
 	if bool(c.pb):
-		var left := _move(mover, Vector2(c.x, c.z), -1)
-		c.px = mover.x
-		c.pz = mover.z
+		var left := _party_move(c, Vector2(c.x, c.z), -1, RAID_DETOUR_HOME)
 		if left <= 1.0:
 			if int(c.pr) >= 0:
 				c.loot[int(c.pr)] = int(c.loot[int(c.pr)]) + int(c.pn)
@@ -4040,17 +4157,11 @@ func _step_camp(c: Dictionary) -> void:
 	var reach := float(btype(hall).radius) if not hall.is_empty() else 2.0
 	# Erst über die Flanke, dann aufs Dorf: Der Trupp kommt nicht immer auf geradem Weg.
 	if bool(c.fl):
-		var to_flank := _move(mover, Vector2(float(c.wx), float(c.wz)), -1)
-		c.px = mover.x
-		c.pz = mover.z
+		var to_flank := _party_move(c, Vector2(float(c.wx), float(c.wz)), -1, -1.0)
 		if to_flank <= 1.5:
 			c.fl = false
 		return
-	var far := _move(mover, players[tp].start, skip)
-	c.px = mover.x
-	c.pz = mover.z
-	if mover.has("hit") and tick % int(_combat().get("strike_every", 50)) == 0:
-		_hit_wall(int(mover.hit), party_men(c) * int(cfg.bandits.get("wall_hit", 10)))
+	var far := _party_move(c, players[tp].start, skip, RAID_DETOUR)
 	if far > reach:
 		return
 	c.pb = true
@@ -4101,10 +4212,7 @@ func _roam(c: Dictionary) -> void:
 	if int(c.wp) > 0:
 		c.wp = int(c.wp) - 1
 		return
-	var mover := {"x": float(c.px), "z": float(c.pz)}
-	var left := _move(mover, Vector2(float(c.wx), float(c.wz)), -1)
-	c.px = mover.x
-	c.pz = mover.z
+	var left := _party_move(c, Vector2(float(c.wx), float(c.wz)), -1, -1.0)
 	if left > 1.0:
 		return
 	c.ro = int(c.ro) - 1
@@ -4238,6 +4346,9 @@ func checksum() -> int:
 		a.append_array([int(c.men), int(c.hp), int(c.next), int(c.raids), int(c.gone), int(c.pt), roundi(float(c.px) * 1000.0),
 			roundi(float(c.pz) * 1000.0), int(c.pb), int(c.pr), int(c.pn), int(c.get("pm", 0)), int(c.get("php", 0)),
 			int(c.get("ro", 0)), int(c.get("wp", 0)), int(c.get("rn", 0)), int(c.get("rs", 0)), int(c.get("fl", false))])
+		# Eine Mauer im Visier zählt erst, wenn es eine gibt: Prüfsummen ohne Mauern bleiben, wie sie waren.
+		if c.has("wl"):
+			a.append(int(c.wl))
 		a.append_array(c.loot)
 	for i in islanders:
 		a.append_array([int(i.id), int(i.p), str(i.task).hash(), str(i.tk).hash(), int(i.t), str(i.st).hash(), int(i.res), int(i.n),
@@ -4492,6 +4603,14 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 			"pz": float(c.pz), "pb": bool(c.pb), "pr": pr, "pn": maxi(0, int(c.pn)), "pm": maxi(0, int(c.get("pm", 0))), "php": int(c.get("php", 0)),
 			"ro": maxi(0, int(c.get("ro", 0))), "wx": float(c.get("wx", c.x)), "wz": float(c.get("wz", c.z)), "wp": maxi(0, int(c.get("wp", 0))),
 			"rn": int(c.get("rn", 0)), "rs": maxi(0, int(c.get("rs", 0))), "fl": bool(c.get("fl", false))})
+		# Umweg oder Mauer, die der Trupp gerade einschlägt (_party_move).
+		for key in ["wg", "via"]:
+			var q = c.get(key)
+			if q is Array and (q as Array).size() == 2 and _is_num(q[0]) and _is_num(q[1]):
+				camps[-1][key] = [float(q[0]), float(q[1])]
+		for key in ["wl", "vt"]:
+			if _is_num(c.get(key)):
+				camps[-1][key] = int(c[key])
 	decor_rev += 1
 	# Siegziel (fehlt in älteren Ständen: frei).
 	goal = str(d.get("goal", "frei"))
