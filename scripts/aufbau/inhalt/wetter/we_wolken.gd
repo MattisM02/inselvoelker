@@ -1,7 +1,9 @@
 extends Node3D
 ## Aufbau-Inhalt, Wetter: Low-Poly-Wolken, die mit dem Wind ziehen.
 ## Ein Material, Vertexfarben, vier Wolkenformen, je Wolke ein MeshInstance3D (höchstens ANZAHL).
-## Die Wolken bleiben in einem Kreis um `mitte` und tauchen am Rand klein auf und ab, statt zu springen.
+## Die Wolken haften an der Welt: Sie liegen in einem Raster, das sich alle 2 · `radius` wiederholt und nur der
+## Wind verschiebt. Zu sehen ist der Ausschnitt im Kreis um `mitte`; am Rand tauchen sie klein auf und ab, statt
+## zu springen. `mitte` darf der Kamera folgen – Wolken und ihre Schatten am Boden wandern dabei nicht mit.
 ##
 ##     wolken.setze_dichte(0.6)                       # 0 keine … 1 alle
 ##     wolken.setze_wind(1.0, Vector2(0.94, 0.34))    # Tempo und Zugrichtung (x, z)
@@ -15,7 +17,8 @@ const SCHATTEN_WOLKEN := 9
 ## Höchstens so viele Flächen je Wolkenform.
 const BUDGET := 400
 
-## Um diesen Punkt ziehen die Wolken (wetter.gd führt ihn mit der Kamera).
+## Mittelpunkt des sichtbaren Ausschnitts (wetter.gd führt ihn mit der Kamera). Er wählt nur aus, welche
+## Wolken zu sehen sind; ihren Ort in der Welt ändert er nicht.
 var mitte := Vector3.ZERO
 var radius := 130.0
 ## Klar über der höchsten Kamera (d_kamera: DIST_MAX 175 · sin 70° ≈ 165), damit Wolken bei jedem Zoom über dem Blick bleiben.
@@ -33,9 +36,13 @@ var richtung := Vector2(0.94, 0.34)
 var material: ShaderMaterial
 
 var _wolken: Array[MeshInstance3D] = []
-## Je Wolke: Lage im Feld (-1..1 in Zugrichtung und quer), Höhe, Größe, Sichtbarkeit 0..1, Drehung.
+## Je Wolke: Lage im Feld (-1..1, zwei Achsen), Höhe, Größe, Sichtbarkeit 0..1, Drehung.
 var _lage: Array = []
-var _weg := 0.0
+## Je Wolke: Startort im Welt-Raster (x, z), in Einheiten von `radius`.
+var _ort: PackedVector2Array = []
+## So weit hat der Wind das ganze Raster verschoben (x und z, je 0 .. 2 · radius).
+var _zug_x := 0.0
+var _zug_z := 0.0
 
 static var _formen: Array = []
 
@@ -105,6 +112,7 @@ func _init() -> void:
 		_wolken.append(w)
 		_lage.append([rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0), rng.randf_range(-6.0, 9.0),
 			rng.randf_range(1.5, 2.9), 0.0, rng.randf_range(-0.5, 0.5)])
+		_ort.append((richtung * float(_lage[i][0]) + Vector2(-richtung.y, richtung.x) * float(_lage[i][1])))
 	set_as_top_level(true)
 	_stelle(0.0, true)
 
@@ -153,9 +161,16 @@ func sichtbare() -> int:
 	return n
 
 
+## Wo Wolke i gerade in der Welt liegt (x, z), ohne Rücksicht auf `mitte`. Alle 2 · radius wiederholt sie sich.
+func welt_ort(i: int) -> Vector2:
+	return _ort[i] * radius + Vector2(_zug_x, _zug_z)
+
+
 func _stelle(delta: float, sofort: bool) -> void:
-	_weg += delta * (1.2 + wind * 3.2)
-	var quer := Vector2(-richtung.y, richtung.x)
+	var feld := radius * 2.0
+	var schritt := delta * (1.2 + wind * 3.2)
+	_zug_x = fposmod(_zug_x + richtung.x * schritt, feld)
+	_zug_z = fposmod(_zug_z + richtung.y * schritt, feld)
 	for i in ANZAHL:
 		var l: Array = _lage[i]
 		var ziel := 1.0 if (float(i) + 0.5) / float(ANZAHL) < dichte else 0.0
@@ -164,15 +179,15 @@ func _stelle(delta: float, sofort: bool) -> void:
 		if l[4] <= 0.001:
 			w.visible = false
 			continue
-		# Entlang der Zugrichtung laufen und am Rand wieder vorn anfangen.
-		var u := fposmod(float(l[0]) * radius + _weg + radius, radius * 2.0) - radius
-		var v := float(l[1]) * radius
+		# Ort im Welt-Raster; davon die Kopie, die `mitte` am nächsten liegt. Bewegt sich `mitte`, bleibt die
+		# Wolke stehen, bis sie am Rand (dort unsichtbar klein) auf die nächste Kopie wechselt.
+		var u := fposmod(_ort[i].x * radius + _zug_x - mitte.x + radius, feld) - radius
+		var v := fposmod(_ort[i].y * radius + _zug_z - mitte.z + radius, feld) - radius
 		var rand := smoothstep(radius, radius * 0.72, Vector2(u, v).length())
 		var g: float = float(l[3]) * rand * ease(float(l[4]), 0.5) * lerpf(0.85, 1.25, dichte)
 		if g <= 0.02:
 			w.visible = false
 			continue
 		w.visible = true
-		var p := richtung * u + quer * v
 		w.transform = Transform3D(Basis(Vector3.UP, float(l[5]) + atan2(-richtung.y, richtung.x)).scaled(Vector3(g, g * 0.9, g)),
-			Vector3(mitte.x + p.x, mitte.y + hoehe + float(l[2]), mitte.z + p.y))
+			Vector3(mitte.x + u, mitte.y + hoehe + float(l[2]), mitte.z + v))

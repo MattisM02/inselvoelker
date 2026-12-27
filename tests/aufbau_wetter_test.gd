@@ -181,6 +181,72 @@ func _wolken() -> void:
 		await warte(0.3)
 		var dx := erste.global_position.x - x0
 		check(dx > 0.5 or dx < -w.radius, "Wolke zieht mit dem Wind (%.2f)" % dx)
+	# Welt-verankert: Die Kamera (mitte) wählt nur den Ausschnitt. Wolken und damit ihre Schatten am Boden
+	# bleiben beim Kamerafahren stehen; nur der Wind bewegt sie.
+	w.setze_wind(0.0)
+	w.set_process(false)
+	w.mitte = Vector3.ZERO
+	w._stelle(0.0, true)
+	var vorher := {}
+	for k in w.get_children():
+		if (k as MeshInstance3D).visible:
+			vorher[k] = (k as MeshInstance3D).global_transform
+	var fest := 0
+	var gewandert := 0
+	var groesse := 0
+	for schritt in 40:
+		# Kleine Fahrt, Schwenk und Zoom verschieben den Blickpunkt um einige Meter.
+		w.mitte = Vector3(0.9 * float(schritt + 1), 0, -0.6 * float(schritt + 1))
+		w._stelle(0.0, true)
+		for k in vorher:
+			var m := k as MeshInstance3D
+			if not m.visible:
+				continue
+			var t: Transform3D = vorher[k]
+			var weg := Vector2(m.global_position.x - t.origin.x, m.global_position.z - t.origin.z).length()
+			# Erlaubt ist nur der Wechsel auf die nächste Kopie am Rand (ein ganzes Feld weiter, dort unsichtbar klein).
+			if weg < 0.001:
+				fest += 1
+				var innen := Vector2(m.global_position.x - w.mitte.x, m.global_position.z - w.mitte.z).length() < w.radius * 0.72
+				var innen_vorher := Vector2(t.origin.x, t.origin.z).length() < w.radius * 0.72
+				if innen and innen_vorher and not is_equal_approx(m.global_transform.basis.get_scale().x, t.basis.get_scale().x):
+					groesse += 1
+			else:
+				var feld := w.radius * 2.0
+				var dx2 := m.global_position.x - t.origin.x
+				var dz2 := m.global_position.z - t.origin.z
+				if absf(dx2 - roundf(dx2 / feld) * feld) > 0.01 or absf(dz2 - roundf(dz2 / feld) * feld) > 0.01:
+					gewandert += 1
+	check(fest > 200 and gewandert == 0, "Kamerafahrt: Wolken bleiben in der Welt stehen (%d fest, %d gewandert)" % [fest, gewandert])
+	check(groesse == 0, "Kamerafahrt: Wolken im Blick ändern ihre Größe nicht (%d)" % groesse)
+	# Gleicher Wind, gleiche Zeit: gleicher Ort in der Welt, egal wo die Kamera steht.
+	var a: Wolken = Wolken.new()
+	var b: Wolken = Wolken.new()
+	add_child(a)
+	add_child(b)
+	for x in [a, b]:
+		x.set_process(false)
+		x.setze_dichte(1.0, true)
+		x.setze_wind(2.0, Vector2(0.6, -0.8))
+	b.mitte = Vector3(57, 0, 211)
+	for schritt in 30:
+		b.mitte += Vector3(1.7, 0, -0.4)
+		a._stelle(0.1, false)
+		b._stelle(0.1, false)
+	var gleich := true
+	for i in Wolken.ANZAHL:
+		gleich = gleich and a.welt_ort(i).is_equal_approx(b.welt_ort(i))
+		var wb: MeshInstance3D = b.get_child(i)
+		if wb.visible:
+			var d := Vector2(wb.global_position.x, wb.global_position.z) - b.welt_ort(i)
+			var r2 := b.radius * 2.0
+			gleich = gleich and absf(d.x - roundf(d.x / r2) * r2) < 0.01 and absf(d.y - roundf(d.y / r2) * r2) < 0.01
+	check(gleich, "gleicher Wind: gleiche Wolken in der Welt, wo auch immer die Kamera steht")
+	var still: Wolken = Wolken.new()
+	check(a.welt_ort(0).distance_to(still.welt_ort(0)) > 5.0, "der Wind verschiebt das Wolkenraster")
+	still.free()
+	a.queue_free()
+	b.queue_free()
 	for k in w.get_children():
 		var mi := k as MeshInstance3D
 		if mi.visible:
