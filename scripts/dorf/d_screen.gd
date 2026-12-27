@@ -1955,17 +1955,26 @@ func _on_game_event(kind: String, data: Dictionary) -> void:
 		"tower_shot":
 			var tb := game.building(int(data.b))
 			if not tb.is_empty():
-				world.tower_arrow(tb, Vector2(float(data.x), float(data.z)))
+				world.tower_arrow(tb, Vector2(float(data.x), float(data.z)), int(data.camp))
 		"raid_repelled", "raid_broken":
 			# Abgewehrt am Dorf oder unterwegs gestellt und zerschlagen.
 			if _mine_p(int(data.p)):
 				ton.melde("sieg", {"p": int(data.p)})
 				_alarm_camp(int(data.camp))
-		"wall_hit", "wall_broken":
-			if int(data.p) == me:
-				var wb := game.building(int(data.b))
-				if not wb.is_empty():
+		"wall_hit":
+			var wb := game.building(int(data.b))
+			if not wb.is_empty():
+				world.wall_hit(wb, int(data.camp), int(data.n))
+				if int(data.p) == me:
 					hud.alarm_ping(Vector2(float(wb.x), float(wb.z)))
+		"wall_broken":
+			world.wall_broken(data)
+			if int(data.p) == me:
+				hud.alarm_ping(Vector2(float(data.x), float(data.z)))
+		"camp_hit":
+			world.camp_hit(int(data.camp), bool(data.party))
+		"guard_hit":
+			world.guard_hit(int(data.isl))
 		"won":
 			_show_won(int(data.p))
 		# Kampf: Wer einen Wächter verliert oder geplündert wird, hört es.

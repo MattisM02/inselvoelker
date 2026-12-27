@@ -46,7 +46,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props", "_test_field_bonus", "_test_stock_cap", "_test_map_kinds", "_test_chat",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_raid_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props", "_test_field_bonus", "_test_stock_cap", "_test_map_kinds", "_test_chat",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1483,6 +1483,85 @@ func _test_units() -> void:
 	check(met, "am Lager zählen sie als Belagerer")
 	check(g.cmd(0, "rally", [post.x, post.y]), "Banner setzen")
 	check(squad.all(func(i): return not bool(i.post) or str(i.task) != "guard"), "das Banner hebt die Posten auf")
+
+
+## Räuber an Mauern (Mattis 26.12.2026: Sie liefen stumpf dagegen und zitterten): Ein Trupp geht um eine kurze Mauer herum,
+## schlägt einen geschlossenen Ring an einer Stelle ein, steht dabei ruhig und kommt durch dieselbe Lücke wieder heim.
+func _raid_run(build: Callable, from: Vector2, save_at := -1) -> Dictionary:
+	var g := DGame.new()
+	g.setup(_cfg, ["waldlaeufer"], 7, "mittel")
+	build.call(g)
+	g.players[0].res = [50, 50, 50, 50, 50]
+	for x in g.camps:
+		x.next = 999999
+		x.rn = 999999
+	var c: Dictionary = g.camps[0]
+	var at: Vector2 = g.players[0].start + from
+	c.merge({"px": at.x, "pz": at.y, "pt": 0, "pb": false, "pm": 3, "php": 6000, "fl": false, "ro": 0, "men": 4}, true)
+	var out := {"hit": {}, "broken": 0, "in": -1, "home": -1, "turns": 0, "same": true}
+	g.event.connect(func(kind, data):
+		if kind == "wall_hit":
+			out.hit[int(data.b)] = true
+		elif kind == "wall_broken":
+			out.broken += 1
+		elif kind in ["raided", "raid_repelled"]:
+			out["in"] = g.tick)
+	var copy: DGame = null
+	var last := Vector2(c.px, c.pz)
+	var way := Vector2.ZERO
+	for k in 3200:
+		g.step()
+		if copy != null:
+			copy.step()
+			out.same = out.same and copy.checksum() == g.checksum()
+		if k == save_at:
+			copy = DGame.new()
+			check(copy.from_dict(_cfg, JSON.parse_string(JSON.stringify(g.to_dict()))), "Stand mitten im Angriff geladen")
+		var now := Vector2(c.px, c.pz)
+		var d := now - last
+		if d.length() > 0.02:
+			if way.dot(d) < 0.0:
+				out.turns += 1
+			way = d
+		last = now
+		if int(c.pt) < 0:
+			out.home = g.tick
+			break
+	return out
+
+
+func _test_raid_walls() -> void:
+	var ring := func(g: DGame, type: String, gate: String, tower: String) -> void:
+		var c: Vector2 = g.players[0].start
+		for k in 5:
+			var o := -8.0 + k * 4.0
+			g._add_building(gate if gate != "" and k == 2 else type, 0, c.x + o, c.y + 10.0, 0, true)
+			g._add_building(type, 0, c.x + o, c.y - 10.0, 0, true)
+			g._add_building(type, 0, c.x + 10.0, c.y + o, 2, true)
+			g._add_building(type, 0, c.x - 10.0, c.y + o, 2, true)
+		if tower != "":
+			for corner in [Vector2(10, 10), Vector2(-10, 10), Vector2(10, -10), Vector2(-10, -10)]:
+				g._add_building(tower, 0, c.x + corner.x, c.y + corner.y, 0, true)
+	var line := func(g: DGame, n: int) -> void:
+		var c: Vector2 = g.players[0].start
+		for k in n:
+			g._add_building("palisade", 0, c.x + (k - (n - 1) * 0.5) * 4.0, c.y + 12.0, 0, true)
+	for spot in [Vector2(0, 30), Vector2(14, 26), Vector2(21, 21)]:
+		for kind in [["palisade", "", ""], ["palisade", "palisadentor", ""], ["palisade", "", "eckturm"]]:
+			var r := _raid_run(ring.bind(kind[0], kind[1], kind[2]), spot, 200)
+			var tag := "Ring %s aus %s" % [str(kind), str(spot)]
+			eq(r.broken, 1, tag + ": genau ein Abschnitt fällt")
+			eq((r.hit as Dictionary).size(), 1, tag + ": nur auf den schlagen sie ein")
+			check(int(r["in"]) > 0, tag + ": sie kommen ins Dorf")
+			check(int(r.home) > 0, tag + ": und durch die Lücke wieder heim")
+			check(int(r.turns) <= 3, tag + ": kein Zittern (%d Kehrtwenden)" % int(r.turns))
+			check(bool(r.same), tag + ": geladener Stand läuft gleich weiter")
+	var short := _raid_run(line.bind(3), Vector2(0, 30))
+	eq((short.hit as Dictionary).size(), 0, "um eine kurze Mauer gehen sie herum")
+	check(int(short.home) > 0 and int(short.turns) <= 3, "ohne Zittern (%s)" % str(short))
+	var long := _raid_run(line.bind(15), Vector2(0, 30))
+	eq(long.broken, 1, "eine lange Mauer schlagen sie ein")
+	check(int(long.home) > 0 and int(long.turns) <= 3, "und kommen heim (%s)" % str(long))
 
 
 ## Befestigung und Hilfsbauten: Kosten im Bau-Menü; Mauern stoßen bündig an, Türme dürfen hinein; eine Mauer sperrt

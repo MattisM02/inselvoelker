@@ -1918,9 +1918,40 @@ func _raid_alarm() -> void:
 	check(not hud.alarm_on(), "ohne Kampf verschwindet der Alarm")
 	# Ein Treffer an einer eigenen Mauer meldet sich auch.
 	var w := g._add_building("palisade", 0, home.x + 14.0, home.y, 0, true)
-	g.event.emit("wall_hit", {"b": int(w.id), "p": 0})
+	await frames(2)
+	var buttons := [hud.ALARM, hud.map_rect(), hud.idle_rect()]
+	var hp := int(w.hp)
+	g._hit_wall(int(w.id), 30, 0)
 	await frames(1)
 	check(hud.alarm_on() and Vector2(hud.alarm.at).distance_to(Vector2(w.x, w.z)) < 0.1, "Mauertreffer: Alarm an der Mauer")
+	# Der Treffer ist zu sehen: Zucken, Aufblitzen, eine Leiste mit dem Rest. Nach kurzer Zeit ist alles wieder weg.
+	var wd = scr.world
+	var key := "b%d" % int(w.id)
+	var body: MeshInstance3D = wd._built[int(w.id)].body
+	check(wd.treffer.has_bar(key), "Leiste über der getroffenen Mauer")
+	check(absf(float(wd.treffer._bars[key].to) - float(hp - 30) / float(g.btype(w).hp)) < 0.001, "sie zeigt den Rest")
+	check(body.material_overlay != null, "die Mauer blitzt auf")
+	check([hud.ALARM, hud.map_rect(), hud.idle_rect()] == buttons, "in der Oberfläche verrutscht nichts")
+	for k in 60:
+		wd._treffer_tick(0.1)
+	check(not wd.treffer.has_bar(key) and body.material_overlay == null and body.rotation == Vector3.ZERO, "danach steht sie wie zuvor")
+	# „Bewegung reduzieren“: kein Zucken.
+	wd.reduced = true
+	wd._treffer_tick(0.0)
+	g._hit_wall(int(w.id), 30, 0)
+	eq(wd.treffer.value(key), 0.0, "ruhig bei reduzierter Bewegung")
+	check(wd.treffer.has_bar(key), "die Leiste bleibt")
+	wd.reduced = false
+	# Auch der Trupp und ein getroffener Wächter zeigen es; fällt die Mauer, geht ihre Leiste mit.
+	c.merge({"px": home.x + 16.0, "pz": home.y, "pt": 0, "pm": 2, "php": 200}, true)
+	wd.camp_hit(int(c.id), true)
+	check(wd.treffer.has_bar("c%d" % int(c.id)), "Leiste über dem Trupp")
+	var guard: Dictionary = g.islanders.filter(func(i): return int(i.p) == 0)[0]
+	wd.guard_hit(int(guard.id))
+	check(wd.treffer.has_bar("f%d" % int(guard.id)), "Leiste über dem Wächter")
+	g._hit_wall(int(w.id), 100000, 0)
+	check(not wd.treffer.has_bar(key), "gefallene Mauer: keine Leiste mehr")
+	await frames(3)
 
 
 ## Freie Insulaner in der Kopfleiste (Mattis 25.12.2026): Antippen wählt reihum einen, der nichts zu tun hat, und fährt

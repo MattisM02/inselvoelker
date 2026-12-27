@@ -165,6 +165,11 @@ const PING_TIME := 0.35
 const PING_COLOR := Color(1.0, 0.93, 0.74, 0.85)
 var _poke_b := {}
 var _poke_f := {}
+## Treffer: Zucken, Splitter, Leisten (d_treffer.gd); Figuren mit einer Leiste: Nummer -> true.
+const Treffer = preload("res://scripts/dorf/d_treffer.gd")
+var treffer: Treffer
+var _hit_figs := {}
+var _hit_walls := {}
 var _pings: Array = []
 var _banners: Array = []
 ## Gezeigte Abbau-Stufe je Quelle (BiProps.VOLL / HALB / LEER).
@@ -270,6 +275,9 @@ func build(g: DGame) -> void:
 	_build_birds()
 	_build_people()
 	_build_camps()
+	treffer = Treffer.new()
+	treffer.name = "Treffer"  # i18n: aus
+	add_child(treffer)
 	_build_fog()
 	_build_marker()
 	_prewarm_site()
@@ -1358,6 +1366,7 @@ func _update_camps(alpha: float, delta: float) -> void:
 		(vis.ruin as Node3D).visible = gone
 		var flame: MeshInstance3D = vis.flame
 		flame.visible = not gone
+		(vis.tents as Node3D).rotation.z = HIT_WALL_LEAN * treffer.value("l%d" % id)
 		if gone:
 			continue
 		if not reduced:
@@ -1375,7 +1384,7 @@ func _update_camps(alpha: float, delta: float) -> void:
 			var a := TAU * k / maxf(1.0, float(int(c.men) - away)) + id
 			var pos := centre + Vector3(cos(a), 0.0, sin(a)) * 1.6
 			pos.y = ground(pos.x, pos.z)
-			n = _put_bandit(n, "%d:%d" % [id, k], pos, atan2(centre.x - pos.x, centre.z - pos.z), false, delta)
+			n = _put_bandit(n, "%d:%d" % [id, k], pos, atan2(centre.x - pos.x, centre.z - pos.z), int(DMesh.MODE_GUARD), delta)
 		if out:
 			var now := Vector2(c.px, c.pz)
 			var before: Vector2 = _party_prev.get(id, now)
@@ -1387,17 +1396,136 @@ func _update_camps(alpha: float, delta: float) -> void:
 			_bandit_yaw[id] = yaw
 			var side := Vector2(cos(yaw), -sin(yaw))
 			var back := Vector2(-sin(yaw), -cos(yaw))
+			var key := "c%d" % id
+			var moving := dir.length() > 0.001
+			var nr := int(DMesh.MODE_MARCH) if moving else int(DMesh.MODE_GUARD)
+			if not moving:
+				# Steht der Trupp, schlägt er zu: auf die Mauer vor ihm oder auf den, der ihn stellt.
+				var foe: Variant = _party_foe(c, now)
+				if foe != null:
+					nr = FigPosen.ANGRIFF
+					yaw = atan2((foe as Vector2).x - now.x, (foe as Vector2).y - now.y)
+					_bandit_yaw[id] = yaw
+					side = Vector2(cos(yaw), -sin(yaw))
+					back = Vector2(-sin(yaw), -cos(yaw))
+			var lean := HIT_LEAN * absf(treffer.value(key))
+			if treffer.has_bar(key):
+				treffer.place(key, Vector3(at.x, ground(at.x, at.y) + 2.3, at.y))
 			for k in away:
 				var o := at + side * (0.55 * (k % 2) - 0.28) + back * (0.8 * (k / 2))
 				var pos2 := Vector3(o.x, ground(o.x, o.y), o.y)
-				n = _put_bandit(n, "%d:t%d" % [id, k], pos2, yaw, dir.length() > 0.001, delta)
+				n = _put_bandit(n, "%d:t%d" % [id, k], pos2, yaw, nr, delta, lean)
 	_bandits.visible_instance_count = n
 
 
-func _put_bandit(n: int, key: String, pos: Vector3, yaw: float, moving: bool, delta: float) -> int:
+## Wen der stehende Trupp gerade bekämpft (Ort): die Mauer, die er einschlägt, sonst der nächste Wächter, der ihn stellt.
+func _party_foe(c: Dictionary, at: Vector2) -> Variant:
+	if c.has("wl"):
+		var w := game.building(int(c.wl))
+		if not w.is_empty():
+			var e := game.wall_ends(str(w.type), float(w.x), float(w.z), int(w.rot))
+			return Geometry2D.get_closest_point_to_segment(at, e[0], e[1])
+	if not treffer.fresh("c%d" % int(c.id)):
+		return null
+	var best: Variant = null
+	for isl in game._interceptors(c):
+		var q := Vector2(isl.x, isl.z)
+		if best == null or at.distance_to(q) < at.distance_to(best):
+			best = q
+	return best
+
+
+## Neigung beim Zucken einer getroffenen Figur und einer getroffenen Mauer (Bogenmaß).
+const HIT_LEAN := 0.34
+const HIT_WALL_LEAN := 0.045
+const WOOD_CHIP := Color("#a9814f")
+const STONE_CHIP := Color("#b9b3a6")
+
+
+## Räuber schlagen auf eine Mauer (DGame „wall_hit“).
+func wall_hit(b: Dictionary, camp_id: int, dmg: int) -> void:
+	var id := int(b.id)
+	var e: Dictionary = _built.get(id, {})
+	if e.is_empty() or not (e.root as Node3D).visible:
+		return
+	var from := Vector2(float(b.x), float(b.z))
+	var c := game.camp(camp_id)
+	if not c.is_empty():
+		from = Vector2(float(c.px), float(c.pz))
+	var ends := game.wall_ends(str(b.type), float(b.x), float(b.z), int(b.rot))
+	var q := Geometry2D.get_closest_point_to_segment(from, ends[0], ends[1])
+	var out := (from - q).normalized()
+	var spot := q + out * game.wall_thick(str(b.type)) * 0.5
+	treffer.shake("b%d" % id)
+	_hit_walls[id] = true
+	treffer.flash(e.body)
+	treffer.chips(Vector3(spot.x, ground(spot.x, spot.y) + 1.0, spot.y), Vector3(out.x, 0, out.y), _chip_color(str(b.type)), 9)
+	var full := maxf(1.0, float(game.btype(b).get("hp", 1)))
+	treffer.bar("b%d" % id, (e.root as Node3D).position + Vector3(0, level_height(b) + 0.45, 0), float(b.hp) / full, float(int(b.hp) + dmg) / full)
+
+
+func _chip_color(type: String) -> Color:
+	return WOOD_CHIP if type.begins_with("palisade") else STONE_CHIP
+
+
+## Eine Mauer fällt („wall_broken“; der Abschnitt ist im Regelkern schon weg).
+func wall_broken(data: Dictionary) -> void:
+	var at := Vector2(float(data.x), float(data.z))
+	treffer.drop("b%d" % int(data.b))
+	if not fog_open(at.x, at.y):
+		return
+	for e in game.wall_ends(str(data.type), at.x, at.y, int(data.rot)) + [at]:
+		var q := at.lerp(e, 0.6)
+		treffer.chips(Vector3(q.x, ground(q.x, q.y) + 0.9, q.y), Vector3.UP, _chip_color(str(data.type)), 10)
+	puff(Vector3(at.x, ground(at.x, at.y) + 0.5, at.y), Color("#d8c9a6"), 12)
+
+
+## Räuber stecken einen Treffer ein: der Trupp unterwegs (party) oder das belagerte Lager.
+func camp_hit(camp_id: int, party: bool) -> void:
+	var c := game.camp(camp_id)
+	if c.is_empty() or bool(c.gone):
+		return
+	var at := Vector2(float(c.px), float(c.pz)) if party else Vector2(float(c.x), float(c.z))
+	if not fog_open(at.x, at.y):
+		return
+	var per := maxf(1.0, float(game.cfg.bandits.hp_per_man))
+	var key := ("c%d" if party else "l%d") % camp_id
+	var y := ground(at.x, at.y)
+	treffer.shake(key)
+	treffer.chips(Vector3(at.x, y + 1.0, at.y), Vector3.UP, Color("#e9d3a0"), 6)
+	if party:
+		treffer.bar(key, Vector3(at.x, y + 2.3, at.y), float(c.php) / (per * maxi(1, game.party_men(c))), 1.0, 1.4)
+	else:
+		treffer.bar(key, Vector3(at.x, y + 3.1, at.y), float(c.hp) / (per * maxi(1, int(c.men))), 1.0, 2.0)
+
+
+## Ein Wächter wird getroffen („guard_hit“).
+func guard_hit(id: int) -> void:
+	var isl := game.islander(id)
+	if isl.is_empty() or not fog_open(float(isl.x), float(isl.z)):
+		return
+	var at := Vector3(float(isl.x), ground(float(isl.x), float(isl.z)), float(isl.z))
+	_hit_figs[id] = true
+	treffer.shake("f%d" % id)
+	treffer.chips(at + Vector3(0, 1.0, 0), Vector3.UP, Color("#e9d3a0"), 4)
+	treffer.bar("f%d" % id, at + Vector3(0, 2.1, 0), float(isl.hp) / maxf(1.0, float(game.max_hp(isl))), 1.0, 1.0)
+
+
+func _treffer_tick(delta: float) -> void:
+	treffer.reduced = reduced
+	treffer.tick(delta)
+	for id in _hit_walls.keys():
+		var e: Dictionary = _built.get(id, {})
+		var v := treffer.value("b%d" % int(id))
+		if not e.is_empty():
+			(e.body as MeshInstance3D).rotation.x = HIT_WALL_LEAN * v
+		if e.is_empty() or v == 0.0:
+			_hit_walls.erase(id)
+
+
+func _put_bandit(n: int, key: String, pos: Vector3, yaw: float, nr: int, delta: float, lean := 0.0) -> int:
 	if n >= _bandits.instance_count:
 		return n
-	var nr := int(DMesh.MODE_MARCH) if moving else int(DMesh.MODE_GUARD)
 	# Ohne Vorgabe-Wörterbuch im Aufruf: get(key, {…}) baute es jedes Bild für jede Figur neu.
 	if not _bandit_fig.has(key):
 		_bandit_fig[key] = {"takt": fposmod(n * 1.3, TAU), "at": pos}
@@ -1409,7 +1537,7 @@ func _put_bandit(n: int, key: String, pos: Vector3, yaw: float, moving: bool, de
 		fig.takt = fposmod(float(fig.takt) + float(FigPosen.TEMPO[nr]) * delta, TAU)
 	fig.at = pos
 	_bandit_fig[key] = fig
-	_bandits.set_instance_transform(n, Transform3D(Basis.from_euler(Vector3(0, yaw, 0)), pos))
+	_bandits.set_instance_transform(n, Transform3D(Basis.from_euler(Vector3(-lean, yaw, 0)), pos))
 	_bandits.set_instance_custom_data(n, Color(float(fig.takt), nr, fmod(n * 0.37, 1.0), 0.0))
 	return n + 1
 
@@ -1491,13 +1619,13 @@ func _shoot(fig_xf: Transform3D, aim: Variant) -> void:
 
 
 ## Ein Turm schießt (DGame „tower_shot“): Pfeil von der Turmspitze zum Trupp.
-func tower_arrow(b: Dictionary, at: Vector2) -> void:
+func tower_arrow(b: Dictionary, at: Vector2, camp_id := -1) -> void:
 	if _arrow_mm == null or _arrows.size() >= ARROWS_MAX:
 		return
 	var top := level_height(b)
 	var from := Vector3(float(b.x), ground(float(b.x), float(b.z)) + top * 0.85, float(b.z))
 	var to := Vector3(at.x, ground(at.x, at.y) + 0.6, at.y)
-	_arrows.append({"a": from, "b": to, "t": 0.0, "d": clampf(from.distance_to(to) / 24.0, 0.15, 1.2)})
+	_arrows.append({"a": from, "b": to, "t": 0.0, "d": clampf(from.distance_to(to) / 24.0, 0.15, 1.2), "camp": camp_id})
 
 
 func _update_arrows(delta: float) -> void:
@@ -1509,6 +1637,9 @@ func _update_arrows(delta: float) -> void:
 		ar.t = float(ar.t) + delta
 		if float(ar.t) >= float(ar.d):
 			_arrows.remove_at(k)
+			# Der Pfeil eines Turms kommt an: Erst jetzt zuckt der Trupp.
+			if int(ar.get("camp", -1)) >= 0:
+				camp_hit(int(ar.camp), true)
 	for ar in _arrows:
 		var s := float(ar.t) / float(ar.d)
 		var a: Vector3 = ar.a
@@ -1758,6 +1889,13 @@ func _update_people(alpha: float, delta: float) -> void:
 		var custom := Color(0.0 if still else float(fig.takt), nr, fmod(id * 0.37, 1.0),
 			float(fig.old) + float(fig.mix) if float(fig.mix) > 0.0 and not reduced else 0.0)
 		var xf := Transform3D(Basis.from_euler(Vector3(0, yaw, 0)), pos)
+		if _hit_figs.has(id):
+			# Getroffen: zuckt zurück, die Leiste geht mit.
+			var hk := "f%d" % id
+			xf = Transform3D(Basis.from_euler(Vector3(-HIT_LEAN * absf(treffer.value(hk)), yaw, 0)), pos)
+			treffer.place(hk, pos + Vector3(0, 2.1, 0))
+			if not treffer.has_bar(hk):
+				_hit_figs.erase(id)
 		var pk := poke_of_figure(id)
 		if pk > 0.0:
 			# Angetippt: federt, nickt und wendet sich halb zur Kamera.
@@ -3583,6 +3721,7 @@ func update(alpha: float, delta: float, running: bool) -> void:
 	if running:
 		_clock += delta
 	_poke_tick(delta)
+	_treffer_tick(delta)
 	for id in _built:
 		var e: Dictionary = _built[id]
 		if float(e.pop) < 1.0:
