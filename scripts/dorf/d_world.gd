@@ -2916,6 +2916,10 @@ func animal_at(at: Vector2, p: int) -> Dictionary:
 ## Was an einer Stelle zum Anwählen liegt, das kein Ziel für Arbeiter ist (Auswahl-System): eigenes Schmuckteil
 ## oder eigene Wegkachel (wie beim Abreißen), sonst sichtbares Beiwerk der Landschaft ({"k": "p", x, z, typ}).
 func pick_at(at: Vector2, p: int) -> Dictionary:
+	# Mauerecke: vor allem anderen, sie steht über den Enden ihrer Abschnitte.
+	for c in _corners_of(p):
+		if at.distance_to(Vector2(float(c.x), float(c.z))) < CORNER_PICK:
+			return corner_pick(c)
 	var own := raze_at(at, p)
 	if not own.is_empty():
 		return own
@@ -2941,6 +2945,63 @@ func pick_at(at: Vector2, p: int) -> Dictionary:
 			best_d = d
 			best = {"k": "p", "x": (pr.at as Vector2).x, "z": (pr.at as Vector2).y, "typ": str(pr.typ)}
 	return best
+
+
+## So nah (m) am Fuß des Eckpfeilers gilt eine Bodenstelle als die Ecke.
+const CORNER_PICK := 0.8
+## Um den Pfeiler herum trifft der Zeiger im Bild so weit (Bildpunkte), höchstens aber so weit wie CORNER_MAX am Boden:
+## Weit herausgezoomt bleiben die Abschnitte daneben wählbar.
+const CORNER_PX := 14.0
+const CORNER_PX_TOUCH := 22.0
+const CORNER_MAX := 1.4
+var _corners := {}
+var _corners_rev := -1
+
+
+## Mauerecken von p (DGame.wall_corners), einmal je Änderung des Spiels gerechnet.
+func _corners_of(p: int) -> Array:
+	var rev := game.rev * 4096 + game.buildings.size()
+	if _corners_rev != rev:
+		_corners_rev = rev
+		_corners = {}
+	if not _corners.has(p):
+		_corners[p] = game.wall_corners(p)
+	return _corners[p]
+
+
+func corner_pick(c: Dictionary) -> Dictionary:
+	return {"k": "e", "x": float(c.x), "z": float(c.z), "typ": str(c.type)}
+
+
+## Mauerecke von p, auf deren Pfeiler der Bildpunkt px zeigt ({} = keine). Steht ein Haus oder Turm davor, gilt das.
+func corner_at_screen(px: Vector2, p: int, v := 0, touch := false) -> Dictionary:
+	var cam := view_camera(v)
+	if cam == null:
+		return {}
+	var best := {}
+	var best_d := INF
+	for c in _corners_of(p):
+		var at := Vector2(float(c.x), float(c.z))
+		var foot := Vector3(at.x, ground(at.x, at.y), at.y)
+		if cam.is_position_behind(foot):
+			continue
+		var top := _post_mesh(str(c.type)).get_aabb().end.y
+		var a := screen_of(at, 0.0, v)
+		var b := screen_of(at, top, v)
+		var metre := cam.unproject_position(foot + cam.global_transform.basis.x).distance_to(a)
+		var reach := clampf(CORNER_PX_TOUCH if touch else CORNER_PX, metre * 0.6, maxf(metre * CORNER_MAX, metre * 0.6))
+		var d := px.distance_to(Geometry2D.get_closest_point_to_segment(px, a, b))
+		if d < reach and d < best_d:
+			best_d = d
+			best = c
+	if best.is_empty():
+		return {}
+	var up := building_at_screen(px, p, v)
+	if not up.is_empty() and not game.is_wall(str(game.building(int(up.id)).type)):
+		var there := Vector3(float(best.x), ground(float(best.x), float(best.z)), float(best.z))
+		if float(up.depth) < cam.project_ray_origin(px).distance_to(there) - 1.0:
+			return {}
+	return corner_pick(best)
 
 
 ## Anzahl der gelegten Wegkacheln (Test; ohne die Trampelpfade).
@@ -3337,6 +3398,14 @@ func mark(tk: String, t: int, v := 0) -> void:
 	marker.scale = Vector3(r, 1, r)
 
 
+## Derselbe Ring um eine freie Stelle (Mauerecke).
+func mark_spot(at: Vector2, r: float, v := 0) -> void:
+	var marker: MeshInstance3D = _cursor(v).marker
+	marker.visible = true
+	marker.position = Vector3(at.x, ground(at.x, at.y) + 0.25, at.y)
+	marker.scale = Vector3(r, 1, r)
+
+
 # --- Mauern verbinden ------------------------------------------------------------------
 
 var _posts_root: Node3D
@@ -3547,6 +3616,12 @@ func target_at(at: Vector2, reach := 1.2) -> Dictionary:
 		if d < reach * 0.3 and d < best_d:
 			best_d = d
 			best = {"tk": "b", "t": int(b.id)}
+	if not best.is_empty() and game.is_wall(str(game.building(int(best.t)).type)):
+		# Ein Turm auf der Mauer oder an ihrem Ende geht dem Abschnitt vor, wo er steht.
+		for b in game.buildings:
+			if bool(game.btype(b).get("joins", false)) and at.distance_to(Vector2(b.x, b.z)) < float(game.btype(b).radius):
+				best = {"tk": "b", "t": int(b.id)}
+				break
 	# Nur Quellen in Reichweite (Zellen) und die lebenden Schafe (sie grasen umher), in der Reihenfolge der Liste wie
 	# früher: Bei gleichem Abstand gewinnt weiter die kleinere Nummer.
 	_node_bins()
@@ -3606,6 +3681,21 @@ func building_at_screen(px: Vector2, p: int, v := 0) -> Dictionary:
 		if body.mesh == null:
 			continue
 		var box: AABB = body.global_transform * body.get_aabb()
+		if game.is_wall(str(b.type)):
+			# Mauer: flache Wand statt Zylinder, sonst verdeckt der Abschnitt den Turm, der auf ihm steht.
+			var e2 := game.wall_ends(str(b.type), float(b.x), float(b.z), int(b.rot))
+			var along: Vector2 = (e2[1] as Vector2) - (e2[0] as Vector2)
+			var den := d2.cross(along)
+			if absf(den) < 1e-6:
+				continue
+			var from := (e2[0] as Vector2) - Vector2(o.x, o.z)
+			var tw := from.cross(along) / den
+			var part := from.cross(d2) / den
+			var yw := o.y + d.y * tw
+			if tw > 0.0 and part >= 0.0 and part <= 1.0 and yw >= box.position.y + TALL_FROM and yw <= box.end.y \
+					and (best.is_empty() or tw < float(best.depth)):
+				best = {"id": int(id), "depth": tw}
+			continue
 		var r := float(game.btype(b).radius) * 0.85
 		var rel := Vector2(o.x - float(b.x), o.z - float(b.z))
 		var half_b := rel.dot(d2) / dd

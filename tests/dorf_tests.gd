@@ -46,7 +46,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_raid_walls", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props", "_test_field_bonus", "_test_stock_cap", "_test_map_kinds", "_test_chat",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_raid_walls", "_test_wall_corner", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props", "_test_field_bonus", "_test_stock_cap", "_test_map_kinds", "_test_chat",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1483,6 +1483,53 @@ func _test_units() -> void:
 	check(met, "am Lager zählen sie als Belagerer")
 	check(g.cmd(0, "rally", [post.x, post.y]), "Banner setzen")
 	check(squad.all(func(i): return not bool(i.post) or str(i.task) != "guard"), "das Banner hebt die Posten auf")
+
+
+## Mauerecke (Mattis 26.12.2026): ein eigenes Teil, das sich gezielt zum Turm aufwerten lässt. Die Mauer bleibt geschlossen.
+func _test_wall_corner() -> void:
+	for kind in [["palisade", "wachturm"], ["steinmauer", "eckturm"]]:
+		for turn in 8:
+			var g := _new()
+			var wall := str(kind[0])
+			var a: Vector2 = g.players[0].start + Vector2(0, 26)
+			# Zwei Abschnitte im rechten Winkel, in jeder der acht Drehungen, dazu einer geradeaus weiter.
+			var d: Vector2 = DGame.DIRS[turn]
+			var n: Vector2 = DGame.DIRS[posmod(turn + 2, 8)]
+			g._add_building(wall, 0, a.x + d.x * 2.0, a.y + d.y * 2.0, turn, true)
+			g._add_building(wall, 0, a.x + d.x * 6.0, a.y + d.y * 6.0, turn, true)
+			g._add_building(wall, 0, a.x + n.x * 2.0, a.y + n.y * 2.0, posmod(turn + 2, 8), true)
+			var tag := "%s, Drehung %d" % [wall, turn]
+			var corners := g.wall_corners(0)
+			if not check(corners.size() == 1 and Vector2(corners[0].x, corners[0].z).distance_to(a) < 0.05, tag + ": genau eine Ecke, Enden und gerade Stücke zählen nicht (%s)" % str(corners)):
+				continue
+			g.players[0].res = [0, 0, 0, 0, 0]
+			eq(g.why_not(0, "corner", [a.x, a.y, kind[1]]), "cost", tag + ": kostet den Turm")
+			g.players[0].res = [50, 50, 50, 50, 50]
+			eq(g.why_not(0, "corner", [a.x + 4.0 * d.x, a.y + 4.0 * d.y, kind[1]]), "nothing", tag + ": nur an der Ecke")
+			eq(g.why_not(0, "corner", [a.x, a.y, "huette"]), "type", tag + ": nur Türme")
+			var before := JSON.stringify(g.wall_joints())
+			var count: int = g.buildings.size()
+			check(g.cmd(0, "corner", [a.x, a.y, kind[1]]), tag + ": Ecke wird Turm")
+			eq(g.buildings.size(), count + 1, tag + ": alle Abschnitte bleiben, der Turm kommt dazu")
+			var tw: Dictionary = g.buildings[-1]
+			check(str(tw.type) == str(kind[1]) and Vector2(tw.x, tw.z).distance_to(a) < 0.05, tag + ": Turm genau auf der Ecke")
+			eq(JSON.stringify(g.wall_joints()), before, tag + ": Mauer unverändert verbunden, kein Loch")
+			eq(g.players[0].res[0], 50 - int(g.cost_of(str(kind[1]))[0]), tag + ": bezahlt")
+			check(g.wall_corners(0).is_empty(), tag + ": jetzt ist es der Turm, keine Ecke mehr")
+			eq(g.why_not(0, "corner", [a.x, a.y, kind[1]]), "nothing", tag + ": kein zweiter Turm")
+			# Durch die Ecke kommt niemand: Der Weg von innen nach außen ist gesperrt wie zuvor.
+			check(g._wall_between(-1, a + (d + n) * 1.5, a - (d + n) * 1.5), tag + ": Ecke bleibt dicht")
+			var copy := DGame.new()
+			check(copy.from_dict(_cfg, JSON.parse_string(JSON.stringify(g.to_dict()))) and copy.checksum() == g.checksum(), tag + ": Stand geladen")
+	# Fremde und unfertige Ecken gehören nicht dazu.
+	var h := _new(2)
+	var o: Vector2 = h.players[0].start + Vector2(0, 26)
+	h._add_building("palisade", 0, o.x + 2.0, o.y, 0, true)
+	var side := h._add_building("palisade", 0, o.x, o.y + 2.0, 2, false)
+	check(h.wall_corners(0).is_empty(), "unfertig: noch keine Ecke")
+	side.done = true
+	eq(h.wall_corners(0).size(), 1, "fertig: eine Ecke")
+	check(h.wall_corners(1).is_empty() and h.why_not(1, "corner", [o.x, o.y, "wachturm"]) == "nothing", "für den Nachbarn nicht")
 
 
 ## Räuber an Mauern (Mattis 26.12.2026: Sie liefen stumpf dagegen und zitterten): Ein Trupp geht um eine kurze Mauer herum,

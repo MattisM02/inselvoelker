@@ -679,12 +679,20 @@ func _aim() -> void:
 		# anwählbar wie jedes Gebäude; früher war der fertige Dorfplatz ausgenommen).
 		if int(b.p) != me:
 			target = {}
+	# Mauerecke unter dem Zeiger: Sie geht den Abschnitten daneben vor.
+	var corner: Dictionary = {} if at == null else _corner_under(px, at)
+	if not corner.is_empty():
+		target = {}
 	if target != hud.hover and not target.is_empty() and str(target.tk) == "b":
 		# Neues eigenes Gebäude unter dem Zeiger.
 		ton.melde("gebaeude_gewaehlt", {"p": me, "art": str(game.building(int(target.t)).type)})
 	hud.hover = target
 	var pk: Dictionary = hud.picked()
-	if target.is_empty() and not hud.selected().is_empty():
+	if corner.is_empty() and target.is_empty() and str(pk.get("k", "")) == "e":
+		corner = pk
+	if not corner.is_empty():
+		world.mark_spot(Vector2(float(corner.x), float(corner.z)), CORNER_RING, blick)
+	elif target.is_empty() and not hud.selected().is_empty():
 		# Das gewählte Gebäude bleibt markiert, solange der Zeiger nichts anderes zeigt.
 		world.mark("b", hud.sel, blick)
 	elif target.is_empty() and str(pk.get("k", "")) in ["n", "f"]:
@@ -815,7 +823,8 @@ func _on_pointer(pos: Vector2) -> void:
 				else:
 					InputRouter.claim_pointer(&"d_unsel")
 				return
-			var hit: Dictionary = _tall_pick(pos, at, world.target_at(at, _touch_reach(at)))
+			var corner := _corner_under(pos, at)
+			var hit: Dictionary = _tall_pick(pos, at, world.target_at(at, _touch_reach(at))) if corner.is_empty() else {}
 			if not hit.is_empty():
 				key = "dorf_ziel:%s:%d" % [str(hit.tk), int(hit.t)]  # i18n: aus
 			if not InputRouter.touch_probe:
@@ -823,7 +832,7 @@ func _on_pointer(pos: Vector2) -> void:
 				# (Mattis 26.12.2026, zweite Runde: ins Leere tippen soll die Karte zumachen); ein Ziel daneben (Baum,
 				# Schaf) zeigt nur sein Schild, die Karte bleibt.
 				var own := _own_building(hit)
-				var pk: Dictionary = world.pick_at(at, me) if hit.is_empty() else {}
+				var pk: Dictionary = corner if not corner.is_empty() else (world.pick_at(at, me) if hit.is_empty() else {})
 				if own >= 0:
 					_select(own)
 				elif not hit.is_empty():
@@ -861,7 +870,11 @@ func _on_pointer(pos: Vector2) -> void:
 			# Leerer Boden: erst beim Loslassen ohne Ziehen abwählen, Ziehen zieht den Auswahlrahmen auf.
 			_ground_click = &"d_unsel"
 		return
-	if at != null and not _tall_pick(pos, at, world.target_at(at, 1.6)).is_empty():
+	_pick_corner = {} if at == null else _corner_under(pos, at)
+	if not _pick_corner.is_empty():
+		# Mauerecke: Klick (ohne Ziehen) zeigt ihre Karte.
+		_ground_click = &"d_pick"
+	elif at != null and not _tall_pick(pos, at, world.target_at(at, 1.6)).is_empty():
 		InputRouter.claim_pointer(&"accept", &"x")
 	elif at != null and not world.pick_at(at, me).is_empty():
 		# Schmuck, Weg oder Beiwerk: Klick (ohne Ziehen) zeigt seine Karte.
@@ -965,6 +978,7 @@ func _on_camera_home(device: int) -> void:
 var _ground_click := &""
 ## Bodenpunkt des letzten Klicks auf Schmuck, Weg oder Beiwerk (d_pick).
 var _pick_at := Vector2.ZERO
+var _pick_corner := {}
 
 
 func _on_click(pos: Vector2) -> void:
@@ -1042,7 +1056,7 @@ func _on_pressed(device: int, cmd: StringName) -> void:
 		&"d_prof":
 			_choose_prof(hud.prof_hover)
 		&"d_pick":
-			_pick(world.pick_at(_pick_at, me))
+			_pick(_pick_corner if not _pick_corner.is_empty() else world.pick_at(_pick_at, me))
 		&"d_unsel":
 			# Klick oder Tippen ins Leere: Einheiten abwählen, sonst eine offene Gebäudekarte schließen.
 			if not hud.units.is_empty():
@@ -1472,6 +1486,17 @@ func _tall_pick(px: Vector2, at: Vector2, ground_hit: Dictionary) -> Dictionary:
 	return {"tk": "b", "t": int(up.id)}
 
 
+## Halbmesser des Rings um eine Mauerecke.
+const CORNER_RING := 1.3
+
+
+## Eigene Mauerecke unter dem Zeiger ({} = keine).
+func _corner_under(px: Vector2, at: Vector2) -> Dictionary:
+	if not game.explored(me, at.x, at.y):
+		return {}
+	return world.corner_at_screen(px, me, blick, InputRouter.touch_mode and _mouse)
+
+
 ## Eigenes Gebäude unter einem Ziel (Nummer; -1 = keins).
 func _own_building(target: Dictionary) -> int:
 	if target.is_empty() or str(target.tk) != "b":
@@ -1552,14 +1577,14 @@ func _choose_prof(k: int) -> void:
 		_clear_units()
 		Audio.play("ui_back")
 		return
-	if b.is_empty() and act in ["remove", "clear", "send_n", "recall_n"]:
+	if b.is_empty() and act in ["remove", "clear", "send_n", "recall_n", "corner"]:
 		if hud.prof_locked(k):
 			hud.deny_prof(k)
 			Audio.play("not_allowed")
 			return
 		var c: Array = hud.pick_cmd(act)
 		if _cmd(str(c[0]), c[1]):
-			if act in ["remove", "clear"]:
+			if act in ["remove", "clear", "corner"]:
 				_deselect()
 				world.sync(world.TRAIL_BUDGET_USEC)
 				Audio.play("ui_confirm")
@@ -1829,7 +1854,9 @@ func _send() -> void:
 		# A (Enter) ohne Ziel unter dem Fadenkreuz: Schmuck, Weg oder Beiwerk dort zeigt seine Karte; sonst wie Tippen
 		# ins Leere, eine offene Karte schließt.
 		var at = world.ground_at(_cursor(), blick)
-		var pk: Dictionary = world.pick_at(at, me) if at != null else {}
+		var pk: Dictionary = {} if at == null else _corner_under(_cursor(), at)
+		if pk.is_empty() and at != null:
+			pk = world.pick_at(at, me)
 		if not pk.is_empty():
 			_pick(pk)
 		elif hud.sel >= 0 or not hud.pick.is_empty():

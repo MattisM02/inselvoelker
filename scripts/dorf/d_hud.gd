@@ -981,6 +981,11 @@ func tower_of(b: Dictionary) -> String:
 	return "steinturm" if str(b.type).begins_with("stein") else "wachturm"
 
 
+## Welcher Turm aus einer Mauerecke wird: aus Stein der Eckturm, sonst ein Wachturm.
+func corner_tower_of(wall_type: String) -> String:
+	return "eckturm" if wall_type.begins_with("stein") else "wachturm"
+
+
 ## Welches Tor in diesen Mauerabschnitt kommt: in Stein ein Steintor, sonst ein Palisadentor.
 func gate_of(b: Dictionary) -> String:
 	return "steinmauertor" if str(b.type).begins_with("stein") else "palisadentor"
@@ -1032,14 +1037,15 @@ func prof_locked(k: int) -> bool:
 			return game.why_not(me, "raze", ["b", int(b.id)]) != ""
 		"close":
 			return false
-		"remove", "clear", "send_n", "recall_n":
+		"remove", "clear", "send_n", "recall_n", "corner":
 			return game.why_not(me, pick_cmd(prof_act(k))[0], pick_cmd(prof_act(k))[1]) != ""
 	return true
 
 
 # --- Auswahl-System (Kern 6): alles anwählbar, mit eigener Karte ---------------------------------------------
 ## Angewählt, was kein eigenes Gebäude ist: {"k": "d"} Schmuck (id), {"k": "w"} Wegkachel (c), {"k": "p"} Beiwerk der
-## Landschaft (x, z, typ), {"k": "n"} Quelle (id = Nummer), {"k": "f"} Gebäude eines Nachbarn (id). Leer = nichts.
+## Landschaft (x, z, typ), {"k": "n"} Quelle (id = Nummer), {"k": "f"} Gebäude eines Nachbarn (id), {"k": "e"} Mauerecke
+## (x, z, typ). Leer = nichts.
 var pick := {}
 ## Namen der Tiere (Arten der Tier-Bibliothek, TierArt.arten()).
 const ANIMAL_NAMES := {
@@ -1078,6 +1084,8 @@ func picked() -> Dictionary:
 		"c":
 			var c := game.camp(int(pick.id))
 			return pick if not c.is_empty() and not bool(c.gone) else {}
+		"e":
+			return pick if not game.wall_corner(me, float(pick.x), float(pick.z)).is_empty() else {}
 		"t":
 			# Ob das Tier noch lebt, prüft der Bildschirm (die Tafel kennt die Welt nicht).
 			return pick
@@ -1085,7 +1093,7 @@ func picked() -> Dictionary:
 
 
 ## Was die Knöpfe der Auswahl-Karte tun: Schmuck und Wege entfernen (Knopf 2), Beiwerk räumen (2), an Quellen
-## Bewohner schicken (1) oder abrufen (0). Nachbarn: nur ansehen.
+## Bewohner schicken (1) oder abrufen (0), eine Mauerecke zum Turm aufwerten (0). Nachbarn: nur ansehen.
 func _pick_act(k: int) -> String:
 	var pk := picked()
 	if pk.is_empty():
@@ -1099,6 +1107,8 @@ func _pick_act(k: int) -> String:
 			return "clear" if k == 2 else ""
 		"n":
 			return "send_n" if k == 1 else ("recall_n" if k == 0 else "")
+		"e":
+			return "corner" if k == 0 else ""
 	return ""
 
 
@@ -1118,6 +1128,8 @@ func pick_cmd(act: String) -> Array:
 			return ["send", ["n", int(pk.id)]]
 		"recall_n":
 			return ["recall", ["n", int(pk.id)]]
+		"corner":
+			return ["corner", [float(pk.x), float(pk.z), corner_tower_of(str(pk.typ))]]
 	return ["", []]
 
 
@@ -1145,6 +1157,8 @@ func pick_name(pk: Dictionary) -> String:
 			return tr(Gebaeude.name_von(str(b.type))) if Gebaeude.ARTEN.has(str(b.type)) else str(b.type)
 		"c":
 			return tr("Räuberlager")
+		"e":
+			return tr("Ecke der Steinmauer") if str(pk.typ).begins_with("stein") else tr("Ecke der Palisade")
 		"t":
 			return tr(str(ANIMAL_NAMES.get(str(pk.art), str(pk.art).capitalize())))
 	return ""
@@ -1167,6 +1181,8 @@ func pick_info(pk: Dictionary) -> String:
 			return tr("Gehört einem Nachbarn.")
 		"c":
 			return tr("Räuber hausen hier. Wächter können das Lager ausheben.")
+		"e":
+			return tr("Hier laufen Mauern zusammen. Die Ecke lässt sich zum Turm aufwerten.")
 		"t":
 			return tr("Lebt auf deinem Hof.") if bool(pk.get("hof", false)) else tr("Ein wildes Tier. Es lebt hier frei.")
 	return ""
@@ -1175,6 +1191,22 @@ func pick_info(pk: Dictionary) -> String:
 ## Name in der Kopfzeile einer Karte: Passt er mit Zusatz („Bohlengang (an der Mauer)“) auch kleiner nicht, ohne ihn.
 func _card_name(nm: String, width: float) -> String:
 	return nm if UITheme.fit_draw(UITheme.font_bold(), nm, width, 20)[0] == nm else nm.get_slice(" (", 0)
+
+
+## Mauerecke von oben (Bildnis auf ihrer Karte): zwei Abschnitte, die in einem Pfeiler zusammenlaufen, Größe k.
+func _corner_sign(c: Vector2, k: float, col: Color) -> void:
+	var post := c + Vector2(-12, 12) * k
+	_cv.draw_line(post, post + Vector2(34, 0) * k, col, 9.0 * k, true)
+	_cv.draw_line(post, post + Vector2(0, -34) * k, col, 9.0 * k, true)
+	_cv.draw_circle(post, 11.0 * k, UITheme.TUSCHE, true, -1.0, true)
+	_cv.draw_circle(post, 7.0 * k, UITheme.GOLD_LIGHT, true, -1.0, true)
+
+
+## Turm mit Ausbaupfeil (Knopf „zum Turm aufwerten“).
+func _tower_sign(c: Vector2, col: Color) -> void:
+	# Schmaler Schaft mit Zinnen, darüber der Ausbaupfeil.
+	_line([c + Vector2(-8, 12), c + Vector2(-8, -6), c + Vector2(8, -6), c + Vector2(8, 12)], col)
+	_line([c + Vector2(-11, -6), c + Vector2(-11, -12), c + Vector2(-5, -12), c + Vector2(-5, -9), c + Vector2(5, -9), c + Vector2(5, -12), c + Vector2(11, -12), c + Vector2(11, -6)], col)
 
 
 ## Pfotenabdruck (Bildnis eines Tiers auf der Auswahl-Karte), Größe k.
@@ -1224,6 +1256,8 @@ func _pick_panel() -> void:
 		KtArt.draw(_cv, KtArt.shield(owner, 64.0), Rect2(pr.get_center() - Vector2(32, 32), Vector2(64, 64)))
 	elif k == "c":
 		_shield(pr.get_center(), 26.0, UITheme.LACQUER_LINE)
+	elif k == "e":
+		_corner_sign(pr.get_center(), 1.45, UITheme.GOLD_SHADE)
 	elif k == "t":
 		_paw(pr.get_center(), 1.6, UITheme.GOLD_SHADE)
 	else:
@@ -1283,6 +1317,9 @@ func _pick_panel() -> void:
 			"recall_n":
 				_person(c + Vector2(-6, 2), 26.0, col)
 				_line([c + Vector2(8, -4), c + Vector2(18, -4)], col, 2.4)
+			"corner":
+				_tower_sign(c, col)
+				_small_costs(rect, game.cost_of(corner_tower_of(str(pk.typ))), alarm)
 			"close":
 				_line([c + Vector2(-8, -8), c + Vector2(8, 8)], col, 2.6)
 				_line([c + Vector2(8, -8), c + Vector2(-8, 8)], col, 2.6)
@@ -2496,9 +2533,7 @@ func _profile() -> void:
 					var dot := Vector2(rect.get_center().x + (j - (kinds.size() - 1) * 0.5) * 10.0, rect.end.y - 10.0)
 					_cv.draw_circle(dot, 3.0 if str(kinds[j]) == troop else 2.0, col if str(kinds[j]) == troop else UITheme.GOLD_SHADE)
 			0 when act == "tower":
-				# Turm: schmaler Schaft mit Zinnen, darüber der Ausbaupfeil.
-				_line([c + Vector2(-8, 12), c + Vector2(-8, -6), c + Vector2(8, -6), c + Vector2(8, 12)], col)
-				_line([c + Vector2(-11, -6), c + Vector2(-11, -12), c + Vector2(-5, -12), c + Vector2(-5, -9), c + Vector2(5, -9), c + Vector2(5, -12), c + Vector2(11, -12), c + Vector2(11, -6)], col)
+				_tower_sign(c, col)
 				_small_costs(rect, game.cost_of(tower_of(b)), alarm)
 			0:
 				_glyph("ausbauen", c, col)

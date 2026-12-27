@@ -269,6 +269,13 @@ func _cards() -> void:
 		hud.pick = {"k": "c", "id": int(c.id)}
 		await _look("auswahl_raeuber", true)
 		break
+	for wall in ["palisade", "steinmauer"]:
+		var pair := [g._add_building(wall, 0, at.x + 52.0, at.y + 50.0, 0, true), g._add_building(wall, 0, at.x + 50.0, at.y + 52.0, 2, true)]
+		hud.pick = {"k": "e", "x": at.x + 50.0, "z": at.y + 50.0, "typ": wall}
+		check(not hud.picked().is_empty(), "Mauerecke gewählt")
+		await _look("auswahl_ecke_" + wall, true)
+		for b in pair:
+			g.buildings.erase(b)
 	for art in hud.ANIMAL_NAMES:
 		for hof in [false, true]:
 			hud.pick = {"k": "t", "art": art, "hof": hof}

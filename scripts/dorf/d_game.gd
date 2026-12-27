@@ -1032,6 +1032,45 @@ func wall_joints() -> Array:
 	return out
 
 
+## Mauerecken von p (Mattis 26.12.2026: Die Ecke ist ein eigenes Teil und lässt sich gezielt zum Turm aufwerten): Stellen,
+## an denen fertige eigene Abschnitte im Winkel zusammenlaufen und noch kein Turm steht. {"x", "z", "type", "rot"}.
+func wall_corners(p: int) -> Array:
+	var out: Array = []
+	for j in wall_joints():
+		if int(j.n) < 2:
+			continue
+		var at := Vector2(float(j.x), float(j.z))
+		var spot := {"x": at.x, "z": at.y, "type": str(j.type), "rot": 0}
+		var ok := true
+		var first := true
+		for b in buildings:
+			var q := Vector2(float(b.x), float(b.z))
+			if bool(btype(b).get("joins", false)):
+				ok = ok and q.distance_to(at) > CORNER_REACH
+			elif is_wall(str(b.type)) and q.distance_to(at) < 4.0:
+				var e := wall_ends(str(b.type), q.x, q.y, int(b.rot))
+				if minf((e[0] as Vector2).distance_to(at), (e[1] as Vector2).distance_to(at)) < CORNER_REACH:
+					ok = ok and int(b.p) == p and bool(b.done)
+					if first:
+						spot.rot = int(b.rot)
+						first = false
+		if ok:
+			out.append(spot)
+	return out
+
+
+## So nah (m) an der Ecke zählt eine Stelle als dieselbe.
+const CORNER_REACH := 0.6
+
+
+## Die eigene Mauerecke an dieser Stelle ({} = keine).
+func wall_corner(p: int, x: float, z: float) -> Dictionary:
+	for c in wall_corners(p):
+		if Vector2(float(c.x), float(c.z)).distance_to(Vector2(x, z)) < CORNER_REACH:
+			return c
+	return {}
+
+
 ## Stärkste Beschleunigung einer Gebäudeart des Dorfs (fertig; mehrere zählen nicht doppelt): Faktor auf die Takte.
 func speed_of(p: int, key: String) -> float:
 	var f := 1.0
@@ -2152,6 +2191,20 @@ func why_not(p: int, name: String, args: Array) -> String:
 				return "type"
 			if not Res.covers(players[p].res, cost_of(str(args[1]))):
 				return "cost"
+		"corner":
+			# Mauerecke → Turm: [x, z, Turmart]. Die Abschnitte bleiben stehen und laufen in den Turm hinein (kein Loch).
+			if args.size() != 3 or not _is_num(args[0]) or not _is_num(args[1]) or not (args[2] is String):
+				return "args"
+			var spot := wall_corner(p, float(args[0]), float(args[1]))
+			if spot.is_empty():
+				return "nothing"
+			if not bool((cfg.buildings.get(str(args[2]), {}) as Dictionary).get("joins", false)):
+				return "type"
+			for b in buildings:
+				if not is_wall(str(b.type)) and not _room_for(str(args[2]), float(spot.x), float(spot.z), int(spot.rot), b):
+					return "blocked"
+			if not Res.covers(players[p].res, cost_of(str(args[2]))):
+				return "cost"
 		"gate":
 			# Mauer → Tor: ein fertiger eigener Mauerabschnitt wird an seiner Stelle, gleich ausgerichtet, zum Tor.
 			if args.size() != 2 or not _is_num(args[0]) or not (args[1] is String):
@@ -2417,6 +2470,14 @@ func cmd(p: int, name: String, args: Array) -> bool:
 			event.emit("placed", {"b": int(tw.id), "p": p})
 			if idle_count(p) > 0:
 				_send(p, "b", int(tw.id))
+		"corner":
+			var spot := wall_corner(p, float(args[0]), float(args[1]))
+			_pay(p, cost_of(str(args[2])))
+			var ct := _add_building(str(args[2]), p, float(spot.x), float(spot.z), int(spot.rot), false)
+			ct.work = maxi(1, roundi(int(ct.work) * stone_boost(p, ct)))
+			event.emit("placed", {"b": int(ct.id), "p": p})
+			if idle_count(p) > 0:
+				_send(p, "b", int(ct.id))
 		"gate":
 			var wall := building(int(args[0]))
 			_pay(p, cost_of(str(args[1])))
