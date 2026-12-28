@@ -330,13 +330,18 @@ static func bodentiefe(cam: Camera3D) -> float:
 	return maxf(cam.global_position.y, 1.0) / sin(oben) * cos(halb)
 
 
+## RenderingDevice.DEVICE_TYPE_DISCRETE_GPU als Zahl: Im Web-Export gibt es RenderingDevice nicht, mit dem Namen ließe
+## sich dieses Skript (und damit die ganze Welt des Aufbaus) im Browser nicht laden.
+const EIGENE_GRAFIKKARTE := 2
+
+
 ## Kantenlänge der Schattenkarte für eine Stufe: Telefone und Tablets bleiben bei der sparsamen Größe aus den
 ## Projekteinstellungen, die große Karte (8192) bekommt nur eine eigene Grafikkarte.
 static func atlas_fuer(stufe_: String) -> int:
 	var n := int(STUFEN[stufe_ if STUFEN.has(stufe_) else "low"]["atlas"])
 	if OS.has_feature("mobile"):
 		n = mini(n, int(ProjectSettings.get_setting_with_override(PROJEKT_ATLAS)))
-	if n > 4096 and RenderingServer.get_video_adapter_type() != RenderingDevice.DEVICE_TYPE_DISCRETE_GPU:
+	if n > 4096 and int(RenderingServer.get_video_adapter_type()) != EIGENE_GRAFIKKARTE:
 		n = 4096
 	return n
 
