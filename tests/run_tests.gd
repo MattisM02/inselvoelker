@@ -4903,7 +4903,12 @@ func test_piece_color_balance() -> void:
 		check(c.s < 0.15 or dh < 2.0, "%s: unter warmem Licht wieder der Farbton aus balance.json (Abweichung %.1f°)" % [id, dh])
 	check(BoardView.piece_color(Color("#FFAEC9")).b > Color("#FFAEC9").b, "Rosa bekommt mehr Blau gegen das warme Licht")
 	var src := FileAccess.get_file_as_string("res://assets/shaders/toon.gdshader")
-	check(src.contains("mix(c, tint.rgb * (0.4 + 0.6 * shade), key)"), "Toon-Shader färbt nur die blaue Schlüsselfarbe um, aus dem Blau bleibt nur die Helligkeit")
+	check(src.contains("mix(c, rein(tint.rgb) * (0.4 + 0.6 * shade), key)"), "Toon-Shader färbt nur die blaue Schlüsselfarbe um, aus dem Blau bleibt nur die Helligkeit")
+	# Web-Renderer rechnet mit sRGB-Werten: Farben gehen durch rein() und raus() (farbraum.gdshaderinc).
+	for s in ["toon", "prop_toon"]:
+		var code := FileAccess.get_file_as_string("res://assets/shaders/%s.gdshader" % s)
+		check(code.contains("rein(texture(albedo_tex, UV).rgb) * rein(albedo.rgb)") and code.contains("ALBEDO = raus("),
+			"%s: gleiche Farben im Browser und unter Windows" % s)
 
 
 func test_mountain_peaks_no_symbols() -> void:
