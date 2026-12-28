@@ -3239,6 +3239,22 @@ func _quiet_hud() -> void:
 	await frames(2)
 	check(hud.redraws > n3, "geändertes Feld zeichnet neu")
 	hud.bm_open = not hud.bm_open
+	# Die Leiste hat ihre eigene Ebene: Neuer Vorrat, der an ihr nichts ändert, zeichnet sie nicht neu; fehlt er für
+	# einen Preis, schon.
+	check(hud._leiste.get_parent() == hud and hud._leiste.show_behind_parent, "Leiste liegt auf eigener Ebene unter der Tafel")
+	for r in g.players[0].res.size():
+		g.players[0].res[r] = 90
+	await frames(3)
+	hud._bar_n = 0
+	var b0: int = hud.bar_redraws
+	var n4: int = hud.redraws
+	g.players[0].res[0] = 91
+	await frames(3)
+	check(hud.redraws > n4 and hud.bar_redraws == b0, "mehr Vorrat zeichnet die Tafel neu, die Leiste nicht")
+	for r in g.players[0].res.size():
+		g.players[0].res[r] = 0
+	await frames(3)
+	check(hud.bar_redraws > b0, "fehlende Ware zeichnet die Leiste neu")
 	scr.set_process(true)
 
 
