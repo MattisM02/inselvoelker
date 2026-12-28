@@ -227,6 +227,9 @@ var _bodies: Array = []
 var _loads: Array = []
 ## Je Art der Quelle: {"mm": MultiMesh, "ids": [Knoten-Nummer je Instanz]}; Bäume in zwei Formen.
 var _node_mm := {}
+## MultiMesh einer Quellen-Stufe -> die Plätze, an denen gerade etwas steht. Ist keiner belegt (etwa der Stumpf einer
+## Art, von der noch kein Baum gefällt ist), ruht die ganze Gruppe: kein Zeichenaufruf, keine Dreiecke.
+var _node_used := {}
 var _node_slot := {}
 var _built := {}
 var _prev := {}
@@ -520,6 +523,8 @@ func _build_nodes() -> void:
 			mm.visible_instance_count = count
 			for k in count:
 				mm.set_instance_transform(k, HIDDEN)
+			_node_used[mm] = {}
+			_node_rest(mm, true)
 			stages.append(mm)
 		_node_mm[key] = stages
 	_refresh_nodes()
@@ -527,7 +532,27 @@ func _build_nodes() -> void:
 
 func _node_set(id: int, stage: int, xf: Transform3D) -> void:
 	var slot: Array = _node_slot[id]
-	(_node_mm[slot[0]][stage] as MultiMesh).set_instance_transform(slot[1], xf)
+	var mm: MultiMesh = _node_mm[slot[0]][stage]
+	mm.set_instance_transform(slot[1], xf)
+	var used: Dictionary = _node_used[mm]
+	var before := used.is_empty()
+	if xf == HIDDEN:
+		used.erase(slot[1])
+	else:
+		used[slot[1]] = true
+	if used.is_empty() != before:
+		_node_rest(mm, not before)
+
+
+## Eine leere Gruppe ruht. Das Zeichen „ruht“ sagt dem Look-Modul, dass sich am Bestand der Welt nichts geändert hat
+## (sonst zeichnete es alle Kontaktschatten neu, sobald der erste Baum einer Art fällt).
+func _node_rest(mm: MultiMesh, rest: bool) -> void:
+	var node: MultiMeshInstance3D = mm.get_meta("node")
+	node.visible = not rest
+	if rest:
+		node.set_meta(&"ruht", true)
+	else:
+		node.remove_meta(&"ruht")
 
 
 ## Zeigt die Quelle in ihrer Stufe (und nur dort).

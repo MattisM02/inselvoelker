@@ -547,6 +547,16 @@ func _animations() -> void:
 	eq(int(w._stage[int(tree.id)]), BiProps.LEER, "leer: nur der Stumpf")
 	var slot: Array = w._node_slot[int(tree.id)]
 	eq((w._node_mm[slot[0]] as Array).size(), BiProps.STUFEN, "je Stufe ein eigenes Modell")
+	# Leere Stufen-Gruppen ruhen (kein Zeichenaufruf); belegte sind sichtbar.
+	var ruhend := 0
+	for key in w._node_mm:
+		for mm in w._node_mm[key]:
+			var frei: bool = (w._node_used[mm] as Dictionary).is_empty()
+			ruhend += int(frei)
+			if (mm.get_meta("node") as Node3D).visible == frei:
+				check(false, "Gruppe %s: sichtbar genau dann, wenn belegt" % key)
+	check(ruhend > 0, "leere Stufen ruhen (%d Gruppen)" % ruhend)
+	check((w._node_mm[slot[0]][BiProps.LEER].get_meta("node") as Node3D).visible, "der Stumpf ist zu sehen")
 	for kind in ["tree", "rock", "clay", "grain", "schaf"]:
 		check(BiProps.mesh(kind, BiProps.VOLL, w.node_variant(nearest(kind))) != null, "%s kommt aus der Biom-Bibliothek" % kind)
 	w.reduced = false
