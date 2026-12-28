@@ -181,6 +181,10 @@ var _birds := {}
 var _bird_paths: Array = []
 var _puff_mat: StandardMaterial3D
 var _puff_mesh: SphereMesh
+## Kaminrauch aller Häuser in einem Zeichenaufruf (d_rauch.gd); neu gesammelt nur nach einer Änderung.
+const Rauch = preload("res://scripts/dorf/d_rauch.gd")
+var _smoke: Rauch
+var _smoke_dirty := false
 ## Tätigkeit je Insulaner im letzten Bild (für Tests und Bilder): id -> Zahl aus DMesh.MODE_*.
 var modes := {}
 var camera: Camera3D
@@ -1287,7 +1291,10 @@ func _veil_buildings() -> void:
 		var b := game.building(int(id))
 		var root = _built[id].get("root")
 		if not b.is_empty() and root is Node3D and is_instance_valid(root):
-			(root as Node3D).visible = building_open(b)
+			var open := building_open(b)
+			if (root as Node3D).visible != open:
+				(root as Node3D).visible = open
+				_smoke_dirty = true
 
 
 func _mark_sight(data: PackedByteArray, n: int, at: Vector2, r: float) -> void:
@@ -2104,13 +2111,15 @@ func _fly() -> void:
 		(_birds[path.kind] as MultiMesh).set_instance_transform(int(path.k), Transform3D(basis, at))
 
 
-## Staubwolke (Bau fertig, Baum fällt) oder Rauchfahne (Schornstein): wenige weiche Low-Poly-Ballen.
+## Staubwolke (Bau fertig, Baum fällt, Lagerfeuer): wenige weiche Low-Poly-Ballen im Licht der Welt (nachts dunkel).
 func _particles(col: Color, amount: int, life: float) -> CPUParticles3D:
 	if _puff_mat == null:
 		_puff_mat = StandardMaterial3D.new()
 		_puff_mat.vertex_color_use_as_albedo = true
 		_puff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_puff_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_puff_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+		_puff_mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		_puff_mat.roughness = 1.0
 		_puff_mesh = SphereMesh.new()
 		_puff_mesh.radius = 0.3
 		_puff_mesh.height = 0.6
@@ -2154,33 +2163,42 @@ func puff(at: Vector3, col: Color, amount := 8) -> void:
 
 
 ## Rauch genau aus dem Kaminkopf des Modells (Gebaeude.rauch, im Gebäudebezug), so verkleinert wie das Modell; ohne
-## Kamin keiner. Beim Ausbau rückt er an den Kamin des neuen Hauses.
+## Kamin keiner. Beim Ausbau rückt er an den Kamin des neuen Hauses. e.smoke merkt nur die Stelle; gezeichnet wird
+## aller Rauch zusammen (_sync_smoke).
 func _place_smoke(e: Dictionary, look: String, lvl := 1) -> void:
 	# Ausbau-Stufen der Bibliothek haben ihren eigenen Kamin (Stufe 1 = rauch(look)).
 	var at: Vector3 = Gebaeude.rauch_ausbau(look, lvl) * float(e.get("k", 1.0)) if Gebaeude.ARTEN.has(look) else Vector3.ZERO
-	var old: Node3D = e.get("smoke")
+	_smoke_dirty = true
+	var spot: Node3D = e.get("smoke")
 	if at == Vector3.ZERO:
-		if old != null:
-			old.queue_free()
+		if spot != null:
+			spot.queue_free()
 		e.erase("smoke")
 		return
-	if old == null:
-		_smoke(e.root, at)
-		e.smoke = (e.root as Node3D).get_child((e.root as Node3D).get_child_count() - 1)
-	else:
-		old.position = at
+	if spot == null:
+		spot = Node3D.new()
+		spot.name = "Kamin"  # i18n: aus
+		(e.root as Node3D).add_child(spot)
+		e.smoke = spot
+	spot.position = at
 
 
-func _smoke(root: Node3D, at: Vector3) -> void:
-	var ps := _particles(Color("#efe9dc"), 7, 3.6)
-	ps.direction = Vector3(0.25, 1, 0.1)
-	ps.spread = 8.0
-	ps.initial_velocity_min = 0.7
-	ps.initial_velocity_max = 1.0
-	ps.gravity = Vector3(0.12, 0.05, 0.0)
-	ps.position = at
-	ps.name = "Rauch"  # i18n: aus
-	root.add_child(ps)
+## Rauch aller sichtbaren Häuser neu zusammenstellen, nur wenn sich ein Kamin geändert hat.
+func _sync_smoke() -> void:
+	if not _smoke_dirty:
+		return
+	_smoke_dirty = false
+	if _smoke == null:
+		_smoke = Rauch.new()
+		add_child(_smoke)
+		wetter.melde_windmaterial(_smoke.material)
+	var spots := PackedVector3Array()
+	for id in _built:
+		var e: Dictionary = _built[id]
+		var root := e.root as Node3D
+		if e.has("smoke") and root.visible:
+			spots.append(root.transform * (e.smoke as Node3D).position)
+	_smoke.setze(spots)
 
 
 # --- Gebäude ----------------------------------------------------------------------
@@ -3239,6 +3257,8 @@ func _sync_buildings() -> void:
 		if not seen.has(id):
 			(_built[id].root as Node3D).queue_free()
 			_built.erase(id)
+			_smoke_dirty = true
+	_sync_smoke()
 
 
 ## Ausbau mit Bauzeit (das Rathaus): Die nächste Stufe wächst als eigenes Modell von unten durch die alte (Schnitt bis
