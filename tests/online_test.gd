@@ -92,6 +92,11 @@ func _hint_texts(m) -> Array:
 	return m._hints.get_children().filter(func(c): return not c.is_queued_for_deletion() and c is Label).map(func(c): return c.text)
 
 
+## Tastenbilder auf Löschen, Einfügen und Verbinden (&"" = keins).
+func _key_cmds(e: CodeEntry) -> Array:
+	return e._rows[4].map(func(b): return b.get_child(0).get_child(0).get("cmd") if b.get_child(0).get_child_count() > 1 else &"")
+
+
 func press(cmd: StringName, device := KEYBOARD) -> void:
 	router.pressed.emit(device, cmd)
 
@@ -113,16 +118,23 @@ func test_menu() -> void:
 	press(&"accept")
 	eq(m.page, "join", "„Online beitreten“ öffnet die Code-Eingabe")
 	var e: CodeEntry = m._widget
-	# Tastenhinweise: echte Tastatur zeigt Rücktaste/Strg+V/Enter/Esc, der Controller X/Y/Start.
-	eq(_hint_cmds(m), [&"backspace", &"paste", &"enter", &"back"], "Tastatur-Hinweise bei der Code-Eingabe")
-	eq(_hint_texts(m), ["Löschen", "Einfügen", "Verbinden", "Zurück"], "Tastatur-Hinweise: Texte")
+	# Löschen, Einfügen und Verbinden stehen nur einmal da: als Knopf mit Tastenbild. Unten bleibt „Zurück“.
+	eq(_hint_texts(m), ["Zurück"], "Tastatur: unten nur Zurück")
+	eq(_key_cmds(e), [&"", &"paste", &"enter"], "Tastatur: Tastenbilder auf den Knöpfen")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var wide: Array = e._rows[4].map(func(b): return b.get_global_rect())
 	press(&"left", 0)
 	press(&"right", 0)
-	eq(_hint_cmds(m), [&"accept", &"x", &"y", &"start", &"back"], "Controller-Hinweise bei der Code-Eingabe")
+	eq(_hint_cmds(m), [&"accept", &"back"], "Controller: unten nur Taste und Zurück")
+	eq(_key_cmds(e), [&"x", &"y", &"start"], "Controller: Tastenbilder auf den Knöpfen")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	eq(e._rows[4].map(func(b): return b.get_global_rect()), wide, "Gerätewechsel verschiebt keinen Knopf")
 	eq(e.text, "", "Steuerkreuz tippt nichts")
 	press(&"left")
 	press(&"right")
-	eq(_hint_cmds(m), [&"backspace", &"paste", &"enter", &"back"], "zurück zur Tastatur: Tastatur-Hinweise")
+	eq(_key_cmds(e), [&"", &"paste", &"enter"], "zurück zur Tastatur: Tastenbilder der Tastatur")
 	# Controller: Taste wählen und drücken.
 	press(&"accept")
 	eq(e.text, "2", "A tippt die gewählte Taste")
@@ -157,7 +169,7 @@ func test_menu() -> void:
 	check(e._note.text.contains("kommen im Code nicht vor"), "Hinweis zu grauen Tasten")
 	e.text = ""
 	e.set_note("")
-	eq(e._note.text, CodeEntry.HINT, "ohne Meldung steht der Hinweis zu den grauen Tasten da")
+	eq(e._note.text, "", "ohne Meldung kein Dauerhinweis")
 	var long_typed := NetCode.normalize(NetCode.encode("203.0.113.7", 24690, NetCode.new_code()))
 	e.text = ""
 	for ch in long_typed:

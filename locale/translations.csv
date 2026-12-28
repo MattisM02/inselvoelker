@@ -1017,7 +1017,7 @@ Inselvoelker,Inselvoelker
 Einfügen,Paste
 Verbinden,Connect
 Online beitreten,Join online
-Einladungscode vom Host eingeben:,Enter the host's invite code:
+Code vom Host,Code from the host
 In der Zwischenablage ist kein Code.,There is no code in the clipboard.
 %s ist beigetreten.,%s joined.
 %s hat die Lobby verlassen.,%s left the lobby.
@@ -1251,7 +1251,6 @@ Strg+C,Ctrl+C
 Dieses Zeichen kommt im Code nicht vor.,This character is not used in codes.
 Links/Rechts: Karte wählen · Hoch/Runter: Gegner · A: ziehen,Left/Right: choose a card · Up/Down: opponent · A: draw
 Gezogen: %s,Drawn: %s
-Graue Tasten: Diese Zeichen kommen in Codes nie vor.,Gray keys: these characters never appear in codes.
 Den Strich setzt das Spiel von selbst.,The game adds the dash by itself.
 Strg+V,Ctrl+V
 Spieler 1: %s Tempo,Player 1: %s speed

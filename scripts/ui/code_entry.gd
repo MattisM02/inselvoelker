@@ -16,6 +16,8 @@ const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 const NetCode = preload("res://scripts/net/net_code.gd")
 const TouchScale = preload("res://scripts/ui/touch_scale.gd")
+const ButtonGlyph = preload("res://scripts/ui/button_glyph.gd")
+const ControllerType = preload("res://scripts/ui/controller_type.gd")
 
 const KEY_ROWS: Array = [
 	["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
@@ -40,8 +42,9 @@ const KEY_PX := Vector2(60, 52)
 ## Mit Finger: breitere, höhere Tasten (Platz in der Breite ist am Handy quer genug), damit kein Fehlgriff passiert.
 const TOUCH_KEY_PX := Vector2(100, 62)
 const DEAD_NOTE := "0, O, 1, I, L und U kommen im Code nicht vor."
-const HINT := "Graue Tasten: Diese Zeichen kommen in Codes nie vor."
-const INTRO := "Einladungscode vom Host eingeben:"
+const INTRO := "Code vom Host"
+## Tastenbilder auf den Sondertasten: [Controller, Tastatur]. Die Löschtaste ist auf der Tastatur schon ihr Zeichen.
+const KEY_CMDS := {"⌫": [&"x", &""], "Einfügen": [&"y", &"paste"], "Verbinden": [&"start", &"enter"]}
 ## Platz, den Rahmen, Ränder und Tastenhinweise des Menüs unter- und neben der Tafel brauchen.
 const RESERVED := Vector2(128, 150)
 ## Ein Feld des Codes und die ganze Zeile (feste Größe: nichts verschiebt sich beim Tippen).
@@ -59,6 +62,8 @@ var col := 1
 var fit := 1.0
 ## Fingerform (beim Öffnen festgelegt): große Tasten, Einleitung entfällt (der Hinweis steht in der Meldungszeile).
 var finger := false
+## Gerät für die Tastenbilder auf den Sondertasten (set_kind).
+var kind := "keyboard"
 var _text_l: Label
 ## Sechs Felder des kurzen Codes und das eine Feld für den langen Ersatzcode (liegt an derselben Stelle).
 var _slots: Array = []
@@ -180,7 +185,15 @@ func _build(k: float) -> void:
 			if finger:
 				px = Vector2(kp.x * float(FINGER_WIDE.get(key, 1.0)), kp.y)
 			b.custom_minimum_size = (px * k).round()
-			b.add_child(l)
+			b.set_meta("label", l)
+			if KEY_CMDS.has(key):
+				var h := HBoxContainer.new()
+				h.alignment = BoxContainer.ALIGNMENT_CENTER
+				h.add_theme_constant_override("separation", roundi(UITheme.GAP_M * k))
+				h.add_child(l)
+				b.add_child(h)
+			else:
+				b.add_child(l)
 			line.add_child(b)
 			keys.append(b)
 		_rows.append(keys)
@@ -192,7 +205,30 @@ func _build(k: float) -> void:
 	_note.custom_minimum_size = Vector2(620, 36 if finger else 50) * k
 	box.add_child(_note)
 	set_note(_note_text, _note_warn)
+	set_kind(kind)
 	_render()
+
+
+## Tastenbilder des zuletzt benutzten Geräts auf Löschen, Einfügen und Verbinden (mit Finger keine).
+func set_kind(k: String) -> void:
+	kind = k
+	for r in _rows.size():
+		for c in _rows[r].size():
+			var cmds: Array = KEY_CMDS.get(str(key_rows[r][c]), [])
+			if cmds.is_empty():
+				continue
+			var h: Control = _rows[r][c].get_child(0)
+			if h.get_child_count() > 1:
+				var old := h.get_child(0)
+				h.remove_child(old)
+				old.queue_free()
+			var cmd: StringName = cmds[1 if kind == "keyboard" else 0]
+			if cmd == &"" or finger or ControllerType.eff(kind) == "touch":
+				continue
+			var g := ButtonGlyph.make(kind, cmd, UITheme.KEY_GLYPH_SMALL * fit)
+			g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			h.add_child(g)
+			h.move_child(g, 0)
 
 
 static func _shrink(l: Label, k: float) -> void:
@@ -226,10 +262,10 @@ func _render() -> void:
 			var dead: bool = key in DEAD_KEYS or (go and not full)
 			if go and full:
 				b.add_theme_stylebox_override("panel", UITheme.primary_box("focus" if sel else "normal", UITheme.R_S))
-				b.get_child(0).add_theme_color_override("font_color", UITheme.INK)
+				b.get_meta("label").add_theme_color_override("font_color", UITheme.INK)
 			else:
 				b.add_theme_stylebox_override("panel", UITheme.button_box("focus" if sel else "normal", UITheme.R_S))
-				b.get_child(0).add_theme_color_override("font_color", UITheme.PARCHMENT_DIM if dead else (UITheme.FOCUS_TEXT if sel else UITheme.PARCHMENT))
+				b.get_meta("label").add_theme_color_override("font_color", UITheme.PARCHMENT_DIM if dead else (UITheme.FOCUS_TEXT if sel else UITheme.PARCHMENT))
 			b.modulate.a = 0.45 if dead and not sel else 1.0
 
 
@@ -238,12 +274,12 @@ func complete() -> bool:
 	return text.length() == NetCode.SHORT_LENGTH or text.length() == NetCode.LONG_LENGTH
 
 
-## Meldung unter den Tasten (z. B. warum die Verbindung nicht klappt); leer = Hinweis zu den grauen Tasten.
+## Meldung unter den Tasten (z. B. warum die Verbindung nicht klappt); leer = nichts (mit Finger INTRO).
 func set_note(t: String, warn := true) -> void:
 	_note_text = t
 	_note_warn = warn
 	if _note != null:
-		_note.text = t if t != "" else (INTRO if finger else HINT)
+		_note.text = t if t != "" else (INTRO if finger else "")
 		_note.add_theme_color_override("font_color", UITheme.WARN if warn and t != "" else UITheme.PARCHMENT_DIM)
 
 
