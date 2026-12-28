@@ -3245,9 +3245,10 @@ const PIER_LEN := 0.74  # Laufsteg vom Ufer bis zum Querkopf
 const PIER_HEAD := 0.22  # Tiefe des Querkopfs
 const PIER_W := 0.3
 const PIER_HEAD_W := 0.56
-const PIER_WOOD := [Color("#7e5330"), Color("#704826"), Color("#8a5d36"), Color("#674222")]
-const PIER_BEAM := Color("#5e3d22")
-const PIER_POST := Color("#4a2f18")
+const PIER_WOOD := [Color("#9a704a"), Color("#8d633f"), Color("#a67b53"), Color("#845b39")]
+const PIER_BEAM := Color("#765233")
+const PIER_POST := Color("#68482d")
+const PIER_CAP := Color("#543822")  # Pfahlköpfe und Fassreifen
 
 
 func _build_harbor(i: int) -> void:
@@ -3398,6 +3399,7 @@ func _vertex_color_mat() -> StandardMaterial3D:
 	if not _mat_cache.has(key):
 		var m := StandardMaterial3D.new()
 		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true  # sonst ist das Holz unter Windows ausgewaschen
 		m.roughness = 0.9
 		m.metallic_specular = 0.2
 		_mat_cache[key] = m
@@ -3448,7 +3450,7 @@ static func _pier_mesh() -> ArrayMesh:
 		for z in [-PIER_HEAD_W * 0.5 + 0.03, PIER_HEAD_W * 0.5 - 0.03]:
 			var tall := top + (0.16 if px > hx + 0.1 else 0.1)
 			_st_cyl(st, Vector3(px, bottom, z), 0.038, tall - bottom, 7, PIER_POST)
-			_st_cyl(st, Vector3(px, tall, z), 0.043, 0.025, 7, Color("#2a1a0d"))
+			_st_cyl(st, Vector3(px, tall, z), 0.043, 0.025, 7, PIER_CAP)
 	# Schildpfosten in der Mitte des Kopfs (das Schild selbst ist ein Billboard darüber).
 	_st_cyl(st, Vector3(hx + PIER_HEAD * 0.5, top, 0.0), 0.022, 0.36, 6, PIER_POST)
 	# Fass mit zwei dunklen Reifen.
@@ -3456,7 +3458,7 @@ static func _pier_mesh() -> ArrayMesh:
 	var fx := hx + PIER_HEAD * 0.5
 	_st_cyl(st, Vector3(fx, top, fz), 0.055, 0.13, 9, Color("#8b5a2b"))
 	for fy in [0.025, 0.095]:
-		_st_cyl(st, Vector3(fx, top + fy, fz), 0.058, 0.014, 9, Color("#3a2a1c"))
+		_st_cyl(st, Vector3(fx, top + fy, fz), 0.058, 0.014, 9, PIER_CAP)
 	# Seilrolle: flacher Ring aus Tau auf der anderen Seite.
 	var rz := -PIER_HEAD_W * 0.5 + 0.13
 	_st_cyl(st, Vector3(fx - 0.01, top, rz), 0.05, 0.03, 10, Color("#c9b48a"))
