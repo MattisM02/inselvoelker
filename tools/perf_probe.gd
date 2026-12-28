@@ -5,6 +5,7 @@ extends Node
 ##   [--vsync] (Bildrate wie im Spiel statt unbegrenzt) [--spikes] (jedes Bild über 25 ms mit Spielzustand)
 ##   [--shot=pfad.png] (Bild des ruhigen Bretts) [--quality=low|medium|high] (Grafikstufe)
 ##   [--ui-cost] (Draw Calls der 2D-Oberfläche je Teilbaum)
+##   [--archipel] (statt der klassischen Partie: vier Computer im Archipel, --sekunden=40)
 ##   [--census] (Geometrie und Oberfläche zählen, Draw Calls ohne Schatten/2D vergleichen) [--no-ui]
 
 const Bot = preload("res://scripts/ai/bot.gd")
@@ -40,6 +41,10 @@ func _ready() -> void:
 	_uncap()
 	print("Bildgröße ", get_window().size)
 	await _measure("Menü", 3.0, Callable())
+	if "--archipel" in OS.get_cmdline_user_args():
+		await _archipel()
+		Audio.quit_game(0)
+		return
 	_main.start_test_game(InputRouter.KEYBOARD, {"mode": "bots", "opponents": 3, "speed": "fast", "board": _board})
 	await _frames(60)
 	_uncap()
@@ -110,6 +115,30 @@ func _ready() -> void:
 	Audio.quit_game(0)
 
 
+## Archipel: vier Computer spielen, danach ruht das Brett.
+func _archipel() -> void:
+	var secs := 40.0
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--sekunden="):
+			secs = float(a.get_slice("=", 1))
+	var seats: Array = []
+	for people in ["handelsliga", "bergvolk", "waldlaeufer", "seefahrerbund"]:
+		seats.append({"device": -10, "people": people, "bot": true, "name": ""})
+	_main._start_game(seats, {"mode": "archipel", "speed": "fast"})
+	await _frames(60)
+	_uncap()
+	_gs = _main.get("_game")
+	await _measure("Archipel Partie", secs, Callable())
+	print("Archipel Runde/Zug ", _gs.game.get("round_no"), " aktiv ", _gs.game.current)
+	_gs.bot_delay = 1000.0
+	await _frames(120)
+	await _measure("Archipel ruhig", 4.0, Callable())
+	if "--census" in OS.get_cmdline_user_args():
+		_census(_gs)
+	if "--ui-cost" in OS.get_cmdline_user_args():
+		await _ui_cost(_gs)
+
+
 func _uncap() -> void:
 	if "--vsync" in OS.get_cmdline_user_args():
 		return
@@ -142,7 +171,7 @@ func _measure(label: String, secs: float, each: Callable, stop := Callable()) ->
 		if game_times[-1] > 20.0 and times.size() > 2 and _gs != null and "--spikes" in OS.get_cmdline_user_args():
 			# Aufteilung: Skripte/Layout bis zum Zeichnen, Zeichnen (CPU), Rest (Warten, nächster Bildanfang).
 			print("    Skript %.1f ms (davon Mess-Bot %.1f), Zeichnen %.1f ms, Rest %.1f ms, zuletzt: %s" % [(rs_pre[0] - last) / 1000.0, probe_ms, (rs_post[0] - rs_pre[0]) / 1000.0, (now - rs_post[0]) / 1000.0, str(_marks)])
-			print("  RUCKLER %.1f ms (%s): Modus %s, Phase %d, letztes Ereignis %s" % [times[-1], _pipelines(), _gs.mode, _gs.game.phase, _last_event])
+			print("  RUCKLER %.1f ms (%s): Modus %s, Phase %s, letztes Ereignis %s" % [times[-1], _pipelines(), _gs.mode, _gs.game.get("phase"), _last_event])
 		_marks.clear()
 		last = now
 		draws += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
