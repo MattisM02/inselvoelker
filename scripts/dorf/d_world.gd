@@ -287,7 +287,7 @@ func build(g: DGame) -> void:
 	add_child(treffer)
 	_build_fog()
 	_build_marker()
-	_prewarm_site()
+	_prewarm_shaders()
 	camera = _new_camera()
 	views = [{"kam": kam, "camera": camera}]
 	wetter.kamera = camera
@@ -3334,20 +3334,29 @@ func _umbau_end(e: Dictionary) -> void:
 static var _site: Shader = null
 
 
-## Die erste Baustelle soll nicht ruckeln: Der Baustellen-Shader wird schon beim Aufbau der Welt einmal (klein, unter
-## dem Boden am Dorfplatz) gezeichnet und nach ein paar Bildern wieder entfernt.
-func _prewarm_site() -> void:
-	var warm := MeshInstance3D.new()
+## Die erste Baustelle, der erste Kaminrauch und die erste Staubwolke sollen nicht ruckeln: Ihre Shader werden schon beim
+## Aufbau der Welt einmal (winzig, unter dem Boden am Dorfplatz) gezeichnet und nach ein paar Bildern wieder entfernt.
+## Im Browser hielt der erste Rauch das Bild sonst fast zwei Sekunden an.
+func _prewarm_shaders() -> void:
+	var warm := Node3D.new()
 	warm.name = "Vorwaermen"  # i18n: aus
-	var box := BoxMesh.new()
-	box.size = Vector3.ONE * 0.05
-	warm.mesh = box
+	var site := MeshInstance3D.new()
+	site.mesh = BoxMesh.new()
 	var mat := ShaderMaterial.new()
 	mat.shader = _site_shader()
-	warm.material_override = mat
+	site.material_override = mat
+	site.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	warm.add_child(site)
+	var smoke := Rauch.new()
+	smoke.setze(PackedVector3Array([Vector3.ZERO]))
+	warm.add_child(smoke)
+	var dust := _particles(Color.WHITE, 2, 1.0)
+	dust.local_coords = true
+	dust.gravity = Vector3.ZERO
+	warm.add_child(dust)
 	var at: Vector2 = game.players[0].start if not game.players.is_empty() else Vector2.ZERO
 	warm.position = Vector3(at.x, -0.3, at.y)
-	warm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	warm.scale = Vector3.ONE * 0.05
 	add_child(warm)
 	if is_inside_tree():
 		get_tree().create_timer(1.0).timeout.connect(warm.queue_free)
