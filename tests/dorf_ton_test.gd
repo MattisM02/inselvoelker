@@ -22,7 +22,8 @@ func _initialize() -> void:
 	await process_frame
 	for t in ["_test_alle_feuern", "_test_unbekannt", "_test_drossel", "_test_hoerbar", "_test_platzhalter",
 			"_test_partie", "_test_figuren", "_test_doku", "_test_geraeusche", "_test_voelker", "_test_stimmen",
-			"_test_zoom", "_test_atmo", "_test_feinschliff", "_test_atmo_leben", "_test_scheiben", "_test_nachreichen"]:
+			"_test_zoom", "_test_atmo", "_test_feinschliff", "_test_atmo_leben", "_test_scheiben", "_test_nachreichen",
+			"_test_vorbau_sparsam"]:
 		var before := _fails
 		call(t)
 		print("%s %s" % ["ok  " if _fails == before else "FEHL", t])
@@ -471,6 +472,30 @@ func _test_scheiben() -> void:
 		check(scheiben > 3, "%s: der Bau hält zwischendurch an (%d Scheiben)" % [r, scheiben])
 
 
+class KleinePartie:
+	var players := [{"people": "waldlaeufer"}, {"people": "bergvolk"}]
+
+
+## Ohne Threads kostet der Vorbau Bildzeit: nur Klänge, die in dieser Partie zu hören sein können.
+func _test_vorbau_sparsam() -> void:
+	var ton := DorfTon.new()
+	ton._game = KleinePartie.new()
+	ton.ich = 0
+	ton.ohne_threads = false
+	ton._plane_vorbau()
+	var alle := ton._vorbau.duplicate()
+	ton.ohne_threads = true
+	ton._plane_vorbau()
+	var fremd := ton._vorbau.filter(func(e): return e[2] == "bergvolk")
+	check(ton._vorbau.all(func(e): return e[2] in ["", "waldlaeufer", "bergvolk"]), "Vorbau: nur Völker, die mitspielen")
+	var unnoetig := fremd.filter(func(e): return int(e[3]) > 0 or bool(DorfTon.EREIGNISSE.get(e[0], {}).get("nur_ich", false)))
+	check(not fremd.is_empty() and unnoetig.is_empty(), "Vorbau: vom Gegner nur Grundklänge, die man auch hört")
+	check(ton._vorbau.filter(func(e): return e[2] == "waldlaeufer") == alle.filter(func(e): return e[2] == "waldlaeufer"),
+			"Vorbau: das eigene Volk bleibt vollständig")
+	ton._game = null
+	ton.free()
+
+
 ## Ein noch nicht gebauter Klang hält das Bild nicht an: Er wird als Nächstes gebaut und nachgereicht oder verfällt.
 func _test_nachreichen() -> void:
 	var ton := DorfTon.new()
@@ -480,6 +505,11 @@ func _test_nachreichen() -> void:
 	ton._warte_auf("tier", "", "", 0.0, "Master", 1)
 	ton._warte_auf("tier", "", "", 0.0, "Master", 1)
 	check(ton._vorbau.size() == 1, "derselbe Klang wartet nur einmal")
+	ton._vorbau = [["tier", "", "", 0], ["sieg", "", "", 0]]
+	ton._wartend.clear()
+	ton._warte_auf("tier", "", "", 0.0, "Master", 1)
+	check(ton._vorbau == [["sieg", "", "", 0], ["tier", "", "", 0]], "ein vorgemerkter Klang rückt nach vorn, statt doppelt anzustehen")
+	ton._vorbau = [["tier", "", "", 0]]
 	ton._wartend[ton._code_key("tier", "", "")][0] = Time.get_ticks_msec() + 60000
 	ton._process(0.5)
 	check(ton._takt != null, "der erste Bau läuft in Scheiben, auch wenn das Bild gerade stockt")

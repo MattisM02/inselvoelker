@@ -228,14 +228,28 @@ func _starte() -> void:
 		add_child(atmo)
 
 
+## Lohnt es sich, diesen Klang auf Vorrat zu bauen? Nicht für Völker, die nicht mitspielen, nicht für fremde Klänge, die
+## man nur im eigenen Dorf hört, und Geschwister (n > 0) nur für das eigene Volk. Fehlt später doch einer, wird er bei
+## Bedarf gebaut.
+func _vorbau_lohnt(was: String, volk: String, n: int, eigen: String, dabei: Array) -> bool:
+	if volk == eigen:
+		return true
+	if n > 0:
+		return false
+	if volk == "":
+		return true
+	return volk in dabei and (ich < 0 or not bool((EREIGNISSE.get(was, {}) as Dictionary).get("nur_ich", false)))
+
+
 ## Alle Klänge aus dem Code vorbauen, das eigene Volk und die Grundklänge zuerst (pop_back nimmt vom Ende).
-## Im Web ohne Threads nur die Grundklänge aller Völker und die Geschwister des eigenen Volkes.
+## Im Web ohne Threads kostet der Bau Bildzeit. Dort nur, was in dieser Partie zu hören sein kann (_vorbau_lohnt).
 func _plane_vorbau() -> void:
 	_vorbau.clear()
 	var eigen := ""
 	if _game != null and ich >= 0 and ich < _game.players.size():
 		eigen = str(_game.players[ich].people)
 	var sparsam := ohne_threads
+	var dabei: Array = VOLK_LAGE.keys() if _game == null else _game.players.map(func(pl): return str(pl.people))
 	var spaeter: Array = []
 	var bald: Array = []
 	for r in Geraeusche.REZEPTE:
@@ -244,7 +258,7 @@ func _plane_vorbau() -> void:
 		var art := teile[1] if teile.size() > 1 else ""
 		for v in [""] + VOLK_LAGE.keys():
 			for n in Geraeusche.varianten(was, art):
-				if sparsam and n > 0 and v != eigen:
+				if sparsam and not _vorbau_lohnt(was, v, n, eigen, dabei):
 					continue
 				var e := [was, art, v, n]
 				if n == 0 and (v == eigen or (eigen == "" and v == "")):
@@ -302,7 +316,10 @@ func _warte_auf(was: String, art: String, volk: String, db: float, bus: String, 
 		return
 	var frist := SPAET_FANFARE_MS if Geraeusche.varianten(was, art) == 1 else SPAET_MS
 	_wartend[key] = [Time.get_ticks_msec() + frist, was, art, volk, db, bus, rang]
-	_vorbau.append([was, art, volk, 0])
+	# Nach vorn holen statt doppelt anstellen: Auf langsamen Geräten wuchs die Schlange sonst immer weiter.
+	var e := [was, art, volk, 0]
+	_vorbau.erase(e)
+	_vorbau.append(e)
 
 
 func _spiele_code(was: String, art: String, volk: String, db: float, bus: String, rang: int) -> void:
