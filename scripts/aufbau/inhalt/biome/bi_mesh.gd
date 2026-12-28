@@ -35,6 +35,26 @@ static func wind_richtung() -> Vector3:
 	return Vector3(d.x, 0.0, d.y).normalized()
 
 
+## Schleier über Unerkundetem: Was aus dem Nebelnetz ragt (Baumspitzen), tönt sich genauso wie das Netz. nebel ist
+## dessen Material (Karte, Lage, Farben), hoehen die Höhe des Netzes je Ecke, zelle ihr Abstand (m).
+static func schleier_an(nebel: ShaderMaterial, hoehen: Texture2D, zelle: float) -> void:
+	for k in ["fog", "origin", "span", "texel"]:
+		material().set_shader_parameter(k, nebel.get_shader_parameter(k))
+	material().set_shader_parameter("netz", hoehen)
+	material().set_shader_parameter("netz_zelle", zelle)
+	material().set_shader_parameter("schleier_an", 1.0)
+
+
+## Ohne Nebel (andere Karte, andere Szene): keine Tönung, keine Textur festhalten. Mit karte nur, wenn sie noch gilt
+## (die alte Welt geht erst, wenn die neue schon steht).
+static func schleier_aus(karte: Texture2D = null) -> void:
+	if karte != null and material().get_shader_parameter("fog") != karte:
+		return
+	material().set_shader_parameter("schleier_an", 0.0)
+	material().set_shader_parameter("fog", null)
+	material().set_shader_parameter("netz", null)
+
+
 static func begin() -> SurfaceTool:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)

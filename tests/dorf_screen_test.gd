@@ -5,6 +5,7 @@ extends Node
 
 const DScreen = preload("res://scripts/dorf/d_screen.gd")
 const DGame = preload("res://scripts/dorf/d_game.gd")
+const BiMesh = preload("res://scripts/aufbau/inhalt/biome/bi_mesh.gd")
 const DHud = preload("res://scripts/dorf/d_hud.gd")
 const Res = preload("res://scripts/core/res.gd")
 const ErrorGuard = preload("res://tests/error_guard.gd")
@@ -2994,6 +2995,16 @@ func _way_night() -> void:
 		if m is MeshInstance3D and str(m.name).begins_with("Teich"):
 			check((m.material_override as Material).render_priority < w._fog_mat.render_priority, "Teich vor dem Nebel gezeichnet")
 			break
+	# Baumspitzen, die aus dem Nebelnetz ragen, tönen sich mit derselben Karte und derselben Höhe wie das Netz.
+	var laub := BiMesh.material()
+	check(float(laub.get_shader_parameter("schleier_an")) == 1.0 and laub.get_shader_parameter("fog") == w._fog_tex, "Baumspitzen kennen den Nebel")  # i18n: aus
+	var netz := (laub.get_shader_parameter("netz") as Texture2D).get_image()
+	var ecken := ((w.find_child("Nebel", true, false) as MeshInstance3D).mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array  # i18n: aus
+	var daneben := 0
+	for k in range(0, ecken.size(), 97):
+		var feld: Vector2 = (Vector2(ecken[k].x, ecken[k].z) + Vector2.ONE * w.game.half) / DGame.FOG_CELL
+		daneben += int(absf(netz.get_pixel(roundi(feld.x), roundi(feld.y)).r - ecken[k].y) > 0.01)
+	check(daneben == 0, "Höhenkarte gleicht dem Nebelnetz (%d Ecken daneben)" % daneben)  # i18n: aus
 	var trail := w.find_child("Trampelpfade", true, false) as MeshInstance3D
 	# Trampelpfad und Erdweg tragen das Material des Bodens (Kern 6: Wege liegen im Boden); es dunkelt nachts wie er.
 	if check(trail != null, "ein Trampelpfad zur Hütte"):

@@ -97,35 +97,24 @@ const LABELS := {
 	"achievements": "Erfolge & Statistik",
 	"credits": "Mitwirkende",
 }
-## Je Zeile: Erklärung (darf leer sein) und Tastenhinweis in der Grundschreibweise (als Tastenbilder).
-## Hoch/Runter und Zurück stehen schon in der Fußzeile des Hauptmenüs.
+## Kurzer Zusatz unter der Liste, höchstens eine Zeile und nur, wo Name und Wert nicht für sich sprechen. Wie man
+## einen Wert ändert, zeigen die Pfeile in der Zeile und die Fußzeile.
 const HINTS := {
-	"music": ["", "Links/Rechts: leiser / lauter"],
-	"sfx": ["", "Links/Rechts: leiser / lauter"],
-	"ambient": ["Meer, Wind und Möwen, leise unter der Musik.", "Links/Rechts: leiser / lauter"],
-	"vibration": ["Controller vibriert kurz, wenn du am Zug bist, bei einer 7 und beim Sieg.", "A oder Links/Rechts: an / aus"],
-	"open_res": ["Rohstoffkarten aller Spieler offen neben ihren Tafeln. Aus: klassisch verdeckt.", "A oder Links/Rechts: an / aus"],
-	"hold_to_show": ["Eigene Entwicklungskarten nur sichtbar, solange Y gehalten wird.", "A oder Links/Rechts: an / aus"],
-	"bot_speed": ["", "Links/Rechts: langsamer / schneller"],
-	"yield_table": ["Übersicht nach dem Würfeln. Immer: bleibt stehen, bis du bestätigst. Nur bei Sturm: schließt von selbst.", "A oder Links/Rechts: wechseln"],
-	"language": ["Systemsprache: Deutsch, wenn das System Deutsch spricht, sonst Englisch.", "Links/Rechts: wechseln"],
-	"keys": ["Tastatur frei belegen. Controller-Tasten bleiben fest.", "A: öffnen"],
-	"text_size": ["Größere Schrift in Menüs und im Spiel. Gilt ab dem nächsten Bildschirm.", "Links/Rechts: kleiner / größer"],
-	"piece_symbols": ["Zeigt das Symbol des Volks (Kreis, Dreieck, Raute, Quadrat) auf Siedlungen, Städten und Straßen.", "A oder Links/Rechts: an / aus"],
-	"reduce_motion": ["Wind, Wellen, Möwen und Schafe stehen still; Effekte ohne Wackeln und Pulsieren.", "A oder Links/Rechts: an / aus"],
-	"key_reset": ["Alle Tasten wieder wie beim ersten Start.", "A: zurücksetzen"],
-	"key": ["Esc bleibt immer „Zurück“. Ist die Taste schon vergeben, tauschen die beiden.", "A: neue Taste wählen"],
-	"key_wait": ["Jetzt die neue Taste drücken. Esc bricht ab.", ""],
-	"window_mode": ["Fenster, Vollbild oder randloses Fenster in Bildschirmgröße. F11 schaltet um.", "Links/Rechts: wechseln"],
-	"resolution": ["Fenstergröße im Fenstermodus; nie größer als der Bildschirm.", "Links/Rechts: wechseln"],
-	"vsync": ["Bildaufbau an den Bildschirm koppeln: kein Bildreißen.", "A oder Links/Rechts: an / aus"],
-	"quality": ["Schatten, 3D-Auflösung und Kantenglättung. Niedriger läuft flüssiger und spart Akku.", "Links/Rechts: wechseln"],
-	"msaa": ["Glättet die Kanten von Figuren und Feldern. Kostet bei hoher Auflösung Leistung.", "Links/Rechts: wechseln"],
-	"fps_limit": ["Höchstens so viele Bilder pro Sekunde; spart Strom.", "Links/Rechts: wechseln"],
-	"ui_scale": ["Größe von Schrift, Knöpfen und Tafeln.", "Links/Rechts: kleiner / größer"],
-	"back": ["", "A: speichern und zurück"],
-	"achievements": ["Freigeschaltete Erfolge, dazu Partien, Siege und schnellster Sieg je Volk.", "A: öffnen"],
-	"credits": ["Wer an Inselvölker mitgewirkt hat.", "A: öffnen"],
+	"ambient": "Meer, Wind und Möwen",
+	"open_res": "Die Karten aller Spieler liegen offen",
+	"yield_table": "Übersicht nach dem Würfeln",
+	"keys": "Nur für die Tastatur",
+	"text_size": "Gilt ab dem nächsten Bildschirm",
+	"piece_symbols": "Hilft, wenn Farben schwer zu unterscheiden sind",
+	"reduce_motion": "Wind, Wellen und Tiere stehen still",
+	"key": "Eine schon vergebene Taste wird getauscht",
+	"key_wait": "Jetzt die neue Taste drücken. Esc bricht ab.",
+	"window_mode": "F11 schaltet um",
+	"resolution": "Nur im Fenstermodus",
+	"vsync": "Verhindert Bildreißen",
+	"quality": "Niedriger läuft flüssiger und spart Akku",
+	"msaa": "Glattere Kanten, kostet Leistung",
+	"fps_limit": "Niedriger spart Strom",
 }
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const ValueCell = preload("res://scripts/ui/value_cell.gd")
@@ -135,7 +124,6 @@ const WebEnv = preload("res://scripts/platform/web_env.gd")
 const TouchScale = preload("res://scripts/ui/touch_scale.gd")
 ## Browser: Größe und Bildtakt bestimmt der Tab, darum ohne diese Zeilen.
 const WEB_HIDDEN_ROWS: Array = ["resolution", "vsync"]
-const WEB_WINDOW_HINT := "Fenster oder Vollbild."
 
 ## Controller-Typ für die Tastenbilder.
 var kind := "generic"
@@ -161,7 +149,6 @@ var show_credits := false:
 var _list: VBoxContainer
 var _title: Label
 var _hint: Label
-var _keys: HBoxContainer
 ## Bereichsspalte links; _groups = [{id, text, start, size}] der Hauptseite (Lage in rows).
 var _cats: BoxContainer
 var _groups: Array = []
@@ -215,11 +202,6 @@ func _init() -> void:
 	_hint.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(UITheme.fixed_slot(_hint, 0))
-	_keys = HBoxContainer.new()
-	_keys.name = "Tasten"
-	_keys.alignment = BoxContainer.ALIGNMENT_CENTER
-	_keys.add_theme_constant_override("separation", 6)
-	box.add_child(UITheme.fixed_slot(_keys, 30))
 
 
 func _enter_tree() -> void:
@@ -673,7 +655,7 @@ func _render() -> void:
 	for c in _list.get_children():
 		# Nicht sofort entfernen: Bis zum Ende des Bildes trifft die Maus noch die alten, angeordneten Zeilen (hover).
 		c.queue_free()
-	UITheme.reserve_lines(_hint, HINTS.values().map(func(x): return x[0]), LIST_W - 60.0)
+	UITheme.reserve_lines(_hint, HINTS.values(), LIST_W - 60.0)
 	# Fenster aus _shown Zeilen, das der Auswahl folgt.
 	_strip = false
 	_shown = visible_rows(get_viewport_rect().size.y) if is_inside_tree() else MAX_VISIBLE
@@ -726,11 +708,8 @@ func _render() -> void:
 	var hk := current_row()
 	if hk.begins_with("key_") and hk != "key_reset":
 		hk = "key_wait" if _capturing != &"" else "key"
-	var h: Array = HINTS[hk]
-	var web_hint := {"window_mode": WEB_WINDOW_HINT}
-	_hint.text = ControllerType.hint_text(kind, web_hint[hk] if web_hint.has(hk) and WebEnv.is_web() else h[0])
-
-	KeyHints.fill(_keys, kind, h[1])
+	# Browser: F11 gehört dort dem Browser.
+	_hint.text = "" if hk == "window_mode" and WebEnv.is_web() else ControllerType.hint_text(kind, HINTS.get(hk, ""))
 	_list.queue_redraw()
 
 

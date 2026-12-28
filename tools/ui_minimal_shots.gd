@@ -2,7 +2,7 @@ extends Node
 ## Vorher/Nachher-Bilder einzelner Oberflächen für entwuerfe/ui_minimal/, ohne eine Partie zu spielen. Meldet
 ## dabei Text, der über Rahmen oder Nachbarn ragt (tools/text_fit.gd).
 ## Aufruf (mit Fenster): godot --path . --audio-driver Dummy --screen 1 res://tools/ui_minimal_shots.tscn --
-##   --out=<ordner> --tag=nachher [--size=1280x720] [--lang=en] [--text=1.3]
+##   --out=<ordner> --tag=nachher [--size=1280x720] [--lang=en] [--text=1.3] [--kurz]
 
 const ShotSize = preload("res://tools/shot_size.gd")
 const TextFit = preload("res://tools/text_fit.gd")
@@ -34,6 +34,18 @@ func _run() -> void:
 	pm.cfg = Game.load_config("res://data/balance.json", "")
 	pm.show_rules()
 	await _shot("pause_regeln", pm)
+	# Optionen: eine Zeile mit Wert, eine mit der längsten Erklärung, die Tastenbelegung.
+	pm.settings_path = ""
+	pm.show_options()
+	for row in ["music", "yield_table", "quality"]:
+		pm._widget._index = pm._widget.rows.find(row)
+		pm._widget._render()
+		await _shot("optionen_" + row, pm)
+	pm._widget.show_keys()
+	await _shot("optionen_tasten", pm)
+	if _args.has("kurz"):
+		get_tree().quit()
+		return
 	# Archipel: dieselbe Seite, geöffnet aus einer echten Partie.
 	pm.queue_free()
 	var a = load("res://scripts/archipel/a_screen.gd").new()
