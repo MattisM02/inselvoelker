@@ -117,6 +117,7 @@ func _run() -> void:
 	check("RENDERER_COMPATIBILITY" in Look.BODEN.code, "Boden: im Web nicht doppelt dunkel (eigener Zweig für GLES3)")
 	var ground := world.get_node_or_null(^"Ground") as MeshInstance3D
 	check(ground != null and ground.material_override == look.boden_material, "der Boden trägt das Look-Material")
+	_hoefe(world, look)
 	check(look.boden_material.get_shader_parameter("kontakt") == look.kontakt_tex, "der Boden bekommt die Kontaktschatten")
 	check(look.kontakt_bild.get_width() == 512, "Stufe hoch: Kontakttextur 512")
 
@@ -405,6 +406,32 @@ func _run() -> void:
 	check(look.atlas == 0, "beim Verlassen: Schattenkarte zurück auf die Projekteinstellung")
 	world.add_child(look)
 	check(look.atlas == Look.atlas_fuer(look.stufe), "zurück in der Welt: Schattenkarte wieder gesetzt")
+
+
+## Höfe: Erde um die Gebäude, vor der Tür weiter als hinter dem Haus, in der Wiese keine; abgerissen wächst sie zu.
+func _hoefe(world: Node3D, look) -> void:
+	var hall: Dictionary = world.game._hall(0)
+	var ort := Vector2(hall.x, hall.z)
+	var vorn := Vector2.from_angle(PI * 0.5 - int(hall.rot) * PI * 0.25)
+	var tief: float = world.footprint(str(hall.type)).y * 0.5
+	var wert := func(at: Vector2) -> int:
+		var u: Vector2 = (at - look._ursprung) / look._spanne * look.HOF_PX
+		return look.hof_bild.get_pixel(int(u.x), int(u.y)).r8
+	world._hof_update()
+	check(look.boden_material.get_shader_parameter("hof") == look.hof_tex, "der Boden bekommt die Höfe")
+	check(wert.call(ort) == 255 and wert.call(ort + vorn * (tief + 0.8)) > 100, "festgetretene Erde am Dorfplatz")
+	check(wert.call(ort + vorn * (tief + 1.0)) > wert.call(ort - vorn * (tief + 1.0)), "vor der Tür reicht der Hof weiter")
+	var viele: Array = []
+	for k in 60:
+		viele.append([ort + Vector2(k % 10, k / 10) * 9.0, Vector2(2.5, 2.0), k * PI * 0.25])
+	var t0 := Time.get_ticks_usec()
+	look.hof_setze(viele)
+	print("  Höfe von 60 Gebäuden zeichnen: %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+	look.hof_setze([[ort, Vector2(2.5, 2.0), 0.0]])
+	check(wert.call(ort) == 255 and wert.call(ort + Vector2(7.0, 0.0)) == 0, "die Wiese daneben bleibt Wiese")
+	look.hof_setze([])
+	check(wert.call(ort) == 0, "ohne Gebäude wächst der Hof zu")
+	world._hof_update()
 
 
 ## Lehmgruben am Hang: Der Grubenboden bleibt in jeder Stufe über dem Gelände, der äußere Rand steckt darin.

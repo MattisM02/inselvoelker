@@ -125,6 +125,12 @@ const LICHT_HOCH := 26.0
 ## Sonnenstärke, ab der für den Boden voll Tag gilt (darunter gleitet er zur Nacht; die Sonne steht mittags bei 1,75).
 const TAG_AB_SONNE := 0.9
 
+## Hof: festgetretene Erde um die Gebäude, damit sie nicht wie aufgeklebt im frischen Gras stehen. weit: Auslauf (m)
+## neben der Grundfläche, vorn: so viel weiter reicht er vor der Tür, ton: Farbe (wie die Trampelpfade), staerke: wie
+## weit die Erde das Gras ersetzt (0 aus). HOF_PX: Kantenlänge der Karte.
+const HOF := {"weit": 1.7, "vorn": 0.9, "ton": Color("#ab8b62"), "staerke": 0.85}
+const HOF_PX := 512
+
 var welt: Node3D
 var stufe := "high"
 var umgebung: Environment
@@ -134,6 +140,9 @@ var boden: MeshInstance3D
 var boden_material: ShaderMaterial
 var kontakt_bild: Image
 var kontakt_tex: ImageTexture
+## Karte der Höfe (0 Wiese … 255 festgetretene Erde).
+var hof_bild: Image
+var hof_tex: ImageTexture
 var vignette: ColorRect
 var farbkurve: GradientTexture1D
 var tiefe: CameraAttributesPractical
@@ -204,6 +213,33 @@ static func _selbst() -> String:
 func setze_stufe(stufe_: String) -> void:
 	stufe = stufe_ if STUFEN.has(stufe_) else _selbst()
 	_anwenden()
+
+
+## Zeichnet die Höfe neu. haeuser: je Gebäude [Mitte (Vector2), halbe Grundfläche (Vector2), Drehung um die Hochachse].
+func hof_setze(haeuser: Array) -> void:
+	if hof_bild == null:
+		return
+	var daten := PackedByteArray()
+	daten.resize(HOF_PX * HOF_PX)
+	var px := Vector2(HOF_PX, HOF_PX) / _spanne
+	var weit: float = HOF.weit
+	for h in haeuser:
+		var dreh: float = h[2]
+		var vorn := Vector2(sin(dreh), cos(dreh))
+		var quer := Vector2(vorn.y, -vorn.x)
+		var halb: Vector2 = h[1] + Vector2(0.0, HOF.vorn * 0.5)
+		var mitte: Vector2 = h[0] + vorn * float(HOF.vorn) * 0.5
+		var c := (mitte - _ursprung) * px
+		var ra := (halb.length() + weit) * px
+		for y in range(maxi(int(c.y - ra.y), 0), mini(int(c.y + ra.y) + 1, HOF_PX - 1) + 1):
+			for x in range(maxi(int(c.x - ra.x), 0), mini(int(c.x + ra.x) + 1, HOF_PX - 1) + 1):
+				var o := (Vector2(x + 0.5, y + 0.5) - c) / px
+				var ab := (Vector2(absf(o.dot(quer)), absf(o.dot(vorn))) - halb).max(Vector2.ZERO).length()
+				if ab < weit:
+					var i := y * HOF_PX + x
+					daten[i] = maxi(daten[i], int(255.0 * (1.0 - ab / weit)))
+	hof_bild.set_data(HOF_PX, HOF_PX, false, Image.FORMAT_L8, daten)
+	hof_tex.update(hof_bild)
 
 
 ## Kontaktschatten jetzt neu zeichnen (z. B. gleich nach einem Bau).
@@ -389,9 +425,15 @@ func _boden_anlegen(n: int) -> void:
 		kontakt_bild = Image.create(n, n, false, Image.FORMAT_L8)
 		kontakt_bild.fill(Color.WHITE)
 		kontakt_tex = ImageTexture.create_from_image(kontakt_bild)
+	if hof_bild == null:
+		hof_bild = Image.create(HOF_PX, HOF_PX, false, Image.FORMAT_L8)
+		hof_tex = ImageTexture.create_from_image(hof_bild)
 	if boden_material == null:
 		boden_material = ShaderMaterial.new()
 		boden_material.shader = BODEN
+	boden_material.set_shader_parameter("hof", hof_tex)
+	boden_material.set_shader_parameter("hof_ton", Vector3(HOF.ton.r, HOF.ton.g, HOF.ton.b))
+	boden_material.set_shader_parameter("hof_staerke", HOF.staerke)
 	boden_material.set_shader_parameter("kontakt", kontakt_tex)
 	boden_material.set_shader_parameter("ursprung", _ursprung)
 	boden_material.set_shader_parameter("spanne", _spanne)

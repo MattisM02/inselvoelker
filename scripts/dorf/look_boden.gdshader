@@ -17,6 +17,10 @@ uniform sampler2D kontakt : filter_linear, repeat_disable, hint_default_white;
 uniform sampler2D farbkarte : filter_linear, repeat_disable, hint_default_white;
 uniform sampler2D korn : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
 uniform sampler2D zellen : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+// Höfe: festgetretene Erde um die Gebäude (0 Wiese … 1 Hof, von look.gd; Werte dort in HOF).
+uniform sampler2D hof : filter_linear, repeat_disable, hint_default_black;
+uniform vec3 hof_ton = vec3(0.67, 0.545, 0.384);
+uniform float hof_staerke = 0.0;
 uniform vec2 ursprung = vec2(-170.0);
 uniform vec2 spanne = vec2(340.0);
 // Farbkarte: Zahl der Rasterecken (0 = keine Karte, Vertexfarbe nehmen) und Weite einer Rasterzelle in Metern.
@@ -127,6 +131,10 @@ void fragment() {
 		vec2 q = p + (vec2(mittel, klein) - 0.5) * 2.0 * saum;
 		roh = texture(farbkarte, ((q - ursprung) / zelle + 0.5) / karte_ecken).rgb;
 	}
+	// Um die Häuser ist das Gras weggetreten: Der Rand franst mit dem Korn aus, einzelne Büschel bleiben stehen.
+	float tritt = texture(hof, (p - ursprung) / spanne).r;
+	tritt = smoothstep(0.2, 0.75, tritt + (mittel - 0.5) * 0.4 + (klein - 0.5) * 0.45) * step(0.004, tritt);
+	roh = mix(roh, hof_ton, tritt * hof_staerke);
 	// Was liegt hier? Gras ist grüner als rot, Fels fast farblos, der Rest ist Erde (Lehm, Acker, Weg, Nadelstreu).
 	float bunt = max(roh.r, max(roh.g, roh.b)) - min(roh.r, min(roh.g, roh.b));
 	float gras = smoothstep(0.015, 0.07, roh.g - roh.r);
