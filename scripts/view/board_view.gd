@@ -103,6 +103,7 @@ const PIECE_TINT := 1.0
 const PIECE_LIGHT := Color(1.0, 0.86, 0.7)
 ## Bewegung: höchstens so viele hüpfende Schafe (CPU-bewegte Objekte, Budget 40 insgesamt).
 const MAX_SMOKE := 8
+const SMOKE_PUFFS := 7  # Ballen je Rauchfahne
 
 const TERRAIN_SHADER := preload("res://assets/shaders/terrain.gdshader")
 const TOON_SHADER := preload("res://assets/shaders/toon.gdshader")
@@ -1787,8 +1788,6 @@ func set_calm(v: float) -> void:
 	_calm = v
 	for key in _mat_cache:
 		var m = _mat_cache[key]
-		if m is ShaderMaterial and m.shader == SMOKE_SHADER:
-			m.set_shader_parameter("calm", v)
 		if m is ShaderMaterial and m.shader == PROP_TOON_SHADER:
 			m.set_shader_parameter("calm", v)
 
@@ -2352,7 +2351,7 @@ func _prop_size(e: Array, f: float) -> void:
 		var at: Array = smoke.get_meta("smoke_at")
 		var smm := at[0] as MultiMesh
 		smoke.set_meta("hidden", 1.0 - clampf(f, 0.0, 1.0))
-		for k in 3:
+		for k in SMOKE_PUFFS:
 			var c: Color = smm.get_instance_custom_data(int(at[1]) + k)
 			c.g = 1.0 - clampf(f, 0.0, 1.0)
 			smm.set_instance_custom_data(int(at[1]) + k, c)
@@ -2963,7 +2962,7 @@ static func _sheep_mesh() -> Mesh:
 	return m
 
 
-## Rauchquelle: drei Comic-Wölkchen als Billboards, ganz im Shader animiert (höchstens MAX_SMOKE Quellen).
+## Rauchquelle: eine Fahne aus weichen Ballen als Billboards, ganz im Shader animiert (höchstens MAX_SMOKE Quellen).
 func _add_smoke(root: Node3D, pos: Vector3) -> Node3D:
 	if _smoke_count >= MAX_SMOKE:
 		_smoke_full = true
@@ -2977,7 +2976,7 @@ func _add_smoke(root: Node3D, pos: Vector3) -> Node3D:
 	return smoke
 
 
-## Alle Rauchquellen des Bretts als ein MultiMesh (3 Wölkchen je Quelle, Phase in INSTANCE_CUSTOM).
+## Alle Rauchquellen des Bretts als ein MultiMesh (SMOKE_PUFFS Ballen je Quelle, Phase in INSTANCE_CUSTOM).
 func _build_smoke() -> void:
 	var sources: Array = _static.find_children("Smoke", "Node3D", true, false)
 	if sources.is_empty():
@@ -2992,18 +2991,18 @@ func _build_smoke() -> void:
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
 	mm.mesh = q
-	mm.instance_count = sources.size() * 3
+	mm.instance_count = sources.size() * SMOKE_PUFFS
 	for si in sources.size():
 		var t := _relative_transform(sources[si], _static)
 		t.basis = Basis()
 		# INSTANCE_CUSTOM.y: 1 = ausgeblendet (Requisite ist einem Gebäude gewichen).
 		var prop: Variant = sources[si].get_meta("prop") if sources[si].has_meta("prop") else null
 		var hidden := 1.0 if prop != null and is_instance_valid(prop) and bool(prop.get_meta("gone", false)) else 0.0
-		sources[si].set_meta("smoke_at", [mm, si * 3])
+		sources[si].set_meta("smoke_at", [mm, si * SMOKE_PUFFS])
 		sources[si].set_meta("hidden", hidden)
-		for k in 3:
-			mm.set_instance_transform(si * 3 + k, t)
-			mm.set_instance_custom_data(si * 3 + k, Color(k / 3.0 + randf() * 0.1, hidden, 0, 0))
+		for k in SMOKE_PUFFS:
+			mm.set_instance_transform(si * SMOKE_PUFFS + k, t)
+			mm.set_instance_custom_data(si * SMOKE_PUFFS + k, Color(float(k) / SMOKE_PUFFS + randf() * 0.1, hidden, 0, 0))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "SmokeBatch"
 	mmi.multimesh = mm
