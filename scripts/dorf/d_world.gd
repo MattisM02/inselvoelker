@@ -1985,10 +1985,15 @@ func _shake_trees(shake: Dictionary) -> void:
 ## Wilde Schafe grasen: Die lebenden äsen in ihrem kleinen Revier (Tier-Bibliothek); wer geschoren wird, steht still an
 ## seinem Platz. Geschorene drehen sich langsam und rücken ein Stück vor und zurück.
 func _graze() -> void:
+	# Quellen, an denen gerade jemand arbeitet (wie game.workers_at > 0): einmal je Bild gesammelt statt je Schaf gezählt.
+	var worked := {}
+	for isl in game.islanders:
+		if str(isl.tk) == "n" and str(isl.task) != "idle" and not bool(isl.quit):
+			worked[int(isl.t)] = true
 	for sid in _sheep_life:
 		var nd: Dictionary = game.nodes[int(sid)]
 		var lid := int(_sheep_life[sid])
-		var busy := game.workers_at("n", int(sid)) > 0
+		var busy: bool = worked.has(int(sid))
 		if busy and not _sheep_held.has(sid):
 			leben.setze(lid, _node_xf(nd).origin)
 			leben.spiele(lid, "stehen")
@@ -2000,7 +2005,7 @@ func _graze() -> void:
 		return
 	for k in _sheep.size():
 		var nd: Dictionary = game.nodes[int(_sheep[k])]
-		if _sheep_life.has(int(nd.id)) or game.workers_at("n", int(nd.id)) > 0:
+		if worked.has(int(nd.id)) or _sheep_life.has(int(nd.id)):
 			continue
 		var xf := _node_xf(nd)
 		var t := _clock * 0.22 + int(nd["var"]) * 0.01

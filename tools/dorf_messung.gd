@@ -397,6 +397,7 @@ func _spots(n: int) -> Array:
 
 ## Misst einen Abschnitt _secs Sekunden lang; act(t) läuft vor jedem Bild.
 func _measure(name: String, act: Callable) -> void:
+	print("MESSUNG START ", name)  # ab hier zählt tools/prof_server.gd
 	var times: Array = []
 	var worst: Array = []
 	var t := 0.0
