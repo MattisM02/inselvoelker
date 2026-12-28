@@ -97,7 +97,7 @@ func _stages(s, people: String) -> void:
 	_press(&"back")
 	await _wait(0.4)
 	s.hud._drop_trader()
-	s.hud.base.cue("%s: Versetze den Sturm auf ein anderes Feld." % s.player_name(0), 0)
+	s.hud.base.cue("Versetze den Sturm.", 0)
 	s.hud.base.banner("Sturm! Eine 7", "", s.Fx.STORM_CLOTH, "sturm", -1, 3.0, 0.24)
 	await _wait(0.7)
 	await _shot("%s_sturm" % people)

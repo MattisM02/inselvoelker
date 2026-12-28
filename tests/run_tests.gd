@@ -3478,6 +3478,9 @@ func test_hud_cleanup() -> void:
 	eq(hud._prompt.text, "Spieler: Bauen, handeln – dann Zug beenden.", "Text bleibt für Tests/Vorlesen")
 	hud.cue("Setze deine erste Siedlung.", 0)
 	eq(hud.cue_text(), "Setze deine erste Siedlung.", "Hinweis als Band")
+	var first_color: Color = hud._cue.accent
+	hud.cue("Setze deine erste Siedlung.", 1)
+	check(hud._cue.accent != first_color, "gleicher Text für den nächsten Spieler: Band in seiner Farbe")
 	hud.toast("Nichts zum Zurücknehmen.", 1.0)
 	check(hud._toast.visible and hud._toast.text == "Nichts zum Zurücknehmen.", "Meldung als Band sichtbar")
 	for i in 120:

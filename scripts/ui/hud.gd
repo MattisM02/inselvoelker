@@ -182,6 +182,7 @@ const HINT_OWNER_PX := 30.0
 var _toast  # EventRibbon (scripts/ui/event_ribbon.gd); .text und .visible wie früher beim Label
 var _cue  # EventRibbon: kurzer Hinweis oben statt der Aufforderungszeile
 var _cue_text := ""
+var _cue_player := -1
 var _cue_at := -100000
 var motion_reduced := false
 ## Spieler → Sekunden bis zum Aufleuchten seiner eben bereit gewordenen Volksfähigkeit.
@@ -1825,13 +1826,15 @@ func _apply_inset() -> void:
 
 
 ## Kurzer Hinweis oben über dem Brett, was jetzt zu tun ist (Aufbau, Sturm versetzen, Abwerfen …), im Stil
-## der Ereignis-Bänder; ersetzt die frühere feste Aufforderungszeile. player: Wappen und Farbe des Volks.
-## Derselbe Text kurz hintereinander erscheint nur einmal (Bildschirm wird oft neu aufgebaut).
+## der Ereignis-Bänder; ersetzt die frühere feste Aufforderungszeile. player: Wappen und Farbe des Volks – sie sagen,
+## wer gemeint ist, der Name gehört nicht in den Text (er steht in der Kopfzeile).
+## Derselbe Text für denselben Spieler kurz hintereinander erscheint nur einmal (Bildschirm wird oft neu aufgebaut).
 func cue(text: String, player := -1, seconds := 3.2) -> void:
 	var now := Time.get_ticks_msec()
-	if text == _cue_text and (_cue.playing() or now - _cue_at < 6000):
+	if text == _cue_text and player == _cue_player and (_cue.playing() or now - _cue_at < 6000):
 		return
 	_cue_text = text
+	_cue_player = player
 	_cue_at = now
 	_cue.reduced = reduced_motion()
 	_cue.emblem = null

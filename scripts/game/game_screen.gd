@@ -1230,13 +1230,13 @@ func _advance() -> void:
 	match game.phase:
 		P.SETUP_SETTLEMENT:
 			var round_no := 1 if game.setup_step < game.players.size() else 2
-			var what := "%s: Setze deine %s Siedlung." % [_name(p), "erste" if round_no == 1 else "zweite"]
+			var what := "Setze deine erste Siedlung." if round_no == 1 else "Setze deine zweite Siedlung."
 			var spots: Array = game.valid_settlement_spots(p)
 			_pick_board("vertex", spots, what, func(v): _do(game.place_setup_settlement(v)), Callable(),
 				best_setup_spot(game, spots))
 			hud.cue(what, p)
 		P.SETUP_ROAD:
-			var what := "%s: Setze eine Straße an die neue Siedlung." % _name(p)
+			var what := "Setze eine Straße an die neue Siedlung."
 			_pick_board("edge", game.valid_road_spots(p), what, func(e): _do(game.place_setup_road(e)))
 			hud.cue(what, p)
 		P.ROLL:
@@ -1255,9 +1255,8 @@ func _advance() -> void:
 				picker.restore(_discard_draft.counts, int(_discard_draft.index))
 			_discard_draft = {}
 			hud.set_prompt("Eine 7! %s wirft %d Karten ab." % [_name(p), need])
-			hud.cue(hud._prompt.text, p)
 		P.MOVE_STORM:
-			var what := "%s: Versetze den Sturm auf ein anderes Feld." % _name(p)
+			var what := "Versetze den Sturm."
 			_pick_board("hex", game.valid_storm_hexes(), what, func(h): _do(game.move_storm(h)))
 			hud.cue(what, p)
 		P.STEAL:
@@ -1265,7 +1264,7 @@ func _advance() -> void:
 			_steal_fan(p, game.steal_candidates)
 		P.ROAD_BUILDING:
 			var src: String = "Wegebau" if game.free_roads_source == "dev" else "Pfadfinder"
-			var what := ControllerType.hint_text(_kind_for(p), "%s: Gratis-Straße (%s), noch %d. B beendet." % [_name(p), src, game.free_roads])
+			var what := ControllerType.hint_text(_kind_for(p), "Gratis-Straße (%s), noch %d. B beendet." % [src, game.free_roads])
 			var free_spots: Array = game.valid_road_spots(p)
 			var on_free := func(e):
 				_road_last[p] = int(e)
@@ -2217,7 +2216,7 @@ func _steal_fan(p: int, victims: Array) -> void:
 
 
 func _steal_prompt(p: int, victim: int) -> void:
-	hud.set_prompt("%s: Zieh eine Karte von %s." % [_name(p), game.players[victim].display_name()])
+	hud.set_prompt("Zieh eine Karte von %s." % game.players[victim].display_name())
 	hud.cue(hud._prompt.text, p)
 
 

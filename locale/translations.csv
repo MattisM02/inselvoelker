@@ -171,15 +171,16 @@ Karten,cards
 Du ziehst bei %s: %s,You draw from %s: %s
 %s hat dir %s gestohlen,%s stole %s from you
 %s hat %s %s gestohlen,%s stole %s from %s
-%s: Setze deine %s Siedlung.,%s: Place your %s settlement.
-%s: Setze eine Straße an die neue Siedlung.,%s: Place a road next to the new settlement.
+Setze deine erste Siedlung.,Place your first settlement.
+Setze deine zweite Siedlung.,Place your second settlement.
+Setze eine Straße an die neue Siedlung.,Place a road next to the new settlement.
 Wirf %d Karten ab,Discard %d cards
 Eine 7! %s wirft %d Karten ab.,A 7! %s {discards|discard} %d cards.
-%s: Versetze den Sturm auf ein anderes Feld.,%s: Move the storm to another tile.
+Versetze den Sturm.,Move the storm.
 Von wem ziehst du 1 Karte?,Who do you draw 1 card from?
 "%s: Wähle, von wem du ziehst.",%s: Choose who to draw from.
 Pfadfinder,Pathfinder
-"%s: Gratis-Straße (%s), noch %d. B beendet.","%s: Free road (%s), %d left. B ends."
+"Gratis-Straße (%s), noch %d. B beendet.","Free road (%s), %d left. B ends."
 teilen sich %s,share %s
 die Tastatur,the keyboard
 Wer spielt mit? Jeder bestätigt mit A.,Who's playing? Everyone confirms with A.
@@ -715,8 +716,6 @@ aus,off
 unbegrenzt,unlimited
 nichts,nothing
 niemand,nobody
-erste,first
-zweite,second
 spielt,plays
 nutzt,uses
 gegen,for
@@ -1230,7 +1229,7 @@ Wer gibt auf?,Who resigns?
 "Ja, aufgeben","Yes, resign"
 mehr je eigenem Feld,more per tile you own
 Seeweg kostet,Sea route costs
-%s: Zieh eine Karte von %s.,%s: Draw a card from %s.
+Zieh eine Karte von %s.,Draw a card from %s.
 Links/Rechts: Karte wählen · A: ziehen · B: zurück,Left/Right: choose a card · A: draw · B: back
 Links/Rechts: Karte wählen · A: ziehen,Left/Right: choose a card · A: draw
 Sieg!,Victory!
