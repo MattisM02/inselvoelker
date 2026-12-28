@@ -345,19 +345,19 @@ Weiter,Continue
 Fortsetzen,Continue
 Von %s ziehen (%s),Draw from %s (%s)
 Zum Hauptmenü,To main menu
-"Erste Partie: Du spielst die %s gegen den Computer (%s). Wer zuerst %d Siegpunkte hat, gewinnt.",First game: you play the %s against the computer (%s). The first to reach %d victory points wins.
+"Jetzt gegen den Computer. Wer zuerst %d Siegpunkte hat, gewinnt.",Now against the computer. The first to reach %d victory points wins.
 %s überlegt …,%s {is|are} thinking …
-Handel angenommen. Jetzt beendest du deinen Zug – dann spielt der Computer.,Trade accepted. Now end your turn – then the computer plays.
-"Bei einer 7: Wer mehr als %d Karten hat, wirft die Hälfte ab. Du hast jetzt %s – würfle.",On a 7: anyone with more than %d cards discards half. You now have %s – roll.
+Angenommen! Beende deinen Zug.,Accepted! End your turn.
+"Würfle. Bei einer 7 verliert die Hälfte, wer mehr als %d Karten hat. Du hast %s.","Roll the dice. On a 7, anyone with more than %d cards loses half. You have %s."
 Handelsweg,Trade Route
 Punkte,Points
 Wache,Guard
-Geschafft! Du kennst jetzt die ganze Partie. In der Lobby spielst du gegen bis zu drei Computer oder Freunde. Viel Spaß auf der Insel!,Done! You now know the whole game. In the lobby you play against up to three computers or friends. Have fun on the island!
-Deine zweite Siedlung: Für sie bekommst du sofort je 1 Rohstoff der angrenzenden Felder.,Your second settlement: it immediately gives you 1 resource from each adjacent tile.
-Und eine Straße an diese Siedlung.,And a road next to this settlement.
+Geschafft! Du kennst jetzt die ganze Partie. Viel Spaß auf der Insel!,Well done! You now know the whole game. Have fun on the island!
+Setze die zweite Siedlung. Sie bringt sofort 1 Rohstoff je Feld daneben.,Place your second settlement. It brings 1 resource per adjacent tile right away.
+Setze eine Straße daran.,Place a road next to it.
 Dein Zug: Würfle.,Your turn: roll.
 Links/Rechts: Rohstoff · Hoch/Runter: Menge · A: abwerfen · +: Pause,Left/Right: resource · Up/Down: amount · A: discard · +: Pause
-Jetzt versetzt du den Sturm: Sein Feld liefert nichts. Am besten auf ein Feld des Computers.,Now you move the storm: its tile yields nothing. Best put it on one of the computer's tiles.
+Schick den Sturm am besten auf ein Feld des Computers.,Best send the storm to one of the computer's tiles.
 A: Würfeln · +: Pause,A: Roll · +: Pause
 Stick/Kreuz: Platz wählen · X: nächster Platz · A: setzen · +: Pause,Stick/D-pad: choose spot · X: next spot · A: place · +: Pause
 Tutorial,Tutorial
@@ -821,13 +821,13 @@ Niemand hat %s.,Nobody has %s.
 Mehr %s hast du nicht.,You have no more %s.
 Du hast kein %s.,You have no %s.
 Lektion 2: Erste Partie,Lesson 2: First Game
-Entwicklungskarten kosten %s. Nur du siehst sie. Ausspielen darfst du sie frühestens im nächsten Zug.,Development cards cost %s. Only you can see them. You may play them on your next turn at the earliest.
-"Handel mit Mitspielern: Du bietest Karten an und sagst, was du dafür willst. Der andere nimmt an oder lehnt ab.",Trading with players: You offer cards and say what you want for them. The other player accepts or declines.
+Kaufe eine Entwicklungskarte. Spielen kannst du sie ab dem nächsten Zug.,Buy a development card. You can play it from your next turn on.
+Biete deinem Mitspieler einen Tausch an.,Offer your fellow player a trade.
 "%s ist am Zug: Was er tut, steht oben rechts im Protokoll.",%s {is|are} taking a turn: You can follow it in the log at the top right.
-Titel: Längster Handelsweg (ab %d Straßen am Stück) und Stärkste Wache (ab %d ausgespielten Wächtern) bringen je %d Punkte – bis jemand mehr hat.,Titles: Longest Trade Route (%d or more connected roads) and Strongest Guard (%d or more guards played) are worth %d points each – until someone has more.
-"Sieg: Wer in seinem Zug %d Punkte hat, gewinnt sofort. Punktkarten zählen von selbst. Du hast jetzt %d.",Victory: Whoever has %d points on their own turn wins at once. Point cards count automatically. You now have %d.
-"Aufbau: Jetzt setzt %s. Der Letzte setzt zweimal, dann geht es rückwärts weiter.","Setup: Now %s {places|place}. The last player places twice, then it goes back in reverse order."
-Aufbau: Setze deine erste Siedlung. Gut sind Ecken an einer 6 oder 8 und an verschiedenen Rohstoffen.,Setup: Place your first settlement. Good spots are corners next to a 6 or 8 and next to different resources.
+"Titel für %d Straßen am Stück oder %d Wächter: je %d Punkte, bis jemand mehr hat.","Titles for %d connected roads or %d guards: %d points each, until someone has more."
+Mit %d Punkten in deinem Zug gewinnst du sofort. Du hast %d.,With %d points on your turn you win at once. You have %d.
+"Jetzt setzt %s. Der Letzte setzt zweimal, dann geht es rückwärts.","Now %s places. The last player places twice, then it goes backwards."
+"Setze deine erste Siedlung. Gut sind 6, 8 und verschiedene Rohstoffe.","Place your first settlement. 6, 8 and different resources are good."
 Zum ersten Mal hier?,First time here?
 "Eine Runde zum Ausprobieren, Schritt für Schritt.","One round to try things out, step by step."
 Losspielen,Start playing
@@ -867,27 +867,27 @@ Seite wechseln,Switch page
 Erfolge & Statistik,Achievements & Statistics
 Umgebung,Ambience
 Vibration,Vibration
-"Willkommen! Du spielst die %s. Wer zuerst %d Siegpunkte hat, gewinnt. Deine zwei Siedlungen zählen je 1.",Welcome! You play the %s. The first to reach %d victory points wins. Your two settlements count 1 each.
-Jeder Zug beginnt mit Würfeln. Felder mit der gewürfelten Zahl liefern Rohstoffe.,Every turn starts with a dice roll. Tiles with the rolled number give resources.
+"Du spielst die %s. Wer zuerst %d Siegpunkte hat, gewinnt.",You play the %s. The first to reach %d victory points wins.
+Würfle. Felder mit deiner Zahl liefern Rohstoffe.,Roll the dice. Tiles with your number yield resources.
 "Gewürfelt: %d. Du bekommst %s. Siedlungen bringen 1 Karte, Städte 2.","Rolled: %d. You get %s. Settlements bring 1 card, cities 2."
-Fertig? Dann beende deinen Zug.,Done? Then end your turn.
-Eine 7! Zieh den Sturm auf ein Feld der anderen: Es liefert dann nichts mehr.,A 7! Move the storm to a tile of the others: It then gives nothing.
-"Du bist wieder dran. Bei einer 7 bekommt niemand etwas, dafür kommt der Sturm.","It is your turn again. On a 7 nobody gets anything, but the storm comes."
-Außerdem hast du einem Spieler an diesem Feld 1 zufällige Karte abgenommen.,You also took 1 random card from a player at this tile.
+Beende deinen Zug.,End your turn.
+Eine 7! Schick den Sturm auf ein fremdes Feld: Es liefert nichts mehr.,A 7! Send the storm to an opponent's tile: it yields nothing.
+Würfle wieder. Bei einer 7 kommt der Sturm.,Roll again. On a 7 the storm comes.
+Dazu bekommst du 1 Karte von einem Spieler an diesem Feld.,You also get 1 card from a player next to this tile.
 Von wem ziehst du 1 zufällige Karte?,From whom do you draw 1 random card?
-Geschafft! Du kennst jetzt einen ganzen Zug. Die Regeln stehen kurz in der Pause (+).,Well done! You now know a whole turn. The rules in short are in the pause menu (+).
-Bauen: Eine Straße kostet %s.,Building: A road costs %s.
-Wähle eine leuchtende Kante für deine Straße.,Choose a glowing edge for your road.
-Am Ende der Straße ist Platz: Eine Siedlung bringt 1 Siegpunkt.,There is room at the end of the road: A settlement brings 1 victory point.
-Siedlungen brauchen 2 Kanten Abstand zum nächsten Gebäude.,Settlements must be 2 edges away from the next building.
-Eine Stadt ersetzt eine Siedlung: 2 Siegpunkte und doppelter Ertrag.,A city replaces a settlement: 2 victory points and double yield.
-Dir fehlt ein Rohstoff? Tausche mit der Bank oder mit Mitspielern.,Missing a resource? Trade with the bank or with other players.
+Geschafft! Das war ein ganzer Zug. Die Regeln stehen in der Pause (+).,Well done! That was a full turn. The rules are in the pause menu (+).
+Baue eine Straße. Sie kostet %s.,Build a road. It costs %s.
+Wähle eine leuchtende Kante.,Choose a glowing edge.
+Baue eine Siedlung. Sie bringt 1 Siegpunkt.,Build a settlement. It is worth 1 victory point.
+Abstand zum nächsten Gebäude: 2 Kanten.,Distance to the next building: 2 edges.
+"Mach eine Siedlung zur Stadt: 2 Siegpunkte, doppelter Ertrag.","Turn a settlement into a city: 2 victory points, double yield."
+Dir fehlt ein Rohstoff? Tausche andere dafür.,Missing a resource? Trade for it.
 Deine Volksfähigkeit %s: %s. Alle %d Züge bereit.,Your people's ability %s: %s. Ready every %d turns.
 kommt später dran,comes later
 Links/Rechts: wählen · A: bestätigen · +: Pause,Left/Right: choose · A: confirm · +: Pause
-Du hast %s – wähle %d zum Abwerfen.,You have %s – choose %d to discard.
+Du hast %s. Wirf %d ab.,You have %s. Discard %d.
 Stick/Kreuz: Platz wählen · X: nächster Platz · A: setzen · B: zurück · +: Pause,Stick/D-pad: choose spot · X: next spot · A: place · B: back · +: Pause
-1 Wolle gegen 1 Erz ist schon eingestellt. Biete es an.,1 Wool for 1 Ore is already set. Offer it.
+Biete 1 Wolle gegen 1 Erz an.,Offer 1 wool for 1 ore.
 %s nimmt an: %s gegen %s.,%s {accepts|accept}: %s for %s.
 Archipel: keine Heimatplätze für %d Spieler,Archipelago: no home islands for %d players
 Archipel: Feld %s liegt außerhalb der Karte,Archipelago: hex %s is outside the map
@@ -1040,7 +1040,7 @@ Verbindung verloren – neuer Versuch läuft …,Connection lost – trying agai
 Der Host hat das Spiel beendet.,The host has ended the game.
 %s tauscht mit %s.,%s {trades|trade} with %s.
 Markt,Market
-"Wähle rechts, was du möchtest. Die Bank nimmt dafür %d gleiche Karten, mit Häfen weniger.","Pick what you want on the right. The bank takes %d identical cards for it, fewer with harbors."
+"Die Bank nimmt %d gleiche Karten, mit Hafen weniger.","The bank takes %d identical cards, fewer with a harbor."
 "Links/Rechts: Karte · Hoch/Runter: mehr, weniger","Left/Right: card · Up/Down: more, less"
 Links/Rechts: Karte · Hoch/Runter: ± · Y: Reihe,Left/Right: card · Up/Down: ± · Y: row
 Letztes Angebot,Last offer
