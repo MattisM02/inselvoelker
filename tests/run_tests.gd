@@ -8351,7 +8351,7 @@ func test_i18n_table() -> void:
 	eq(AG.one_name(6), "Ziegel", "deutsch bleibt „1 Ziegel“")
 	# Verben nach Volksnamen in der Mehrzahl (Archipel nennt Völker ohne Spielernamen).
 	for pair in [["Bergvolk erschließt 2 Felder.", "Highlanders claim 2 tiles."], ["Seefahrerbund gewinnt.", "Seafarers win."],
-			["Waldläufer prüft dein Angebot.", "Rangers consider your offer."]]:
+			["Waldläufer beendet den Zug.", "Rangers end the turn."]]:
 		eq(I18n.english(pair[0]), pair[1], "fertiger Satz")
 
 

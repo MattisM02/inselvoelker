@@ -1149,8 +1149,8 @@ func test_build_after_trade() -> void:
 		press(&"right")
 	press(&"up")
 	await frames(2)
-	check(w._info.text.begins_with("Du gibst"), "mit Auswahl steht die Zusammenfassung da: " + w._info.text)
-	eq(w._offer_btn.get_global_rect(), empty_rect, "Knopf springt nicht, wenn die Zeile sich füllt")
+	eq([w._info.text, w._offer_label.text], ["", "Tauschen"], "gültige Auswahl: Karten und Knopf genügen, kein Satz")
+	eq(w._offer_btn.get_global_rect(), empty_rect, "Knopf springt nicht, wenn etwas gewählt ist")
 	eq(gs._widget.give()[give_res], rate, "Gib-Menge passt sich dem Kurs an")
 	# Mehrfachtausch: noch einmal hoch = doppelt, ein drittes Mal reicht das Erz nicht.
 	press(&"up")

@@ -618,18 +618,11 @@ func _fit_status(l: Label, text: String) -> void:
 	l.add_theme_font_size_override("font_size", fs)
 
 
-## Was der Hauptknopf tut.
+## Was der Hauptknopf tut. Mit wem, zeigt der markierte Partner oben.
 func _action_text() -> String:
 	if _waiting >= 0:
 		return "Wartet auf Antwort"
-	match target:
-		TRADER:
-			return "Beim Händler tauschen"
-		BANK:
-			return "Mit der Bank tauschen"
-		ALL:
-			return "Allen anbieten"
-	return "%s anbieten" % _partner(target).name
+	return "Tauschen" if _is_shop(target) else "Anbieten"
 
 
 ## Genau ein goldener Hauptknopf: A, solange das Angebot gilt, sonst das Annehmen des Gegenvorschlags.
@@ -670,12 +663,11 @@ func _status(id: int) -> String:
 	return ""
 
 
-## Zeile unter dem Tisch: Meldung, Antwort, Hindernis oder was gleich passiert; ohne Auswahl leer.
+## Zeile unter dem Tisch: Meldung, Antwort oder Hindernis, sonst leer. Was getauscht wird, zeigen die Karten; dass
+## jemand prüft, steht bei ihm und auf dem Hauptknopf.
 func _show_info() -> void:
 	var why := block_reason() if _shown < 0 else ""
 	var text := _msg
-	if text == "" and _waiting >= 0:
-		text = "%s prüft dein Angebot." % _partner(_waiting).name
 	if text == "" and _shown < 0:
 		for id in _asked():
 			if _declined(id) and str(_answers[id].reason) != "":
@@ -683,18 +675,8 @@ func _show_info() -> void:
 				break
 	if text == "":
 		text = why
-	if text == "" and can_offer():
-		text = "Du gibst %s und bekommst %s." % [_describe(give()), _describe(want())]
 	UITheme.set_fit_text(_info, text)
 	_info.add_theme_color_override("font_color", UITheme.WARN if _msg != "" or why.begins_with("✗") else UITheme.PARCHMENT)
-
-
-func _describe(a: Array) -> String:
-	var parts: Array[String] = []
-	for g in a.size():
-		if int(a[g]) > 0:
-			parts.append("%d %s" % [a[g], _names[g]])
-	return ", ".join(parts)
 
 
 # --- Regeln ---------------------------------------------------------------------
