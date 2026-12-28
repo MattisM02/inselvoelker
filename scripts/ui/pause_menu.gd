@@ -331,7 +331,7 @@ func _show_leave_choice(seat: int, who: String) -> void:
 	if why != "–":
 		items.append({"id": "drop", "text": "Ohne ihn weiterspielen", "enabled": why == "",
 			"hint": "Figuren bleiben, Karten zurück in den Vorrat." if why == "" else why})
-	var title: String = tr("%s verlässt die Partie – wie weiter?") % who
+	var title: String = tr("%s verlässt die Partie?") % who
 	var m = _menu(title, items)
 	m.confirmed.connect(func(id):
 		if id == "yes":
@@ -406,7 +406,7 @@ func show_options(keys_page := false, reset_keys := false) -> void:
 ## Sicherheitsfrage vor „Grundbelegung wiederherstellen“; „Nein“ vorn und gewählt, alles führt zur Tastenbelegung zurück.
 func show_key_reset_confirm() -> void:
 	page = "key_reset"
-	var m = _menu("Alle Tasten auf die Grundbelegung zurücksetzen?", [
+	var m = _menu("Grundbelegung wiederherstellen?", [
 		{"id": "no", "text": "Nein, behalten"},
 		{"id": "yes", "text": "Ja, zurücksetzen", "role": "nein"},
 	])

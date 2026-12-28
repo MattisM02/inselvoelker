@@ -875,7 +875,7 @@ func _ask_overwrite(slot: int, on_chosen: Callable) -> void:
 func _ask_key_reset() -> void:
 	page = "key_reset"
 	var m = MenuList.dialog(_kind)
-	m.setup(tr("Alle Tasten auf die Grundbelegung zurücksetzen?"), [{"id": "no", "text": "Nein, behalten"}, {"id": "yes", "text": "Ja, zurücksetzen", "role": "nein"}])
+	m.setup(tr("Grundbelegung wiederherstellen?"), [{"id": "no", "text": "Nein, behalten"}, {"id": "yes", "text": "Ja, zurücksetzen", "role": "nein"}])
 	m.confirmed.connect(func(id): _show_options("key_reset", id == "yes"))
 	m.cancelled.connect(func(): _show_options("key_reset"))
 	_set_widget(m)
