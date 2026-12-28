@@ -1,6 +1,6 @@
 extends VBoxContainer
 ## Siegtafel am Spielende (Inhalt unter der Überschrift des Abdeckbilds, hud.show_victory): Untertitel
-## (Vorsprung bzw. fehlende Punkte), Punkte je Quelle, Punkteverlauf über die Runden, gewürfelte Zahlen,
+## (nur bei Niederlage: fehlende Punkte), Punkte je Quelle, Punkteverlauf über die Runden, gewürfelte Zahlen,
 ## neue Erfolge und die Knöpfe Revanche · Lobby · Hauptmenü. Alle Größen sind fest.
 ## Bedienung über handle(cmd) / hover(pos); die Wahl kommt als chosen(id) mit "rematch", "lobby" oder "menu".
 
@@ -18,6 +18,8 @@ const KEYS: Array[String] = ["settlements", "cities", "road", "army", "cards", "
 ## Archipel-Modus setzt vor setup() eigene (a_base_hud.gd).
 var columns: Array = COLUMNS
 var keys: Array = KEYS
+## Spalten, in denen niemand Punkte hat, weglassen (sonst stehen dort nur Striche). Die letzte Spalte bleibt immer.
+const HIDE_EMPTY_COLUMNS := true
 const BUTTONS := {"rematch": "Revanche", "lobby": "Lobby", "menu": "Hauptmenü"}
 const BUTTON_SIZE := Vector2(216, 50)
 ## Höchstens so viele neue Erfolge mit Namen, der Rest als Zahl.
@@ -35,23 +37,12 @@ var _counted := 0
 
 
 ## Überschrift und Untertitel: {title, text, lost}. humans = Plätze der Menschen; gewinnt ein Computer gegen
-## mindestens einen Menschen, ist es eine Niederlage (mit fehlenden Punkten des besten Menschen).
+## mindestens einen Menschen, ist es eine Niederlage (mit fehlenden Punkten des besten Menschen). Beim Sieg steht
+## nichts darunter: Den Vorsprung zeigt die Tabelle.
 static func headline(game, winner: int, humans: Array) -> Dictionary:
 	var who: String = game.players[winner].display_name()
-	if humans.is_empty():
+	if humans.is_empty() or winner in humans:
 		return {"title": "%s gewinnt!" % who, "text": "", "lost": false}
-	if winner in humans:
-		var second := -1
-		for i in game.players.size():
-			if i != winner and (second < 0 or game.total_vp(i) > game.total_vp(second)):
-				second = i
-		var lead: int = game.total_vp(winner) - game.total_vp(second) if second >= 0 else 0
-		var text := ""
-		if lead == 1:
-			text = "1 Punkt Vorsprung vor %s" % game.players[second].display_name()
-		elif lead > 1:
-			text = "%d Punkte Vorsprung vor %s" % [lead, game.players[second].display_name()]
-		return {"title": "%s gewinnt!" % who, "text": text, "lost": false}
 	var best: int = humans[0]
 	for i in humans:
 		if game.total_vp(i) > game.total_vp(best):
@@ -79,6 +70,8 @@ func setup(game, winner: int, breakdown: Callable, stats: Dictionary, opts: Dict
 		l.name = "Untertitel"
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		add_child(l)
+	if HIDE_EMPTY_COLUMNS:
+		_drop_empty_columns(game, breakdown)
 	add_child(_table(game, winner, breakdown))
 	if opts.get("count_up", false):
 		tree_entered.connect(_count_up, CONNECT_ONE_SHOT)
@@ -138,11 +131,20 @@ func _focus(i: int) -> void:
 		buttons[j].focused = j == i
 
 
+func _drop_empty_columns(game, breakdown: Callable) -> void:
+	var points: Array = game.players.map(func(p): return breakdown.call(p.index))
+	var last := keys.size() - 1
+	var used := range(keys.size()).filter(func(i): return i == last or points.any(func(b): return int(b[keys[i]]) > 0))
+	columns = used.map(func(i): return columns[i])
+	keys = used.map(func(i): return keys[i])
+
+
 func _table(game, winner: int, breakdown: Callable) -> Control:
 	var order: Array = game.players.duplicate()
 	order.sort_custom(func(a, b): return game.total_vp(a.index) > game.total_vp(b.index))
 	var grid := GridContainer.new()
 	grid.name = "Punkte"
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	grid.columns = columns.size() + 1
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 3)
