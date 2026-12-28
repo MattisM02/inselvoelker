@@ -936,30 +936,77 @@ static func _stein(st: SurfaceTool, v: int) -> void:
 
 # --- Lehm ---------------------------------------------------------------------------------------
 
-## Ringwall mit Mulde: außen Hang (r_aussen am Boden bis r_kamm in Höhe h), innen Hang hinab zum Grubenboden.
-static func _grube(st: SurfaceTool, r_aussen: float, r_kamm: float, r_innen: float, h: float, boden_y: float, seg: int, salz: int, c_hang: Color, c_innen: Color, c_boden: Color) -> void:
-	var aussen: Array = []
-	var kamm: Array = []
-	var innen: Array = []
-	for k in seg:
-		var a := k * TAU / seg + salz * 0.37
-		var j := 0.82 + 0.36 * M.rausch(Vector3(k, salz, 0), 11)
-		var jh := 0.8 + 0.4 * M.rausch(Vector3(k, salz, 1), 12)
-		var dir := Vector3(cos(a), 0, sin(a))
-		aussen.append(dir * r_aussen * j)
-		kamm.append(dir * r_kamm * (0.9 + 0.2 * j) + Vector3(0, h * jh, 0))
-		innen.append(dir * r_innen * (0.9 + 0.2 * j) + Vector3(0, boden_y, 0))
-	var mitte := Vector3(0, boden_y, 0)
-	for k in seg:
-		var n := (k + 1) % seg
-		var f := 1.0 + (M.rausch(Vector3(k, salz, 2), 13) - 0.5) * 0.14
-		var ch := M.heller(c_hang, f - 1.0)
-		var ci := M.heller(c_innen, f - 1.0)
-		M.tri_oben(st, aussen[k], aussen[n], kamm[k], ch)
-		M.tri_oben(st, aussen[n], kamm[n], kamm[k], M.heller(ch, 0.05))
-		M.tri_oben(st, kamm[k], kamm[n], innen[k], ci)
-		M.tri_oben(st, kamm[n], innen[n], innen[k], M.heller(ci, -0.05))
-		M.tri_oben(st, innen[k], innen[n], mitte, M.heller(c_boden, (f - 1.0) * 0.6))
+## Lehmstich: Ringe von außen nach innen als [Radius, Höhe]; das Band zwischen zwei Ringen trägt die Farbe aus
+## GRUBE_BAND. Erst der trockene Hang, dann der Kamm, darunter Stich, Absatz, Stich und nasser Grund: So liest sich
+## die Grube als ausgestochen statt als kleiner Vulkan.
+const GRUBE: Array = [
+	[[1.9, 0.0], [1.5, 0.5], [1.22, 0.78], [1.06, 0.46], [0.8, 0.42], [0.68, 0.14]],
+	[[1.88, 0.0], [1.62, 0.3], [1.42, 0.44], [1.28, 0.24], [1.0, 0.21], [0.9, 0.06]],
+	[[1.8, 0.0], [1.68, 0.1], [1.56, 0.15], [1.44, 0.08], [1.24, 0.07], [1.1, 0.04]],
+]
+## Halbmesser des Grubenbodens samt Absatz: So weit muss das Gelände darunter bleiben.
+const GRUBE_RADIUS := 1.25
+## So tief steckt der äußere Rand im Boden, damit er auf welligem Gelände nicht schwebt.
+const GRUBE_SOCKEL := -0.25
+const GRUBE_BAND: Array = [Color("#a5604a"), Color("#c98a6a"), Color("#8f4a37"), Color("#a65c44"), Color("#74392c")]
+## Nasser Grund; die leere Grube ist ausgetrocknet und heller.
+const GRUBE_GRUND: Array = [Color("#5f3128"), Color("#683930"), Color("#7f4d3d")]
+const GRUBE_SEG := 9
+## Nach vorn (+X) ist der Ringwall offen: Anteil der Höhe, der dort stehen bleibt.
+const GRUBE_OFFEN := 0.25
+## Gestochene Lehmziegel neben der Grube, je Stufe; daran sieht man den Vorrat.
+const GRUBE_ZIEGEL: Array = [6, 3, 0]
+const ZIEGEL_TON: Array = [Color("#b5583c"), Color("#c46a4a")]
+const ZIEGEL_MASS := Vector3(0.42, 0.18, 0.24)
+
+
+static func _grube(st: SurfaceTool, stufe: int, g: float, salz: int) -> void:
+	var ringe: Array = []
+	for r in GRUBE[stufe].size():
+		var form: Array = GRUBE[stufe][r]
+		var ring: Array = []
+		for k in GRUBE_SEG:
+			var a := k * TAU / GRUBE_SEG
+			var j := 0.88 + 0.24 * M.rausch(Vector3(k, salz, 0), 11)
+			# Nach innen folgt jeder Stich seiner eigenen Linie, damit die Absätze verschieden breit ausfallen.
+			j = lerpf(j, 0.9 + 0.2 * M.rausch(Vector3(k, salz, r >> 1), 15), float(r) / GRUBE[stufe].size())
+			var h: float = form[1] * (0.86 + 0.28 * M.rausch(Vector3(k, salz, 1), 12))
+			h *= lerpf(1.0, GRUBE_OFFEN, smoothstep(0.45, 0.95, cos(a)))
+			ring.append(Vector3(cos(a) * form[0] * g * j, maxf(h, 0.03) if r > 0 else GRUBE_SOCKEL, sin(a) * form[0] * g * j))
+		ringe.append(ring)
+	for r in ringe.size() - 1:
+		for k in GRUBE_SEG:
+			var n := (k + 1) % GRUBE_SEG
+			var f := (M.rausch(Vector3(k, salz, r + 2), 13) - 0.5) * 0.16
+			M.tri_oben(st, ringe[r][k], ringe[r][n], ringe[r + 1][k], M.heller(GRUBE_BAND[r], f))
+			M.tri_oben(st, ringe[r][n], ringe[r + 1][n], ringe[r + 1][k], M.heller(GRUBE_BAND[r], f + 0.04))
+	var innen: Array = ringe.back()
+	var mitte := Vector3(0, GRUBE[stufe].back()[1], 0)
+	for k in GRUBE_SEG:
+		M.tri_oben(st, innen[k], innen[(k + 1) % GRUBE_SEG], mitte, M.heller(GRUBE_GRUND[stufe], (k % 3) * 0.05))
+
+
+## Ziegel in Lagen zu drei, zwei, einem – wie auf dem Lehm-Bild der Rohstoffe.
+static func _ziegel(st: SurfaceTool, n: int, wo: Vector3, dreh: float, salz: int) -> void:
+	var lage := 0
+	var breit := 3 if n > 3 else 2
+	var platz := Transform3D(Basis(Vector3.UP, dreh), wo)
+	while n > 0 and breit > 0:
+		for k in mini(n, breit):
+			var x := (k - (breit - 1) * 0.5) * (ZIEGEL_MASS.x + 0.05)
+			var schief := (M.rausch(Vector3(k, lage, salz), 21) - 0.5) * 0.24
+			M.add(st, M.box(ZIEGEL_MASS), platz * M.at(x, (lage + 0.5) * ZIEGEL_MASS.y, 0.0, Vector3(0, schief, 0)), ZIEGEL_TON[(k + lage) % 2], 0.0, 0.0, 0.06, salz + lage * 3 + k)
+		n -= breit
+		breit -= 1
+		lage += 1
+
+
+## Spaten, der im Kamm steckt.
+static func _spaten(st: SurfaceTool, wo: Vector3, dreh: float) -> void:
+	var x := Transform3D(Basis.from_euler(Vector3(0.22, dreh, 0.16)), wo)
+	M.add(st, M.box(Vector3(0.2, 0.26, 0.04)), x * M.at(0, 0.06, 0), STEIN[2], 0.0, 0.0, 0.05)
+	M.add(st, M.cyl(0.028, 0.034, 0.78, 5), x * M.at(0, 0.56, 0), STOPPEL, 0.0, 0.0, 0.05)
+	M.add(st, M.box(Vector3(0.22, 0.05, 0.06)), x * M.at(0, 0.96, 0), STOPPEL, 0.0, 0.0, 0.05)
 
 
 static func _klumpen(st: SurfaceTool, n: int, radius: float, salz: int) -> void:
@@ -971,19 +1018,13 @@ static func _klumpen(st: SurfaceTool, n: int, radius: float, salz: int) -> void:
 
 static func _clay(st: SurfaceTool, v: int, stufe: int) -> void:
 	var s := v * 9 + 2
-	var g := 1.0 if v == 0 else 0.86
-	match stufe:
-		VOLL:
-			_grube(st, 1.85 * g, 1.0 * g, 0.7 * g, 0.75, 0.55, 8, s, LEHM[0], LEHM[1], LEHM[2])
-			_klumpen(st, 5, 1.95 * g, s)
-		HALB:
-			_grube(st, 1.85 * g, 1.3 * g, 1.0 * g, 0.48, 0.14, 8, s, LEHM[0], LEHM[2], LEHM[3])
-			_klumpen(st, 3, 1.95 * g, s)
-		LEER:
-			_grube(st, 1.8 * g, 1.5 * g, 1.2 * g, 0.17, 0.03, 8, s, LEHM[2], LEHM[3], LEHM[4])
-			_klumpen(st, 1, 1.9 * g, s)
-			for k in 3:
-				M.add(st, M.box(Vector3(0.7 * g, 0.012, 0.04)), M.at(-0.2 + k * 0.25, 0.042, -0.3 + k * 0.3, Vector3(0, k * 1.1 + v, 0)), M.heller(LEHM[4], -0.18), 0.0, 0.0, 0.0)
+	var g := 1.0 if v == 0 else 0.88
+	_grube(st, stufe, g, s)
+	_klumpen(st, [4, 3, 2][stufe], 1.9 * g, s)
+	_ziegel(st, GRUBE_ZIEGEL[stufe], Vector3(1.55 * g, 0.0, 1.35 * g), 0.7 + v * 0.5, s)
+	if stufe != LEER:
+		var kamm: Array = GRUBE[stufe][2]
+		_spaten(st, Vector3(-0.35, kamm[1] * 0.95, -kamm[0] * 0.98) * Vector3(g, 1.0, g), 0.5 + v)
 
 
 # --- Korn ---------------------------------------------------------------------------------------
