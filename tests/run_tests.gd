@@ -2536,13 +2536,15 @@ func test_ability_levels() -> void:
 func test_ability_pathfinder() -> void:
 	var g = fresh(33)
 	g.active = WL
-	g.players[WL].ability_charge = 5
+	var cd: int = g.ability_cooldown(WL)
+	eq(cd, 4, "Pfadfinder zu viert auf dem normalen Brett")
+	g.players[WL].ability_charge = cd
 	check(g.ability_block_reason(WL) != "", "ohne Anschluss keine Straße")
 	var path := find_path(g, 2)
 	g.buildings[path.vertices[0]] = {"player": WL, "city": false}
-	g.players[WL].ability_charge = 4
-	no(g.use_ability(), "Pfadfinder bei Ladung 4 noch nicht bereit (Abklingzeit 5)")
-	g.players[WL].ability_charge = 5
+	g.players[WL].ability_charge = cd - 1
+	no(g.use_ability(), "Pfadfinder einen Zug vor Ende der Abklingzeit noch nicht bereit")
+	g.players[WL].ability_charge = cd
 	ok(g.use_ability(), "Pfadfinder")
 	eq(g.phase, Game.Phase.ROAD_BUILDING, "Gratis-Straße")
 	ok(g.build_free_road(path.edges[0]), "Straße")
@@ -2594,8 +2596,9 @@ func test_smoke_sim() -> void:
 	eq(r.finished, 20, "alle Partien beendet")
 	print("      ", Sim.format_result(r).replace("\n", "\n      "))
 	# Partielänge (Ziel 50–80 Züge): Der Bot spart nicht mehr an der Stadt vorbei, sucht mit Straßen neue
-	# Bauplätze und gibt Karten vor einer drohenden 7 aus. Vorher Median 71 / 90-Perzentil 88 (1000 Partien).
-	var len_r := Sim.run_games(60, 31337)
+	# Bauplätze und gibt Karten vor einer drohenden 7 aus. Vorher Median 71 / 90-Perzentil 88 (1000 Partien). 180 Partien, weil das
+	# 90-Perzentil von nur 60 je nach Seed zwischen 81 und 96 schwankt.
+	var len_r := Sim.run_games(180, 31337)
 	check(len_r.median_turns <= 72 and len_r.p90_turns <= 90,
 		"Bot-Partien kurz genug (Median %d ≤ 72, 90-Perzentil %d ≤ 90)" % [len_r.median_turns, len_r.p90_turns])
 	var big := Sim.run_games(5, 777, false, "gross")
