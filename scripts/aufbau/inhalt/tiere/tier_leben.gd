@@ -52,12 +52,18 @@ var kameras: Array = []
 
 ## Ferne Tiere rechnen jedes FERN-te Bild.
 const FERN := 4
+## Jede Tierart hat einen Rahmen um alle ihre Tiere: Liegt er außerhalb des Bilds, spart die Grafik die ganze Art samt
+## Schatten und Bodenfleck. Luft um die Tiere (m), damit er nicht jedes Bild wechselt, und wie oft (s) er neu und
+## damit wieder eng gezogen wird. Wer dazwischen hinausläuft, weitet ihn sofort.
+const RAHMEN_LUFT := 2.0
+const RAHMEN_TAKT := 1.0
 ## So weit außerhalb des Bilds (Meter) zählt ein Tier noch als sichtbar: Es soll schon laufen, wenn es ins Bild kommt.
 const RAND := 5.0
 
 var _rng := RandomNumberGenerator.new()
 var _tiere := {}
 var _mm := {}
+var _rahmen_in := 0.0
 ## Die Räuber unter den Tieren (id -> Tier), gepflegt beim Setzen und Entfernen.
 var _raeuber := {}
 ## Plätze in den MultiMeshes neu vergeben (nach Setzen oder Entfernen).
@@ -99,7 +105,7 @@ func tier(art: String, wo: Vector3, revier := 6.0, gruppe := 0, groesse := 1.0) 
 		"gipfel": 0.0, "winkel": _rng.randf() * TAU, "bahn": 0.0, "dreh": 1.0, "phase": _rng.randf() * TAU, "sitz": false,
 		# Zum sparsamen Rechnen: aufgesammelte Zeit, im Blick?, wo der Boden zuletzt gemessen wurde, Platz im MultiMesh,
 		# Schrittlänge und Takt der laufenden Tätigkeit.
-		"dt": 0.0, "nah": true, "bx": INF, "bz": INF, "mm": null, "platz": 0, "c_anim": -1, "c_lang": 0.0, "c_takt": 0.0,
+		"dt": 0.0, "nah": true, "bx": INF, "bz": INF, "mm": null, "art_mm": null, "platz": 0, "c_anim": -1, "c_lang": 0.0, "c_takt": 0.0,
 		"schwimmt": bool(a.get("schwimmt", false)),
 	}
 	var f: Dictionary = _tiere[id]
@@ -312,6 +318,11 @@ func schritt(delta: float) -> void:
 	_bild += 1
 	if _neu:
 		_ordne()
+		_rahmen_in = 0.0
+	_rahmen_in -= delta
+	if _rahmen_in <= 0.0:
+		_rahmen_in = RAHMEN_TAKT
+		_rahmen_neu()
 	var sparen := sparsam and _suche_blicke(delta)
 	var boden_da := boden.is_valid()
 	var wasser_da := wasser.is_valid()
@@ -357,7 +368,10 @@ func schritt(delta: float) -> void:
 		f.ort = ort
 		var mm: MultiMesh = f.mm
 		var platz: int = f.platz
-		mm.set_instance_transform(platz, Transform3D(Basis.from_euler(Vector3(f.nick, f.gier, f.roll)).scaled(Vector3.ONE * f.mass), ort + f.ab))
+		var da: Vector3 = ort + f.ab
+		if not (f.art_mm.rahmen as AABB).has_point(da):
+			_rahmen_setze(f.art_mm, (f.art_mm.rahmen as AABB).expand(da).grow(RAHMEN_LUFT))
+		mm.set_instance_transform(platz, Transform3D(Basis.from_euler(Vector3(f.nick, f.gier, f.roll)).scaled(Vector3.ONE * f.mass), da))
 		mm.set_instance_custom_data(platz, Color(f.takt, f.anim, f.keim, float(f.alt) + minf(0.99, f.blende)))
 
 
@@ -372,7 +386,7 @@ func _ordne() -> void:
 		var mesh: Mesh = f.mesh
 		var key := mesh.get_instance_id()
 		if not _mm.has(key):
-			_mm[key] = {"mm": null, "n": 0, "node": null, "rig": f.rig, "mesh": mesh}
+			_mm[key] = {"mm": null, "n": 0, "node": null, "rig": f.rig, "mesh": mesh, "rahmen": AABB(), "weit": 0.0}
 		var e: Dictionary = _mm[key]
 		f.platz = e.n
 		f.nah = true
@@ -387,7 +401,27 @@ func _ordne() -> void:
 		(e.mm as MultiMesh).visible_instance_count = e.n
 	for id in _tiere:
 		var f: Dictionary = _tiere[id]
-		f.mm = _mm[(f.mesh as Mesh).get_instance_id()].mm
+		f.art_mm = _mm[(f.mesh as Mesh).get_instance_id()]
+		f.mm = f.art_mm.mm
+
+
+## Zieht den Rahmen jeder Art eng um ihre Tiere.
+func _rahmen_neu() -> void:
+	var eng := {}
+	for id in _tiere:
+		var f: Dictionary = _tiere[id]
+		var key: int = (f.mesh as Mesh).get_instance_id()
+		var da: Vector3 = f.ort + f.ab
+		eng[key] = (eng[key] as AABB).expand(da) if eng.has(key) else AABB(da, Vector3.ZERO)
+		var box: AABB = (f.mesh as Mesh).get_aabb()
+		_mm[key].weit = maxf(_mm[key].weit, maxf(box.position.length(), box.end.length()) * float(f.mass))
+	for key in eng:
+		_rahmen_setze(_mm[key], (eng[key] as AABB).grow(RAHMEN_LUFT))
+
+
+func _rahmen_setze(e: Dictionary, rahmen: AABB) -> void:
+	e.rahmen = rahmen
+	(e.node as MultiMeshInstance3D).custom_aabb = rahmen.grow(e.weit)
 
 
 ## Sammelt die Sichtkegel aller Blicke für dieses Bild. false: keine Kamera, dann rechnen alle Tiere jedes Bild.
@@ -775,8 +809,6 @@ func _anlegen(e: Dictionary, mesh: Mesh, platz: int) -> void:
 		var node := MultiMeshInstance3D.new()
 		node.material_override = Art.FigRig.material(e.rig)
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		# Die Tiere stehen überall in der Welt: nie als Ganzes wegschneiden.
-		node.custom_aabb = AABB(Vector3(-4096, -64, -4096), Vector3(8192, 512, 8192))
 		add_child(node)
 		e.node = node
 	(e.node as MultiMeshInstance3D).multimesh = mm

@@ -73,6 +73,8 @@ const FLECK_MIN := 0.45
 const FLECK_MAX := 3.2
 const FLECK_HOCH := 0.05
 const FLECK_FLUG := 0.7
+## Rahmen für Flecken von Figuren, die selbst keinen angeben: nie als Ganzes wegschneiden.
+const UEBERALL := AABB(Vector3(-4096, -64, -4096), Vector3(8192, 512, 8192))
 const PROJEKT_ATLAS := "rendering/lights_and_shadows/directional_shadow/size"
 ## Wie oft (Sekunden) nachgesehen wird, ob neue Gebäude oder Bäume Kontaktschatten brauchen.
 const PRUEF_TAKT := 1.0
@@ -758,6 +760,10 @@ func _flecken_folgen() -> void:
 			fm.buffer = puffer
 		fm.visible_instance_count = zahl
 		f.global_transform = von.global_transform
+		# Derselbe Rahmen wie die Figuren (etwas weiter um den Fleck): Sind sie nicht im Bild, fällt auch der Fleck weg.
+		var rahmen := von.custom_aabb.grow(FLECK_MAX) if von.custom_aabb.has_volume() else UEBERALL
+		if f.custom_aabb != rahmen:
+			f.custom_aabb = rahmen
 		f.visible = true
 
 
@@ -778,8 +784,6 @@ func _fleck_neu(quelle: MultiMesh) -> MultiMeshInstance3D:
 	f.multimesh = fm
 	f.material_override = fleck_material
 	f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Die Figuren stehen überall in der Welt: nie als Ganzes wegschneiden.
-	f.custom_aabb = AABB(Vector3(-4096, -64, -4096), Vector3(8192, 512, 8192))
 	flecken.add_child(f)
 	return f
 
