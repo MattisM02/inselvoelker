@@ -562,21 +562,12 @@ Grafikqualität,Graphics quality
 Niedrig,Low
 Hoch,High
 Kantenglättung,Anti-aliasing
-"Schatten, 3D-Auflösung und Kantenglättung. Niedriger läuft flüssiger und spart Akku.","Shadows, 3D resolution and anti-aliasing. Lower runs smoother and saves battery."
-Glättet die Kanten von Figuren und Feldern. Kostet bei hoher Auflösung Leistung.,Smooths the edges of pieces and tiles. Costs performance at high resolutions.
 UI-Größe,UI size
 Spiel beenden,Quit game
 Links/Rechts: leiser / lauter,Left/Right: quieter / louder
-Rohstoffkarten aller Spieler offen neben ihren Tafeln. Aus: klassisch verdeckt.,Resource cards of all players are shown openly next to their panels. Off: classic hidden cards.
 A oder Links/Rechts: an / aus,A or Left/Right: on / off
-"Eigene Entwicklungskarten nur sichtbar, solange Y gehalten wird.",Your development cards are only visible while Y is held.
 Links/Rechts: wechseln,Left/Right: change
 A: öffnen,A: open
-"Fenster, Vollbild oder randloses Fenster in Bildschirmgröße. F11 schaltet um.","Window, fullscreen or borderless window at screen size. F11 toggles."
-Fenstergröße im Fenstermodus; nie größer als der Bildschirm.,Window size in window mode; never larger than the screen.
-Bildaufbau an den Bildschirm koppeln: kein Bildreißen.,Sync frames to the screen: no tearing.
-Höchstens so viele Bilder pro Sekunde; spart Strom.,At most this many frames per second; saves power.
-"Größe von Schrift, Knöpfen und Tafeln.","Size of text, buttons and panels."
 Links/Rechts: kleiner / größer,Left/Right: smaller / larger
 A: speichern und zurück,A: save and back
 Partie wirklich verlassen? Der Spielstand geht verloren.,Really leave the game? The progress will be lost.
@@ -741,7 +732,6 @@ PlayStation-Controller,PlayStation controller
 3D-Modelle,3D models
 SP-Karten,VP cards
 Sprache / Language,Language / Sprache
-"Systemsprache: Deutsch, wenn das System Deutsch spricht, sonst Englisch.","System language: German if the system uses German, otherwise English."
  or , or 
 Anzeige und Sprache,Display and language
 %d %s,%d %s
@@ -790,13 +780,7 @@ Nach unten,Down
 Grafik …,Graphics …
 Grafik,Graphics
 "Fenstermodus, Auflösung, Grafikqualität, Kantenglättung, VSync und Bildratenlimit.","Window mode, resolution, graphics quality, anti-aliasing, VSync and frame rate limit."
-Tastatur frei belegen. Controller-Tasten bleiben fest.,Rebind the keyboard freely. Controller buttons stay fixed.
-Größere Schrift in Menüs und im Spiel. Gilt ab dem nächsten Bildschirm.,Larger text in menus and in the game. Applies from the next screen.
-"Zeigt das Symbol des Volks (Kreis, Dreieck, Raute, Quadrat) auf Siedlungen, Städten und Straßen.","Shows the people's symbol (circle, triangle, diamond, square) on settlements, cities and roads."
-"Wind, Wellen, Möwen und Schafe stehen still; Effekte ohne Wackeln und Pulsieren.","Wind, waves, gulls and sheep stand still; effects without wobbling or pulsing."
-Alle Tasten wieder wie beim ersten Start.,All keys back as on first start.
 A: zurücksetzen,A: reset
-"Esc bleibt immer „Zurück“. Ist die Taste schon vergeben, tauschen die beiden.","Esc always stays “Back”. If the key is already taken, the two swap."
 A: neue Taste wählen,A: choose new key
 Jetzt die neue Taste drücken. Esc bricht ab.,Press the new key now. Esc cancels.
 Tastenbelegung,Key bindings
@@ -810,7 +794,6 @@ Alle %d Spieler teilen sich einen Controller.,All %d players share one controlle
 %d Spieler teilen sich %d Controller.,%d players share %d controllers.
 Jeder Spieler hat einen eigenen Controller. Die Tastatur zählt als einer.,Every player has their own controller. The keyboard counts as one.
 Computergegner füllen auf %d Plätze auf.,Computer opponents fill up to %d seats.
-Wer an Inselvölker mitgewirkt hat.,Who helped make Island Peoples.
 "Eine 7! Wer zu viele Karten hat, wirft die Hälfte ab.",A 7! Anyone with too many cards discards half.
 "%s: %s, wirft %d ab.","%s: %s, discards %d."
 "%s: %s, wirft erst ab %d ab.","%s: %s, only discards from %d cards."
@@ -824,9 +807,8 @@ Schwäche,Weakness
 %s (Abklingzeit %d Züge): %s,%s (cooldown %d turns): %s
 Wählen,Choose
 Sehr schnell,Very fast
-nur bei Sturm,only with a storm
+nur bei Sturm,storm only
 Ertragstafel,Yield panel
-"Übersicht nach dem Würfeln. Immer: bleibt stehen, bis du bestätigst. Nur bei Sturm: schließt von selbst.",Overview after rolling. Always: stays until you confirm. Only with a storm: closes by itself.
 A oder Links/Rechts: wechseln,A or Left/Right: change
 "%s: Was möchtest du tauschen, und mit wem?","%s: What do you want to trade, and with whom?"
 hat das vorgeschlagen,suggested this
@@ -887,11 +869,8 @@ Gesamt,Total
 %d Runden,%d rounds
 Seite wechseln,Switch page
 Erfolge & Statistik,Achievements & Statistics
-"Freigeschaltete Erfolge, dazu Partien, Siege und schnellster Sieg je Volk.","Unlocked achievements, plus games, wins and fastest win per people."
 Umgebung,Ambience
 Vibration,Vibration
-"Meer, Wind und Möwen, leise unter der Musik.","Sea, wind and gulls, softly beneath the music."
-"Controller vibriert kurz, wenn du am Zug bist, bei einer 7 und beim Sieg.","The controller rumbles briefly on your turn, on a 7 and on victory."
 "Willkommen! Du spielst die %s. Wer zuerst %d Siegpunkte hat, gewinnt. Deine zwei Siedlungen zählen je 1.",Welcome! You play the %s. The first to reach %d victory points wins. Your two settlements count 1 each.
 Jeder Zug beginnt mit Würfeln. Felder mit der gewürfelten Zahl liefern Rohstoffe.,Every turn starts with a dice roll. Tiles with the rolled number give resources.
 "Gewürfelt: %d. Du bekommst %s. Siedlungen bringen 1 Karte, Städte 2.","Rolled: %d. You get %s. Settlements bring 1 card, cities 2."
@@ -1362,7 +1341,6 @@ Dieser Browser speichert nichts: Spielstände gehen beim Schließen verloren.,Th
 Bitte Gerät drehen,Please rotate your device
 Bitte Fenster breiter ziehen,Please make the window wider
 Online geht im Browser noch nicht. In der Windows-Version kannst du schon online spielen.,Online play is not available in the browser yet. The Windows version already has it.
-Fenster oder Vollbild.,Window or fullscreen.
 "Fenstermodus, Grafikqualität, Kantenglättung und Bildratenlimit.","Window mode, graphics quality, anti-aliasing and frame rate limit."
 Neu starten,Restart
 Partie neu starten? Der jetzige Stand geht verloren.,Restart the game? The current progress will be lost.
@@ -1739,3 +1717,17 @@ Lagerhaus,Storehouse
 Kornmühle,Grain mill
 Schafstall,Sheepfold
 Kaserne,Barracks
+"Meer, Wind und Möwen","Sea, wind and gulls"
+Die Karten aller Spieler liegen offen,All players' cards are visible
+Übersicht nach dem Würfeln,Overview after rolling
+Nur für die Tastatur,Keyboard only
+Gilt ab dem nächsten Bildschirm,Takes effect on the next screen
+"Hilft, wenn Farben schwer zu unterscheiden sind",Helps when colors are hard to tell apart
+"Wind, Wellen und Tiere stehen still","Wind, waves and animals stand still"
+Eine schon vergebene Taste wird getauscht,A key already in use is swapped
+F11 schaltet um,F11 toggles
+Nur im Fenstermodus,Windowed mode only
+Verhindert Bildreißen,Prevents screen tearing
+Niedriger läuft flüssiger und spart Akku,Lower runs smoother and saves battery
+"Glattere Kanten, kostet Leistung","Smoother edges, costs performance"
+Niedriger spart Strom,Lower saves power
