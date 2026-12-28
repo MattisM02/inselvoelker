@@ -31,6 +31,8 @@ const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const WebEnv = preload("res://scripts/platform/web_env.gd")
 
+## Rand links und rechts neben mittigen Tafeln.
+const SIDE_MARGIN := 64
 ## Breite des Regeltexts und größte Höhe der ganzen Tafel bei 1280 × 720.
 const RULES_W := 1000.0
 const RULES_H := 590.0
@@ -145,8 +147,10 @@ func _fit_margins() -> void:
 	if not is_inside_tree():
 		return
 	var root: Control = _margin.get_child(0)
+	# Die Regeltafel ist breit: bei UI 125 % (1024 Punkte) als Ganzes verkleinern, statt seitlich hinauszuragen.
+	var max_w := get_viewport().get_visible_rect().size.x - 2.0 * SIDE_MARGIN if page == "rules" else 0.0
 	if is_instance_valid(_fit):
-		_fit.max_size = Vector2.ZERO
+		_fit.max_size = Vector2(max_w, 0.0)
 	var need := root.get_combined_minimum_size().y
 	var spare := get_viewport().get_visible_rect().size.y - need
 	var top := 40.0
@@ -154,7 +158,7 @@ func _fit_margins() -> void:
 	# Passt die Seite auch mit kleinstem Rand nicht (UI 125 %, viele Einträge wie „Neu starten“ und „Spiel
 	# beenden“): als Ganzes so weit verkleinern, dass sie mit je 4 Bildpunkten Rand ins Bild passt.
 	if spare < 8.0 and is_instance_valid(_fit) and is_instance_valid(_widget):
-		_fit.max_size = Vector2(0.0, _widget.get_combined_minimum_size().y + spare - 8.0)
+		_fit.max_size = Vector2(max_w, _fit.get_combined_minimum_size().y + spare - 8.0)
 		spare = 8.0
 	if spare < top + bottom:
 		top = clampf(spare * 0.5, 4.0, top)
@@ -170,7 +174,7 @@ func _place() -> void:
 	_margin.offset_left = MenuList.SIDE_LEFT if side else 0.0
 	_margin.offset_right = MenuList.SIDE_LEFT + MenuList.SIDE_W if side else 0.0
 	for m in ["margin_left", "margin_right"]:
-		_margin.add_theme_constant_override(m, 0 if side else 64)
+		_margin.add_theme_constant_override(m, 0 if side else SIDE_MARGIN)
 	_dim.visible = not side
 	_dim_side.visible = side
 
