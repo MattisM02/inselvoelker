@@ -1105,6 +1105,38 @@ func project_goal(p: Vector3, goal: Dictionary) -> Vector2:
 	return project(p, goal.position, goal.target, CAMERA_FOV, _view_size)
 
 
+## Wie project_goal für mehrere Punkte. Der Blick (lens) wird je goal nur einmal berechnet und darin gemerkt.
+func project_goal_all(points: PackedVector3Array, goal: Dictionary) -> PackedVector2Array:
+	var lens := _goal_lens(goal)
+	var out := PackedVector2Array()
+	for p in points:
+		out.append(_project(p, goal.position, lens, _view_size))
+	return out
+
+
+func _goal_lens(goal: Dictionary) -> Array:
+	if not goal.has("lens"):
+		goal["lens"] = _lens(goal.position, goal.target, CAMERA_FOV)
+	return goal.lens
+
+
+## Rechteck (x, z) am Boden (y = 0), das alles umschließt, was für die Kamera goal unter dem Bildrechteck r liegt.
+## Reicht r bis an den Horizont, die ganze Ebene.
+func ground_under(r: Rect2, goal: Dictionary) -> Rect2:
+	var lens := _goal_lens(goal)
+	var turn: Basis = (lens[0] as Basis).inverse()
+	var eye: Vector3 = goal.position
+	var out := Rect2()
+	for k in 4:
+		var q := Vector2(r.position.x if k % 2 == 0 else r.end.x, r.position.y if k < 2 else r.end.y) / _view_size
+		var ray := turn * Vector3((q.x * 2.0 - 1.0) * _view_size.x / _view_size.y / float(lens[1]), (1.0 - q.y * 2.0) / float(lens[1]), -1.0)
+		if ray.y > -0.001:
+			return Rect2(-1e5, -1e5, 2e5, 2e5)
+		var at := eye - ray * (eye.y / ray.y)
+		out = Rect2(at.x, at.z, 0.0, 0.0) if k == 0 else out.expand(Vector2(at.x, at.z))
+	return out
+
+
 ## Sichtbare Bildgröße (Grundmaß 1280 × 720 bei canvas_items).
 func view_size() -> Vector2:
 	return _view_size

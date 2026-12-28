@@ -308,6 +308,8 @@ func saves() -> bool:
 
 func _begin() -> void:
 	Tempo.catch_up = false
+	# Aufzeichnende Spielklasse fürs Nachdenken im Hintergrund jetzt übersetzen (sonst ruckelt der erste Computerzug).
+	AThinker.recorder_script()
 	achievements = Achievements.ArchipelTracker.new(game, _is_local, bool(options.get("test", false)))
 	Settings.apply_speed({"bot_speed": settings.get("bot_speed", options.get("speed", "normal"))})
 	if bot_delay < 0.0:
@@ -653,22 +655,38 @@ func clear_focus(p: int, c: Vector3, zoom_to := TURN_ZOOM) -> Vector3:
 		return c
 	var best := c
 	var best_score := INF
+	var best_nr := 0
 	# Weg von c kostet wenig (bis zum Rasterrand 0,9), jedes halb verdeckte Feld 1, ein Heimatfeld am Bildrand 100.
 	var per_step := 0.9 / (FOCUS_REACH * sqrt(2.0))
-	for dx in range(-FOCUS_REACH, FOCUS_REACH + 1):
-		for dz in range(-FOCUS_REACH, FOCUS_REACH + 1):
-			var f := c + Vector3(dx * FOCUS_STEP, 0.0, dz * FOCUS_STEP)
-			var goal := view.goal_for(f, zoom_to)
-			if goal.is_empty():
-				return c
-			var score := Vector2(dx, dz).length() * per_step
-			if score >= best_score:
-				continue
-			score += focus_trouble(p, goal, best_score - score)
-			if score < best_score:
-				best_score = score
-				best = f
+	# Von innen nach außen: Sobald der Weg allein mehr kostet als die beste Lage, ist Schluss.
+	for spot in _focus_grid():
+		var score := float(spot[0]) * per_step
+		if score > best_score:
+			break
+		var f := c + Vector3(spot[2] * FOCUS_STEP, 0.0, spot[3] * FOCUS_STEP)
+		var goal := view.goal_for(f, zoom_to)
+		if goal.is_empty():
+			return c
+		# Etwas Luft am Limit, damit ein Gleichstand genau gezählt wird; dann gewinnt die kleinere Rasternummer.
+		score += focus_trouble(p, goal, best_score - score + 0.5)
+		if score < best_score or (score == best_score and int(spot[1]) < best_nr):
+			best_score = score
+			best_nr = spot[1]
+			best = f
 	return best
+
+
+## Raster von clear_focus, nach Abstand sortiert: [Abstand, Rasternummer, dx, dz].
+static var _focus_spots: Array = []
+
+
+static func _focus_grid() -> Array:
+	if _focus_spots.is_empty():
+		for dx in range(-FOCUS_REACH, FOCUS_REACH + 1):
+			for dz in range(-FOCUS_REACH, FOCUS_REACH + 1):
+				_focus_spots.append([Vector2(dx, dz).length(), _focus_spots.size(), dx, dz])
+		_focus_spots.sort()
+	return _focus_spots
 
 
 ## Wie unruhig die Kamera goal zu Zugbeginn von p ist: 100 je Heimatfeld, das nicht ganz im freien Bereich liegt
@@ -699,7 +717,11 @@ func panel_straddles(p: int, goal: Dictionary, limit := INF) -> Array:
 	var screen := Rect2(Vector2.ZERO, view.view_size())
 	var mine: Array = game.board.islands[int(game.players[p].home)].hexes
 	var out: Array = []
+	# Nur Felder, deren Mitte höchstens einen Eckradius neben dem Boden unter den Tafeln liegt, können hineinragen.
+	var zone := view.ground_under(panels, goal).grow(SHORE_R + 0.01)
 	for hi in game.board.hexes.size():
+		if not zone.has_point(game.board.hexes[hi].pos):
+			continue
 		# Felder im Nebel sieht man nicht: Sie dürfen halb unter den Tafeln liegen.
 		if not bool(game.board.hexes[hi].land) or mine.has(hi) or not game.visible.has(hi):
 			continue
@@ -719,11 +741,15 @@ func panel_straddles(p: int, goal: Dictionary, limit := INF) -> Array:
 ## Bildpunkte der sechs Ecken von Feld hi für die Kamera goal, mit Strand bis zur Wasserlinie (Eckradius SHORE_R).
 func _hex_on_screen(hi: int, goal: Dictionary, radius := SHORE_R) -> PackedVector2Array:
 	var pos: Vector2 = game.board.hexes[hi].pos
-	var out := PackedVector2Array()
+	var corners := PackedVector3Array()
 	for k in 6:
-		var cp := pos + (HexBoard.corner(pos, k) - pos) * radius
-		out.append(view.project_goal(Vector3(cp.x, 0.0, cp.y), goal))
-	return out
+		var cp := pos + _corner_dirs[k] * radius
+		corners.append(Vector3(cp.x, 0.0, cp.y))
+	return view.project_goal_all(corners, goal)
+
+
+## Die sechs Eckrichtungen eines Felds, einmal berechnet: clear_focus braucht sie zu Zugbeginn zehntausendfach.
+static var _corner_dirs := PackedVector2Array(range(6).map(func(k: int) -> Vector2: return HexBoard.corner(Vector2.ZERO, k)))
 
 
 func _start_roll() -> void:
