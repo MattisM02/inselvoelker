@@ -237,32 +237,34 @@ func _run() -> void:
 	check(look.flecken != null and look.flecken.get_parent() == look and look.flecken.visible, "Flecken: hängen am Look-Modul")
 	check(look._laeufer.size() > 0, "Flecken: findet die Figuren und Tiere (%d MultiMeshes)" % look._laeufer.size())
 	var figuren := 0
-	var mit_fleck := 0
-	var passt := true
+	var breiten: Array = []
 	for k in look._laeufer:
 		var qm: MultiMesh = (k as MultiMeshInstance3D).multimesh
-		if qm.visible_instance_count <= 0:
+		if qm.visible_instance_count <= 0 or not (k as Node3D).is_visible_in_tree():
 			continue
 		figuren += qm.visible_instance_count
-		var f: MultiMeshInstance3D = look._fleck_von.get(k.get_instance_id())
-		if f == null:
-			passt = false
-			continue
-		var fm: MultiMesh = f.multimesh
-		mit_fleck += fm.visible_instance_count
-		passt = passt and f.visible and fm.instance_count == qm.instance_count and fm.use_colors == qm.use_colors \
-				and fm.use_custom_data == qm.use_custom_data and fm.transform_format == qm.transform_format \
-				and f.material_override == look.fleck_material and f.global_transform.is_equal_approx((k as Node3D).global_transform) \
-				and f.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF \
-				and is_equal_approx((fm.mesh as PlaneMesh).size.x, Look.fleck_breite(qm.mesh.get_aabb()))
+		breiten.append(is_equal_approx(look._fleck_breiten.get(k.get_instance_id(), 0.0), Look.fleck_breite(qm.mesh.get_aabb())))
+	var alle: MultiMeshInstance3D = look._fleck_alle
+	var am: MultiMesh = alle.multimesh
+	var mit_fleck := am.visible_instance_count
 	check(figuren >= g.islanders.size(), "Flecken: alle Insulaner sind dabei (%d Figuren und Tiere, %d Insulaner)" % [figuren, g.islanders.size()])
 	check(mit_fleck == figuren, "Flecken: einer je Figur (%d für %d)" % [mit_fleck, figuren])
-	check(passt, "Flecken: gleicher Aufbau wie das MultiMesh der Figuren (Puffer passt), eigenes Material, kein Schattenwurf")
+	check(breiten.all(func(b): return b), "Flecken: jede Gruppe hat die Breite ihrer Figur")
+	check(look.flecken.get_child_count() == 1 and alle.visible and alle.material_override == look.fleck_material
+			and alle.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and am.instance_count >= figuren
+			and (am.mesh as PlaneMesh).size == Vector2.ONE, "Flecken: alle in einem MultiMesh, eigenes Material, kein Schattenwurf")
+	# Der Aufbau des Puffers: So legt ein MultiMesh eine Lage ab.
+	var lage := Transform3D(Basis.from_euler(Vector3(0.3, 1.1, -0.4)).scaled(Vector3(1.0, 2.0, 0.5)), Vector3(3, 4, 5))
+	var puffer := PackedFloat32Array()
+	puffer.resize(Look.FLECK_ZAHLEN)
+	Look._fleck_lage(puffer, 0, lage)
+	check(is_equal_approx(puffer[1], lage.basis.y.x) and is_equal_approx(puffer[4], lage.basis.x.y)
+			and puffer[3] == 3.0 and puffer[7] == 4.0 and puffer[11] == 5.0, "Flecken: Lage zeilenweise im Puffer")
 	var t_fleck := Time.get_ticks_usec()
 	for i in 50:
 		look._flecken_folgen()
 	var fleck_ms := (Time.get_ticks_usec() - t_fleck) / 50000.0
-	print("  Flecken setzen: %.3f ms je Bild (%d Flecken in %d MultiMeshes)" % [fleck_ms, mit_fleck, look._fleck_von.size()])
+	print("  Flecken setzen: %.3f ms je Bild (%d Flecken aus %d Figurengruppen)" % [fleck_ms, mit_fleck, look._fleck_breiten.size()])
 	check(fleck_ms < 0.5, "Flecken: unter 0,5 ms je Bild (%.3f ms)" % fleck_ms)
 	# Größe: Grundfläche der Figur mit etwas Rand, in Grenzen.
 	check(is_equal_approx(Look.fleck_breite(AABB(Vector3.ZERO, Vector3(0.8, 1.7, 0.5))), 0.8 * Look.FLECK_GROESSE), "Fleck: so breit wie die Grundfläche mit etwas Rand")
@@ -309,14 +311,15 @@ func _run() -> void:
 		look._pruefe()
 		look._flecken_folgen()
 		var pid := probe.get_instance_id()
-		check(look._fleck_von.has(pid) and (look._fleck_von[pid] as MultiMeshInstance3D).multimesh.instance_count == 3, "Flecken: ein neues Figuren-MultiMesh bekommt seine Flecken")
+		check(look._fleck_breiten.has(pid) and am.visible_instance_count == figuren + 3, "Flecken: ein neues MultiMesh bekommt welche (%d)" % am.visible_instance_count)
 		probe_mm.instance_count = 8
 		look._flecken_folgen()
-		check((look._fleck_von[pid] as MultiMeshInstance3D).multimesh.instance_count == 8, "Flecken: wachsen mit, wenn Figuren dazukommen")
+		check(am.visible_instance_count == figuren + 8, "Flecken: wachsen mit, wenn Figuren dazukommen")
 		world.remove_child(probe)
 		probe.free()
 		look._pruefe()
-		check(not look._fleck_von.has(pid), "Flecken: verschwinden mit ihrem Figuren-MultiMesh")
+		look._flecken_folgen()
+		check(not look._fleck_breiten.has(pid) and am.visible_instance_count == figuren, "Flecken: verschwinden mit ihrem Figuren-MultiMesh")
 	else:
 		probe.free()
 

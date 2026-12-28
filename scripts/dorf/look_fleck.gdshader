@@ -3,7 +3,7 @@ shader_type spatial;
 // Boden darunter eine Spur dunkelt. Läuft auf jedem Renderer – auch dort, wo es keine Sonnenschatten gibt (Web,
 // iPad): Die Figuren stehen sichtbar auf dem Boden, statt zu schweben.
 //
-// Die Flecken bekommen genau die Lagen der Figuren (derselbe MultiMesh-Puffer); alles Weitere rechnet dieser
+// Die Flecken bekommen genau die Lagen der Figuren (alle in einem MultiMesh, look.gd); alles Weitere rechnet dieser
 // Shader: flach legen, an die Höhenkarte des Bodens schmiegen, und wer fliegt (Vögel), wirft keinen Fleck.
 //
 // Schwarz mit wenig Deckkraft statt „malnehmen“: Der Mobile-Renderer rechnet die Farbkurve schon im Material, ein
@@ -27,7 +27,8 @@ float boden(vec2 xz) {
 
 void vertex() {
 	vec3 fuss = MODEL_MATRIX[3].xyz;
-	float groesse = length(MODEL_MATRIX[0].xyz);
+	// Die Fläche ist 1 breit; die Breite des Flecks steht je Figur im Puffer (look.gd).
+	float groesse = length(MODEL_MATRIX[0].xyz) * INSTANCE_CUSTOM.x;
 	// Wer in der Luft ist, bekommt keinen Fleck (die Ecken fallen auf einen Punkt zusammen).
 	float am_boden = step(fuss.y - boden(fuss.xz), flug);
 	vec2 xz = fuss.xz + VERTEX.xz * groesse * am_boden;
