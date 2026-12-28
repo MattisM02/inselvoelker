@@ -1940,9 +1940,12 @@ func idle_rect() -> Rect2:
 	return Rect2(FOLK.position.x + 88.0, FOLK.position.y, FOLK.size.x - 88.0, FOLK.size.y)
 
 
-func _bar() -> void:
+## Was die Leiste gerade zeigt, je Platz: [Zustand, Zeichen, gesperrt, Angebote (-1 = kein Handel), Waffen, Waffen fehlen,
+## Preis, je Ware ob sie fehlt, Aufleuchten nach einer Absage]. _draw_bar zeichnet nur daraus: Was hier nicht steht,
+## kann sich in der Leiste auch nicht ändern.
+func _bar_look() -> Array:
+	var out: Array = []
 	for i in slots.size():
-		var rect := bar_rect(i)
 		var kind := str(slots[i])
 		var locked := slot_locked(i)
 		var state := ""
@@ -1952,32 +1955,75 @@ func _bar() -> void:
 			state = "disabled"
 		elif i == bar_sel or i == bar_hover:
 			state = "focus"
-		_box("neutral", rect, state)
 		var art := troop if kind == "waechter" and troop != "wache" else kind
-		_glyph(art, rect.position + Vector2(SLOT.x * 0.5, 31), UITheme.ASH_TEXT if locked else UITheme.GOLD_LIGHT)
-		if kind == "handel":
+		var cost := slot_cost(i)
+		var lacks: Array = []
+		for r in cost.size():
+			lacks.append(int(game.players[me].res[r]) < int(cost[r]))
+		out.append([state, art, locked, tr_offers().size() if kind == "handel" else -1, slot_arms(i),
+			game.arms(me) < slot_arms(i), cost, lacks, _deny if i == _deny_slot else 0.0])
+	return out
+
+
+## Die Leiste hat eine eigene Ebene (_leiste) und zeichnet nur neu, wenn sie anders aussieht: Sie kostet mehr als die
+## halbe Tafel, ändert sich aber selten. Zur Sicherheit kommt sie nach BAR_MAX Neuzeichnungen der Tafel trotzdem dran.
+const BAR_MAX := 20
+var _leiste: Control
+var _bar_now: Array = []
+var _bar_sig := 0
+var _bar_n := 0
+## Wie oft die Leiste neu gezeichnet hat (Tests, Messung).
+var bar_redraws := 0
+
+
+func _bar() -> void:
+	_bar_now = _bar_look()
+	_bar_n += 1
+	var sg := hash([_bar_now, size, TranslationServer.get_locale(), log_text])
+	if sg == _bar_sig and _bar_n < BAR_MAX:
+		return
+	_bar_sig = sg
+	_bar_n = 0
+	_leiste.queue_redraw()
+
+
+func _draw_bar() -> void:
+	_cv = _leiste
+	bar_redraws += 1
+	_drawn.erase(str(_leiste.get_path()))
+	for i in _bar_now.size():
+		var look: Array = _bar_now[i]
+		var rect := bar_rect(i)
+		_box("neutral", rect, look[0])
+		_glyph(look[1], rect.position + Vector2(SLOT.x * 0.5, 31), UITheme.ASH_TEXT if look[2] else UITheme.GOLD_LIGHT)
+		if int(look[3]) >= 0:
 			# Wie viele Nachbarn gerade etwas anbieten: kleine Marke in der Ecke (der Platz selbst bleibt, wo er ist).
-			var n := tr_offers().size()
-			if n > 0:
+			if int(look[3]) > 0:
 				var bc := rect.position + Vector2(SLOT.x - 13, 13)
 				_cv.draw_circle(bc, 9.0, UITheme.LACQUER_LINE, true, -1.0, true)
-				_txt(UITheme.font_bold(), bc + Vector2(-9, 5), str(n), 13, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER, 18.0)
+				_txt(UITheme.font_bold(), bc + Vector2(-9, 5), str(look[3]), 13, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER, 18.0)
 			continue
 		var cost_c := rect.position + Vector2(SLOT.x * 0.5, SLOT.y - 17)
-		if slot_arms(i) > 0:
-			var lack := game.arms(me) < slot_arms(i)
-			var acol := UITheme.LACQUER_LINE if lack else UITheme.GOLD_LIGHT
-			if lack and i == _deny_slot and _deny > 0.0:
-				acol = acol.lerp(Color("#ffd9cc"), _deny)
+		var cost: Array = look[6]
+		var deny := float(look[8])
+		if int(look[4]) > 0:
+			var acol := UITheme.LACQUER_LINE if look[5] else UITheme.GOLD_LIGHT
+			if look[5] and deny > 0.0:
+				acol = acol.lerp(Color("#ffd9cc"), deny)
 			# Truppe mit Waffe und Rohstoff (Bogenschütze, Speerträger): Waffe links, Rohstoff rechts daneben.
-			var extra := slot_cost(i).any(func(v): return int(v) > 0)
+			var extra := cost.any(func(v): return int(v) > 0)
 			var ax := -22.0 if extra else -9.0
 			_arm(cost_c + Vector2(ax, 0), 15.0, acol)
-			_txt(UITheme.font_bold(), cost_c + Vector2(ax + 12, 5), str(slot_arms(i)), 14, acol)
+			_txt(UITheme.font_bold(), cost_c + Vector2(ax + 12, 5), str(look[4]), 14, acol)
 			if extra:
-				_costs(cost_c + Vector2(14, 0), slot_cost(i), _deny if i == _deny_slot else 0.0)
+				_costs(cost_c + Vector2(14, 0), cost, deny)
 		else:
-			_costs(cost_c, slot_cost(i), _deny if i == _deny_slot else 0.0)
+			_costs(cost_c, cost, deny)
+	_cv = self
+
+
+## Was über der Leiste aufgeht: Schmuck, Bauen, Plakette am Zeiger, Handel.
+func _bar_panels() -> void:
 	if pal_open:
 		_palette()
 	if bm_open:
@@ -2734,7 +2780,8 @@ func _key(cmd: StringName) -> String:
 const REDRAW_MAX := 30
 ## Felder, die nicht ins Gesicht der Tafel gehen: jedes Bild neu (Ebenen), reine Zähler oder große Zwischenspeicher.
 const SIG_SKIP := ["hover_px", "map_view", "box", "_tip_t", "_map_base", "_map_tex", "_sig", "_sig_n", "_sig_names",
-	"_cv", "_low", "_top", "redraws", "alarm", "_flash", "_rev", "_rev_wait", "_rev_last", "_drawn"]
+	"_cv", "_low", "_top", "redraws", "alarm", "_flash", "_rev", "_rev_wait", "_rev_last", "_drawn",
+	"_leiste", "_bar_now", "_bar_sig", "_bar_n", "bar_redraws"]
 var _cv: CanvasItem = self
 var _low: Control
 var _top: Control
@@ -2749,13 +2796,17 @@ func _layers() -> void:
 	_low = Control.new()
 	_low.name = "Unten"  # i18n: aus
 	_low.show_behind_parent = true
+	_leiste = Control.new()
+	_leiste.name = "Leiste"  # i18n: aus
+	_leiste.show_behind_parent = true
 	_top = Control.new()
 	_top.name = "Oben"  # i18n: aus
-	for layer in [_low, _top]:
+	for layer in [_low, _leiste, _top]:
 		layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(layer)
 		layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_low.draw.connect(_draw_low)
+	_leiste.draw.connect(_draw_bar)
 	_top.draw.connect(_draw_top)
 
 
@@ -2838,6 +2889,7 @@ func _draw() -> void:
 	_cv = self
 	redraws += 1
 	_drawn.erase(str(get_path()))
+	_leiste.visible = game != null and not waiting
 	if game == null:
 		return
 	if waiting:
@@ -2850,6 +2902,7 @@ func _draw() -> void:
 	_minimap()
 	_profile()
 	_bar()
+	_bar_panels()
 	if finger:
 		_finger_buttons()
 	elif not paused:
@@ -2940,7 +2993,7 @@ func text_findings() -> Array[String]:
 ## Alles zuletzt Gezeichnete in Zeichenreihenfolge (log_text an).
 func text_log() -> Array:
 	var all: Array = []
-	for layer in [_low, self, _top]:
+	for layer in [_low, _leiste, self, _top]:
 		all.append_array(_drawn.get(str(layer.get_path()), []))
 	return all
 
