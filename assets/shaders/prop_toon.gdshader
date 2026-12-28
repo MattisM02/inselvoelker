@@ -3,6 +3,7 @@ shader_type spatial;
 // Palmen wiegen sich ohne CPU-Kosten. Auslenkung wächst mit der Höhe über dem Modellursprung; Phase aus der
 // Weltposition, damit nicht alle gleich schwingen.
 render_mode diffuse_burley, specular_schlick_ggx;
+#include "res://assets/shaders/farbraum.gdshaderinc"
 
 uniform vec4 albedo : source_color = vec4(1.0);
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, hint_default_white;
@@ -35,18 +36,11 @@ void vertex() {
 }
 
 void fragment() {
-#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-	// Web-Renderer (Compatibility): Vertexfarben kommen dort schon linear an, unter Windows roh (W2). Zurückwandeln,
-	// sonst werden Felsmassive fast schwarz.
-	vec3 vc = mix(COLOR.rgb * 12.92, 1.055 * pow(COLOR.rgb, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), COLOR.rgb));
-	vec3 c = texture(albedo_tex, UV).rgb * albedo.rgb * vc;
-#else
-	vec3 c = texture(albedo_tex, UV).rgb * albedo.rgb * COLOR.rgb;
-#endif
+	vec3 c = rein(texture(albedo_tex, UV).rgb) * rein(albedo.rgb) * COLOR.rgb;
 	float g = dot(c, vec3(0.299, 0.587, 0.114));
 	c = mix(vec3(g), c, saturation);
 	// Matt und pastellig wie bemaltes Holz (dunkle Töne leicht angehoben), sanftes Gegenlicht am Rand.
-	ALBEDO = c * 0.92 + vec3(0.05, 0.045, 0.04);
+	ALBEDO = raus(c * 0.92 + vec3(0.05, 0.045, 0.04));
 	ROUGHNESS = 0.97;
 	SPECULAR = 0.08;
 	RIM = 0.25;

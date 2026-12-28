@@ -42,6 +42,8 @@ Farbabgleich Browser gegen Windows (W2, `tools/renderer_vergleich.tscn`, gleiche
 
 Im Browser sieht das Hauptmenü anders aus (kein „Fortsetzen“, kein „Spiel beenden“), darum gilt dort der Vergleich im Compatibility-Renderer unter Windows. Bilder: `entwuerfe/web_touch2/w2/`.
 
+Requisiten und Figuren (29.12.): Der Compatibility-Renderer gibt Shadern Texturen und `source_color`-Werte als sRGB statt linear und erwartet `ALBEDO` ebenso. Entsättigen und Aufhellen ergaben dort viel kräftigere Bäume und Öfen. Shader, die mit Farben rechnen, binden darum `farbraum.gdshaderinc` ein (`rein()` auf jede gelesene Farbe, `raus()` auf das Ergebnis). Gemessen unter Windows mit `gl_compatibility` gegen `mobile`, ΔE vorher / jetzt: klassisch 5,0 / 4,3, klassisch nah 6,7 / 4,9, Archipel 3,2 / 3,6, Archipel nah 3,8 / 3,5, Hauptmenü 9,6 / 7,7. In Chrome noch nicht nachgemessen.
+
 Zwei Windows-Läufe derselben Szene weichen schon um ΔE ~2 voneinander ab (Wellen, Vögel, Würfel). Der Rest kommt von fehlenden Schatten und kleinen Unterschieden im Glow.
 
 Spielstände, Optionen und Erfolge liegen im Speicher des Browsers (IndexedDB) und bleiben über Neuladen erhalten.
