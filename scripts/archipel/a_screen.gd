@@ -89,16 +89,6 @@ const BOT_BUILD := 0.9
 const FINALE_SECONDS := 5.5
 ## Namen der Monumente (stehen in data/archipel.json; hier für die Übersetzung aufgeführt).
 const MONUMENT_NAMES: Array = ["Bergfried", "Baumhalle", "Großes Kontor", "Leuchtturm"]
-const HELP_LINES: Array = [
-	"Ziel: Vollende als Erster die drei Stufen deines Monuments. Es steht auf deinem Heimatfeld.",
-	"Würfeln: Jedes deiner Felder mit der gewürfelten Zahl bringt seinen Rohstoff. Ein neues Dorf erschließt die freien Felder ringsum, sie gehören dann dir.",
-	"Bauen: höchstens 3 Bauaktionen je Zug. Felder baust du bis Stufe 3 aus, dann bringen sie mehr. Werkstätten stehen auf dem Heimatfeld: Aus 2 Rohstoffen wird 1 Ware, so oft du willst. Das Monument braucht Waren.",
-	"Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen und einen Seeweg zu einer anderen Insel: Dort entsteht ein Dorf, und ihr Ertrag kommt sofort in dein Lager. Die kleine Insel mit deinem fehlenden Rohstoff gehört nur dir.",
-	"1 Quader: 1 Bauaktion mehr, einmal je Zug. Tuch und Brot brauchst du für weitere Seewege.",
-	"Handeln: Tausche Rohstoffe mit der Bank oder mit Mitspielern, Waren nur mit Mitspielern. Ein Dorf am Marktplatz in der Mitte und der Händler (bei einem Pasch) tauschen günstiger.",
-	"Sieben: Du versetzt den Sturm auf ein Landfeld ohne Nebel, aber nie auf ein Heimatfeld oder eine kleine Insel. Sein Feld bringt nichts. Nach 2 Runden auf derselben Heimatinsel zieht er zum Marktplatz.",
-	"Die Ferne liegt anfangs im Nebel. Häfen und Seewege decken die Karte auf.",
-]
 
 var settings := {}
 var settings_path := ""
@@ -1511,8 +1501,13 @@ func _toggle_help() -> bool:
 	var back_mode := mode
 	_help_back = func() -> void: mode = back_mode
 	mode = "help"
-	hud.show_help("So geht Archipel", HELP_LINES, _kind(), 2)
+	hud.show_help(_rules_columns(), _kind())
 	return true
+
+
+## Regeltafel für F1 und die Pause, mit den Bildern des Volks, das am Zug ist.
+func _rules_columns() -> Array:
+	return ARules.columns(game, str(game.players[game.current].people))
 
 
 # ---------------------------------------------------------------- Handel
@@ -1857,7 +1852,7 @@ func open_pause(device: int) -> void:
 	if pause_menu.can_save:
 		pause_menu.quit_question = "Partie wirklich verlassen? Der Stand vom Zugbeginn bleibt gespeichert."
 	pause_menu.kind = InputRouter.device_kind(device)
-	pause_menu.rules_columns = ARules.columns(game, str(game.players[game.current].people))
+	pause_menu.rules_columns = _rules_columns()
 	pause_menu.settings = settings
 	pause_menu.settings_path = settings_path
 	_offer_resign(device)

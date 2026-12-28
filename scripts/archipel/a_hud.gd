@@ -6,6 +6,7 @@ extends Control
 const Tempo = preload("res://scripts/core/tempo.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
+const RulesBoard = preload("res://scripts/ui/rules_board.gd")
 const Crest = preload("res://scripts/ui/crest.gd")
 const Res = preload("res://scripts/core/res.gd")
 const AGame = preload("res://scripts/archipel/a_game.gd")
@@ -37,7 +38,11 @@ var _info: Label
 var _floats: Control
 ## Ertragsschilder neben den Spielertafeln: bleiben nach dem Wurf lesbar stehen, während das Spiel weiterläuft.
 var gains: GainShelf
-var _help: PanelContainer
+var _help: CenterContainer
+## Anleitung (F1): Innenrand, Zeilenabstand und Abstand zum Bildrand (oben und unten bleiben Kopf- und Fußleiste frei).
+const HELP_PAD := Vector2(28, 16)
+const HELP_GAP := 8
+const HELP_MARGIN := Vector2(24, 44)
 var _bar: Control
 ## „Bewegung reduzieren“: keine fliegenden Karten.
 var reduced := false
@@ -565,48 +570,33 @@ func fly_trade(a: int, b: int, give: Array, get_goods: Array) -> void:
 
 # ---------------------------------------------------------------- Anleitung
 
-## Text-Tafel in der Bildmitte (kurze Spielanleitung); lines sind Absätze. Nach Absatz wares_after folgt die
-## Bilderzeile der Waren.
-func show_help(title: String, lines: Array, kind: String, wares_after := -1) -> void:
+## Anleitung (F1) in der Bildmitte: dieselbe Regeltafel wie in der Pause (a_rules.gd), darunter die Bilderzeile der
+## Waren. Passt sie nicht ins Bild (große Schrift), wird sie als Ganzes kleiner.
+func show_help(columns: Array, kind: String) -> void:
 	hide_help()
-	_help = PanelContainer.new()
-	UITheme.menu_panel(_help, UITheme.GOLD, Vector2(28, 20))
-	# Große Schrift: größere Tafel, und der Text wird so weit verkleinert, dass alles ins Bild passt.
-	var area := Vector2(1060, 620) if UITheme.text_scale <= 1.0 else Vector2(1180, 690)
-	_place(_help, 0.5, 0.5, Rect2(-area * 0.5, area))
-	_help.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_help)
+	var panel := PanelContainer.new()
+	UITheme.menu_panel(panel, UITheme.GOLD, HELP_PAD)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
+	box.add_theme_constant_override("separation", HELP_GAP)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_help.add_child(box)
-	box.add_child(UITheme.title_label(title, UITheme.FS_HEADING))
-	var labels: Array[Label] = []
-	for i in lines.size():
-		var l := UITheme.label(str(lines[i]), "body")
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size = Vector2(area.x - 60.0, 0)
-		l.size.x = area.x - 60.0
-		box.add_child(l)
-		labels.append(l)
-		if i == wares_after:
-			var row := WareRow.new()
-			row.hud = self
-			row.player = maxi(0, base.goal_player)
-			box.add_child(row)
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	box.add_child(spacer)
+	panel.add_child(box)
+	var title := UITheme.title_label("Regeln kurz", UITheme.FS_HEADING)
+	title.draw.connect(UITheme.draw_head_divider.bind(title))
+	box.add_child(title)
+	var board := RulesBoard.new()
+	board.setup(columns)
+	box.add_child(board)
+	var row := WareRow.new()
+	row.hud = self
+	row.player = maxi(0, base.goal_player)
+	box.add_child(row)
 	box.add_child(KeyHints.make(kind, "A: weiter"))
-	_help.custom_minimum_size = Vector2.ZERO
-	var fs := UITheme.fs(UITheme.FS_BODY)
-	for l in labels:
-		l.add_theme_font_size_override("font_size", fs)
-	while fs > UITheme.MIN_FONT and _help.get_combined_minimum_size().y > area.y:
-		fs -= 1
-		for l in labels:
-			l.add_theme_font_size_override("font_size", fs)
-	_help.custom_minimum_size = area
+	_help = CenterContainer.new()
+	_help.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_help.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_help.add_child(UITheme.fit_box(panel, get_viewport_rect().size - HELP_MARGIN * 2.0))
+	add_child(_help)
 
 
 func hide_help() -> void:

@@ -1165,10 +1165,35 @@ func _test_language() -> void:
 			var coins: int = s.pause_menu.find_children("*", "TextureRect", true, false).filter(func(t): return t.texture == load("res://scripts/archipel/a_hud.gd").good_icon(5)).size()
 			ok(coins == int(s.game.cost_of("sealane")[5]), "Regeltafel: Bretter des Seewegs aus der Konfiguration (%d)" % coins)
 			s.close_pause()
+			await _test_help(s, "%s, Schrift %d %%" % [lang, roundi(big * 100)])
 		UITheme.text_scale = scale_was
 		s.queue_free()
 		await get_tree().process_frame
 	I18n.apply(was)
+
+
+## Anleitung (F1) im Hauptzug: ganz im Bild, Text im Rahmen, dieselbe Taste oder „Zurück“ schließt sie.
+func _test_help(s, what: String) -> void:
+	var mode_was: String = s.mode
+	var bar_was: bool = s.bar.visible
+	s.mode = "main"
+	ok(not s._main_actions().any(func(i): return i.id == "help"), "Kein Anleitung-Knopf in der Aktionsleiste")
+	s._on_pressed(InputRouter.KEYBOARD, &"info")
+	ok(s.mode == "help" and s.hud.help_open(), "%s: F1 öffnet die Anleitung" % what)
+	for i in 3:
+		await get_tree().process_frame
+	var panel: Control = s.hud._help.find_children("*", "PanelContainer", true, false)[0]
+	var shown: Rect2 = panel.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, panel.size)
+	ok(s.get_viewport().get_visible_rect().encloses(shown), "%s: Anleitung passt ins Bild (%s)" % [what, shown])
+	var bad: Array = load("res://tools/text_fit.gd").check(s.hud._help)
+	ok(bad.is_empty(), "%s: Anleitung, Text im Rahmen %s" % [what, bad])
+	s._on_pressed(InputRouter.KEYBOARD, &"info")
+	ok(s.mode == "main" and not s.hud.help_open(), "%s: F1 schließt sie wieder, zurück im Hauptzug" % what)
+	s._on_pressed(InputRouter.KEYBOARD, &"info")
+	s._on_pressed(InputRouter.KEYBOARD, &"back")
+	ok(s.mode == "main" and not s.hud.help_open(), "%s: Zurück schließt die Anleitung" % what)
+	ok(s.bar.visible == bar_was, "%s: Nach der Anleitung steht die Leiste wie vorher" % what)
+	s.mode = mode_was
 
 
 ## Gegenvorschlag im schmalen Reiter: Jedes Gut ist ganz zu sehen, auch bei sechs Reitern und mehreren Gütern.
@@ -1745,17 +1770,6 @@ func _run() -> void:
 		await _test_field_pick(s)
 	if s.mode == "main":
 		_test_bar(s)
-	# Anleitung öffnen und schließen.
-	if s.mode == "main":
-		ok(not s._main_actions().any(func(i): return i.id == "help"), "Kein Anleitung-Knopf in der Aktionsleiste")
-		s._on_pressed(InputRouter.KEYBOARD, &"info")
-		ok(s.mode == "help" and s.hud.help_open(), "F1 öffnet die Anleitung")
-		s._on_pressed(InputRouter.KEYBOARD, &"info")
-		ok(s.mode == "main" and not s.hud.help_open(), "F1 schließt sie wieder, zurück im Hauptzug")
-		s._on_pressed(InputRouter.KEYBOARD, &"info")
-		_press(&"back")
-		ok(s.mode == "main" and not s.hud.help_open(), "Zurück schließt die Anleitung")
-		ok(s.bar.visible, "Nach der Anleitung steht die Leiste noch da")
 	# Ertragsschilder: wirkliche Mengen, bleiben über den Zugwechsel hinaus lesbar, in der Pause ruht die Zeit.
 	s.bot_delay = 1.0
 	s.hud.gains.dismiss()
