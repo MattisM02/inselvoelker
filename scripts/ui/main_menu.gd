@@ -730,6 +730,7 @@ func show_join(code := "", note := "") -> void:
 	page = "join"
 	var e = CodeEntry.new()
 	e.text = code
+	e.kind = _kind
 	if code == "" and note == "":
 		# Kopierter Code (aus dem Chat) steht schon da; sonst nach einem Neustart der Code vom letzten Mal.
 		# Verbinden genügt, Tippen ersetzt ihn.
@@ -742,9 +743,8 @@ func show_join(code := "", note := "") -> void:
 	_set_widget(e)
 	if note != "":
 		e.set_note(note)
-	# Echte Tastatur: X und Y tippen dort Buchstaben, Enter verbindet – eigene Hinweise (dritter Eintrag).
-	_set_hints([[&"accept", "Taste", null], [&"x", "Löschen", [&"backspace", "Löschen"]],
-		[&"y", "Einfügen", [&"paste", "Einfügen"]], [&"start", "Verbinden", [&"enter", "Verbinden"]], [&"back", "Zurück"]])
+	# Löschen, Einfügen und Verbinden tragen ihr Tastenbild selbst (CodeEntry.KEY_CMDS).
+	_set_hints([[&"accept", "Taste", null], [&"back", "Zurück"]])
 
 
 ## Meldung in der offenen Code-Eingabe (z. B. „Verbinde …“).
@@ -936,6 +936,8 @@ func handle_pressed(device: int, cmd: StringName) -> void:
 	if kind != _kind:
 		_kind = kind
 		_set_hints(_hints.get_meta("pairs", []))
+		if _widget.has_method("set_kind"):
+			_widget.set_kind(kind)
 	if page != "main":
 		_widget.handle(cmd)
 		return
