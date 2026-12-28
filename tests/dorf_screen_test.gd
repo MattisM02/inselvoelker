@@ -3626,6 +3626,22 @@ func _ausbau_models() -> void:
 		var want: Vector3 = Gebaeude.rauch_ausbau("huette", lvl)
 		if want != Vector3.ZERO:
 			check(sm != null and sm.position.is_equal_approx(want), "Rauch am Kamin der Stufe %d" % lvl)
+	# Aller Kaminrauch steckt in einem MultiMesh: je Kamin gleich viele Ballen, der erste am Kaminkopf in der Welt.
+	var kamine: int = w._built.values().filter(func(x): return x.has("smoke") and (x.root as Node3D).visible).size()
+	check(kamine > 0, "Rauch: mindestens ein Kamin")
+	eq(w._smoke.multimesh.instance_count, kamine * w._smoke.BALLEN, "Rauch: Ballen je Kamin")
+	var hut_e: Dictionary = w._built[int(hut.id)]
+	var kopf: Vector3 = (hut_e.root as Node3D).transform * (hut_e.smoke as Node3D).position
+	# Die Kaminliste statt der MultiMesh-Lagen: Ohne Fenster gibt der Renderer keine Lagen zurück.
+	check(Array(w._smoke.kamine).any(func(at): return (at as Vector3).is_equal_approx(kopf)), "Rauch: Kaminkopf der Hütte dabei")
+	# Verdecktes Haus raucht nicht, wieder sichtbar raucht es.
+	(hut_e.root as Node3D).visible = false
+	w._smoke_dirty = true
+	w._sync_smoke()
+	eq(w._smoke.multimesh.instance_count, (kamine - 1) * w._smoke.BALLEN, "Rauch: verdecktes Haus raucht nicht")
+	w._veil_buildings()
+	w._sync_smoke()
+	eq(w._smoke.multimesh.instance_count, kamine * w._smoke.BALLEN, "Rauch: wieder sichtbar")
 	# Laden: Stufe 3 steht gleich richtig da.
 	var data: Dictionary = g.to_dict()
 	var g2 := DGame.new()
