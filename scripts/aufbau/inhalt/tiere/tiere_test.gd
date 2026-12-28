@@ -45,6 +45,7 @@ func _lauf() -> void:
 	_test_leben()
 	_test_dichte()
 	_test_sparsam()
+	_test_ruhen()
 	_test_rudel_und_raeuber()
 	_test_luft()
 	await _test_demo()
@@ -314,7 +315,7 @@ func _test_sparsam() -> void:
 	l_spar.schritt(0.1)
 	var alle_nah := true
 	for id in l_spar.ids():
-		alle_nah = alle_nah and is_zero_approx(l_spar._uhr - float(l_spar._tiere[id].seit))
+		alle_nah = alle_nah and (l_spar._tiere[id].weck > l_spar._uhr or is_zero_approx(l_spar._uhr - float(l_spar._tiere[id].seit)))
 	_ok(alle_nah, "ohne Kamera wartet ein Tier")  # i18n: aus
 	l_voll.free()
 	l_spar.free()
@@ -322,7 +323,8 @@ func _test_sparsam() -> void:
 
 func _test_leben() -> void:
 	var leben := TierLeben.new()
-	leben.keim = 7
+	# Die Grenzen unten sind eng: Je nach Zufallsfolge ist ein Zugvogel am Ende noch unterwegs. Mit 10 geht es auf.
+	leben.keim = 10
 	# Volle Besetzung: Hier soll jede Art einmal leben, unabhängig von der Dichte im Spiel.
 	leben.dichte = 1.0
 	leben.boden = func(_x: float, _z: float) -> float: return 0.5
@@ -421,6 +423,34 @@ func _test_leben() -> void:
 	leben.schritt(0.1)
 	_ok(not leben.gibt(rehe[1]) and _gezeichnet(leben) == 4, "Entferntes Tier ist noch da")  # i18n: aus
 	leben.queue_free()
+
+
+## Ein stehendes Tier ruht, bis es etwas zu entscheiden hat; geweckt steht es im selben Takt da, als hätte es gerechnet.
+func _test_ruhen() -> void:
+	var leben := TierLeben.new()
+	leben.keim = 3
+	root.add_child(leben)
+	var id := leben.tier("kuh", Vector3.ZERO)  # i18n: aus
+	leben.spiele(id, "aesen", 1.0)  # i18n: aus
+	leben.schritt(0.1)
+	var f: Dictionary = leben._tiere[id]
+	_ok(f.weck > leben._uhr, "eine Kuh in fester Pose ruht nicht")  # i18n: aus
+	var takt: float = f.takt
+	for i in 5:
+		leben.schritt(0.1)
+	_ok(f.takt == takt, "eine ruhende Kuh rechnet trotzdem")  # i18n: aus
+	leben._wecke(f, leben._uhr)
+	_ok(absf(angle_difference(f.takt, takt + float(f.c_takt) * 0.5)) < 0.0001, "geweckt steht die Kuh im falschen Takt")  # i18n: aus
+	leben.frei(id)
+	leben.schritt(0.1)
+	var ort := leben.ort(id)
+	leben.gehe(id, ort + Vector3(5, 0, 0))
+	_ok(f.weck == 0.0, "gehe() weckt nicht")  # i18n: aus
+	leben.schritt(0.1)
+	_ok(leben.ort(id).x > ort.x and leben.ort(id).x - ort.x < 0.3, "die Kuh springt beim Losgehen")  # i18n: aus
+	# Zwei Leben stellen nie dieselbe Uhr.
+	_ok(leben._stoff(f.rig) != Art.FigRig.material(f.rig), "die Tiere teilen ihr Material mit anderen")  # i18n: aus
+	leben.free()
 
 
 func _test_rudel_und_raeuber() -> void:

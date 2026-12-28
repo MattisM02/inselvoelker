@@ -9,6 +9,7 @@ extends RefCounted
 ##   y = Tätigkeit als Zahl (siehe fig_posen.gd bzw. fig_tiere.gd)
 ##   z = Keim 0..1 für kleine Farbvarianten (0 = Grundfarben)
 ##   w = Überblenden: vorherige Tätigkeit + Anteil 0..0,99 (0 = kein Überblenden)
+##       oder negativ: kein Überblenden, der Shader zählt den Takt selbst weiter, x + |w| * uhr (Bogenmaß je Sekunde)
 ##
 ## Ecken: COLOR = Farbe, UV.x = Gelenk, UV.y = Maske (0 fest, 1 Haut, 2 Haar, 3 Stoff/Wolle/Gefieder),
 ## UV2.y = Gruppe: 1 Bauch, 2 Brust (Körperbau aus dem Keim), 10..13 Frisur, 20..23 Bart (eine Variante je Keim).
@@ -28,6 +29,8 @@ uniform sampler2D rig : filter_nearest, repeat_disable;
 uniform int gelenke = 14;
 uniform int proben = 24;
 uniform int anzahl = 1;
+// Uhr für Figuren, die ihren Takt nicht selbst schreiben (w negativ).
+uniform float uhr = 0.0;
 varying vec3 tint;
 
 // Drehung aus einem Drehvektor (Achse mal Winkel). Solche Vektoren lassen sich ohne Sprünge mischen.
@@ -54,9 +57,11 @@ vec4 probe(int anim, int a, int b, float t, int j) {
 void vertex() {
 	int j = int(UV.x + 0.5);
 	int anim = clamp(int(INSTANCE_CUSTOM.y + 0.5), 0, anzahl - 1);
-	int alt = clamp(int(INSTANCE_CUSTOM.w), 0, anzahl - 1);
-	float alt_w = fract(INSTANCE_CUSTOM.w);
-	float f = fract(INSTANCE_CUSTOM.x / TAU) * float(proben);
+	float blende = max(INSTANCE_CUSTOM.w, 0.0);
+	int alt = clamp(int(blende), 0, anzahl - 1);
+	float alt_w = fract(blende);
+	float takt = INSTANCE_CUSTOM.x + max(-INSTANCE_CUSTOM.w, 0.0) * uhr;
+	float f = fract(takt / TAU) * float(proben);
 	int a = min(int(f), proben - 1);
 	int b = (a + 1) % proben;
 	float t = f - float(a);
