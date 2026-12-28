@@ -847,6 +847,71 @@ func _shape(type: String) -> Array:
 	return sh
 
 
+# --- Raster für die heißen Schleifen --------------------------------------------------
+# Laufen und Wegsuche fragen je Figur und Takt, welche Gebäude an einem Punkt oder auf einer Strecke liegen. Statt jedes
+# Mal alle durchzugehen, liegt je Rasterzelle eine Liste bereit. Das Raster wählt nur vor (mit Rand); entschieden wird
+# weiter mit den genauen Maßen und in der Reihenfolge von buildings, das Ergebnis ist also bitgleich zur vollen Schleife.
+# Ort, Art und Drehung eines Gebäudes ändern sich nach dem Setzen nie; „fertig“ wird immer frisch gelesen.
+## Kantenlänge einer Zelle (m; nur Leistung, ändert kein Ergebnis).
+const NEAR_CELL := 4.0
+## Rand (m), um den Gebäude größer eingetragen werden als ihr Maß.
+const NEAR_PAD := 0.1
+const NEAR_NONE: PackedInt32Array = []
+## Abstand der Hausform, den _outside hält (m).
+const OUTSIDE_GAP := 0.25
+var _near_grid := {}
+var _wall_grid := {}
+## Je Mauer: [Gebäude, Tor?, Ende, Ende, Ende − Ende, Kappe].
+var _wall_list: Array = []
+var _near_of: Array = []
+var _near_cfg: Dictionary = {}
+var _near_n := -1
+var _near_next := -1
+## Zählt jede Neuanlage des Rasters (Schlüssel für den Wegegraphen).
+var _near_rev := 0
+
+
+## Raster neu anlegen, wenn Gebäude dazukamen oder wegfielen.
+func _near_sync() -> void:
+	if _near_n == buildings.size() and _near_next == _next_b and is_same(_near_of, buildings) and is_same(_near_cfg, cfg.buildings):
+		return
+	_near_n = buildings.size()
+	_near_next = _next_b
+	_near_of = buildings
+	_near_cfg = cfg.buildings
+	_near_rev += 1
+	_near_grid = {}
+	_wall_grid = {}
+	_wall_list = []
+	for k in buildings.size():
+		var b: Dictionary = buildings[k]
+		var at := Vector2(b.x, b.z)
+		var sh := _shape(b.type)
+		if sh[1]:
+			var e := wall_ends(str(b.type), float(b.x), float(b.z), int(b.rot))
+			var reach := _wall_reach(str(b.type))
+			var box := Rect2(e[0], Vector2.ZERO).expand(e[1]).grow(reach + NEAR_PAD)
+			_near_add(_near_grid, box, k)
+			_near_add(_wall_grid, box, _wall_list.size())
+			_wall_list.append([b, is_gate(b), e[0], e[1], (e[1] as Vector2) - (e[0] as Vector2), reach])
+		else:
+			_near_add(_near_grid, Rect2(at, Vector2.ZERO).grow(float(sh[0]) * 0.9 + OUTSIDE_GAP + NEAR_PAD), k)
+
+
+func _near_add(grid: Dictionary, box: Rect2, k: int) -> void:
+	for cz in range(floori(box.position.y / NEAR_CELL), floori(box.end.y / NEAR_CELL) + 1):
+		for cx in range(floori(box.position.x / NEAR_CELL), floori(box.end.x / NEAR_CELL) + 1):
+			var c := Vector2i(cx, cz)
+			if not grid.has(c):
+				grid[c] = PackedInt32Array()
+			grid[c].append(k)
+
+
+## Nummern (in buildings, aufsteigend) der Gebäude, die eine Figur an diesem Punkt berühren könnte. Vorher _near_sync().
+func _near(at: Vector2) -> PackedInt32Array:
+	return _near_grid.get(Vector2i(floori(at.x / NEAR_CELL), floori(at.y / NEAR_CELL)), NEAR_NONE)
+
+
 # --- Befestigung und Hilfsbauten -----------------------------------------------------
 # Mauern und Tore (wall) sind Abschnitte: Sie sperren als Kapsel entlang ihrer Mittellinie. Tore (gate) lassen das
 # eigene Volk durch, Fremde (Räuber, Wächter anderer Dörfer) nicht. Türme (joins) dürfen in Mauern stehen.
@@ -1119,66 +1184,93 @@ func _wall_reach(type: String) -> float:
 ## Sperrt eine Mauer die Strecke a → b für Spieler p? Nur wer von einer Seite ihrer Linie auf die andere will, nahe an
 ## Mauer oder Kappe vorbei (am Rand entlang gleitet _move ohnehin).
 func _wall_between(p: int, a: Vector2, b: Vector2) -> bool:
-	for w in buildings:
-		if not _shape(w.type)[1] or not bool(w.done) or (int(w.p) == p and is_gate(w)):
-			continue
-		var e := wall_ends(str(w.type), float(w.x), float(w.z), int(w.rot))
-		var ab: Vector2 = (e[1] as Vector2) - (e[0] as Vector2)
-		if signf(ab.cross(a - (e[0] as Vector2))) == signf(ab.cross(b - (e[0] as Vector2))):
-			continue
-		if _seg_seg(a, b, e[0], e[1]) < _wall_reach(str(w.type)) - 0.05:
-			return true
+	_near_sync()
+	if _wall_list.is_empty():
+		return false
+	# Alle Rasterzellen unter der Strecke, Spalte für Spalte.
+	var lo := a if a.x <= b.x else b
+	var hi := b if a.x <= b.x else a
+	var c0 := floori(lo.x / NEAR_CELL)
+	var c1 := floori(hi.x / NEAR_CELL)
+	var slope := (hi.y - lo.y) / (hi.x - lo.x) if c1 > c0 else 0.0
+	for cx in range(c0, c1 + 1):
+		var ya := lo.y if cx == c0 else lo.y + (cx * NEAR_CELL - lo.x) * slope
+		var yb := hi.y if cx == c1 else lo.y + ((cx + 1) * NEAR_CELL - lo.x) * slope
+		for cz in range(floori((minf(ya, yb) - NEAR_PAD * 0.5) / NEAR_CELL), floori((maxf(ya, yb) + NEAR_PAD * 0.5) / NEAR_CELL) + 1):
+			for k in _wall_grid.get(Vector2i(cx, cz), NEAR_NONE):
+				var w: Array = _wall_list[k]
+				var e0: Vector2 = w[2]
+				var ab: Vector2 = w[4]
+				if signf(ab.cross(a - e0)) == signf(ab.cross(b - e0)) or not bool(w[0].done) or (w[1] and int(w[0].p) == p):
+					continue
+				if _seg_seg(a, b, e0, w[3]) < float(w[5]) - 0.05:
+					return true
 	return false
 
 
-## Graph der Wegpunkte für Spieler p (zwischengespeichert, solange sich keine Mauer ändert).
+## Graph der Wegpunkte für Spieler p (zwischengespeichert, solange sich keine Mauer ändert). Welche Punkte einander
+## sehen, prüft erst _route_open, wenn die Wegsuche danach fragt („see“: 0 = offen gelassen, 1 = frei, 2 = gesperrt).
+## „shut“: Punktmengen, von denen aus nachweislich kein anderer Punkt erreichbar ist.
 func _route_nodes(p: int) -> Dictionary:
-	var key: Array = []
-	for w in buildings:
-		if is_wall(str(w.type)) and bool(w.done):
-			key.append_array([int(w.id), int(w.p), str(w.type).hash()])
-	var k := hash(key)
-	if int(_route_key.get(p, 0)) == k and _route_graph.has(p):
+	_near_sync()
+	var ready := 0
+	for w in _wall_list:
+		if w[0].done:
+			ready += 1
+	var key := Vector2i(_near_rev, ready)
+	if _route_graph.has(p) and _route_key[p] == key:
 		return _route_graph[p]
-	var pts: Array = []
+	var pts := PackedVector2Array()
+	var taken := {}
 	var add := func(q: Vector2) -> void:
-		for o in pts:
-			if (o as Vector2).distance_to(q) < 0.4:
-				return
-		for w in buildings:
-			if bool(w.done) and is_wall(str(w.type)) and not (int(w.p) == p and is_gate(w)):
-				var e := wall_ends(str(w.type), float(w.x), float(w.z), int(w.rot))
-				if _seg_point(e[0], e[1], q) < _wall_reach(str(w.type)) + 0.1:
+		var c := Vector2i(floori(q.x), floori(q.y))
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				for o in taken.get(c + Vector2i(dx, dz), []):
+					if (o as Vector2).distance_to(q) < 0.4:
+						return
+		# Der Rand des Rasters deckt die 0,1 m über der Kappe nicht sicher ab: Nachbarzellen über die vier Ecken mitnehmen.
+		for off in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			var at: Vector2 = q + off * NEAR_PAD
+			for k in _wall_grid.get(Vector2i(floori(at.x / NEAR_CELL), floori(at.y / NEAR_CELL)), NEAR_NONE):
+				var w: Array = _wall_list[k]
+				if bool(w[0].done) and not (w[1] and int(w[0].p) == p) and _seg_point(w[2], w[3], q) < float(w[5]) + 0.1:
 					return
 		pts.append(q)
-	for w in buildings:
-		if not bool(w.done) or not is_wall(str(w.type)):
+		if not taken.has(c):
+			taken[c] = []
+		taken[c].append(q)
+	for wl in _wall_list:
+		var w: Dictionary = wl[0]
+		if not bool(w.done):
 			continue
 		var along: Vector2 = DIRS[posmod(int(w.rot), 8)]
 		var n := Vector2(-along.y, along.x)
 		var c := Vector2(float(w.x), float(w.z))
-		if int(w.p) == p and is_gate(w):
+		if wl[1] and int(w.p) == p:
 			add.call(c + n * GATE_APPROACH)
 			add.call(c - n * GATE_APPROACH)
 			continue
-		var r := _wall_reach(str(w.type)) + ROUTE_CLEAR
-		var e := wall_ends(str(w.type), float(w.x), float(w.z), int(w.rot))
+		var r := float(wl[5]) + ROUTE_CLEAR
 		for j in 2:
 			var out: Vector2 = -along if j == 0 else along
-			add.call((e[j] as Vector2) + out * r + n * r)
-			add.call((e[j] as Vector2) + out * r - n * r)
-	var adj: Array = []
-	for a in pts.size():
-		adj.append([])
-	for a in pts.size():
-		for b in range(a + 1, pts.size()):
-			if not _wall_between(p, pts[a], pts[b]):
-				var d := (pts[a] as Vector2).distance_to(pts[b])
-				adj[a].append([b, d])
-				adj[b].append([a, d])
-	_route_key[p] = k
-	_route_graph[p] = {"pts": pts, "adj": adj}
+			add.call((wl[2 + j] as Vector2) + out * r + n * r)
+			add.call((wl[2 + j] as Vector2) + out * r - n * r)
+	var see := PackedByteArray()
+	see.resize(pts.size() * pts.size())
+	_route_key[p] = key
+	_route_graph[p] = {"pts": pts, "see": see, "shut": []}
 	return _route_graph[p]
+
+
+## Sehen sich die Wegpunkte a und b im Graphen von Spieler p? (Einmal geprüft, dann gemerkt.)
+func _route_open(gr: Dictionary, p: int, a: int, b: int) -> bool:
+	var lo := mini(a, b)
+	var hi := maxi(a, b)
+	var k: int = lo * gr.pts.size() + hi
+	if gr.see[k] == 0:
+		gr.see[k] = 2 if _wall_between(p, gr.pts[lo], gr.pts[hi]) else 1
+	return gr.see[k] == 1
 
 
 ## Erste Station auf dem kürzesten Weg von at nach to (to selbst, wenn kein Weg bekannt ist).
@@ -1187,44 +1279,110 @@ func _route_first(p: int, at: Vector2, to: Vector2) -> Vector2:
 
 
 ## Kürzester Weg um die Mauern: [erste Station, Länge]; ohne Weg [to, INF].
+## Erst nennt _route_length die Länge, dann sucht Dijkstra die Station nur unter den Punkten, die auf einem so kurzen Weg
+## liegen können (Rand ROUTE_SLACK); bei gleicher Strecke gilt der Punkt mit der kleineren Nummer.
+const ROUTE_SLACK := 0.01
+
+
 func _route_plan(p: int, at: Vector2, to: Vector2) -> Array:
 	var gr := _route_nodes(p)
-	var pts: Array = gr.pts
-	var n := pts.size()
-	if n == 0:
+	var pts: PackedVector2Array = gr.pts
+	var limit := _route_length(gr, p, at, to) + ROUTE_SLACK
+	if limit == INF:
 		return [to, INF]
-	var dist: Array = []
-	var first: Array = []
-	var done: Array = []
-	for k in n:
-		dist.append(INF)
-		first.append(-1)
-		done.append(false)
-		if not _wall_between(p, at, pts[k]):
-			dist[k] = at.distance_to(pts[k])
-			first[k] = k
+	# Punkte im Rennen, aufsteigend nach Nummer; alle Listen darunter zählen nach dem Platz in open.
+	var open := PackedInt32Array()
+	var key: Array = []
+	for k in pts.size():
+		var d := at.distance_to(pts[k])
+		if d + pts[k].distance_to(to) <= limit:
+			open.append(k)
+			key.append(d if not _wall_between(p, at, pts[k]) else INF)
+	var n := open.size()
+	var dist := key.duplicate()
+	var first := open.duplicate()
 	var best := INF
 	var best_first := -1
-	for _step in n:
-		var u := -1
-		for k in n:
-			if not done[k] and dist[k] < INF and (u < 0 or float(dist[k]) < float(dist[u])):
-				u = k
-		if u < 0 or float(dist[u]) >= best:
+	while true:
+		var du: float = key.min()
+		if du >= best:
 			break
-		done[u] = true
-		if not _wall_between(p, pts[u], to):
-			var total := float(dist[u]) + (pts[u] as Vector2).distance_to(to)
-			if total < best:
-				best = total
-				best_first = int(first[u])
-		for e in gr.adj[u]:
-			var v := int(e[0])
-			var nd := float(dist[u]) + float(e[1])
-			if nd < float(dist[v]) - 0.0001:
+		var u := key.find(du)
+		var q := pts[open[u]]
+		key[u] = INF
+		var total := du + q.distance_to(to)
+		if total < best and not _wall_between(p, q, to):
+			best = total
+			best_first = first[u]
+		for v in n:
+			var nd := du + q.distance_to(pts[open[v]])
+			if nd < float(dist[v]) - 0.0001 and _route_open(gr, p, open[u], open[v]):
 				dist[v] = nd
+				key[v] = nd
 				first[v] = first[u]
 	return [to, INF] if best_first < 0 else [pts[best_first], best]
+
+
+## Länge des kürzesten Wegs von at über Wegpunkte nach to (INF = keiner). A* mit der Luftlinie als Schätzung; ob eine
+## Strecke frei ist, wird erst geprüft, wenn ihr Ende an der Reihe ist. Solange der gerade Weg von at zu einem Punkt nicht
+## als gesperrt bekannt ist, kann kein Umweg ihn schlagen: Nur gesperrte Punkte (loose) brauchen einen Vorgänger.
+func _route_length(gr: Dictionary, p: int, at: Vector2, to: Vector2) -> float:
+	var pts: PackedVector2Array = gr.pts
+	var n := pts.size()
+	if n == 0:
+		return INF
+	var see: PackedByteArray = gr.see
+	var key: Array = []
+	key.resize(n)
+	for k in n:
+		key[k] = at.distance_to(pts[k]) + pts[k].distance_to(to)
+	var from := PackedInt32Array()
+	from.resize(n)
+	from.fill(-1)
+	# Bekannte abgeschlossene Bereiche (etwa alles außerhalb eines Rings ohne Tor): Sieht to keinen ihrer Punkte, führt
+	# von dort auch kein Weg hin.
+	for area in gr.shut:
+		var seen := false
+		for c in area:
+			if not _wall_between(p, pts[c], to):
+				seen = true
+				break
+		if not seen:
+			for c in area:
+				key[c] = INF
+	var loose := {}
+	var done := {}
+	while true:
+		var f: float = key.min()
+		if f == INF:
+			# Kein Weg: Alles, was von at aus erreichbar ist, wurde abgesucht und hängt mit nichts sonst zusammen.
+			if not done.is_empty():
+				gr.shut.append(done.keys())
+			return INF
+		var u := key.find(f)
+		var q := pts[u]
+		var rest := q.distance_to(to)
+		if _wall_between(p, at, q) if from[u] < 0 else not _route_open(gr, p, from[u], u):
+			# Gesperrt: der nächstbeste Vorgänger unter den fertigen Punkten.
+			loose[u] = true
+			key[u] = INF
+			for c in done:
+				var fc: float = done[c] + pts[c].distance_to(q) + rest
+				if fc < key[u] and see[mini(c, u) * n + maxi(c, u)] != 2:
+					key[u] = fc
+					from[u] = c
+			continue
+		if not _wall_between(p, q, to):
+			return f
+		key[u] = INF
+		loose.erase(u)
+		done[u] = f - rest
+		for v in loose:
+			var fv: float = done[u] + q.distance_to(pts[v]) + pts[v].distance_to(to)
+			if fv < key[v] and see[mini(u, v) * n + maxi(u, v)] != 2:
+				key[v] = fv
+				from[v] = u
+	return INF
 
 
 ## Eigene Leute: Liegt eine Mauer zwischen ihnen und dem Ziel, gehen sie über die geplante Station (durchs Tor, um Ecken).
@@ -1612,6 +1770,23 @@ func guard_spot(p: int, k: int) -> Vector2:
 		else:
 			ring += float(cfg.buildings.dorfplatz.radius) + 3.0
 	return c + (RING[(k * 5) % RING.size()] as Vector2) * (ring + 1.4 * float(k / RING.size()))
+
+
+## Wo dieser Wächter jetzt steht: auf seinem Posten (im Ring mit allen, die denselben haben), sonst im Ring (guard_spot).
+func _guard_place(isl: Dictionary) -> Vector2:
+	var p := int(isl.p)
+	var post := bool(isl.get("post", false))
+	var here := Vector2(float(isl.px), float(isl.pz)) if post else Vector2.ZERO
+	var j := 0
+	for m in islanders:
+		if is_same(m, isl):
+			break
+		if int(m.p) == p and str(m.task) == "guard" and (not post
+				or (bool(m.get("post", false)) and Vector2(float(m.px), float(m.pz)).distance_to(here) < 0.5)):
+			j += 1
+	if not post:
+		return guard_spot(p, j)
+	return here if j == 0 else here + (RING[(j * 5) % RING.size()] as Vector2) * (1.6 + 1.4 * float(j / RING.size()))
 
 
 ## Computer-Dorf: Wer frei ist, steht nicht am Dorfplatz herum, sondern schlendert durchs Dorf (_leisure).
@@ -2904,14 +3079,7 @@ func _step_islander(isl: Dictionary) -> void:
 		"drill":
 			_drill(isl)
 		"guard":
-			var mates := guards(int(isl.p))
-			var spot := guard_spot(int(isl.p), mates.find(isl))
-			if bool(isl.get("post", false)):
-				# Eigener Posten: im Ring mit allen, die denselben Posten haben.
-				var here := Vector2(float(isl.px), float(isl.pz))
-				var same := mates.filter(func(m): return bool(m.get("post", false)) and Vector2(float(m.px), float(m.pz)).distance_to(here) < 0.5)
-				var j := same.find(isl)
-				spot = here if j == 0 else here + (RING[(j * 5) % RING.size()] as Vector2) * (1.6 + 1.4 * float(j / RING.size()))
+			var spot := _guard_place(isl)
 			var far := _move(isl, spot, -1)
 			isl.st = "go" if far > 0.15 else "idle"
 			_heal(isl)
@@ -3145,14 +3313,19 @@ func _nearest_store(isl: Dictionary) -> Dictionary:
 ## Liegt ein Zielpunkt in einem Gebäude (außer dem Zielgebäude), gilt der nächste Punkt knapp vor dessen Rand. Sonst
 ## liefe die Figur ewig um das Haus herum und zappelte am Rand hin und her (Mattis 25.12.2026).
 func _outside(to: Vector2, skip: int) -> Vector2:
+	_near_sync()
 	for pass_no in 3:
 		var moved := false
-		for b in buildings:
+		var near := _near(to)
+		var k := 0
+		while k < near.size():
+			var j := near[k]
+			k += 1
+			var b: Dictionary = buildings[j]
 			var sh := _shape(b.type)
-			var r: float = float(sh[0]) * 0.9 + 0.25
-			# Grob vorab (mit Rand, damit das genaue Maß unten allein entscheidet): weit weg in x oder z → nichts.
-			if sh[1] or absf(to.x - float(b.x)) > r + 0.01 or absf(to.y - float(b.z)) > r + 0.01 or int(b.id) == skip:
+			if sh[1] or int(b.id) == skip:
 				continue
+			var r: float = float(sh[0]) * 0.9 + OUTSIDE_GAP
 			var c := Vector2(b.x, b.z)
 			var off := to - c
 			var ln := off.length()
@@ -3160,6 +3333,9 @@ func _outside(to: Vector2, skip: int) -> Vector2:
 				# Mitten im Haus: deterministisch nach Süden hinaus.
 				to = c + (off / ln if ln > 0.001 else Vector2(0, 1)) * r
 				moved = true
+				# Neuer Ort: mit den Gebäuden dort weiter, die in der Reihe noch kommen.
+				near = _near(to)
+				k = near.bsearch(j, false)
 		if not moved:
 			break
 	return to
@@ -3230,7 +3406,12 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 	pace = minf(pace, da)
 	var dir := (aim - at) / da
 	at += dir * pace
-	for b in buildings:
+	var near := _near(at)
+	var k := 0
+	while k < near.size():
+		var j := near[k]
+		k += 1
+		var b: Dictionary = buildings[j]
 		var sh := _shape(b.type)
 		if not sh[1]:
 			# Grob vorab mit Rand; das genaue Maß unten entscheidet.
@@ -3257,6 +3438,8 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 					wl = 1.0
 				var slide := along if along.dot(dir) >= 0.0 else -along
 				at = q + wo / wl * wr + slide * pace * 0.6
+				near = _near(at)
+				k = near.bsearch(j, false)
 				if own < 0:
 					isl["hit"] = int(b.id)
 			continue
@@ -3273,6 +3456,8 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 			if side.dot(dir) < 0.0:
 				side = -side
 			at = c + off / ln * r + side * pace * 0.6
+			near = _near(at)
+			k = near.bsearch(j, false)
 	for pt in patches:
 		if str(pt.kind) != "teich":
 			continue

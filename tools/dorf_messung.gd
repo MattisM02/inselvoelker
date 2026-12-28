@@ -9,7 +9,7 @@ extends Node
 ## Ausgabe je Abschnitt: „MESSUNG name bilder= mittel= p95= p99= max= ruckler=“ (ms; Ruckler = Bilder über 25 ms),
 ## dazu die teuersten Einzelbilder mit dem Anteil von Spiel, Welt und HUD. Spielstand wird nicht gelesen/geschrieben.
 ## Start: godot --audio-driver Dummy --screen 1 --path . res://tools/dorf_messung.tscn -- [--vorlauf=8] [--seed=7]
-##        [--karte=lichtung] [--sekunden=6]
+##        [--karte=lichtung] [--sekunden=6] [--mauern] (Palisadenring mit Tor um jedes Dorf)
 
 const DScreen = preload("res://scripts/dorf/d_screen.gd")
 const DSave = preload("res://scripts/dorf/d_save.gd")
@@ -46,6 +46,9 @@ func _ready() -> void:
 	scr.start([{"device": InputRouter.KEYBOARD, "people": "waldlaeufer", "bot": false, "name": "Test"},
 		{"device": DScreen.BOT_DEVICE, "people": "bergvolk", "bot": true, "level": "brutal"},
 		{"device": DScreen.BOT_DEVICE, "people": "handelsliga", "bot": true, "level": "brutal"}], _opts, _seed)
+	if "--mauern" in OS.get_cmdline_user_args():
+		for p in scr.game.players.size():
+			load("res://tools/dorf_gleich.gd")._ring(scr.game, p, scr.game.players[p].start)
 	await _frames_wait(3)
 	# Vorlauf: Alle drei Dörfer wachsen (der Mensch spielt hier wie ein Computer mit).
 	var me_bot = load("res://scripts/dorf/d_bot.gd").new(scr.game, 0, "brutal")
