@@ -250,6 +250,15 @@ func _zwei_kuehe(sparsam: bool, zaehler: Array) -> Array:
 
 ## Sparsam rechnen: Ferne Tiere leben nur jedes vierte Bild, kommen aber gleich weit; der Boden wird nur bei
 ## Bewegung gemessen; nach dem Entfernen stimmen die gezeichneten Tiere.
+func _ist_nah(leben: TierLeben, id: int) -> bool:
+	return leben._nahe[id % TierLeben.FERN].has(leben._tiere[id])
+
+
+## Wer gerechnet hat, dessen Ort und Drehung stehen auch so im Puffer; wer still steht, behält sie.
+func _lage_stimmt(f: Dictionary) -> bool:
+	return f.l_da == f.ort + f.ab and f.l_dreh == Vector3(f.nick, f.gier, f.roll)
+
+
 func _test_sparsam() -> void:
 	var kamera := Camera3D.new()
 	root.add_child(kamera)
@@ -265,7 +274,7 @@ func _test_sparsam() -> void:
 	for i in 40:
 		l_voll.schritt(1.0 / 60.0)
 		l_spar.schritt(1.0 / 60.0)
-	_ok(l_spar._tiere[spar[1]].nah and not l_spar._tiere[spar[2]].nah, "nah/fern falsch erkannt")  # i18n: aus
+	_ok(_ist_nah(l_spar, spar[1]) and not _ist_nah(l_spar, spar[2]), "nah/fern falsch erkannt")  # i18n: aus
 	_ok(l_voll.ort(voll[1]).x > 0.3, "die Kuh geht nicht: %s" % l_voll.ort(voll[1]))  # i18n: aus
 	_ok(l_spar.ort(spar[1]).distance_to(l_voll.ort(voll[1])) < 0.0001, "nahe Kuh: sparsam %s, voll %s" % [l_spar.ort(spar[1]), l_voll.ort(voll[1])])  # i18n: aus
 	# (Bis zu drei Bilder Zeit liegen bei ihr noch aufgesammelt: höchstens 3 cm Rückstand.)
@@ -305,7 +314,7 @@ func _test_sparsam() -> void:
 	l_spar.schritt(0.1)
 	var alle_nah := true
 	for id in l_spar.ids():
-		alle_nah = alle_nah and is_zero_approx(l_spar._tiere[id].dt)
+		alle_nah = alle_nah and is_zero_approx(l_spar._uhr - float(l_spar._tiere[id].seit))
 	_ok(alle_nah, "ohne Kamera wartet ein Tier")  # i18n: aus
 	l_voll.free()
 	l_spar.free()
@@ -341,14 +350,17 @@ func _test_leben() -> void:
 	_ok(_gezeichnet(leben) == leben.anzahl(), "%d von %d Tieren gezeichnet" % [_gezeichnet(leben), leben.anzahl()])  # i18n: aus
 	# Jedes Tier bleibt beim Laufen, Fliehen und Fliegen ganz im Rahmen seiner Art (sonst verschwände es am Bildrand).
 	var draussen := 0
+	var falsch := 0
 	for runde in 600:
 		if runde % 150 == 0:
 			leben.scheuche(Vector3.ZERO, 400.0)
 		leben.schritt(0.05)
 		for id in leben._tiere:
 			var f: Dictionary = leben._tiere[id]
+			falsch += int(not _lage_stimmt(f))
 			var box: AABB = (f.art_mm.node as MultiMeshInstance3D).custom_aabb
 			draussen += int(not box.encloses(AABB((f.ort as Vector3) + (f.ab as Vector3), Vector3.ZERO).grow(0.5 * float(f.mass) * (f.mesh as Mesh).get_aabb().size.x)))
+	_ok(falsch == 0, "%d-mal steht eine alte Lage im Puffer" % falsch)  # i18n: aus
 	_ok(draussen == 0, "%d-mal ein Tier außerhalb des Rahmens seiner Art" % draussen)  # i18n: aus
 	for id in alle:
 		var ort: Vector3 = leben.ort(id)

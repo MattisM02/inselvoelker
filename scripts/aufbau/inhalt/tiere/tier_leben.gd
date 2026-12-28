@@ -52,6 +52,8 @@ var kameras: Array = []
 
 ## Ferne Tiere rechnen jedes FERN-te Bild.
 const FERN := 4
+## Ab diesem Rest (Bogenmaß, rund 0,06 Grad) gilt eine Drehung als fertig.
+const GIER_GENAU := 0.001
 ## Jede Tierart hat einen Rahmen um alle ihre Tiere: Liegt er außerhalb des Bilds, spart die Grafik die ganze Art samt
 ## Schatten und Bodenfleck. Luft um die Tiere (m), damit er nicht jedes Bild wechselt, und wie oft (s) er neu und
 ## damit wieder eng gezogen wird. Wer dazwischen hinausläuft, weitet ihn sofort.
@@ -69,6 +71,11 @@ var _raeuber := {}
 ## Plätze in den MultiMeshes neu vergeben (nach Setzen oder Entfernen).
 var _neu := true
 var _bild := 0
+## Zeit seit Beginn (s): Wer Bilder auslässt, holt sie daran nach.
+var _uhr := 0.0
+## Tiere nach Nummer in FERN Reihen, jedes Bild ist eine dran; daneben je Reihe, wer davon zuletzt im Blick war.
+var _reihen: Array = []
+var _nahe: Array = []
 var _blicke: Array = []
 var _blick_zeit := 0.0
 var _ebenen: Array = []
@@ -103,9 +110,10 @@ func tier(art: String, wo: Vector3, revier := 6.0, gruppe := 0, groesse := 1.0) 
 		"lang": float(m.laenge(art)) * groesse, "flucht": int(a.get("flucht", m.FLUCHT)), "luft": _luftart(m, a),
 		"grund": wo.y, "hoch": 0.0, "nick": 0.0, "roll": 0.0, "ab": Vector3.ZERO, "von": wo, "weg": 1.0,
 		"gipfel": 0.0, "winkel": _rng.randf() * TAU, "bahn": 0.0, "dreh": 1.0, "phase": _rng.randf() * TAU, "sitz": false,
-		# Zum sparsamen Rechnen: aufgesammelte Zeit, im Blick?, wo der Boden zuletzt gemessen wurde, Platz im MultiMesh,
-		# Schrittlänge und Takt der laufenden Tätigkeit.
-		"dt": 0.0, "nah": true, "bx": INF, "bz": INF, "mm": null, "art_mm": null, "platz": 0, "c_anim": -1, "c_lang": 0.0, "c_takt": 0.0,
+		# Zum sparsamen Rechnen: wann zuletzt gerechnet, wo der Boden zuletzt gemessen wurde, Platz im MultiMesh,
+		# Schrittlänge und Takt der laufenden Tätigkeit, zuletzt geschriebener Ort und Drehung.
+		"id": id, "seit": _uhr, "bx": INF, "bz": INF, "mm": null, "art_mm": null, "platz": 0, "c_anim": -1, "c_lang": 0.0, "c_takt": 0.0,
+		"l_da": Vector3.INF, "l_dreh": Vector3.ZERO,
 		"schwimmt": bool(a.get("schwimmt", false)),
 	}
 	var f: Dictionary = _tiere[id]
@@ -326,17 +334,13 @@ func schritt(delta: float) -> void:
 	var sparen := sparsam and _suche_blicke(delta)
 	var boden_da := boden.is_valid()
 	var wasser_da := wasser.is_valid()
-	for id in _tiere:
-		var f: Dictionary = _tiere[id]
-		var dt: float = f.dt + delta
-		if sparen:
-			# Jedes Tier ist jedes FERN-te Bild „dran“: Dann rechnet es auf jeden Fall und schaut, ob es im Blick ist.
-			if (id + _bild) % FERN == 0:
-				f.nah = _im_blick(f.ort)
-			elif not f.nah:
-				f.dt = dt
-				continue
-		f.dt = 0.0
+	var eben := _uhr
+	_uhr += delta
+	for f: Dictionary in (_dran() if sparen else _tiere.values()):
+		var id: int = f.id
+		# Ohne Pause genau delta: Die Differenz der Uhr wäre um einen Rundungsrest daneben.
+		var dt: float = delta if f.seit == eben else _uhr - float(f.seit)
+		f.seit = _uhr
 		var luft: String = f.luft
 		if luft == "kreis":
 			if f.fest:
@@ -357,7 +361,10 @@ func schritt(delta: float) -> void:
 				_schwimme(f)
 		f.takt = fposmod(f.takt, TAU)
 		f.blende = maxf(0.0, f.blende - dt / BLENDE)
-		f.gier = lerp_angle(f.gier, f.gier_soll, minf(1.0, dt * (10.0 if f.zustand == FLUCHT else 5.0)))
+		if f.gier != f.gier_soll:
+			f.gier = lerp_angle(f.gier, f.gier_soll, minf(1.0, dt * (10.0 if f.zustand == FLUCHT else 5.0)))
+			if absf(angle_difference(f.gier, f.gier_soll)) < GIER_GENAU:
+				f.gier = f.gier_soll
 		var ort: Vector3 = f.ort
 		# Die Bodenhöhe nur neu messen, wenn das Tier sich bewegt hat.
 		if boden_da and (ort.x != f.bx or ort.z != f.bz):
@@ -369,16 +376,36 @@ func schritt(delta: float) -> void:
 		var mm: MultiMesh = f.mm
 		var platz: int = f.platz
 		var da: Vector3 = ort + f.ab
-		if not (f.art_mm.rahmen as AABB).has_point(da):
-			_rahmen_setze(f.art_mm, (f.art_mm.rahmen as AABB).expand(da).grow(RAHMEN_LUFT))
-		mm.set_instance_transform(platz, Transform3D(Basis.from_euler(Vector3(f.nick, f.gier, f.roll)).scaled(Vector3.ONE * f.mass), da))
+		var dreh := Vector3(f.nick, f.gier, f.roll)
+		# Wer still steht und frisst, liegt schon richtig im Puffer: Nur der Takt läuft weiter.
+		if da != f.l_da or dreh != f.l_dreh:
+			f.l_da = da
+			f.l_dreh = dreh
+			if not (f.art_mm.rahmen as AABB).has_point(da):
+				_rahmen_setze(f.art_mm, (f.art_mm.rahmen as AABB).expand(da).grow(RAHMEN_LUFT))
+			mm.set_instance_transform(platz, Transform3D(Basis.from_euler(dreh).scaled(Vector3.ONE * f.mass), da))
 		mm.set_instance_custom_data(platz, Color(f.takt, f.anim, f.keim, float(f.alt) + minf(0.99, f.blende)))
+
+
+## Wer in diesem Bild rechnet: die Reihe, die gerade dran ist, und aus den übrigen nur, wer zuletzt im Blick war.
+## So fasst das Bild die fernen Tiere der übrigen Reihen gar nicht an.
+func _dran() -> Array:
+	var reihe := posmod(-_bild, FERN)
+	var jetzt: Array = (_reihen[reihe] as Array).duplicate()
+	for r in FERN:
+		if r != reihe:
+			jetzt.append_array(_nahe[r])
+	_nahe[reihe] = jetzt.slice(0, (_reihen[reihe] as Array).size()).filter(func(f): return _im_blick(f.ort))
+	return jetzt
 
 
 ## Vergibt die Plätze in den MultiMeshes neu (je Körperbau eines), nachdem Tiere dazukamen oder gingen.
 ## Danach zeichnet jedes Tier einmal, auch die fernen.
 func _ordne() -> void:
 	_neu = false
+	_reihen.clear()
+	for r in FERN:
+		_reihen.append([])
 	for key in _mm:
 		_mm[key].n = 0
 	for id in _tiere:
@@ -389,7 +416,7 @@ func _ordne() -> void:
 			_mm[key] = {"mm": null, "n": 0, "node": null, "rig": f.rig, "mesh": mesh, "rahmen": AABB(), "weit": 0.0}
 		var e: Dictionary = _mm[key]
 		f.platz = e.n
-		f.nah = true
+		_reihen[int(id) % FERN].append(f)
 		e.n += 1
 	for key in _mm:
 		var e: Dictionary = _mm[key]
@@ -403,6 +430,9 @@ func _ordne() -> void:
 		var f: Dictionary = _tiere[id]
 		f.art_mm = _mm[(f.mesh as Mesh).get_instance_id()]
 		f.mm = f.art_mm.mm
+		# Neuer Platz: Lage auf jeden Fall schreiben.
+		f.l_da = Vector3.INF
+	_nahe = _reihen.map(func(r): return (r as Array).duplicate())
 
 
 ## Zieht den Rahmen jeder Art eng um ihre Tiere.
