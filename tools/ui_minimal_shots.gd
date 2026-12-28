@@ -1,0 +1,46 @@
+extends Node
+## Vorher/Nachher-Bilder einzelner Oberflächen für entwuerfe/ui_minimal/, ohne eine Partie zu spielen. Meldet
+## dabei Text, der über Rahmen oder Nachbarn ragt (tools/text_fit.gd).
+## Aufruf (mit Fenster): godot --path . --audio-driver Dummy --screen 1 res://tools/ui_minimal_shots.tscn --
+##   --out=<ordner> --tag=nachher [--size=1280x720] [--lang=en] [--text=1.3]
+
+const ShotSize = preload("res://tools/shot_size.gd")
+const TextFit = preload("res://tools/text_fit.gd")
+const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const I18n = preload("res://scripts/core/i18n.gd")
+const Game = preload("res://scripts/core/game.gd")
+
+var _args := {}
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		_args[a.trim_prefix("--").get_slice("=", 0)] = a.get_slice("=", 1)
+	if not _args.has("out") or DisplayServer.get_name() == "headless":
+		push_error("ui_minimal_shots: --out=<ordner> und ein Fenster nötig")
+		get_tree().quit(1)
+		return
+	DirAccess.make_dir_recursive_absolute(_args.out)
+	_run.call_deferred()
+
+
+func _run() -> void:
+	ShotSize.apply(get_window(), ShotSize.wanted())
+	I18n.apply(_args.get("lang", "de"))
+	UITheme.text_scale = float(_args.get("text", "1.0"))
+	TextFit.german_check = _args.get("lang", "de") == "en"
+	var pm = load("res://scripts/ui/pause_menu.gd").new()
+	add_child(pm)
+	pm.cfg = Game.load_config("res://data/balance.json", "")
+	pm.show_rules()
+	await _shot("pause_regeln", pm)
+	get_tree().quit()
+
+
+func _shot(name_: String, root: Node) -> void:
+	for i in 40:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var file := "%s_%s.png" % [name_, _args.get("tag", "nachher")]
+	get_viewport().get_texture().get_image().save_png(str(_args.out).path_join(file))
+	print("BILD ", file, "  Textfehler: ", TextFit.check(root))

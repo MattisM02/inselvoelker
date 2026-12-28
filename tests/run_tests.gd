@@ -85,6 +85,24 @@ class ErrorCounter extends Logger:
 			_mutex.unlock()
 
 
+## Alle Texte bzw. Symbole der Seite „Regeln kurz“ in der Pause für diese Konfiguration.
+func rules_page_texts(c: Dictionary) -> Array:
+	return _rules_page(c, func(n): return n.text if n is Label else null)
+
+
+func rules_page_icons(c: Dictionary) -> Array:
+	return _rules_page(c, func(n): return n.get("symbol"))
+
+
+func _rules_page(c: Dictionary, pick: Callable) -> Array:
+	var pm = PauseMenu.new()
+	pm.cfg = c
+	pm.show_rules()
+	var out: Array = pm._widget.find_children("*", "", true, false).map(pick).filter(func(v): return v != null)
+	pm.free()
+	return out
+
+
 func _initialize() -> void:
 	OS.add_logger(_errlog)
 	# Fest Deutsch wie das Spiel ohne Optionsdatei: Sonst gilt die Sprache des Systems, und sobald ein Test die
@@ -2129,7 +2147,7 @@ func test_win_points_by_board() -> void:
 	give(g2, 0, arr(0, 0, 0, 3, 3))
 	ok(g2.build_city(v), "Stadt -> 15")
 	eq(g2.winner, 0, "15 Punkte gewinnen auf Groß")
-	eq(PauseMenu.rules_text(big).contains("15 Siegpunkte"), true, "Regeltext nennt 15")
+	eq(rules_page_texts(big).has("Ziel: 15 Siegpunkte"), true, "Regeltafel nennt 15")
 
 
 ## Bank je Brettgröße (Mattis 23.12.2026): Normal 19, Groß 24, Sehr groß 29 Karten je Rohstoff.
@@ -3276,9 +3294,15 @@ func test_pause_menu() -> void:
 	pm.show_main()
 	pm.handle(&"back")
 	eq(resumed[0], 2, "B auf der Startseite setzt fort")
-	var txt: String = PauseMenu.rules_text(cfg)
-	check(txt.contains("%d Siegpunkte" % int(cfg.win_points)), "Ziel aus Konfiguration")
-	check(txt.contains(Res.describe(Res.from_dict(cfg.costs.city))), "Stadtkosten aus Konfiguration")
+	check(rules_page_texts(cfg).has("Ziel: %d Siegpunkte" % int(cfg.win_points)), "Ziel aus Konfiguration")
+	# Kosten stehen als Münzen da: je Rohstoff so viele wie in der Konfiguration, auch nach einer Änderung.
+	var dear: Dictionary = cfg.duplicate(true)
+	dear.costs.city = {"ore": 4, "grain": 2}
+	for c in [cfg, dear]:
+		var want := 0
+		for k in c.costs:
+			want += int(c.costs[k].get("ore", 0))
+		eq(rules_page_icons(c).count("res:%d" % Res.ORE), want, "Regeltafel: Erz-Münzen aus Konfiguration")
 	# Neu starten und Spiel beenden: Reihenfolge wie im Hauptmenü (Beenden ganz unten), Sicherheitsfrage mit „Nein“
 	# vorgewählt; Nein und B führen auf denselben Knopf zurück, erst Ja meldet.
 	var ids := func() -> Array: return pm._widget._items.map(func(it): return it.id)

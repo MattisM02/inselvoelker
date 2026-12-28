@@ -588,17 +588,10 @@ A: speichern,A: save
 Zurück zum Hauptmenü,Back to main menu
 A oder B: zurück,A or B: back
 "Ja, zum Hauptmenü","Yes, to the main menu"
-Ziel: als Erster im eigenen Zug %d Siegpunkte.,Goal: be the first to have %d victory points on your own turn.
-"Zug: würfeln – Felder mit der Zahl liefern 1 Karte je Siedlung, 2 je Stadt. Dann handeln und bauen, höchstens 1 Entwicklungskarte ausspielen, Volksfähigkeit nutzen, wenn aufgeladen.","Turn: roll – tiles with that number give 1 card per settlement, 2 per city. Then trade and build, play at most 1 development card, use your people's ability when charged."
-Bauen: Straße %s · Siedlung %s · Stadt %s · Entwicklungskarte %s.,Building: Road %s · Settlement %s · City %s · Development card %s.
 "1 Holz, 1 Lehm","1 Wood, 1 Clay"
 "1 Holz, 1 Lehm, 1 Wolle, 1 Getreide","1 Wood, 1 Clay, 1 Wool, 1 Grain"
 "3 Erz, 2 Getreide","3 Ore, 2 Grain"
 "1 Wolle, 1 Getreide, 1 Erz","1 Wool, 1 Grain, 1 Ore"
-"Siedlungen liegen am eigenen Straßennetz, mit mindestens zwei Kanten Abstand zu jedem Gebäude.","Settlements sit on your own road network, at least two edges away from every building."
-"Handel: nur mit dem aktiven Spieler, mit der Bank 4:1 oder über Häfen (3:1, 2:1).","Trade: only with the active player, with the bank 4:1 or via harbors (3:1, 2:1)."
-"Die 7: niemand erhält etwas, wer zu viele Karten hat, wirft die Hälfte ab. Der Sturm zieht weiter und blockiert sein Feld; danach 1 Karte von einem Nachbarn ziehen.",The 7: nobody receives anything; anyone with too many cards discards half. The storm moves on and blocks its tile; then draw 1 card from a neighbor.
-Siegpunkte: Siedlung 1 · Stadt 2 · Siegpunktkarte 1 · Längster Handelsweg 2 · Stärkste Wache 2.,Victory points: Settlement 1 · City 2 · Victory point card 1 · Longest Trade Route 2 · Strongest Guard 2.
 Hoch/Runter: ändern · A: bestätigen,Up/Down: change · A: confirm
 A: bestätigen,A: confirm
 zurück,back
@@ -778,7 +771,6 @@ Entfernen,Remove
 Den Längsten Handelsweg erringen.,Win the Longest Trade Route.
 Einen Handelsweg aus 10 Straßen am Stück bauen.,Build a trade route of 10 roads in a row.
 Die Stärkste Wache erringen.,Win the Strongest Guard.
-Online mit Freunden: im Steam-Overlay (Umschalt+Tab) einen Freund per „Remote Play Together“ einladen. Gäste spielen mit ihrem eigenen Controller und treten wie lokale Spieler bei.,Online with friends: invite a friend via “Remote Play Together” in the Steam overlay (Shift+Tab). Guests play with their own controller and join like local players.
 Steam Deck,Steam Deck
 Leertaste,Space
 "Anzeige, Sprache, Barrierefreiheit …","Display, language, accessibility …"
@@ -1709,3 +1701,15 @@ Ein wildes Tier. Es lebt hier frei.,A wild animal. It roams free here.
 Ecke der Palisade,Palisade corner
 Ecke der Steinmauer,Stone wall corner
 Hier laufen Mauern zusammen. Die Ecke lässt sich zum Turm aufwerten.,Walls meet here. The corner can be upgraded to a tower.
+Ziel: %d Siegpunkte,Goal: %d victory points
+Dein Zug,Your turn
+Bei einer 7,On a 7
+"Je Siedlung 1 Karte, je Stadt 2","1 card per settlement, 2 per city"
+Bank %d:1 · Hafen %d:1 oder %d:1,Bank %d:1 · Harbor %d:1 or %d:1
+Zwischen Gebäuden zwei Kanten Abstand,Keep two edges between buildings
+Höchstens 1 Entwicklungskarte,At most 1 development card
+Ab %d Karten die Hälfte abwerfen,Discard half if you hold %d or more
+"Sturm versetzen, 1 Karte ziehen","Move the storm, draw 1 card"
+Ab %d Straßen,At least %d roads
+Ab %d Wächtern,At least %d guards
+Entwicklungskarte,Development card

@@ -25,7 +25,7 @@ signal options_changed(values: Dictionary)
 
 const MenuList = preload("res://scripts/ui/menu_list.gd")
 const OptionsList = preload("res://scripts/ui/options_list.gd")
-const Res = preload("res://scripts/core/res.gd")
+const RulesBoard = preload("res://scripts/ui/rules_board.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
@@ -48,7 +48,7 @@ var settings_path := ""
 var owner_name := ""
 ## Controller-Typ des Geräts, das pausiert hat (Beschriftung der Hinweise).
 var kind := "generic"
-## Spielkonfiguration für die Baukosten in der Regelübersicht (leer = Standardtext).
+## Spielkonfiguration für Kosten und Zahlen in der Regeltafel.
 var cfg: Dictionary = {}
 ## Text der Sicherheitsfrage beim Verlassen.
 var quit_question := "Partie wirklich verlassen? Der Spielstand geht verloren."
@@ -352,8 +352,15 @@ func show_rules() -> void:
 	var title := UITheme.title_label("Regeln kurz", UITheme.FS_HEADING)
 	title.draw.connect(UITheme.draw_head_divider.bind(title))
 	box.add_child(title)
+	# Klassisches Spiel: Tafel mit Symbolen. Eigene Regeltexte (Archipel, Aufbau) bleiben Fließtext.
+	if rules_override == "":
+		var board := RulesBoard.new()
+		board.setup(cfg)
+		box.add_child(board)
+		_set_widget(panel)
+		return
 	var text := Label.new()
-	text.text = rules_override if rules_override != "" else rules_text(cfg)
+	text.text = rules_override
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.custom_minimum_size.x = RULES_W
 	text.size.x = RULES_W
@@ -471,28 +478,3 @@ func hover(pos: Vector2) -> StringName:
 	if is_instance_valid(_widget) and _widget.has_method("hover"):
 		return _widget.hover(pos)
 	return &""
-
-
-## Kurzfassung der Regeln; Baukosten aus der Konfiguration, wenn vorhanden.
-## Online mit Freunden über Steam Remote Play Together (kein eigener Netzcode).
-const ONLINE_HINT := "Online mit Freunden: im Steam-Overlay (Umschalt+Tab) einen Freund per „Remote Play Together“ einladen. Gäste spielen mit ihrem eigenen Controller und treten wie lokale Spieler bei."
-
-
-static func rules_text(config: Dictionary = {}) -> String:
-	var costs: Dictionary = config.get("costs", {})
-	var c := func(kind: String, fallback: String) -> String:
-		return Res.describe(Res.from_dict(costs[kind])) if costs.has(kind) else fallback
-	var win := int(config.get("win_points", 10))
-	var lines: Array[String] = [
-		"Ziel: als Erster im eigenen Zug %d Siegpunkte." % win,
-		"Zug: würfeln – Felder mit der Zahl liefern 1 Karte je Siedlung, 2 je Stadt. Dann handeln und bauen, höchstens 1 Entwicklungskarte ausspielen, Volksfähigkeit nutzen, wenn aufgeladen.",
-		"Bauen: Straße %s · Siedlung %s · Stadt %s · Entwicklungskarte %s." % [
-			c.call("road", "1 Holz, 1 Lehm"), c.call("settlement", "1 Holz, 1 Lehm, 1 Wolle, 1 Getreide"),
-			c.call("city", "3 Erz, 2 Getreide"), c.call("dev", "1 Wolle, 1 Getreide, 1 Erz")],
-		"Siedlungen liegen am eigenen Straßennetz, mit mindestens zwei Kanten Abstand zu jedem Gebäude.",
-		"Handel: nur mit dem aktiven Spieler, mit der Bank 4:1 oder über Häfen (3:1, 2:1).",
-		"Die 7: niemand erhält etwas, wer zu viele Karten hat, wirft die Hälfte ab. Der Sturm zieht weiter und blockiert sein Feld; danach 1 Karte von einem Nachbarn ziehen.",
-		"Siegpunkte: Siedlung 1 · Stadt 2 · Siegpunktkarte 1 · Längster Handelsweg 2 · Stärkste Wache 2.",
-		ONLINE_HINT,
-	]
-	return "\n".join(lines)

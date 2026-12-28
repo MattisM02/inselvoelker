@@ -56,7 +56,7 @@ func _run() -> void:
 	await _shot("abspann")
 	await _frames(150)
 	await _shot("abspann_lauf")
-	# „Regeln kurz“ aus dem Pausemenü (mit dem Hinweis auf Remote Play Together).
+	# „Regeln kurz“ aus dem Pausemenü.
 	var layer := CanvasLayer.new()
 	layer.layer = 50
 	add_child(layer)
