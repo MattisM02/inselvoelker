@@ -199,6 +199,18 @@ static func draw_symbol(ci: CanvasItem, name: String, rect: Rect2, mod := Color.
 			var head := PackedVector2Array([c + Vector2(-3, -9) * u, c + Vector2(4, -13) * u, c + Vector2(12, -3) * u, c + Vector2(6, 1) * u])
 			ci.draw_colored_polygon(_grow(head, c + Vector2(5, -6) * u, 1.25), ink)
 			ci.draw_colored_polygon(head, Color("#b7c0ca") * mod)
+		"controller":
+			# Gamepad: Körper mit zwei Griffen, Steuerkreuz und zwei Tasten.
+			var gold := Color(UITheme.OLD_GOLD, mod.a)
+			for side_x in [-1.0, 1.0]:
+				ci.draw_circle(c + Vector2(8.5 * side_x, 3.5) * u, 6.0 * u, gold, true, -1.0, true)
+			ci.draw_rect(Rect2(c + Vector2(-10, -7) * u, Vector2(20, 11) * u), gold)
+			for side_x in [-1.0, 1.0]:
+				ci.draw_circle(c + Vector2(9.0 * side_x, -2.0) * u, 5.0 * u, gold, true, -1.0, true)
+			ci.draw_rect(Rect2(c + Vector2(-10.5, -2.0) * u, Vector2(6, 2) * u), ink)
+			ci.draw_rect(Rect2(c + Vector2(-8.5, -4.0) * u, Vector2(2, 6) * u), ink)
+			ci.draw_circle(c + Vector2(6.0, 0.5) * u, 1.4 * u, ink)
+			ci.draw_circle(c + Vector2(9.5, -2.5) * u, 1.4 * u, ink)
 		"figur":
 			# Insulaner als Spielfigur, wie in der Bauleiste des Aufbaus.
 			var gold := Color(UITheme.OLD_GOLD, mod.a)

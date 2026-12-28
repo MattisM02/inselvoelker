@@ -790,10 +790,6 @@ Schultertaste rechts (Zoom),Right shoulder (zoom)
 Neues Spiel,New game
 Ändern / Weiter,Change / Continue
 Spieler,Players
-Alle %d Spieler teilen sich einen Controller.,All %d players share one controller.
-%d Spieler teilen sich %d Controller.,%d players share %d controllers.
-Jeder Spieler hat einen eigenen Controller. Die Tastatur zählt als einer.,Every player has their own controller. The keyboard counts as one.
-Computergegner füllen auf %d Plätze auf.,Computer opponents fill up to %d seats.
 "Eine 7! Wer zu viele Karten hat, wirft die Hälfte ab.",A 7! Anyone with too many cards discards half.
 "%s: %s, wirft %d ab.","%s: %s, discards %d."
 "%s: %s, wirft erst ab %d ab.","%s: %s, only discards from %d cards."
@@ -935,7 +931,6 @@ A: wählen · LB/RB: nächste Insel · +: Pause,A: choose · LB/RB: next island 
 Unentschieden,Draw
 Klassisch,Classic
 Archipel,Archipelago
-"Archipel: eigene Heimatinsel, Seewege und ein Monument als Ziel. Eine Partie dauert etwa 40 Minuten.","Archipelago: your own home island, sea routes and a monument as the goal. A game takes about 40 minutes."
 Bergfried,Keep
 Baumhalle,Tree Hall
 Großes Kontor,Great Trading House
@@ -970,9 +965,7 @@ Partie ist beendet,The game is over
 Partie wirklich verlassen? Der Stand vom Zugbeginn bleibt gespeichert.,Really leave the game? The state from the start of the turn stays saved.
 Gespeichert. Fortsetzen über „Neues Spiel“.,Saved. Continue via “New game”.
 Archipel fortsetzen,Continue Archipelago
-Setzt die gespeicherte Archipel-Partie fort. Alle Spieler nutzen dieses Gerät.,Continues the saved Archipelago game. All players use this device.
 Online-Archipel fortsetzen,Continue online Archipelago
-Setzt die gespeicherte Online-Partie fort. Alle Spieler nutzen dieses Gerät.,Continues the saved online game. All players use this device.
 Ziel: Vollende als Erster die drei Stufen deines Monuments. Es steht auf deiner Heimatinsel.,Goal: be the first to complete the three stages of your monument. It stands on your home island.
 Würfeln: Jedes Feld mit der gewürfelten Zahl bringt seinen Rohstoff – für jedes deiner Ertragsgebäude dort.,Rolling: every tile with the rolled number yields its resource – once for each of your production buildings there.
 Die Ferne liegt anfangs im Nebel. Häfen und Überfahrten decken die Karte auf.,Distant waters start in fog. Harbors and crossings reveal the map.
@@ -1274,10 +1267,7 @@ Strg+V,Ctrl+V
 "Spieler 1 wählt das Tempo, sobald bereit",Player 1 chooses the speed once ready
 Spieler 1: %s Tempo,Player 1: %s speed
 Inselwelt,Island world
-Archipel spielt auf seiner eigenen Inselwelt; die Brettgröße gilt nur im klassischen Spiel.,Archipelago plays on its own island world; the board size only applies to the classic game.
-%d Felder · %d Häfen · Ziel %d Punkte.,%d tiles · %d harbors · goal %d points.
 Siegpunkte,Victory points
-Gäste treten mit dem Einladungscode bei. Freie Plätze füllen Computergegner auf.,Guests join with the invite code. Computer opponents fill free seats.
 Controller von %s getrennt,%s's controller disconnected
 Controller wieder verbinden oder mit einem anderen Gerät den Platz übernehmen. Bis dahin ruht die Partie.,Reconnect the controller or take over the seat with another device. The game waits until then.
 Wer bist du? %d Plätze sind getrennt – wähle deinen eigenen.,Who are you? %d seats are disconnected – pick your own.
@@ -1356,7 +1346,6 @@ Abrufen,Recall
 Sieg,Victory
 Aufbau (Vorschau),Build-Up (preview)
 Das ist nicht dein Platz.,That is not your seat.
-"Aufbau: Insulaner ernten in Echtzeit, alle bauen gleichzeitig. Eine Partie dauert etwa 20 Minuten.","Build-Up: islanders harvest in real time, everyone builds at once. A game takes about 20 minutes."
 Ältere Regeln,Older rules
 Spielzustand passt nicht,Game state does not fit
 "Ziel: Wer zuerst die Siegpunkte erreicht, gewinnt. Siedlung 1, Stadt 2, Wahrzeichen 2, Längster Handelsweg 2, Stärkste Wache 2.","Goal: The first to reach the victory points wins. Settlement 1, city 2, landmark 2, Longest Trade Route 2, Strongest Guard 2."
@@ -1731,3 +1720,9 @@ Verhindert Bildreißen,Prevents screen tearing
 Niedriger läuft flüssiger und spart Akku,Lower runs smoother and saves battery
 "Glattere Kanten, kostet Leistung","Smoother edges, costs performance"
 Niedriger spart Strom,Lower saves power
+Geräte,Devices
+Alle spielen an diesem Gerät,Everyone plays on this device
+Gäste treten per Code bei,Guests join with a code
+Baue als Erster dein Monument · etwa 40 Minuten,Be the first to build your monument · about 40 minutes
+Dorf in Echtzeit · etwa 20 Minuten,Village in real time · about 20 minutes
++ %d Computer,+ %d computer
