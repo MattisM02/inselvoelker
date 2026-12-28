@@ -945,49 +945,33 @@ func _rare_spots(lists: Dictionary) -> void:
 const FOG_SHADER := """
 shader_type spatial;
 render_mode cull_disabled, depth_draw_always, shadows_disabled;
-uniform sampler2D fog : filter_linear, repeat_disable;
-uniform float origin = -170.0;
-uniform float span = 340.0;
-uniform float zeit = 0.0;
-uniform vec4 tone : source_color = vec4(0.92, 0.93, 0.94, 1.0);
-// Schleier über Erkundetem, das gerade niemand sieht: kühler, halb durchsichtig.
-uniform vec4 veil_tone : source_color = vec4(0.72, 0.75, 0.80, 1.0);
-uniform float veil = 0.22;
-uniform vec2 texel = vec2(0.0118, 0.0118);
+#include "res://scripts/aufbau/inhalt/biome/bi_schleier.gdshaderinc"
 varying vec3 wpos;
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	VERTEX.y += sin(wpos.x * 0.23 + zeit * 0.15) * sin(wpos.z * 0.19 - zeit * 0.11) * 0.9;
+	VERTEX.y += schleier_woge(wpos.xz);
 }
 void fragment() {
-	vec2 uv = (wpos.xz - origin) / span;
-	// Weiche Kante: neun Proben um den Punkt (R: erkundet, G: in Sicht).
-	vec2 o = texel;
-	vec2 s = texture(fog, uv).rg * 0.25;
-	s += (texture(fog, uv + vec2(o.x, 0.0)).rg + texture(fog, uv - vec2(o.x, 0.0)).rg
-		+ texture(fog, uv + vec2(0.0, o.y)).rg + texture(fog, uv - vec2(0.0, o.y)).rg) * 0.125;
-	s += (texture(fog, uv + o).rg + texture(fog, uv - o).rg
-		+ texture(fog, uv + vec2(o.x, -o.y)).rg + texture(fog, uv + vec2(-o.x, o.y)).rg) * 0.0625;
-	float n = sin(wpos.x * 0.31 + zeit * 0.2) * sin(wpos.z * 0.27 - zeit * 0.17) * 0.5 + 0.5;
-	float a = smoothstep(0.25, 0.75, 1.0 - s.r + (n - 0.5) * 0.3);
-	float v = (1.0 - smoothstep(0.15, 0.85, s.g)) * smoothstep(0.3, 0.7, s.r) * veil;
-	float alpha = max(a, v);
-	if (alpha < 0.03) {
+	vec4 s = schleier(wpos.xz);
+	if (s.a < 0.03) {
 		discard;
 	}
-	vec3 cloud = mix(tone.rgb * 0.86, tone.rgb, n);
-	ALBEDO = mix(veil_tone.rgb, cloud, clamp(a / max(alpha, 0.001), 0.0, 1.0));
+	ALBEDO = s.rgb;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
-	ALPHA = alpha;
+	ALPHA = s.a;
 }
 """
+## Höhe des Nebelnetzes über dem höchsten Boden ringsum (m). Was höher ragt (Baumspitzen), tönt sich im Baum-Shader
+## selbst (bi_wind.gdshader); sonst stäche es grell aus dem Schleier.
+const FOG_HEIGHT := 7.5
 
 
 ## Wolkendecke: ein Netz über dem ganzen Land, je Ecke ein Stück über dem höchsten Boden ringsum. Wie dicht sie ist,
 ## sagt ein kleines Bild (ein Bildpunkt je Nebelfeld), weich gefiltert.
 func _build_fog() -> void:
 	var n := game.fog_n
+	BiMesh.schleier_aus()
 	if n <= 0:
 		return
 	_fog_img = Image.create(n, n, false, Image.FORMAT_RG8)
@@ -1017,7 +1001,9 @@ func _build_fog() -> void:
 			var hi := ground(x, z)
 			for o in [Vector2(c, 0), Vector2(-c, 0), Vector2(0, c), Vector2(0, -c)]:
 				hi = maxf(hi, ground(x + o.x, z + o.y))
-			top[j * (n + 1) + i] = hi + 7.5
+			top[j * (n + 1) + i] = hi + FOG_HEIGHT
+	var top_img := Image.create_from_data(n + 1, n + 1, false, Image.FORMAT_RF, top.to_byte_array())
+	BiMesh.schleier_an(_fog_mat, ImageTexture.create_from_image(top_img), c)
 	for j in n:
 		for i in n:
 			var x0 := h0 + i * c
@@ -1039,6 +1025,11 @@ func _build_fog() -> void:
 	_update_fog()
 
 
+func _exit_tree() -> void:
+	if _fog_tex != null:
+		BiMesh.schleier_aus(_fog_tex)
+
+
 ## Nach Wasser und anderem Durchscheinenden (0), vor dem Bau-Geist (GHOST_PRIORITY).
 const FOG_PRIORITY := 5
 ## Nebelfelder im offenen Meer (einmal berechnet).
@@ -1049,6 +1040,7 @@ func _update_fog() -> void:
 	if _fog_img == null:
 		return
 	_fog_mat.set_shader_parameter("zeit", 0.0 if reduced else _clock)
+	BiMesh.material().set_shader_parameter("zeit", 0.0 if reduced else _clock)
 	_veil_update()
 	var revs: Array = []
 	for p in fog_for:
