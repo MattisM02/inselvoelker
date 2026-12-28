@@ -1157,7 +1157,13 @@ func _test_language() -> void:
 			for i in 3:
 				await get_tree().process_frame
 			var panel: Control = s.pause_menu.find_children("*", "PanelContainer", true, false).filter(func(c): return not c.is_queued_for_deletion())[0]
-			ok(panel.get_combined_minimum_size().y <= 720.0, "%s, Schrift %d %%: Kurzregeln passen ins Bild (%d)" % [lang, roundi(big * 100), panel.get_combined_minimum_size().y])
+			# Gezeichnete Fläche: Die Pause verkleinert eine zu hohe Tafel als Ganzes (UITheme.fit_box).
+			var shown: Rect2 = panel.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, panel.size)
+			ok(s.get_viewport().get_visible_rect().encloses(shown), "%s, Schrift %d %%: Kurzregeln passen ins Bild (%s)" % [lang, roundi(big * 100), shown])
+			var bad: Array = load("res://tools/text_fit.gd").check(s.pause_menu)
+			ok(bad.is_empty(), "%s, Schrift %d %%: Regeltafel, Text im Rahmen %s" % [lang, roundi(big * 100), bad])
+			var coins: int = s.pause_menu.find_children("*", "TextureRect", true, false).filter(func(t): return t.texture == load("res://scripts/archipel/a_hud.gd").good_icon(5)).size()
+			ok(coins == int(s.game.cost_of("sealane")[5]), "Regeltafel: Bretter des Seewegs aus der Konfiguration (%d)" % coins)
 			s.close_pause()
 		UITheme.text_scale = scale_was
 		s.queue_free()

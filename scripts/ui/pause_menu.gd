@@ -60,8 +60,10 @@ var can_save := false
 var can_restart := false
 ## Text der Sicherheitsfrage vor „Spiel beenden“.
 var exit_question := "Spiel beenden?"
-## Testmodus Archipel: eigener Regeltext statt der Regeln des heutigen Spiels; dort gibt es keinen Verlauf.
+## Aufbau: eigener Regeltext statt der Regeln des heutigen Spiels; dort gibt es keinen Verlauf.
 var rules_override := ""
+## Eigene Regeltafel (Archipel): Spalten wie in RulesBoard.classic(); leer = klassisches Spiel.
+var rules_columns: Array = []
 var show_history := true
 ## Wer an diesem Gerät aufgeben kann: [{"seat": Platz, "name": Anzeigename}]; leer = kein „Aufgeben“.
 var resign_seats: Array = []
@@ -356,10 +358,10 @@ func show_rules() -> void:
 	var title := UITheme.title_label("Regeln kurz", UITheme.FS_HEADING)
 	title.draw.connect(UITheme.draw_head_divider.bind(title))
 	box.add_child(title)
-	# Klassisches Spiel: Tafel mit Symbolen. Eigene Regeltexte (Archipel, Aufbau) bleiben Fließtext.
+	# Tafel mit Symbolen (klassisch, Archipel). Ein eigener Regeltext (Aufbau) bleibt Fließtext.
 	if rules_override == "":
 		var board := RulesBoard.new()
-		board.setup(cfg)
+		board.setup(rules_columns if not rules_columns.is_empty() else RulesBoard.classic(cfg))
 		box.add_child(board)
 		_set_widget(panel)
 		return

@@ -1713,3 +1713,15 @@ Ab %d Karten die Hälfte abwerfen,Discard half if you hold %d or more
 Ab %d Straßen,At least %d roads
 Ab %d Wächtern,At least %d guards
 Entwicklungskarte,Development card
+Ziel: dein Monument,Goal: your monument
+"Drei Stufen auf dem Heimatfeld, gebaut aus Waren","Three stages on your home tile, built from goods"
+Erschließt die Felder ringsum,Opens up the tiles around it
+"Mehr Ertrag, bis Stufe 3","More yield, up to level 3"
+Steht auf dem Heimatfeld,Stands on your home tile
+Hier beginnen Seewege,Sea routes start here
+Bringt deinen fehlenden Rohstoff. Jeder weitere kostet mehr,Brings your missing resource. Each further one costs more
+Deine Felder mit der Zahl bringen Rohstoffe,Your tiles with that number yield resources
+"%d-mal je Zug, für 1 Quader einmal mehr","%d times per turn, once more for 1 ashlar"
+"Aus %d Rohstoffen wird %d Ware, beliebig oft","%d resources become %d good, as often as you like"
+Marktplatz %d:1 · Händler bei Pasch %d:1,Marketplace %d:1 · Merchant on doubles %d:1
+"Sturm versetzen, sein Feld bringt nichts","Move the storm, its tile yields nothing"

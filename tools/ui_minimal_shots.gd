@@ -34,6 +34,14 @@ func _run() -> void:
 	pm.cfg = Game.load_config("res://data/balance.json", "")
 	pm.show_rules()
 	await _shot("pause_regeln", pm)
+	# Archipel: dieselbe Seite, geöffnet aus einer echten Partie.
+	pm.queue_free()
+	var a = load("res://scripts/archipel/a_screen.gd").new()
+	add_child(a)
+	a.start([{"device": -1, "people": "bergvolk"}, {"bot": 1, "people": "waldlaeufer"}], {}, 5)
+	a.open_pause(-1)
+	a.pause_menu.show_rules()
+	await _shot("pause_regeln_archipel", a.pause_menu)
 	get_tree().quit()
 
 
