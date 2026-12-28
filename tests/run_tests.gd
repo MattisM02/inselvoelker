@@ -8342,7 +8342,6 @@ static func _sorted(a: Array) -> Array:
 	return b
 
 
-## Siegtafel: eigene Überschrift bei Niederlage, fehlende Punkte bzw. Vorsprung.
 ## Siegmoment vorwärmen, solange das Brett noch nicht im Baum hängt (Laden einer Partie): kein Fehler
 ## „!is_inside_tree()“ (ein Fehler lässt den Test scheitern), die Funken starten erst im Baum.
 func test_victory_stage_warm() -> void:
@@ -8379,6 +8378,26 @@ func test_victory_wide_camera() -> void:
 	eq(VFx.wide_camera({}, Vector3.ZERO, []), {}, "ohne Spielkamera keine Fahrt")
 
 
+## Siegtafel: Spalten ohne Punkte fehlen, die Summe bleibt immer.
+func test_victory_empty_columns() -> void:
+	var VB = load("res://scripts/ui/victory_board.gd")
+	var g := Game.new()
+	g.setup(Game.load_config("res://data/balance.json", ""), ["bergvolk", "waldlaeufer"], 3)
+	var points := [{"settlements": 2, "cities": 0, "road": 0, "army": 2, "cards": 0, "total": 4},
+		{"settlements": 0, "cities": 0, "road": 0, "army": 0, "cards": 1, "total": 1}]
+	var b = VB.new()
+	b.setup(g, 0, func(p): return points[p], {}, {"humans": [0]})
+	eq(b.columns, ["Siedlungen", "Wache", "SP-Karten", "Summe"], "nur Spalten mit Punkten")
+	eq(b.keys, ["settlements", "army", "cards", "total"], "Schlüssel passen zu den Spalten")
+	eq(b._rows.map(func(r): return r.values), [[2, 2, 0, 4], [0, 0, 1, 1]], "Werte je Spieler")
+	b.free()
+	var none = VB.new()
+	none.setup(g, 0, func(_p): return {"settlements": 0, "cities": 0, "road": 0, "army": 0, "cards": 0, "total": 0}, {}, {})
+	eq(none.columns, ["Summe"], "ohne Punkte bleibt die Summe")
+	none.free()
+
+
+## Überschrift der Siegtafel: eigene bei Niederlage, mit fehlenden Punkten.
 func test_victory_headline() -> void:
 	var VB = load("res://scripts/ui/victory_board.gd")
 	var g := Game.new()
@@ -8392,9 +8411,9 @@ func test_victory_headline() -> void:
 	check(str(VB.headline(g, 1, [2]).text).ends_with("Dir fehlten 3 Punkte."), "3 Punkte fehlen")
 	check("Am nächsten dran: %s" % g.players[0].display_name() in str(VB.headline(g, 1, [0, 2]).text), "mehrere Menschen: der beste wird genannt")
 	var won: Dictionary = VB.headline(g, 1, [1])
-	check(not won.lost and str(won.text).begins_with("1 Punkt Vorsprung"), "Sieg mit Vorsprung: %s" % won.text)
+	check(not won.lost and won.text == "", "Sieg: kein Untertitel, die Tabelle zeigt den Vorsprung")
 	eq(VB.headline(g, 1, []).text, "", "nur Computer: kein Untertitel")
-	for t in [lost.title, lost.text, won.text]:
+	for t in [lost.title, lost.text, won.title]:
 		check(I18n.english(t) not in ["", t], "übersetzt: %s" % t)
 
 
