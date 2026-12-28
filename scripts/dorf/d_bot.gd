@@ -34,12 +34,13 @@ extends RefCounted
 ## Rohstoff (BASE_NEED). Alle 1,0 = spielt genau wie ohne Gewichte. Trainiert mit tests/dorf_evolve.gd, gespielt mit
 ## tests/dorf_sim.gd; die besten stehen in WEIGHTS_PATH (fehlt die Datei: Standard). Der Ertragsvorteil
 ## (yield_bonus) ist bewusst nicht trainierbar: Er bleibt so, wie die Wahl der Stufe ihn ansagt.
+## farm_pop reicht bis 4,0 (= ab 20 Bewohnern, das Ziel der Trainingspartien): Höher ändert dort nichts mehr.
 const WEIGHT_SPEC := {
 	"need_wood": [1.0, 0.2, 3.0], "need_clay": [1.0, 0.2, 3.0], "need_wool": [1.0, 0.2, 3.0],
 	"need_grain": [1.0, 0.2, 3.0], "need_ore": [1.0, 0.2, 3.0],
 	"grow_seconds": [1.0, 0.6, 1.5],
 	"max_pop": [1.0, 0.8, 1.3],
-	"farm_pop": [1.0, 0.5, 2.0],
+	"farm_pop": [1.0, 0.5, 4.0],
 	"craft_pop": [1.0, 0.5, 2.0],
 	"guards": [1.0, 0.5, 2.0],
 	"stock_cap": [1.0, 0.5, 2.0],

@@ -410,6 +410,14 @@ func _test_weights() -> void:
 	var hd := DBot.new(g3, 1, "hard", w)
 	eq(int(br._opt("guards", 0.0)), int(_cfg.bot.guards.brutal) / 2, "Brutal: Gewicht halbiert die Wächter")
 	eq(int(hd._opt("guards", 0.0)), int(_cfg.bot.guards.hard), "Schwer: Gewichte gelten nicht")
+	# Felder so spät wie erlaubt (farm_pop an der Obergrenze): Das Dorf wächst trotzdem bis zum Ziel, immer gleich.
+	var late := DBot.default_weights()
+	late.farm_pop = float(DBot.WEIGHT_SPEC.farm_pop[2])
+	var l1 := Sim.play(_cfg, ["brutal", "brutal"], [late, late], 3, 20, 30.0)
+	var l2 := Sim.play(_cfg, ["brutal", "brutal"], [late, late], 3, 20, 30.0)
+	check(int(l1.winner) >= 0, "späte Felder: Partie entschieden (%s)" % str(l1))
+	eq(int(l1.refused), 0, "späte Felder: kein abgelehnter Befehl")
+	eq(JSON.stringify(l1), JSON.stringify(l2), "späte Felder: gleiche Angaben, gleiches Ergebnis")
 
 
 ## dorf_sim: Partien laufen ohne Fenster durch, ohne Fehler, gleich bei gleichen Angaben; Brutal schlägt Leicht.
