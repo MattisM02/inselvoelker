@@ -21,6 +21,7 @@ func _ready() -> void:
 	router = get_tree().root.get_node_or_null("InputRouter")
 	if check(router != null, "InputRouter vorhanden"):
 		await test_free_cards()
+		await test_bot_card()
 		await test_two_on_one_controller()
 		await test_remove()
 		await test_computer_cards()
@@ -76,6 +77,27 @@ func test_free_cards() -> void:
 		for i in 3:
 			await get_tree().process_frame
 	check(heights.all(func(y): return y == heights[0]), "Knöpfe der freien Karte bleiben auf gleicher Höhe (%s)" % [heights])
+	lobby.queue_free()
+	await get_tree().process_frame
+
+
+## Computer-Karte: Die Stufe steht nur auf ihrem Knopf, kein „i“, das nichts öffnet; der Volksname steht wie beim Menschen.
+func test_bot_card() -> void:
+	var lobby := _lobby()
+	await get_tree().process_frame
+	_press(0, &"accept")
+	_press(0, &"x")
+	for i in 3:
+		await get_tree().process_frame
+	var human: Dictionary = lobby._cards[0]
+	var bot: Dictionary = lobby._cards[1]
+	eq(bot.device.text, "", "keine Stufe in der Kopfzeile")
+	var level: String = LobbyScript.Bot.level_name(str(lobby._seats[1].level))
+	var shown: Array = bot.keys.find_children("*", "Label", true, false).filter(func(l): return not l.is_queued_for_deletion() and l.text == level)
+	eq(shown.size(), 1, "Stufe „%s“ steht einmal auf dem Knopf" % level)
+	eq([human.info_btn.modulate.a, bot.info_btn.modulate.a], [1.0, 0.0], "„i“ nur beim Menschen")
+	var dx := func(c): return roundi(c.info_btn.global_position.x - c.panel.global_position.x)
+	eq(dx.call(bot), dx.call(human), "Platz des „i“ bleibt frei")
 	lobby.queue_free()
 	await get_tree().process_frame
 
