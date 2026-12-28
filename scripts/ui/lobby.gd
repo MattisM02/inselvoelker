@@ -1678,7 +1678,7 @@ func _build_ui() -> void:
 	_option_label = _label("", UITheme.FS_BODY, UITheme.PARCHMENT)
 	_option_label.clip_text = true
 	_option_label.custom_minimum_size.x = _widest(_option_label, Settings.BOT_SPEEDS.map(
-		func(e): return tr("Spielgeschwindigkeit: %s") % Settings.speed_name(e[0]))) + 28.0
+		func(e): return tr("Tempo: %s") % Settings.speed_name(e[0]))) + 28.0
 	opt_row.add_child(_option_label)
 	# Ziel: „Ziel: N Punkte“ – feste Breite, damit nichts wandert.
 	_goal_label = _label("", UITheme.FS_BODY, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
@@ -1946,7 +1946,7 @@ func _refresh() -> void:
 		_refresh_card(i)
 	_board_label.text = _board_text()
 	_who_label.text = _who_text()
-	_option_label.text = "Spielgeschwindigkeit: %s" % Settings.speed_name(speed)
+	_option_label.text = "Tempo: %s" % Settings.speed_name(speed)
 	# Ziel nur im klassischen Spiel. Die Pfeile gibt es nur, wenn hier jemand das Ziel stellt (Platz bleibt frei).
 	_goal_label.modulate.a = 0.0 if archipel else 1.0
 	_goal_label.text = "Ziel: %d Punkte" % win_points
@@ -2034,7 +2034,7 @@ func _footer_kind() -> String:
 	return InputRouter.device_kind(int(pads[0])) if not pads.is_empty() else "keyboard"
 
 
-## Zeile der Brettgröße, z. B. "Brett: Normal · 19 Felder · 9 Häfen" (das Ziel steht darunter beim Tempo).
+## Zeile der Brettgröße, z. B. "Brett: Normal" (Felder und Häfen zeigt „Neues Spiel“, das Ziel steht darunter beim Tempo).
 func _board_text() -> String:
 	if archipel:
 		return ARCHIPEL_NOTE
@@ -2046,7 +2046,9 @@ func _board_text() -> String:
 		return tr(DORF_NOTE)
 	if aufbau:
 		return "%s  ·  %s  ·  %s" % [tr(AUFBAU_NOTE), tr(BOARD_SIZES[_board_idx][1]), tr(detail)]
-	return "Brett: %s  ·  %s" % [BOARD_SIZES[_board_idx][1], detail]
+	if info.is_empty():
+		return "Brett: %s  ·  %s" % [BOARD_SIZES[_board_idx][1], detail]
+	return tr("Brett: %s") % tr(BOARD_SIZES[_board_idx][1])
 
 
 ## Wer Modus und Tempo stellt (matter Hinweis neben den Einstellungen).
@@ -2054,7 +2056,7 @@ func _who_text() -> String:
 	var locked: bool = _host_seat() >= 0 and _seats[_host_seat()].locked
 	if locked:
 		return tr("Spieler 1: %s %s Modus, %s Tempo") % [UITheme.ARROW_L, UITheme.ARROW_R, UITheme.ARROW_U] if mode_choice else tr("Spieler 1: %s Tempo") % UITheme.ARROW_U
-	return "" if archipel else "Spieler 1 wählt das Tempo, sobald bereit"
+	return ""
 
 
 ## Freier Platz: wie man beitritt (Finger: Tippen, sonst eine beliebige Taste).
@@ -2070,7 +2072,8 @@ func _refresh_card(i: int) -> void:
 		_set_cone(c, false)
 		c.title.modulate = Color(1, 1, 1, 0.6)
 		c.title.text = "Spieler %d" % (i + 1)
-		c.device.text = "frei"
+		# Wo Knöpfe oder „+“ stehen, ist „frei“ klar; der Gast hat beides nicht.
+		c.device.text = "frei" if net_role == "guest" else ""
 		c.kind = ""
 		c.device_icon.queue_redraw()
 		_set_remove(c, i, "", "")
@@ -2086,7 +2089,8 @@ func _refresh_card(i: int) -> void:
 		var want := first and net_role != "guest"
 		c.plus.visible = not want
 		c.empty_btns.visible = want
-		c.join_text.visible = not want or _seats.is_empty() or by != NO_FOCUS
+		# Einmal reicht, unter den Knöpfen. Er bleibt dort immer stehen, sonst rutschten die Knöpfe.
+		c.join_text.visible = want
 		var key := "%s|%s|%s" % [want, kind, ControllerType.touch]
 		if c.empty_state != key:
 			c.empty_state = key

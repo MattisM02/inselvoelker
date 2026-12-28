@@ -7033,7 +7033,7 @@ func test_coach_place() -> void:
 ## Mausbedienung mit echten Autoloads (Lobby-Beitritt, Menüklick, Bauplatzwahl) in eigenem Prozess.
 func test_mouse_scene() -> void:
 	var out: Array = []
-	var code := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"),
+	var code := OS.execute(OS.get_executable_path(), ["--headless", "--audio-driver", "Dummy", "--path", ProjectSettings.globalize_path("res://"),
 		"res://tests/mouse_test.tscn"], out, true)
 	var text := "\n".join(out)
 	check(text.contains("MOUSE_TEST Ergebnis"), "Maus-Test lief durch")
@@ -7103,7 +7103,7 @@ func test_controller_scene() -> void:
 ## Hover, Fokuswechsel und Textänderung.
 func test_layout_scene() -> void:
 	var out: Array = []
-	var code := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"),
+	var code := OS.execute(OS.get_executable_path(), ["--headless", "--audio-driver", "Dummy", "--path", ProjectSettings.globalize_path("res://"),
 		"res://tests/layout_test.tscn"], out, true)
 	var text := "\n".join(out)
 	check(text.contains("LAYOUT_TEST Ergebnis"), "Layout-Test lief durch")

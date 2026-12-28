@@ -20,6 +20,7 @@ func _ready() -> void:
 	var saves := TestSaves.isolate("lobby_einfach_saves")
 	router = get_tree().root.get_node_or_null("InputRouter")
 	if check(router != null, "InputRouter vorhanden"):
+		await test_free_cards()
 		await test_two_on_one_controller()
 		await test_remove()
 		await test_computer_cards()
@@ -58,6 +59,25 @@ func _press(device: int, cmd: StringName) -> void:
 
 func _devices(lobby) -> Array:
 	return lobby._seats.map(func(s): return "B" if s.get("bot", false) else int(s.device))
+
+
+## Freie Karten: Der Hinweis zum Mitspielen steht nur einmal, und die Knöpfe bleiben beim Beitreten auf ihrer Höhe.
+func test_free_cards() -> void:
+	var lobby := _lobby()
+	for i in 3:
+		await get_tree().process_frame
+	var heights: Array = []
+	for n in 3:
+		var hints: Array = lobby._cards.filter(func(c): return c.empty.is_visible_in_tree() and c.join_text.visible)
+		eq(hints.size(), 1, "%d Spieler: Hinweis nur auf einer freien Karte" % n)
+		eq(lobby._cards[n].device.text, "", "%d Spieler: kein „frei“ neben den Knöpfen" % n)
+		heights.append(roundi(lobby._cards[n].empty_btns.get_global_rect().position.y))
+		_press(n, &"accept")
+		for i in 3:
+			await get_tree().process_frame
+	check(heights.all(func(y): return y == heights[0]), "Knöpfe der freien Karte bleiben auf gleicher Höhe (%s)" % [heights])
+	lobby.queue_free()
+	await get_tree().process_frame
 
 
 ## Zwei (und mehr) an einem Controller: RB fügt einen weiteren Spieler am selben Gerät hinzu, ohne Umweg.

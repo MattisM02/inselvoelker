@@ -794,7 +794,6 @@ Spieler,Players
 "%s: %s, wirft %d ab.","%s: %s, discards %d."
 "%s: %s, wirft erst ab %d ab.","%s: %s, only discards from %d cards."
 "%s: %s, wirft schon ab %d ab.","%s: %s, already discards from %d cards."
-Spielgeschwindigkeit: %s,Game speed: %s
 Völker-Infos,Peoples' info
 Infos,Info
 Passiv,Passive
@@ -1255,7 +1254,6 @@ Gezogen: %s,Drawn: %s
 Graue Tasten: Diese Zeichen kommen in Codes nie vor.,Gray keys: these characters never appear in codes.
 Den Strich setzt das Spiel von selbst.,The game adds the dash by itself.
 Strg+V,Ctrl+V
-"Spieler 1 wählt das Tempo, sobald bereit",Player 1 chooses the speed once ready
 Spieler 1: %s Tempo,Player 1: %s speed
 Inselwelt,Island world
 Siegpunkte,Victory points
@@ -1721,3 +1719,5 @@ A: ausführen · LT: Handeln · RT: Zugende · +: Pause,A: do it · LT: Trade ·
 A: ausführen · B: zurück · LT: Handeln · RT: Zugende · +: Pause,A: do it · B: back · LT: Trade · RT: End turn · +: Pause
 A: ausführen · +: Pause,A: do it · +: Pause
 A: ausführen · B: zurück · +: Pause,A: do it · B: back · +: Pause
+Brett: %s,Board: %s
+Tempo: %s,Speed: %s
