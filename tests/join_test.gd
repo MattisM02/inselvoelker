@@ -301,6 +301,20 @@ func test_setup_board() -> void:
 	eq(local.rows, ["mode", "controllers", "players", "board", "win", "start"], "Neues Spiel: Brett und Siegpunkte über Weiter")
 	eq(local.values.board, "riesig", "zuletzt gewähltes Brett bleibt")
 	eq(local.values.win, 5, "zuletzt gewählte Siegpunkte bleiben")
+	# Bild der Plätze: je Gerät ein Feld mit so vielen Figuren, wie Spieler daran sitzen; dahinter die Computer.
+	const SeatPicture = preload("res://scripts/ui/seat_picture.gd")
+	for v in [[1, 1, [1], 2], [2, 3, [2, 1], 0], [1, 4, [4], 0], [3, 4, [2, 1, 1], 0], [4, 4, [1, 1, 1, 1], 0]]:
+		eq(SeatPicture.groups(v[0], v[1]), v[2], "%d Geräte, %d Spieler: Verteilung" % [v[0], v[1]])
+		local.values.controllers = v[0]
+		local.values.players = v[1]
+		local._render()
+		eq(local.computers(), v[3], "%d Spieler: Computer füllen auf" % v[1])
+		check(local._seats.visible and local._note.text == "", "Plätze stehen als Bild da, kein Satz daneben")
+		eq(local._seats.get_child_count(), v[2].size() + (1 if v[3] > 0 else 0), "je Gerät ein Feld, dazu die Computer")
+	local._index = local.rows.find("board")
+	local._render()
+	check(not local._seats.visible and local._note.text != "", "Brettgröße: Felder und Häfen statt der Plätze")
+	local.setup(2)
 	local.free()
 	SetupScript.last_values = {}
 	SetupScript.last_win_touched = false

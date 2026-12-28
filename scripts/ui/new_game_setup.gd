@@ -18,6 +18,7 @@ const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const ASave = preload("res://scripts/archipel/a_save.gd")
 const Pointer = preload("res://scripts/ui/pointer.gd")
 const ValueCell = preload("res://scripts/ui/value_cell.gd")
+const SeatPicture = preload("res://scripts/ui/seat_picture.gd")
 
 const MAX_PLAYERS := 4
 const Lobby = preload("res://scripts/ui/lobby.gd")
@@ -28,12 +29,14 @@ const MODE_NAMES := {"classic": "Klassisch", "archipel": "Archipel", "aufbau": "
 	"archipel_online_load": "Online-Archipel fortsetzen"}
 const LABELS := {
 	"mode": "Modus",
-	"controllers": "Controller",
+	"controllers": "Geräte",
 	"players": "Spieler",
 	"board": "Brettgröße",
 	"win": "Siegpunkte",
 	"start": "Weiter",
 }
+## Kurzer Zusatz, solange die Zeile „Modus“ gewählt ist.
+const MODE_NOTES := {"archipel": "Baue als Erster dein Monument · etwa 40 Minuten", "aufbau": "Dorf in Echtzeit · etwa 20 Minuten"}
 const ROW_H := UITheme.ROW_H
 const TouchScale = preload("res://scripts/ui/touch_scale.gd")
 const ROW_FONT := UITheme.FS_SUBHEAD
@@ -63,6 +66,7 @@ var _boards: Array = []
 var _list: VBoxContainer
 var _note: Label
 var _note_slot: Control
+var _seats: SeatPicture
 const NOTE_H := 56.0
 var _title: Label
 
@@ -85,7 +89,13 @@ func _init() -> void:
 	_note.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
 	_note.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	# Fester Platz für zwei Zeilen: wechselnder Text verschiebt nichts.
-	_note_slot = UITheme.fixed_slot(_note, NOTE_H)
+	# Darin liegen Hinweis und Bild der Plätze übereinander, zu sehen ist immer nur eins.
+	var stack := MarginContainer.new()
+	stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stack.add_child(_note)
+	_seats = SeatPicture.new()
+	stack.add_child(_seats)
+	_note_slot = UITheme.fixed_slot(stack, NOTE_H)
 	box.add_child(_note_slot)
 	_note.resized.connect(_fit_note)
 
@@ -304,43 +314,26 @@ func value_text(key: String) -> String:
 	return ""
 
 
-## Erklärung unter der Tafel: wer teilt sich ein Gerät, wie viele Computer füllen auf.
-## Jeder Teil wird vor dem Einsetzen der Zahlen übersetzt; der fertige Satz steht so nicht in der Übersetzungstabelle.
+## Kurzer Hinweis unter der Tafel; leer = dort steht stattdessen das Bild der Plätze (seat_picture.gd) oder nichts.
 func note_text() -> String:
-	var c := int(values.controllers)
-	var p := int(values.players)
-	var parts: Array = []
-	# Beschädigt, aus einer neueren Version oder nach alten Regeln: Weiter startet eine neue Partie (die Datei bleibt).
-	if mode in ["archipel_load", "archipel_online_load"] and ASave.message(mode == "archipel_online_load") != "":
-		return tr(ASave.message(mode == "archipel_online_load"))
-	if mode == "archipel_load":
-		return tr("Setzt die gespeicherte Archipel-Partie fort. Alle Spieler nutzen dieses Gerät.")
-	if mode == "archipel_online_load":
-		return tr("Setzt die gespeicherte Online-Partie fort. Alle Spieler nutzen dieses Gerät.")
-	if mode == "aufbau" and current_row() == "mode":
-		return tr("Aufbau: Insulaner ernten in Echtzeit, alle bauen gleichzeitig. Eine Partie dauert etwa 20 Minuten.")
-	if mode == "archipel" and current_row() == "mode":
-		return tr("Archipel: eigene Heimatinsel, Seewege und ein Monument als Ziel. Eine Partie dauert etwa 40 Minuten.")
-	if current_row() == "board":
-		if _archipel():
-			return tr("Archipel spielt auf seiner eigenen Inselwelt; die Brettgröße gilt nur im klassischen Spiel.")
+	if mode in ["archipel_load", "archipel_online_load"]:
+		# Beschädigt, aus einer neueren Version oder nach alten Regeln: Weiter startet eine neue Partie (die Datei bleibt).
+		var problem := ASave.message(mode == "archipel_online_load")
+		return tr(problem if problem != "" else "Alle spielen an diesem Gerät")
+	if current_row() == "mode" and MODE_NOTES.has(mode):
+		return tr(MODE_NOTES[mode])
+	if current_row() == "board" and not _archipel():
 		var i := _board_index()
 		var info: Dictionary = _boards[i] if _board_ok(i) else {}
 		if not info.is_empty():
-			return tr("%d Felder · %d Häfen · Ziel %d Punkte.") % [int(info.fields), int(info.harbors), int(values.win)]
-	if online:
-		return tr("Gäste treten mit dem Einladungscode bei. Freie Plätze füllen Computergegner auf.")
-	if p > c:
-		if c == 1:
-			parts.append(tr("Alle %d Spieler teilen sich einen Controller.") % p)
-		else:
-			parts.append(tr("%d Spieler teilen sich %d Controller.") % [p, c])
-	else:
-		parts.append(tr("Jeder Spieler hat einen eigenen Controller. Die Tastatur zählt als einer."))
+			return tr("%d Felder · %d Häfen") % [int(info.fields), int(info.harbors)]
+	return tr("Gäste treten per Code bei") if online else ""
+
+
+## Computer, die mindestens auffüllen (mehr wählt man in der Lobby).
+func computers() -> int:
 	var least := Lobby.MIN_SEATS_ARCHIPEL if mode in ["archipel", "aufbau"] else Lobby.MIN_SEATS
-	if p < least:
-		parts.append(tr("Computergegner füllen auf %d Plätze auf.") % least)
-	return " ".join(parts)
+	return maxi(0, least - int(values.players))
 
 
 ## Zeilenhöhe: mit Finger auf kleinem Bild so hoch, dass jede Zeile mindestens 44 Punkte trifft (am PC ROW_H).
@@ -396,6 +389,8 @@ func _render() -> void:
 		line.add_child(val_l)
 		_list.add_child(row)
 	_note.text = note_text()
+	_seats.visible = _note.text == "" and not online
+	_seats.show_seats(int(values.controllers), int(values.players), computers())
 	_fit_note()
 	_fit_note_room.call_deferred()
 

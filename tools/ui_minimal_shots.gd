@@ -43,11 +43,28 @@ func _run() -> void:
 		await _shot("optionen_" + row, pm)
 	pm._widget.show_keys()
 	await _shot("optionen_tasten", pm)
+	pm.queue_free()
+	# Neues Spiel: Plätze allein, geteilt, voll, dann Archipel auf der Zeile „Modus“.
+	var ng = load("res://scripts/ui/new_game_setup.gd").new()
+	var mid := CenterContainer.new()
+	mid.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mid.theme = UITheme.make_theme()
+	add_child(mid)
+	mid.add_child(ng)
+	ng.setup(1)
+	for v in [[1, 1], [2, 3], [4, 4], [1, 4]]:
+		ng.values.controllers = v[0]
+		ng.values.players = v[1]
+		ng._render()
+		await _shot("neues_spiel_%d_%d" % v, mid)
+	ng._index = 0
+	ng.handle(&"right")
+	await _shot("neues_spiel_archipel", mid)
+	mid.queue_free()
 	if _args.has("kurz"):
 		get_tree().quit()
 		return
 	# Archipel: dieselbe Seite, geöffnet aus einer echten Partie.
-	pm.queue_free()
 	var a = load("res://scripts/archipel/a_screen.gd").new()
 	add_child(a)
 	a.start([{"device": -1, "people": "bergvolk"}, {"bot": 1, "people": "waldlaeufer"}], {}, 5)
