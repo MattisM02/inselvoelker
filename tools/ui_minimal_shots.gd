@@ -76,6 +76,15 @@ func _run() -> void:
 	a.mode = "main"
 	a._on_pressed(InputRouter.KEYBOARD, &"info")
 	await _shot("hilfe_archipel", a.hud)
+	a._on_pressed(InputRouter.KEYBOARD, &"info")
+	# Aktionsleiste im Hauptzug, mit wenig im Lager und auf verschiedenen Kacheln.
+	a.game.players[0].stock[0] = 3
+	a.game.players[0].stock[1] = 2
+	a.game.round_no = 5
+	a.show_main()
+	for id in ["road", "village", "monument", "end"]:
+		a.bar.select(id)
+		await _shot("leiste_archipel_" + id, a.hud)
 	if _args.has("archipel"):
 		get_tree().quit()
 		return

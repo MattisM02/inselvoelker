@@ -11,6 +11,34 @@ const Pointer = preload("res://scripts/ui/pointer.gd")
 ## Tasten ohne eigenen Klick: Richtungen und Zoom macht die Maus selbst.
 const NO_CLICK: Array[StringName] = [&"move", &"updown", &"leftright", &"zoom", &"F8"]
 
+## So viele Runden steht die Zeile zur Aktionsleiste vollständig da; danach fehlen Richtungen und Zoom.
+const LEARN_ROUNDS := 2
+## Zeile zur Aktionsleiste → dieselbe ohne Richtungen und Zoom. Es fallen nur Tasten aus NO_CLICK weg: Alles, was man
+## anklicken oder antippen kann, bleibt.
+const LEARNED := {
+	"Links/Rechts: Aktion wählen · A: ausführen · LT: Handeln · RT: Zugende · LB/RB: Zoom · +: Pause": "A: ausführen · LT: Handeln · RT: Zugende · +: Pause",
+	"Links/Rechts: wählen · A: ausführen · B: zurück · LT: Handeln · RT: Zugende · LB/RB: Zoom · +: Pause": "A: ausführen · B: zurück · LT: Handeln · RT: Zugende · +: Pause",
+	"Links/Rechts: Aktion wählen · A: ausführen · LB/RB: Zoom · +: Pause": "A: ausführen · +: Pause",
+	"Links/Rechts: Aktion wählen · A: ausführen · B: zurück · LB/RB: Zoom · +: Pause": "A: ausführen · B: zurück · +: Pause",
+}
+
+## Untermenü der Aktionsleiste im Archipel.
+const SUB_BAR := "Links/Rechts: wählen · A: ausführen · B: zurück"
+
+
+## Zeile zur Aktionsleiste in Runde round_no (ab 1).
+static func for_round(base: String, round_no: int) -> String:
+	return str(LEARNED.get(base, base)) if round_no > LEARN_ROUNDS else base
+
+
+## Gehört base zur Aktionsleiste (lang oder kurz, auch schon übersetzt oder mit angehängten Einträgen)?
+static func is_bar(base: String) -> bool:
+	for s in LEARNED.keys() + LEARNED.values() + [SUB_BAR]:
+		for t in [s, String(TranslationServer.translate(s))]:
+			if base == t or base.begins_with(t + " · "):
+				return true
+	return false
+
 
 ## Füllt row (vorher geleert) mit Tastenbildern und Texten zu base.
 static func fill(row: HBoxContainer, kind: String, base: String, glyph := UITheme.KEY_GLYPH, font := UITheme.FS_BODY, outline := false) -> void:

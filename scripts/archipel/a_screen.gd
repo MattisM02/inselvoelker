@@ -31,6 +31,7 @@ const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const AExplain = preload("res://scripts/archipel/a_explain.gd")
 const ARecap = preload("res://scripts/archipel/a_recap.gd")
 const ANet = preload("res://scripts/archipel/a_net.gd")
+const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const ARules = preload("res://scripts/archipel/a_rules.gd")
 const Achievements = preload("res://scripts/platform/achievements.gd")
 const NetPointer = preload("res://scripts/net/net_pointer.gd")
@@ -1085,7 +1086,7 @@ func show_main() -> void:
 	_refresh()
 	hud.set_info("")
 	# Tastenhinweise unter der Leiste, wie im klassischen Spiel.
-	hud.set_hints(_kind(), "Links/Rechts: Aktion wählen · A: ausführen · LB/RB: Zoom · +: Pause", true)
+	hud.set_hints(_kind(), KeyHints.for_round("Links/Rechts: Aktion wählen · A: ausführen · LB/RB: Zoom · +: Pause", game.round_no), true)
 	bar.open(_main_actions(), _bar_last, [game.builds_left, maxi(int(game.rules.get("builds_per_turn", 3)), game.builds_left)], _kind(),
 		{"have": int(game.players[game.current].stock[AGame.ASHLAR]), "why": game.extra_build_block(game.current)}, game.current)
 
@@ -1395,7 +1396,7 @@ func pick_slot(hi: int, ids: Array, prompt: String, ghost: Callable, on_pick: Ca
 		pointer.point("hex", hi)
 	bar.close()
 	hud.set_info(prompt)
-	hud.set_hints(_kind(), "Links/Rechts: wählen · A: ausführen · B: zurück", true)
+	hud.set_hints(_kind(), KeyHints.SUB_BAR, true)
 	_enter_field(hi)
 	extras.show_pads(hi, game.current)
 	_slot_update()

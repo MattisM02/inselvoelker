@@ -1717,3 +1717,7 @@ Gäste treten per Code bei,Guests join with a code
 Baue als Erster dein Monument · etwa 40 Minuten,Be the first to build your monument · about 40 minutes
 Dorf in Echtzeit · etwa 20 Minuten,Village in real time · about 20 minutes
 + %d Computer,+ %d computer
+A: ausführen · LT: Handeln · RT: Zugende · +: Pause,A: do it · LT: Trade · RT: End turn · +: Pause
+A: ausführen · B: zurück · LT: Handeln · RT: Zugende · +: Pause,A: do it · B: back · LT: Trade · RT: End turn · +: Pause
+A: ausführen · +: Pause,A: do it · +: Pause
+A: ausführen · B: zurück · +: Pause,A: do it · B: back · +: Pause
