@@ -83,6 +83,7 @@
       "modifiers": { "storm_yield_per_building": 1, "costs": { "city": { "ore": 5, "grain": 2 } } },
       "ability": { "id": "pathfinder", "name": "Pfadfinder", "cooldown": 5, "amount": 1, "level_costs": [{ "wood": 2, "brick": 1, "wool": 1 }, { "wood": 2, "brick": 2, "grain": 1 }], "text": "1 Straße kostenlos bauen", "text_more": "2 Straßen kostenlos bauen" },
       "tuning": [
+        { "board": "standard", "players": 4, "ability": { "cooldown": 4 } },
         { "board": "gross", "ability": { "cooldown": 4 } },
         { "board": "gross", "players": 4, "ability": { "cooldown": 4 } },
         { "board": "riesig", "players": 4, "ability": { "cooldown": 4 } },
