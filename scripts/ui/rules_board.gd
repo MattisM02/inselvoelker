@@ -2,7 +2,7 @@ extends HBoxContainer
 ## „Regeln kurz“ als Tafel zum Überfliegen statt Fließtext: links, was man baut (Symbol, Kosten als Münzen,
 ## Siegpunkte), rechts der Zug in Reihenfolge. Alle Zahlen kommen aus der Spielkonfiguration (data/balance.json).
 ## Feinjustieren: Maße in den Konstanten hier oben, Inhalt je Spiel in classic() bzw.
-## scripts/archipel/a_rules.gd.
+## scripts/archipel/a_rules.gd, scripts/dorf/d_rules.gd.
 
 const Res = preload("res://scripts/core/res.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
@@ -16,6 +16,7 @@ const ICON_PX := 38.0     # Symbol vorn in der Zeile
 const PICTURE_SIZE := Vector2(60, 42)  # Bild (Textur) vorn in der Zeile; Symbole stehen dann mittig darin
 const COIN_PX := 28.0     # Münze in den Kosten
 const COIN_GAP := 3
+const COUNT_W := 24.0     # Platz für die Zahl hinter einer Münze ([Münze, Anzahl])
 const POINTS_W := 56.0    # feste Spalte für Stern und Punktzahl
 const STAR_PX := 24.0
 
@@ -29,7 +30,7 @@ const BUILD_ROWS := [
 
 
 ## Inhalt der Tafel für das klassische Spiel: zwei Spalten {head, rows}. Eine Zeile ist {icon, title, note, coins,
-## points}; icon und coins sind Symbolnamen (SymbolIcon) oder Texturen, alles außer icon und title darf fehlen.
+## points}; icon und coins sind Symbolnamen (SymbolIcon) oder Texturen, eine Münze auch [Bild, Anzahl]; alles außer icon und title darf fehlen.
 static func classic(cfg: Dictionary) -> Array:
 	var trade: Dictionary = cfg.get("trade", {})
 	var bonus := int(cfg.get("bonus_points", 2))
@@ -102,6 +103,7 @@ func _row(parent: Control, r: Dictionary, with_points: bool, cell: Vector2) -> v
 			w -= POINTS_W + UITheme.GAP_L
 		if not coins.is_empty():
 			w -= coins.size() * (COIN_PX + COIN_GAP) - COIN_GAP + UITheme.GAP_L
+			w -= coins.filter(func(c): return c is Array).size() * (COUNT_W + COIN_GAP)
 		note_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		note_l.custom_minimum_size.x = w
 		note_l.size.x = w
@@ -111,7 +113,13 @@ func _row(parent: Control, r: Dictionary, with_points: bool, cell: Vector2) -> v
 		box.add_theme_constant_override("separation", COIN_GAP)
 		row.add_child(box)
 		for c in coins:
-			box.add_child(_picture(c, Vector2(COIN_PX, COIN_PX)))
+			box.add_child(_picture(c[0] if c is Array else c, Vector2(COIN_PX, COIN_PX)))
+			if c is Array:
+				var n := UITheme.label(str(c[1]), "number")
+				n.custom_minimum_size.x = COUNT_W
+				n.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				UITheme.fit_text(n, UITheme.fs(UITheme.FS_BODY))
+				box.add_child(n)
 	if not with_points:
 		return
 	var pts := HBoxContainer.new()

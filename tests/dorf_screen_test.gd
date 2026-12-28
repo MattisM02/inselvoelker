@@ -341,6 +341,14 @@ func _run() -> void:
 	# Pause: hält die Uhr an; Start öffnet, Weiter schließt.
 	press(&"start")
 	check(scr.pause_menu != null, "Start öffnet die Pause")
+	# „Regeln kurz“: Tafel mit den Kosten aus dorf.json, Text im Rahmen.
+	scr.pause_menu.show_rules()
+	await frames(3)
+	eq(load("res://tools/text_fit.gd").check(scr.pause_menu), [] as Array[String], "Regeltafel: Text im Rahmen")
+	var shown: Array = scr.pause_menu.find_children("*", "Label", true, false).map(func(l): return l.text)
+	for n in g.islander_cost() + g.cost_of("huette"):
+		check(int(n) == 0 or shown.has(str(n)), "Regeltafel nennt den Preis %d" % n)
+	scr.pause_menu.show_main()
 	var tick := g.tick
 	for k in 20:
 		scr._process(0.1)

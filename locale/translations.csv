@@ -1389,9 +1389,6 @@ Spielzustand passt nicht,Game state does not fit
 Partie wirklich verlassen? Die Partie wird gespeichert.,Really leave the game? The game will be saved.
 Gespeichert. Fortsetzen über das Hauptmenü.,Saved. Continue from the main menu.
 "Handel: Bank 4:1, Häfen 3:1 und 2:1. Mit Mitspielern 1:1: ein Angebot an alle, wer zuerst annimmt, bekommt es.","Trade: Bank 4:1, harbors 3:1 and 2:1. With other players 1:1: one offer to all, the first to accept gets it."
-"Aufbau (Vorschau): Baue auf der Lichtung ein Dorf. Zeige auf Baum, Fels, Lehmgrube oder Korn und schicke einen freien Insulaner; er trägt den Rohstoff ins Lager.","Build-Up (preview): build a village in the clearing. Point at a tree, rock, clay pit or grain and send a free islander; they carry the resource to the store."
-"Bauen: Gebäude in der Leiste wählen, Platz zeigen, setzen. Bezahlt wird sofort, ein Insulaner baut fertig.","Building: pick a building in the bar, point at a spot, place it. You pay at once, an islander finishes it."
-"Hütten geben Schlafplätze. Ein weiterer Insulaner kostet 1 Getreide und 1 Wolle. Acker und Pferch liefern Getreide und Wolle ohne Ende.","Huts give beds. Another islander costs 1 grain and 1 wool. Field and pen yield grain and wool without end."
 Dorf fortsetzen,Continue village
 Nachbarn,Neighbours
 Stufe der Nachbarn,Neighbour level
@@ -1725,3 +1722,20 @@ Deine Felder mit der Zahl bringen Rohstoffe,Your tiles with that number yield re
 "Aus %d Rohstoffen wird %d Ware, beliebig oft","%d resources become %d good, as often as you like"
 Marktplatz %d:1 · Händler bei Pasch %d:1,Marketplace %d:1 · Merchant on doubles %d:1
 "Sturm versetzen, sein Feld bringt nichts","Move the storm, its tile yields nothing"
+Schlafplätze für neue Insulaner,Beds for new islanders
+Kürzere Wege beim Tragen,Shorter carrying distances
+Getreide ohne Ende,Endless grain
+Wolle ohne Ende,Endless wool
+Wächter gegen Räuber,Guards against bandits
+Dein Dorf,Your village
+So geht’s,How to play
+Ernten,Harvest
+"Auf Baum, Fels, Lehm oder Korn zeigen und schicken","Point at a tree, rock, clay or grain and send"
+"In der Leiste wählen, dann den Platz zeigen","Pick in the bar, then point at the spot"
+Neuer Insulaner,New islander
+Braucht einen freien Schlafplatz,Needs a free bed
+Wohnhaus (klein),House (small)
+Lagerhaus,Storehouse
+Kornmühle,Grain mill
+Schafstall,Sheepfold
+Kaserne,Barracks
