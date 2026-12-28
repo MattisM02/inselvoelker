@@ -5,11 +5,12 @@ extends MeshInstance3D
 ## (a_view_model.gd): dünne Stellen verraten nichts.
 
 const SHADER := preload("res://assets/shaders/fog_bank.gdshader")
-const STEP := 0.25  # Weltlänge eines Texels und einer Gitterzelle
+const STEP := 0.25  # Weltlänge eines Texels
+const GITTER := 0.3  # Weltlänge einer Gitterzelle: so groß sind die Facetten der Wolken
 const MARGIN := 2.5
 const FADE := 0.8
 const FADE_REDUCED := 0.15
-const FOG_Y := 0.16  # knapp über dem Wasser; Oberkante höchstens FOG_Y + 0.34
+const FOG_Y := 0.16  # knapp über dem Wasser; Oberkante höchstens FOG_Y + 0.5 (hoch im Shader)
 ## Je Feld Radius (voll, Ende): verdeckt deckt, aufgedecktes Land bzw. Meer hält frei.
 const HIDE := Vector2(0.2, 2.0)
 const CLEAR_LAND := Vector2(1.3, 2.2)
@@ -42,8 +43,8 @@ func setup(board) -> void:
 	_h = ceili(box.size.y / STEP)
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(_w, _h) * STEP
-	plane.subdivide_width = _w - 1
-	plane.subdivide_depth = _h - 1
+	plane.subdivide_width = ceili(plane.size.x / GITTER) - 1
+	plane.subdivide_depth = ceili(plane.size.y / GITTER) - 1
 	plane.center_offset = Vector3(_origin.x + plane.size.x * 0.5, FOG_Y, _origin.y + plane.size.y * 0.5)
 	mesh = plane
 	extra_cull_margin = 1.0
@@ -53,6 +54,7 @@ func setup(board) -> void:
 	_mat.render_priority = -1
 	_mat.set_shader_parameter("area", Vector4(_origin.x, _origin.y, plane.size.x, plane.size.y))
 	_mat.set_shader_parameter("dice_soft", DICE_SOFT)
+	_mat.set_shader_parameter("gitter", GITTER)
 	material_override = _mat
 
 

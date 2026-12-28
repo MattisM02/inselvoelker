@@ -1,7 +1,9 @@
 shader_type spatial;
-// Nebelbank im Archipel-Modus: eine zusammenhängende, flache, weiche Decke über allen verdeckten Feldern.
+// Wolkenbank im Archipel-Modus: eine zusammenhängende Decke aus runden, facettierten Ballen über allen verdeckten
+// Feldern, mit klarer Kante und einem weichen Schatten auf dem Wasser davor.
 // Deckung aus einer kleinen Textur (a_fog.gd): R = vor dem Aufdecken, G = danach, blend blendet über.
-// Rauschen nur im Vertex-Teil (Gitter), je Bildpunkt ein einziger Texturzugriff: läuft auch auf schwacher Grafik.
+// Die Ballen entstehen im Vertex-Teil (Gitter), das Licht aus der Fläche jedes Dreiecks; je Bildpunkt ein einziger
+// Texturzugriff: läuft auch auf schwacher Grafik.
 render_mode unshaded, cull_back, shadows_disabled, depth_draw_never;
 
 uniform sampler2D cover : filter_linear, repeat_disable;
@@ -11,51 +13,67 @@ uniform float clock = 0.0;
 uniform vec4 dice = vec4(0.0, 0.0, 1.0, 0.0);  // Würfelplatz: x, z, Radius, Stärke 0..1
 uniform float dice_soft = 1.3;
 uniform vec3 light_tone : source_color = vec3(1.0, 0.97, 0.92);  // warm beschienen
-uniform vec3 shade_tone : source_color = vec3(0.66, 0.75, 0.80);  // kühle Mulden
+uniform vec3 shade_tone : source_color = vec3(0.60, 0.71, 0.79);  // kühle Seiten
+uniform vec3 water_shade : source_color = vec3(0.10, 0.30, 0.34);  // Schatten auf dem Wasser
+uniform float water_shade_alpha = 0.3;
+uniform float ball = 1.9;  // Abstand der Ballen in der Welt
+uniform float hoch = 0.5;  // Höhe der größten Ballen über der Unterkante
+uniform float gitter = 0.3;  // Weite einer Gitterzelle; die Ecken rücken davon ein Stück aus der Reihe
+uniform float woelbung = 1.3;  // so viel stärker als gebaut wölbt sich das Licht über die Ballen
+uniform vec3 sonne = vec3(-0.5, 0.72, -0.48);  // tief von links hinten (wie board_view.gd)
 
 varying float puff;
-varying float lit;
-varying vec2 spot;
+varying vec3 ort;
 
-float hash(vec2 p) {
-	p = fract(p * vec2(0.1031, 0.1030));
-	p += dot(p, p.yx + 33.33);
-	return fract((p.x + p.y) * p.x * 7.13);
+vec2 hash2(vec2 p) {
+	vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.xx + q.yz) * q.zy);
 }
 
-float vnoise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
-}
-
-float billow(vec2 p) {
-	vec2 a = p * vec2(0.5, 0.64) + vec2(clock * 0.035, clock * 0.012) + 40.0;
-	vec2 b = p * vec2(1.15, 1.35) - vec2(clock * 0.02, -clock * 0.03) + 90.0;
-	return vnoise(a) * 0.68 + vnoise(b) * 0.32;
+// Höhe 0..1 der Ballen: je Feld eine Kuppel, leicht wandernd; die höchste gewinnt.
+float ballen(vec2 p) {
+	vec2 q = p / ball + vec2(clock * 0.028, clock * 0.01) + 40.0;
+	vec2 i = floor(q);
+	float h = 0.0;
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			vec2 feld = i + vec2(float(x), float(y));
+			vec2 z = hash2(feld);
+			float r = 0.6 + 0.36 * z.y;
+			vec2 d = (feld + 0.2 + 0.6 * z - q) / r;
+			h = max(h, sqrt(max(0.0, 1.0 - dot(d, d))) * r);
+		}
+	}
+	return clamp(h, 0.0, 1.0);
 }
 
 void vertex() {
-	spot = VERTEX.xz;
-	vec2 c2 = textureLod(cover, (spot - area.xy) / area.zw, 0.0).rg;
+	// Unregelmäßiges Netz: So sind die Facetten verschieden groß, ohne Rasterlinien.
+	VERTEX.xz += (hash2(floor(VERTEX.xz / gitter + 0.5) + 200.0) - 0.5) * gitter * 0.7;
+	vec2 c2 = textureLod(cover, (VERTEX.xz - area.xy) / area.zw, 0.0).rg;
 	float c = mix(c2.r, c2.g, blend);
-	puff = billow(spot);
-	const float e = 0.3;
-	vec2 slope = vec2(billow(spot + vec2(e, 0.0)) - puff, billow(spot + vec2(0.0, e)) - puff) / e;
-	// Sonne tief von links hinten (wie board_view.gd).
-	lit = smoothstep(0.1, 0.9, puff * 0.9 + dot(slope, vec2(0.7, -0.45)) + 0.1);
-	VERTEX.y += c * (0.1 + 0.24 * puff);
+	puff = ballen(VERTEX.xz);
+	VERTEX.y += smoothstep(0.0, 0.6, c) * hoch * puff;
+	ort = VERTEX;
 }
 
 void fragment() {
-	vec2 c2 = texture(cover, (spot - area.xy) / area.zw).rg;
-	// Auflösen in Schwaden: dünne Stellen reißen zuerst auf.
+	vec2 c2 = texture(cover, (ort.xz - area.xy) / area.zw).rg;
+	// Auflösen in Ballen: dünne Stellen reißen zuerst auf.
 	float t = smoothstep(puff * 0.5, puff * 0.5 + 0.5, blend);
 	float c = mix(c2.r, c2.g, t);
-	float hole = dice.w * (1.0 - smoothstep(dice.z, dice.z + dice_soft, distance(spot, dice.xy) + (puff - 0.5) * 0.5));
-	// Am Rand dünnt der Nebel nach dem Rauschen aus, innen ist er fast dicht.
-	float body = smoothstep(0.0, 1.0, c * 1.65 - (1.0 - puff) * 0.65);
-	ALBEDO = mix(shade_tone, light_tone, lit) * 1.3;
-	ALPHA = body * mix(0.8, 0.97, puff) * (1.0 - hole);
+	float hole = dice.w * (1.0 - smoothstep(dice.z, dice.z + dice_soft, distance(ort.xz, dice.xy) + (puff - 0.5) * 0.5));
+	c *= 1.0 - hole;
+	// Der Rand folgt den Ballen: hohe reichen weiter hinaus als die Mulden dazwischen.
+	float rand = c * 1.35 - (1.0 - puff) * 1.15;
+	float wolke = smoothstep(0.02, 0.2, rand);
+	// Fläche des Dreiecks: flache Facetten statt weicher Verläufe.
+	vec3 w = ort * vec3(1.0, woelbung, 1.0);
+	vec3 n = normalize(cross(dFdx(w), dFdy(w)));
+	n *= sign(n.y);
+	// Hell sind die Kuppen, kühl die Fugen zwischen den Ballen; die Facetten brechen das Licht nur leicht.
+	float lit = smoothstep(0.42, 0.98, puff * 0.85 + (dot(n, normalize(sonne)) - 0.72) * 0.75 + 0.08);
+	ALBEDO = mix(water_shade, mix(shade_tone, light_tone, lit) * 1.25, wolke);
+	ALPHA = max(wolke * 0.96, smoothstep(0.0, 0.45, c) * water_shade_alpha);
 }
