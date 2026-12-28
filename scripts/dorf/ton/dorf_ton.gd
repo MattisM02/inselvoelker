@@ -32,6 +32,13 @@ const LUFT: Array[String] = ["warnung", "sieg", "rueckzug", "donner"]
 const BODEN_BUS := "DorfBoden"
 const BUS := "Effekte"
 const STIMMEN := 10
+## Ohne Threads (Browser) werden Klänge im Bild gebaut, höchstens so lange je Bild (µs): beim Vorbauen und wenn schon
+## ein Ereignis auf den Klang wartet.
+const SCHEIBE_US := 2500
+const SCHEIBE_EILIG_US := 6000
+## Fehlt ein Klang noch, wird er nachgereicht, wenn er spätestens nach so vielen ms fertig ist (Fanfaren: länger).
+const SPAET_MS := 400
+const SPAET_FANFARE_MS := 1500
 ## Viele Töne auf einmal (zwanzig Holzfäller, eine Schlacht): ab dem dritten Ton im Fenster DICHTE_MS wird jeder
 ## weitere um DICHTE_DB leiser, höchstens DICHTE_MAX. So bleibt das Dorf lebendig, aber nie ein Lärmteppich.
 const DICHTE_MS := 350
@@ -188,6 +195,12 @@ var _zuletzt_variante := {}
 var _bau_task := -1
 var _geplant := false
 var _bau_box: Array = []
+## Bau in Scheiben (ohne Threads): läuft, solange _takt gesetzt ist; fertig steht der Klang in _scheiben_box[0].
+var ohne_threads := OS.has_feature("web") and not OS.has_feature("threads")
+var _takt: Geraeusche.Takt = null
+var _scheiben_box: Array = []
+## Ereignisse, deren Klang noch gebaut wird, je Code-Schlüssel: [bis wann (ms), was, art, volk, db, bus, rang].
+var _wartend := {}
 var _gespielt_ms: Array[int] = []
 var _rang := {}
 
@@ -222,7 +235,7 @@ func _plane_vorbau() -> void:
 	var eigen := ""
 	if _game != null and ich >= 0 and ich < _game.players.size():
 		eigen = str(_game.players[ich].people)
-	var sparsam := OS.has_feature("web") and not OS.has_feature("threads")
+	var sparsam := ohne_threads
 	var spaeter: Array = []
 	var bald: Array = []
 	for r in Geraeusche.REZEPTE:
@@ -244,6 +257,16 @@ func _plane_vorbau() -> void:
 
 
 func _process(delta: float) -> void:
+	for key in _wartend.keys():
+		if Time.get_ticks_msec() > int(_wartend[key][0]):
+			_wartend.erase(key)
+	# Ohne Threads läuft der Bau im Bild: vorbauen nur, wenn das Bild gerade flüssig ist.
+	if ohne_threads and _wartend.is_empty() and delta > 1.0 / 45.0:
+		return
+	if _takt != null:
+		_takt.naechste(SCHEIBE_US if _wartend.is_empty() else SCHEIBE_EILIG_US)
+		_scheibe_fertig()
+		return
 	if _bau_task >= 0:
 		if not WorkerThreadPool.is_task_completed(_bau_task):
 			return
@@ -252,15 +275,40 @@ func _process(delta: float) -> void:
 		_uebernimm(_bau_box[0], _bau_box[1])
 	if _vorbau.is_empty():
 		return
-	# Ohne Threads läuft der Bau im Bild: nur, wenn das Bild gerade flüssig ist.
-	if OS.has_feature("web") and not OS.has_feature("threads") and delta > 1.0 / 45.0:
-		return
 	var e: Array = _vorbau.pop_back()
 	if _variante_da(e[0], e[1], e[2], e[3]):
 		return
 	var box := [e, null]
 	_bau_box = box
+	if ohne_threads:
+		_scheiben_box = [null]
+		_takt = Geraeusche.Takt.new(SCHEIBE_US if _wartend.is_empty() else SCHEIBE_EILIG_US)
+		Geraeusche.erzeuge_in_scheiben(_scheiben_box, _takt, e[0], e[1], e[2], e[3])
+		_scheibe_fertig()
+		return
 	_bau_task = WorkerThreadPool.add_task(func() -> void: box[1] = Geraeusche.erzeuge(e[0], e[1], e[2], e[3]))
+
+
+func _scheibe_fertig() -> void:
+	if _scheiben_box[0] != null:
+		_takt = null
+		_uebernimm(_bau_box[0], _scheiben_box[0])
+
+
+## Klang noch nicht gebaut: als Nächstes bauen und nachreichen, statt das Bild dafür anzuhalten.
+func _warte_auf(was: String, art: String, volk: String, db: float, bus: String, rang: int) -> void:
+	var key := _code_key(was, art, volk)
+	if _wartend.has(key):
+		return
+	var frist := SPAET_FANFARE_MS if Geraeusche.varianten(was, art) == 1 else SPAET_MS
+	_wartend[key] = [Time.get_ticks_msec() + frist, was, art, volk, db, bus, rang]
+	_vorbau.append([was, art, volk, 0])
+
+
+func _spiele_code(was: String, art: String, volk: String, db: float, bus: String, rang: int) -> void:
+	var streu := STREU_LAGE if Geraeusche.varianten(was, art) > 1 else STREU_LAGE * 0.3
+	_abspielen(_code_klang(was, art, volk), db + CODE_DB + randf_range(-STREU_DB, STREU_DB) * 0.5, 1.0, bus, rang,
+		streu)
 
 
 func _code_key(was: String, art: String, volk: String) -> String:
@@ -270,6 +318,10 @@ func _code_key(was: String, art: String, volk: String) -> String:
 func _variante_da(was: String, art: String, volk: String, n: int) -> bool:
 	var liste: Array = _varianten.get(_code_key(was, art, volk), [])
 	return n < liste.size() and liste[n] != null
+
+
+func _variante_da_irgendeine(was: String, art: String, volk: String) -> bool:
+	return (_varianten.get(_code_key(was, art, volk), []) as Array).any(func(w) -> bool: return w != null)
 
 
 func _uebernimm(e: Array, wav: AudioStreamWAV) -> void:
@@ -283,6 +335,11 @@ func _uebernimm(e: Array, wav: AudioStreamWAV) -> void:
 	var liste: Array = _varianten[key]
 	if int(e[3]) < liste.size() and liste[int(e[3])] == null:
 		liste[int(e[3])] = wav
+	if _wartend.has(key):
+		var w: Array = _wartend[key]
+		_wartend.erase(key)
+		if Time.get_ticks_msec() <= int(w[0]):
+			_spiele_code(w[1], w[2], w[3], w[4], w[5], w[6])
 
 
 ## Ein Klang-Geschwister zum Abspielen: zufällig unter den schon gebauten, nie zweimal dasselbe hintereinander.
@@ -330,6 +387,10 @@ func _exit_tree() -> void:
 	if _bau_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_bau_task)
 		_bau_task = -1
+	if _takt != null:
+		# Angefangenen Bau zu Ende rechnen, sonst hängen Bau und Takt aneinander und bleiben im Speicher.
+		_takt.naechste(1 << 40)
+		_takt = null
 	if _boden_eigen:
 		var i := AudioServer.get_bus_index(BODEN_BUS)
 		if i >= 0:
@@ -442,7 +503,8 @@ func _on_spiel(kind: String, data: Dictionary) -> void:
 ## <ereignis>_<art>_<volk>, <ereignis>_<volk>, <ereignis>_<art>, <ereignis>; je bis zu VARIANTEN Stück
 ## (<name>_1.ogg … oder <name>.ogg). Danach der Klang aus dem Code (ton_geraeusche.gd, je Volk gefärbt),
 ## zuletzt der Platzhalter aus dem Bauplan. Menschliche Stimmen kommen getrennt über stimme_fuer.
-func ton_fuer(was: String, art := "", volk := "") -> Array:
+## bauen = false: Ein noch nicht gebauter Klang aus dem Code wird nicht gebaut, der Ton ist dann null.
+func ton_fuer(was: String, art := "", volk := "", bauen := true) -> Array:
 	var namen: Array[String] = []
 	if art != "" and volk != "":
 		namen.append("%s_%s_%s" % [was, art, volk])
@@ -458,6 +520,8 @@ func ton_fuer(was: String, art := "", volk := "") -> Array:
 				return [liste[randi() % liste.size()], false, "datei"]
 	if Geraeusche.hat_rezept(was, art):
 		if not _variante_da(was, art, volk, 0):
+			if not bauen:
+				return [null, false, "code"]
 			_uebernimm([was, art, volk, 0], Geraeusche.erzeuge(was, art, volk))
 		return [_varianten[_code_key(was, art, volk)][0], false, "code"]
 	return platzhalter_fuer(was, art)
@@ -527,7 +591,7 @@ func _spiele(was: String, art: String, volk: String, db: float) -> void:
 	if not is_inside_tree() or DisplayServer.get_name() == "headless":
 		return
 	var stimme := stimme_fuer(was, art, volk) if bool(EREIGNISSE[was].get("volk", false)) else null
-	var ton := ton_fuer(was, art, volk)
+	var ton := ton_fuer(was, art, volk, false)
 	if _pool.is_empty():
 		for i in STIMMEN:
 			var neu := AudioStreamPlayer.new()
@@ -543,9 +607,10 @@ func _spiele(was: String, art: String, volk: String, db: float) -> void:
 		if ton[2] == "platzhalter":
 			return
 	if ton[2] == "code":
-		var streu := STREU_LAGE if Geraeusche.varianten(was, art) > 1 else STREU_LAGE * 0.3
-		_abspielen(_code_klang(was, art, volk), db + CODE_DB + randf_range(-STREU_DB, STREU_DB) * 0.5, 1.0, bus, rang,
-			streu)
+		if ton[0] == null and not _variante_da_irgendeine(was, art, volk):
+			_warte_auf(was, art, volk, db, bus, rang)
+		else:
+			_spiele_code(was, art, volk, db, bus, rang)
 		return
 	_abspielen(ton[0], db + (PLATZHALTER_DB if ton[1] else 0.0),
 		float(VOLK_LAGE.get(volk, 1.0)) if ton[1] and bool(EREIGNISSE[was].get("volk", false)) else 1.0, bus, rang, 0.04)

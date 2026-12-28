@@ -22,7 +22,7 @@ func _initialize() -> void:
 	await process_frame
 	for t in ["_test_alle_feuern", "_test_unbekannt", "_test_drossel", "_test_hoerbar", "_test_platzhalter",
 			"_test_partie", "_test_figuren", "_test_doku", "_test_geraeusche", "_test_voelker", "_test_stimmen",
-			"_test_zoom", "_test_atmo", "_test_feinschliff", "_test_atmo_leben"]:
+			"_test_zoom", "_test_atmo", "_test_feinschliff", "_test_atmo_leben", "_test_scheiben", "_test_nachreichen"]:
 		var before := _fails
 		call(t)
 		print("%s %s" % ["ok  " if _fails == before else "FEHL", t])
@@ -452,3 +452,46 @@ func _test_atmo_leben() -> void:
 		var w := Atmo.Atmo_Klang.ruf(k)
 		check(w.get_length() > 0.3 and absi(w.data.decode_s16(w.data.size() - 2)) < 600, "Ruf %s sauber" % k)
 	a.free()
+
+
+## Browser ohne Threads: In Scheiben gebaut klingt es Probe für Probe wie am Stück gebaut.
+func _test_scheiben() -> void:
+	for r in ["tier", "sieg", "gebaeude_fertig", "abbau_treffer/holz", "donner"]:
+		var teile: PackedStringArray = r.split("/")
+		var art := teile[1] if teile.size() > 1 else ""
+		var kasten: Array = [null]
+		var takt := Geraeusche.Takt.new(300)
+		Geraeusche.erzeuge_in_scheiben(kasten, takt, teile[0], art, "bergvolk", 0)
+		var scheiben := 1
+		while kasten[0] == null and scheiben < 100000:
+			takt.naechste(300)
+			scheiben += 1
+		var ganz := Geraeusche.erzeuge(teile[0], art, "bergvolk", 0)
+		check(kasten[0] != null and kasten[0].data == ganz.data, "%s: in Scheiben gleich wie am Stück" % r)
+		check(scheiben > 3, "%s: der Bau hält zwischendurch an (%d Scheiben)" % [r, scheiben])
+
+
+## Ein noch nicht gebauter Klang hält das Bild nicht an: Er wird als Nächstes gebaut und nachgereicht oder verfällt.
+func _test_nachreichen() -> void:
+	var ton := DorfTon.new()
+	ton.ohne_threads = true
+	root.add_child(ton)
+	check(ton.ton_fuer("tier", "", "", false)[0] == null, "bauen = false baut nichts")
+	ton._warte_auf("tier", "", "", 0.0, "Master", 1)
+	ton._warte_auf("tier", "", "", 0.0, "Master", 1)
+	check(ton._vorbau.size() == 1, "derselbe Klang wartet nur einmal")
+	ton._wartend[ton._code_key("tier", "", "")][0] = Time.get_ticks_msec() + 60000
+	ton._process(0.5)
+	check(ton._takt != null, "der erste Bau läuft in Scheiben, auch wenn das Bild gerade stockt")
+	for i in 5000:
+		if ton._takt == null:
+			break
+		ton._process(0.5)
+	check(ton._variante_da("tier", "", "", 0) and ton._wartend.is_empty(), "fertig gebaut und nachgereicht")
+	ton._warte_auf("sieg", "", "", 0.0, "Master", 1)
+	ton._wartend[ton._code_key("sieg", "", "")][0] = Time.get_ticks_msec() - 1
+	ton._process(0.5)
+	check(ton._wartend.is_empty() and ton._takt == null, "zu spät: verfällt, Vorbau wartet auf ein flüssiges Bild")
+	ton._process(0.01)
+	check(ton._takt != null, "Vorbau läuft im flüssigen Bild weiter")
+	ton.free()
