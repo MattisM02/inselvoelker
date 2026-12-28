@@ -166,8 +166,10 @@ var fleck_material: ShaderMaterial
 var hoehenkarte: ImageTexture
 ## Die MultiMeshes der Figuren und Tiere (alles, was der Figuren-Shader bewegt), alle PRUEF_TAKT neu gesucht.
 var _laeufer: Array = []
-## Kennung des Figuren-MultiMeshs -> sein Flecken-MultiMesh.
-var _fleck_von: Dictionary = {}
+## Kennung des Figuren-MultiMeshs -> Breite seiner Flecken.
+var _fleck_breiten: Dictionary = {}
+## Alle Flecken in einem MultiMesh.
+var _fleck_alle: MultiMeshInstance3D
 ## Farbkarte des Bodens: eine Farbe je Rasterecke (leer, solange das Gelände kein Raster ist).
 var farbkarte: ImageTexture
 var _karte_ecken := Vector2.ZERO
@@ -781,6 +783,8 @@ func _flecken_anlegen() -> void:
 	fleck_material.set_shader_parameter("flug", FLECK_FLUG)
 	# Vor dem Nebel des Unerkundeten und allem anderen Durchsichtigen zeichnen.
 	fleck_material.render_priority = -8
+	_fleck_alle = _fleck_mesh_neu()
+	flecken.add_child(_fleck_alle)
 	_fleck_werte()
 
 
@@ -793,78 +797,100 @@ func _fleck_werte() -> void:
 	flecken.visible = hoehenkarte != null
 
 
-## Jedes Bild: Die Flecken übernehmen die Lagen ihrer Figuren – ein Puffer je MultiMesh, kein Skript je Figur.
+## Zahlen je Fleck im Puffer: Lage (12) und vier freie Werte; der erste davon ist die Breite des Flecks.
+const FLECK_ZAHLEN := 16
+const FLECK_BREITE_AN := 12
+## Kleinste Zahl von Plätzen; wächst in Verdopplungen, damit das MultiMesh selten neu angelegt wird.
+const FLECK_PLAETZE := 64
+
+
+## Jedes Bild: Die Flecken übernehmen die Lagen ihrer Figuren. Alle liegen in einem einzigen MultiMesh: einmal
+## hochladen und einmal zeichnen statt je Figurengruppe (im Browser ist beides teuer).
 func _flecken_folgen() -> void:
 	if flecken == null or not flecken.visible:
 		return
+	var puffer := PackedFloat32Array()
 	for k in _laeufer:
 		if not is_instance_valid(k):
 			continue
 		var von := k as MultiMeshInstance3D
 		var quelle := von.multimesh
-		var id := von.get_instance_id()
-		var f: MultiMeshInstance3D = _fleck_von.get(id)
-		var zahl := 0
-		if quelle != null and quelle.mesh != null and von.is_visible_in_tree():
-			zahl = quelle.visible_instance_count if quelle.visible_instance_count >= 0 else quelle.instance_count
-		if zahl <= 0:
-			if f != null:
-				f.visible = false
+		if quelle == null or quelle.mesh == null or not von.is_visible_in_tree():
 			continue
-		if f == null:
-			f = _fleck_neu(quelle)
-			_fleck_von[id] = f
-		var fm := f.multimesh
-		if fm.instance_count != quelle.instance_count or fm.use_colors != quelle.use_colors or fm.use_custom_data != quelle.use_custom_data:
-			fm.instance_count = 0
-			fm.use_colors = quelle.use_colors
-			fm.use_custom_data = quelle.use_custom_data
-			fm.instance_count = quelle.instance_count
-		var puffer := quelle.buffer
-		# Ohne Grafikkarte (Tests ohne Fenster) gibt es keinen Puffer: Dann bleibt nur der Aufbau.
-		if puffer.size() == fm.instance_count * (12 + (4 if fm.use_colors else 0) + (4 if fm.use_custom_data else 0)):
-			fm.buffer = puffer
-		fm.visible_instance_count = zahl
-		f.global_transform = von.global_transform
-		# Derselbe Rahmen wie die Figuren (etwas weiter um den Fleck): Sind sie nicht im Bild, fällt auch der Fleck weg.
-		var rahmen := von.custom_aabb.grow(FLECK_MAX) if von.custom_aabb.has_volume() else UEBERALL
-		if f.custom_aabb != rahmen:
-			f.custom_aabb = rahmen
-		f.visible = true
+		var zahl := quelle.visible_instance_count if quelle.visible_instance_count >= 0 else quelle.instance_count
+		if zahl <= 0:
+			continue
+		var id := von.get_instance_id()
+		if not _fleck_breiten.has(id):
+			_fleck_breiten[id] = fleck_breite(quelle.mesh.get_aabb())
+		var ab := puffer.size()
+		var lagen := quelle.buffer
+		if von.global_transform == Transform3D.IDENTITY and quelle.use_custom_data and not quelle.use_colors \
+				and lagen.size() == quelle.instance_count * FLECK_ZAHLEN:
+			# Gleicher Aufbau wie die Flecken: am Stück übernehmen.
+			puffer.append_array(lagen.slice(0, zahl * FLECK_ZAHLEN))
+		elif lagen.is_empty():
+			# Ohne Grafikkarte (Tests ohne Fenster) gibt es keinen Puffer: Dann zählt nur die Zahl der Flecken.
+			puffer.resize(ab + zahl * FLECK_ZAHLEN)
+		else:
+			puffer.resize(ab + zahl * FLECK_ZAHLEN)
+			for i in zahl:
+				_fleck_lage(puffer, ab + i * FLECK_ZAHLEN, von.global_transform * quelle.get_instance_transform(i))
+		var breite: float = _fleck_breiten[id]
+		for i in range(ab + FLECK_BREITE_AN, puffer.size(), FLECK_ZAHLEN):
+			puffer[i] = breite
+	var alle := puffer.size() / FLECK_ZAHLEN
+	var fm := _fleck_alle.multimesh
+	_fleck_alle.visible = alle > 0
+	if alle == 0:
+		fm.visible_instance_count = 0
+		return
+	if fm.instance_count < alle:
+		fm.instance_count = maxi(FLECK_PLAETZE, nearest_po2(alle))
+	puffer.resize(fm.instance_count * FLECK_ZAHLEN)
+	fm.buffer = puffer
+	fm.visible_instance_count = alle
 
 
-func _fleck_neu(quelle: MultiMesh) -> MultiMeshInstance3D:
+## Schreibt eine Lage so in den Puffer, wie ein MultiMesh sie ablegt (zeilenweise).
+static func _fleck_lage(puffer: PackedFloat32Array, an: int, lage: Transform3D) -> void:
+	for zeile in 3:
+		puffer[an + zeile * 4] = lage.basis.x[zeile]
+		puffer[an + zeile * 4 + 1] = lage.basis.y[zeile]
+		puffer[an + zeile * 4 + 2] = lage.basis.z[zeile]
+		puffer[an + zeile * 4 + 3] = lage.origin[zeile]
+
+
+func _fleck_mesh_neu() -> MultiMeshInstance3D:
+	# Einheitsfläche: Die Breite je Figur steht im Puffer, der Shader vergrößert.
 	var flach := PlaneMesh.new()
-	flach.size = Vector2.ONE * fleck_breite(quelle.mesh.get_aabb())
+	flach.size = Vector2.ONE
 	# Eine Unterteilung: Der Fleck knickt mit dem Hang, statt in ihn hineinzuschneiden.
 	flach.subdivide_width = 1
 	flach.subdivide_depth = 1
 	var fm := MultiMesh.new()
 	fm.transform_format = MultiMesh.TRANSFORM_3D
-	fm.use_colors = quelle.use_colors
-	fm.use_custom_data = quelle.use_custom_data
+	fm.use_custom_data = true
 	fm.mesh = flach
-	fm.instance_count = quelle.instance_count
 	fm.visible_instance_count = 0
 	var f := MultiMeshInstance3D.new()
 	f.multimesh = fm
 	f.material_override = fleck_material
 	f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	flecken.add_child(f)
+	f.custom_aabb = UEBERALL
 	return f
 
 
-## Flecken, deren Figuren-MultiMesh es nicht mehr gibt, räumt die Prüfrunde weg.
+## Breiten von Figurengruppen, die es nicht mehr gibt, räumt die Prüfrunde weg.
 func _flecken_aufraeumen() -> void:
-	if _fleck_von.is_empty():
+	if _fleck_breiten.is_empty():
 		return
 	var da := {}
 	for k in _laeufer:
 		da[(k as Object).get_instance_id()] = true
-	for id in _fleck_von.keys():
+	for id in _fleck_breiten.keys():
 		if not da.has(id):
-			(_fleck_von[id] as Node).queue_free()
-			_fleck_von.erase(id)
+			_fleck_breiten.erase(id)
 
 
 # --- Farbstimmung und Tiefe -------------------------------------------------------------------
