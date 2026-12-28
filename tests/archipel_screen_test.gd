@@ -1331,7 +1331,7 @@ func _run() -> void:
 	s.game.event.connect(func(kind: String, d: Dictionary):
 		if kind == "built" and int(d.player) == 0:
 			built[d.what] = int(built.get(d.what, 0)) + 1)
-	while s.game.round_no < 14 and s.mode != "over" and frames < 40000:
+	while s.game.round_no < 9 and s.mode != "over" and frames < 40000:
 		frames += 1
 		if not s.is_bot(s.game.current):
 			match s.mode:
@@ -1365,7 +1365,7 @@ func _run() -> void:
 					_press(&"right")
 					_press(&"accept")
 		await get_tree().process_frame
-	ok(s.game.round_no >= 14 or s.mode == "over", "14 Runden mit Mensch gespielt (Runde %d, Modus %s)" % [s.game.round_no, s.mode])
+	ok(s.game.round_no >= 9 and s.mode != "over", "9 Runden mit Mensch gespielt (Runde %d, Modus %s)" % [s.game.round_no, s.mode])
 	print("Mensch hat gebaut: ", built)
 	ok(built.size() >= 3, "Mensch hat verschiedene Dinge gebaut: %s" % str(built))
 	ok(int(built.get("workshop", 0)) > 0, "Werkstatt über das Heimatfeld gebaut")
@@ -1377,6 +1377,7 @@ func _run() -> void:
 		if not s.is_bot(s.game.current) and ["roll", "pick", "yield"].has(s.mode):
 			_press(&"accept")
 		await get_tree().process_frame
+	ok(s.mode == "main", "Hauptzug läuft noch, sonst fielen die folgenden Prüfungen still aus (Modus %s)" % s.mode)
 	if s.mode == "main":
 		var g = s.game
 		var me: int = g.current
@@ -1566,6 +1567,7 @@ func _run() -> void:
 		if not s.is_bot(s.game.current) and ["roll", "pick", "yield"].has(s.mode):
 			_press(&"accept")
 		await get_tree().process_frame
+	ok(s.mode == "main", "Hauptzug läuft noch, sonst fielen die folgenden Prüfungen still aus (Modus %s)" % s.mode)
 	if s.mode == "main":
 		var me: int = s.game.current
 		s.game.players[me].stock[0] = 8
@@ -1766,8 +1768,10 @@ func _run() -> void:
 		ok(not ASave.exists(), "Spielstand gelöscht")
 		ASave.dir = ""
 	# Feld mit zwei Ertragsgebäuden: Werkstatt geht, Ertragsgebäude nicht (mit Grund), jede Richtungstaste führt hin.
+	ok(s.mode == "main", "Hauptzug läuft noch, sonst fielen die folgenden Prüfungen still aus (Modus %s)" % s.mode)
 	if s.mode == "main":
 		await _test_field_pick(s)
+	ok(s.mode == "main", "Hauptzug läuft noch, sonst fielen die folgenden Prüfungen still aus (Modus %s)" % s.mode)
 	if s.mode == "main":
 		_test_bar(s)
 	# Ertragsschilder: wirkliche Mengen, bleiben über den Zugwechsel hinaus lesbar, in der Pause ruht die Zeit.

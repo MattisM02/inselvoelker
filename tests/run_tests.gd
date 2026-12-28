@@ -9159,6 +9159,19 @@ func test_regel_grenzen() -> void:
 ## löst die angezeigte Taste genau den genannten Befehl aus, auch nach dem Umbelegen; die Tastentabelle der
 ## LIESMICH nennt jede belegte Taste mit ihrer echten Wirkung.
 func test_hint_keys() -> void:
+	# 0. Kurze Zeile ab Runde 3: Es fehlen nur Richtungen und Zoom, auf Deutsch wie auf Englisch.
+	const Hints = preload("res://scripts/ui/key_hints.gd")
+	var lang_was := TranslationServer.get_locale()
+	for lang in ["de", "en"]:
+		TranslationServer.set_locale(lang)
+		for long in Hints.LEARNED:
+			eq(Hints.for_round(long, Hints.LEARN_ROUNDS), long, "Anfangsrunden: volle Tastenzeile")
+			var want: Array = ControllerType.hint_pairs(long).filter(func(x): return not Hints.NO_CLICK.has(x.keys[0]))
+			eq(ControllerType.hint_pairs(Hints.for_round(long, Hints.LEARN_ROUNDS + 1)), want, "%s: kurze Tastenzeile, sonst gleich" % lang)
+			for base in [long, Hints.LEARNED[long]]:
+				check(Hints.is_bar(base) and Hints.is_bar(TranslationServer.translate(base) + " · F1: x"), "%s: Zeile der Aktionsleiste erkannt (dazu gehört „Volk“)" % lang)
+		check(not Hints.is_bar("A: Würfeln · LB/RB: Zoom · +: Pause") and not Hints.is_bar(""), "%s: andere Zeilen gehören nicht dazu" % lang)
+	TranslationServer.set_locale(lang_was)
 	# 1. Alle Hinweistexte im Code (Tastenzeilen, Hinweistafeln): jede Taste vor „:“ ist bekannt.
 	var call_re := RegEx.create_from_string("(?:_keys|set_hints|set_hint_keys|KeyHints\\.make|hint_text|roll_call)\\(([^\\n]*)")
 	var lit_re := RegEx.create_from_string("\"((?:[^\"\\\\]|\\\\.)*)\"")

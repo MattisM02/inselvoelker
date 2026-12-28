@@ -10,6 +10,7 @@ signal rematch_requested
 ## Optionen im Pausemenü geändert (schon gespeichert).
 signal settings_changed(values: Dictionary)
 
+const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const Tempo = preload("res://scripts/core/tempo.gd")
 const I18n = preload("res://scripts/core/i18n.gd")
 const Settings = preload("res://scripts/core/settings.gd")
@@ -2154,10 +2155,11 @@ func _main_menu() -> void:
 				bar.select(it.id)
 	_set_widget(bar, true)
 	_main_bar = bar
+	var round_no := (int(game.turn_number) - 1) / maxi(1, game.players.size()) + 1
 	if ControllerType.is_sideways(_kind_for(p)):
-		_hint(HINT_BAR_SIDEWAYS_UNDO if undo_kind != "" else HINT_BAR_SIDEWAYS)
+		_hint(KeyHints.for_round(HINT_BAR_SIDEWAYS_UNDO if undo_kind != "" else HINT_BAR_SIDEWAYS, round_no))
 	else:
-		_hint(HINT_BAR_UNDO if undo_kind != "" else HINT_BAR)
+		_hint(KeyHints.for_round(HINT_BAR_UNDO if undo_kind != "" else HINT_BAR, round_no))
 	hud.set_prompt("%s: Bauen, handeln, Karten spielen – dann Zug beenden." % _name(p))
 
 

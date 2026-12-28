@@ -1325,7 +1325,7 @@ func _fill_hint_row(sig: String, base: String, kind := "generic") -> void:
 		_hint_row.add_child(med)
 		_hint_row.move_child(med, 0)
 	# Auf der Aktionsleiste (beide Spiele) steht dazu die Taste der Volkskarte (K / rechter Stickdruck).
-	if base.begins_with("Links/Rechts: ") and base.contains("A: ausführen"):  # i18n: aus
+	if KeyHints.is_bar(base):
 		var gap := Control.new()
 		gap.custom_minimum_size = Vector2(16, 0)
 		_hint_row.add_child(gap)
