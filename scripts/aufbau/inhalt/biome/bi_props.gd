@@ -19,6 +19,7 @@ extends RefCounted
 ## auf, die zum Himmel zeigen. So wirken Kronen und Felsen auch im Schatten räumlich. Bäume neigen sich
 ## leicht (im MultiMesh dreht jede Instanz anders, das bricht den Klon-Wald).
 
+const Grundform = preload("res://scripts/aufbau/inhalt/grundform.gd")
 const M = preload("res://scripts/aufbau/inhalt/biome/bi_mesh.gd")
 
 const VOLL := 0
@@ -292,7 +293,7 @@ static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ca: Color,
 ## Hängt ein Grundmesh mit Farbverlauf an: unten `unten`, oben `oben` (nach der Höhe im Teil). Flächen, die
 ## nach oben zeigen, werden um `licht` heller, Unterseiten dunkler. knitter und ton wie bei BiMesh.add.
 static func _teil(st: SurfaceTool, mesh: Mesh, xf: Transform3D, unten: Color, oben: Color, sway := 0.0, knitter := 0.0, ton := 0.05, salz := 0, licht := 0.1) -> void:
-	var arrays := mesh.surface_get_arrays(0)
+	var arrays := Grundform.arrays(mesh)
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var pts := PackedVector3Array()
@@ -374,7 +375,7 @@ static func _scheibe(st: SurfaceTool, xf: Transform3D, r: float, seg: int, c_mit
 ## Buckeln sind dunkler, die Kuppen heller: Die Krone wirkt belaubt statt wie ein glatter Ball. y0g/y1g: Höhen
 ## der ganzen Krone (unten dunkel, oben hell über alle Ballen hinweg); ohne Angabe gilt der Verlauf je Ballen.
 static func _laub(st: SurfaceTool, xf: Transform3D, r: float, seg: int, rings: int, unten: Color, oben: Color, sway: float, salz: int, y0g := 0.0, y1g := 0.0, buckel := 0.24) -> void:
-	var arrays := M.ball(1.0, seg, rings).surface_get_arrays(0)
+	var arrays := Grundform.arrays(M.ball(1.0, seg, rings))
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var richt: Array = []
@@ -755,7 +756,7 @@ static func _stamm(st: SurfaceTool, x0: float, l: float, r: float, rinde: Color,
 ## Unten dunkler, oben heller. ader = {"n": Richtung, "d": Lage -1..1, "w": halbe Breite, "c": Farbe} zieht ein
 ## Erzband quer durch den Stein. moos: Anteil der Flächen, die oben Moos tragen.
 static func _fels(st: SurfaceTool, r: float, pos: Vector3, rot: Vector3, scale: Vector3, col: Color, salz: int, schnitte := 3, seg := 6, rings := 3, ader := {}, moos := 0.0) -> void:
-	var arrays := M.ball(1.0, seg, rings).surface_get_arrays(0)
+	var arrays := Grundform.arrays(M.ball(1.0, seg, rings))
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var ebenen: Array = []

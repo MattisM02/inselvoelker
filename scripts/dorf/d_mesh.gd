@@ -2,6 +2,7 @@ extends RefCounted
 ## Aufbau NEU („Dorf“): alle Modelle aus dem Code, Low Poly mit flachen Flächen und Farbe je Fläche (keine Texturen,
 ## keine Konturen). Maße in Welteinheiten (ein Insulaner ist etwa 1,3 hoch), Ursprung am Boden, Vorderseite +Z.
 
+const Grundform = preload("res://scripts/aufbau/inhalt/grundform.gd")
 const Res = preload("res://scripts/core/res.gd")
 
 const SKIN := Color("#d9a583")
@@ -231,7 +232,7 @@ static var _cache := {}
 
 
 static func add(st: SurfaceTool, mesh: Mesh, xf: Transform3D, col: Color, part := 0.0, pivot := 0.0) -> void:
-	var arrays := mesh.surface_get_arrays(0)
+	var arrays := Grundform.arrays(mesh)
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	st.set_smooth_group(-1)

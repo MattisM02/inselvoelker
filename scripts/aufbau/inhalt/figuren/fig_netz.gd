@@ -3,6 +3,7 @@ extends RefCounted
 ## flachen Flächen und Farbe je Ecke, ohne Texturen und Konturen. Maße in Metern (Insulaner mit Hut etwa 1,8),
 ## Ursprung am Boden in der Mitte, Blick nach +Z. Jedes Modell ist ein Mesh für das Material aus fig_rig.gd.
 
+const Grundform = preload("res://scripts/aufbau/inhalt/grundform.gd")
 const FigRig = preload("res://scripts/aufbau/inhalt/figuren/fig_rig.gd")
 const P = preload("res://scripts/aufbau/inhalt/figuren/fig_posen.gd")
 const T = preload("res://scripts/aufbau/inhalt/figuren/fig_tiere.gd")
@@ -41,7 +42,7 @@ static var _custom := {}
 
 ## UV2.y: Gruppe (0 = immer; siehe „Neue Bausteine“), aus der Variable `gruppe` beim Bauen.
 static func teil(st: SurfaceTool, mesh: Mesh, xf: Transform3D, col: Color, gelenk := 0, maske := 0.0, zeig := 0) -> void:
-	var arrays := mesh.surface_get_arrays(0)
+	var arrays := Grundform.arrays(mesh)
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	_mit_custom(st)

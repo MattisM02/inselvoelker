@@ -4,6 +4,7 @@ extends Node
 ## Aufruf: godot --headless --audio-driver Dummy --path . res://tests/dorf_look_test.tscn
 
 const DScreen = preload("res://scripts/dorf/d_screen.gd")
+const Grundform = preload("res://scripts/aufbau/inhalt/grundform.gd")
 const Look = preload("res://scripts/dorf/look.gd")
 const ErrorGuard = preload("res://tests/error_guard.gd")
 
@@ -24,6 +25,7 @@ func check(cond: bool, msg: String) -> bool:
 
 
 func _ready() -> void:
+	_grundformen()
 	ErrorGuard.install()
 	await _run()
 	print("dorf_look_test: %d Prüfungen, %d Fehler" % [_checks, _fails])
@@ -402,3 +404,34 @@ func _run() -> void:
 	check(look.atlas == 0, "beim Verlassen: Schattenkarte zurück auf die Projekteinstellung")
 	world.add_child(look)
 	check(look.atlas == Look.atlas_fuer(look.stufe), "zurück in der Welt: Schattenkarte wieder gesetzt")
+
+
+## Aus der Einheitsform abgeleitete Kästen und Zylinder sind Zahl für Zahl die von Godot (ändert Godot seine Formen,
+## fällt es hier auf). Zweimal gelesen, damit auch die gemerkte Form geprüft ist.
+func _grundformen() -> void:
+	var formen: Array = []
+	for i in 24:
+		var c := CylinderMesh.new()
+		c.top_radius = 0.0 if i % 4 == 0 else 0.13 + i * 0.07
+		c.bottom_radius = 0.0 if i % 7 == 3 else 0.31 + i * 0.03
+		c.height = 0.17 + i * 0.11
+		c.radial_segments = 3 + i % 6
+		c.rings = i % 3
+		c.cap_top = i % 2 == 0
+		c.cap_bottom = i % 5 < 3
+		var b := BoxMesh.new()
+		b.size = Vector3(0.1 + i * 0.07, 0.3 + i * 0.013, 0.9 - i * 0.03)
+		var s := SphereMesh.new()
+		s.radius = 0.2 + i * 0.05
+		s.height = 0.3 + i * 0.09
+		s.radial_segments = 4 + i % 5
+		s.rings = 1 + i % 4
+		formen.append_array([c, b, s])
+	var gleich := true
+	for lauf in 2:
+		for m: PrimitiveMesh in formen:
+			var soll := m.surface_get_arrays(0)
+			var ist := Grundform.arrays(m)
+			gleich = gleich and not (soll[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty() \
+				and ist[Mesh.ARRAY_VERTEX] == soll[Mesh.ARRAY_VERTEX] and ist[Mesh.ARRAY_INDEX] == soll[Mesh.ARRAY_INDEX]
+	check(gleich, "Grundformen: dieselben Ecken wie aus Godot")
