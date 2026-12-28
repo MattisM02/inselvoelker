@@ -2,7 +2,7 @@ extends Node
 ## Vorher/Nachher-Bilder einzelner Oberflächen für entwuerfe/ui_minimal/, ohne eine Partie zu spielen. Meldet
 ## dabei Text, der über Rahmen oder Nachbarn ragt (tools/text_fit.gd).
 ## Aufruf (mit Fenster): godot --path . --audio-driver Dummy --screen 1 res://tools/ui_minimal_shots.tscn --
-##   --out=<ordner> --tag=nachher [--size=1280x720] [--lang=en] [--text=1.3] [--kurz]
+##   --out=<ordner> --tag=nachher [--size=1280x720] [--lang=en] [--text=1.3] [--kurz | --archipel]
 
 const ShotSize = preload("res://tools/shot_size.gd")
 const TextFit = preload("res://tools/text_fit.gd")
@@ -71,6 +71,14 @@ func _run() -> void:
 	a.open_pause(-1)
 	a.pause_menu.show_rules()
 	await _shot("pause_regeln_archipel", a.pause_menu)
+	a.close_pause()
+	a.hud.base.hide_dice_call()
+	a.mode = "main"
+	a._on_pressed(InputRouter.KEYBOARD, &"info")
+	await _shot("hilfe_archipel", a.hud)
+	if _args.has("archipel"):
+		get_tree().quit()
+		return
 	a.queue_free()
 	var d = load("res://scripts/dorf/d_screen.gd").new()
 	d.settings = {"bot_speed": "normal"}

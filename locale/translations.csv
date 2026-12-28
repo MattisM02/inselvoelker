@@ -969,7 +969,6 @@ Online-Archipel fortsetzen,Continue online Archipelago
 Ziel: Vollende als Erster die drei Stufen deines Monuments. Es steht auf deiner Heimatinsel.,Goal: be the first to complete the three stages of your monument. It stands on your home island.
 Würfeln: Jedes Feld mit der gewürfelten Zahl bringt seinen Rohstoff – für jedes deiner Ertragsgebäude dort.,Rolling: every tile with the rolled number yields its resource – once for each of your production buildings there.
 Die Ferne liegt anfangs im Nebel. Häfen und Überfahrten decken die Karte auf.,Distant waters start in fog. Harbors and crossings reveal the map.
-So geht Archipel,How Archipelago works
 %s entdeckt den Handelshafen der Hauptinsel (%s).,%s {discovers|discover} the trade harbor of the main island (%s).
 %d:1 beliebig,%d:1 any resource
 %d:1 für %s,%d:1 for %s
@@ -1039,7 +1038,6 @@ Warten auf den Mitspieler … · +: Pause,Waiting for the other player … · +:
 Verbindung verloren – neuer Versuch läuft …,Connection lost – trying again …
 "Verbindung verloren. Das Spiel verbindet sich neu, dein Platz bleibt reserviert.","Connection lost. The game is reconnecting, your seat stays reserved."
 Der Host hat das Spiel beendet.,The host has ended the game.
-"Handeln: Tausche Rohstoffe mit der Bank oder mit Mitspielern, Waren nur mit Mitspielern. Ein Dorf am Marktplatz in der Mitte und der Händler (bei einem Pasch) tauschen günstiger.","Trade: swap resources with the bank or with other players, goods only with players. A village at the market square in the middle and the merchant (on doubles) trade at better rates."
 %s tauscht mit %s.,%s {trades|trade} with %s.
 Markt,Market
 "Wähle rechts, was du möchtest. Die Bank nimmt dafür %d gleiche Karten, mit Häfen weniger.","Pick what you want on the right. The bank takes %d identical cards for it, fewer with harbors."
@@ -1219,13 +1217,6 @@ ein Feld aus,a tile upgrade
 einen Seeweg,a sea route
 %s erschließt %d Felder.,%s {claims|claim} %d tiles.
 %s erschließt ein Feld.,%s {claims|claim} a tile.
-Ziel: Vollende als Erster die drei Stufen deines Monuments. Es steht auf deinem Heimatfeld.,Goal: Be the first to complete the three stages of your monument. It stands on your home tile.
-"Würfeln: Jedes deiner Felder mit der gewürfelten Zahl bringt seinen Rohstoff. Ein neues Dorf erschließt die freien Felder ringsum, sie gehören dann dir.",Rolling: Each of your tiles with the rolled number yields its resource. A new village claims the free tiles around it; they are yours from then on.
-"Bauen: höchstens 3 Bauaktionen je Zug. Felder baust du bis Stufe 3 aus, dann bringen sie mehr. Werkstätten stehen auf dem Heimatfeld: Aus 2 Rohstoffen wird 1 Ware, so oft du willst. Das Monument braucht Waren.","Building: at most 3 build actions per turn. Upgrade tiles up to level 3 and they yield more. Workshops stand on the home tile: 2 resources become 1 good, as often as you like. The monument needs goods."
-"Deiner Heimatinsel fehlt ein Rohstoff. Baue einen Hafen und einen Seeweg zu einer anderen Insel: Dort entsteht ein Dorf, und ihr Ertrag kommt sofort in dein Lager. Die kleine Insel mit deinem fehlenden Rohstoff gehört nur dir.","Your home island lacks one resource. Build a harbor and a sea route to another island: a village is built there, and its yield goes straight into your storage. The small island with your missing resource is yours alone."
-"1 Quader: 1 Bauaktion mehr, einmal je Zug. Tuch und Brot brauchst du für weitere Seewege.","1 Ashlar: 1 more build action, once per turn. You need Cloth and Bread for further sea routes."
-"Sieben: Du versetzt den Sturm auf ein Landfeld ohne Nebel, aber nie auf ein Heimatfeld oder eine kleine Insel. Sein Feld bringt nichts. Nach 2 Runden auf derselben Heimatinsel zieht er zum Marktplatz.","Seven: Move the storm to a land tile without fog, but never to a home tile or a small island. Its tile yields nothing. After 2 rounds on the same home island it moves to the marketplace."
-Die Ferne liegt anfangs im Nebel. Häfen und Seewege decken die Karte auf.,Distant waters start in fog. Harbors and sea routes reveal the map.
 "Wald bringt 1 Holz mehr, Sturm schadet nicht","Forests give +1 Wood, storms do no harm"
 "Starthafen, Seewege günstiger und weiter","Start harbor, cheaper and longer sea routes"
 Dieser Spielstand passt nicht mehr zu den neuen Regeln. Weiter startet eine neue Partie.,This saved game no longer fits the new rules. Continue starts a new game.
