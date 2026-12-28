@@ -3334,9 +3334,15 @@ func _umbau_end(e: Dictionary) -> void:
 static var _site: Shader = null
 
 
+## Licht beim Vorwärmen: so schwach, dass man es nicht sieht, und so weit, dass es alles im ersten Bild erreicht.
+const WARM_GLOW := 0.001
+const WARM_REACH := 80.0
+
+
 ## Die erste Baustelle, der erste Kaminrauch und die erste Staubwolke sollen nicht ruckeln: Ihre Shader werden schon beim
 ## Aufbau der Welt einmal (winzig, unter dem Boden am Dorfplatz) gezeichnet und nach ein paar Bildern wieder entfernt.
-## Im Browser hielt der erste Rauch das Bild sonst fast zwei Sekunden an.
+## Im Browser hielt der erste Rauch das Bild sonst fast zwei Sekunden an, der erste Regen über sechs: Dann kommen die
+## nasse Decke und die Tropfen dazu, und mit den ersten Lichtern im Dunkeln braucht jedes Material eine zweite Fassung.
 func _prewarm_shaders() -> void:
 	var warm := Node3D.new()
 	warm.name = "Vorwaermen"  # i18n: aus
@@ -3354,7 +3360,31 @@ func _prewarm_shaders() -> void:
 	dust.local_coords = true
 	dust.gravity = Vector3.ZERO
 	warm.add_child(dust)
+	var rain := MeshInstance3D.new()
+	rain.mesh = BoxMesh.new()
+	rain.material_override = wetter.regen.material
+	rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	warm.add_child(rain)
+	var wet := MeshInstance3D.new()
+	wet.mesh = BoxMesh.new()
+	var wet_many := MultiMeshInstance3D.new()
+	wet_many.multimesh = MultiMesh.new()
+	wet_many.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	wet_many.multimesh.mesh = BoxMesh.new()
+	wet_many.multimesh.instance_count = 1
+	wet_many.multimesh.set_instance_transform(0, Transform3D.IDENTITY)
+	for node: GeometryInstance3D in [wet, wet_many]:
+		node.material_override = _plain
+		node.material_overlay = wetter.decke.materialien[0]
+		warm.add_child(node)
 	var at: Vector2 = game.players[0].start if not game.players.is_empty() else Vector2.ZERO
+	# Ein Licht ohne sichtbaren Schein über allem, was am Anfang im Bild ist.
+	var glow := OmniLight3D.new()
+	glow.light_energy = WARM_GLOW
+	glow.omni_range = WARM_REACH
+	glow.top_level = true
+	glow.position = Vector3(at.x, 5.0, at.y)
+	warm.add_child(glow)
 	warm.position = Vector3(at.x, -0.3, at.y)
 	warm.scale = Vector3.ONE * 0.05
 	add_child(warm)
