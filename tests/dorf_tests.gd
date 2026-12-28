@@ -1900,6 +1900,13 @@ func _test_troops() -> void:
 		r.step()
 	check(int(c.hp) < hp0, "das Lager nimmt Schaden")
 	check(r.besiegers(c, 0) == 3 or bool(c.gone), "alle drei belagern (%d)" % r.besiegers(c, 0))
+	# Für die Anzeige auf einmal gesucht: dasselbe wie je Lager und Spieler einzeln.
+	var einzeln := {}
+	for lager in r.camps:
+		for sp in r.players.size():
+			for isl in r._siege_squad(lager, sp):
+				einzeln[int(isl.id)] = Vector2(lager.x, lager.z)
+	check(r.siege_fighters() == einzeln and (einzeln.size() == 3 or bool(c.gone)), "Belagerer für die Anzeige (%d)" % einzeln.size())
 	eq(int(hits.get(int(a1.id), 0)) + int(hits.get(int(a2.id), 0)), 0, "Schützen bleiben unberührt, solange der Speerträger vorne steht")
 	check(int(hits.get(int(m1.id), 0)) > 0, "der Speerträger fängt die Schläge ab")
 	# Nahkampf: Ohne Vordermann trifft ein Schlag den Bogenschützen härter als einen Speerträger.

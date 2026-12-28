@@ -1697,7 +1697,11 @@ func beds(p: int) -> int:
 
 ## Wächter des Spielers (ausgebildet in der Kaserne).
 func guards(p: int) -> Array:
-	return islanders.filter(func(isl): return int(isl.p) == p and str(isl.task) == "guard")
+	var out: Array = []
+	for isl in islanders:
+		if int(isl.p) == p and str(isl.task) == "guard":
+			out.append(isl)
+	return out
 
 
 func arms(p: int) -> int:
@@ -3936,10 +3940,28 @@ func hero_power(p: int) -> Dictionary:
 
 ## Wächter eines Spielers am Lager (in Reichweite des Banners).
 func _siege_squad(c: Dictionary, p: int) -> Array:
-	if besiegers(c, p) == 0:
+	return _siege_squad_of(c, p, guards(p))
+
+
+## Alle, die gerade ein Lager belagern: Nummer der Figur -> Ort des Lagers. Für die Anzeige in jedem Bild: Die Wachen
+## werden je Spieler einmal gesucht statt je Lager und Spieler.
+func siege_fighters() -> Dictionary:
+	var out := {}
+	for p in players.size():
+		var squad := guards(p)
+		if squad.is_empty():
+			continue
+		for c in camps:
+			for isl in _siege_squad_of(c, p, squad):
+				out[int(isl.id)] = Vector2(c.x, c.z)
+	return out
+
+
+func _siege_squad_of(c: Dictionary, p: int, squad: Array) -> Array:
+	if _besiegers_of(c, p, squad) == 0:
 		return []
 	var reach := float(cfg.bandits.siege_r) + float(cfg.guard.ring) + 3.0
-	return guards(p).filter(func(isl): return Vector2(isl.x, isl.z).distance_to(Vector2(c.x, c.z)) <= reach + float(unit_of(isl).range))
+	return squad.filter(func(isl): return Vector2(isl.x, isl.z).distance_to(Vector2(c.x, c.z)) <= reach + float(unit_of(isl).range))
 
 
 func _home_guards(p: int) -> Array:
@@ -4305,11 +4327,15 @@ func _towers_shoot() -> void:
 
 ## Wächter eines Spielers, die ein Lager belagern: Ihr Banner steht nah am Lager, und sie sind schon dort.
 func besiegers(c: Dictionary, p: int) -> int:
+	return _besiegers_of(c, p, guards(p))
+
+
+func _besiegers_of(c: Dictionary, p: int, squad: Array) -> int:
 	var pl: Dictionary = players[p]
 	var reach := float(cfg.bandits.siege_r)
 	var flag := bool(pl.rally) and Vector2(pl.rx, pl.rz).distance_to(Vector2(c.x, c.z)) <= reach
 	var n := 0
-	for isl in guards(p):
+	for isl in squad:
 		# Am Lager zählt, wer dem Banner dorthin folgt oder dort seinen eigenen Posten hat.
 		var posted := bool(isl.get("post", false)) and Vector2(float(isl.px), float(isl.pz)).distance_to(Vector2(c.x, c.z)) <= reach
 		if (flag and not bool(isl.get("post", false))) or posted:
