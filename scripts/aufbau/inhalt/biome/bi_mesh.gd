@@ -3,6 +3,7 @@ extends RefCounted
 ## Alles landet in EINEM Material (bi_wind.gdshader): Vertexfarben, eine Normale je Fläche, Wind über UV.x.
 ## Einheiten: 1 = etwa 1 m. Ursprung jedes Props unten in der Mitte, Blick nach +Z.
 
+const Grundform = preload("res://scripts/aufbau/inhalt/grundform.gd")
 const SHADER := preload("res://scripts/aufbau/inhalt/biome/bi_wind.gdshader")
 
 static var _mat: ShaderMaterial
@@ -83,7 +84,7 @@ static func rausch(v: Vector3, salz := 0) -> float:
 ## Hängt ein Grundmesh an. sway: Windauslenkung je Meter Höhe. knitter: Ecken zufällig verschieben (Meter),
 ## damit nichts gedrechselt aussieht. ton: Helligkeit je Fläche leicht streuen (sichtbare Facetten).
 static func add(st: SurfaceTool, mesh: Mesh, xf: Transform3D, col: Color, sway := 0.0, knitter := 0.0, ton := 0.05, salz := 0) -> void:
-	var arrays := mesh.surface_get_arrays(0)
+	var arrays := Grundform.arrays(mesh)
 	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	st.set_smooth_group(-1)
