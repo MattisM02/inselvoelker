@@ -923,7 +923,7 @@ func _start_storm() -> void:
 	_pan_before = view.pan()
 	# Aufforderung kurz als Band oben, wie im klassischen Spiel; keine stehende Zeile.
 	if not instant():
-		hud.base.cue("%s: Versetze den Sturm auf ein anderes Feld." % player_name(p), p)
+		hud.base.cue("Versetze den Sturm.", p)
 	pick_board("hex", ids, "", func(hi: int):
 		_pick_islands = []
 		hud.base.hide_cue()

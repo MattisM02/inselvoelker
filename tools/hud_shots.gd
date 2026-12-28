@@ -84,7 +84,7 @@ func _run() -> void:
 	gs.hud.toast("✗ Stadt geht gerade nicht: alle Siedlungen sind schon Städte")
 	await _frames(40)
 	await _shot("meldung_fehler")
-	gs.hud.cue("%s: Versetze den Sturm auf ein anderes Feld." % gs._name(0), 0)
+	gs.hud.cue("Versetze den Sturm.", 0)
 	await _frames(40)
 	await _shot("hinweis_sturm")
 	gs.fx._show_banner("Sturm! Eine 7", "Niemand muss abwerfen.", Color("#5d7396"), 0.24, 1.5, "sturm")

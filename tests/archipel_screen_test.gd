@@ -1418,7 +1418,7 @@ func _run() -> void:
 				# Ebenso die Aufforderung zum Sturm, das große Band und „… ist am Zug“.
 				var hb = s.hud.base
 				hb.hide_cue()
-				hb.cue("Seefahrerbund: Versetze den Sturm auf ein anderes Feld.", me)
+				hb.cue("Versetze den Sturm.", me)
 				hb.banner("The Great Lighthouse of the Seafarers", "Seafarers' Alliance (PC)", Color.RED, "", me)
 				hb.show_turn(me, 3.0)
 				await get_tree().process_frame
