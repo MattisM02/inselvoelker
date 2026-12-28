@@ -35,6 +35,9 @@ const GROUP_GAP := 10
 var _items: Array = []
 var _index := 0
 var _title: Label
+## Folge einer Frage („Die Partie wird gespeichert.“), ruhig unter dem Kopf; Abstand darüber und darunter.
+var _note: Label
+const NOTE_GAP := 4
 var _list: VBoxContainer
 var _hint: Label
 
@@ -55,6 +58,18 @@ func _init() -> void:
 	# Zeile (Versalien haben keine Unterlängen), die Zeilen bleiben an ihrem Platz.
 	_title.draw.connect(UITheme.draw_head_divider.bind(_title))
 	box.add_child(_title)
+	_note = Label.new()
+	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_note.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
+	_note.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
+	_note.visible = false
+	var note_box := MarginContainer.new()
+	note_box.add_theme_constant_override("margin_top", NOTE_GAP)
+	note_box.add_theme_constant_override("margin_bottom", NOTE_GAP)
+	note_box.add_child(_note)
+	note_box.visible = false
+	box.add_child(note_box)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 6)
 	box.add_child(_list)
@@ -88,7 +103,23 @@ static func dialog(kind_name := "generic"):
 	return m
 
 
+## Frage und Folge trennen: „Spiel beenden? Die Partie wird gespeichert.“ → [„Spiel beenden?“, „Die Partie …“].
+static func split_question(text: String) -> PackedStringArray:
+	var at := text.find("?")
+	if at < 0 or text.substr(at + 1).strip_edges() == "":
+		return [text, ""]
+	return [text.substr(0, at + 1), text.substr(at + 1).strip_edges()]
+
+
+## title: Kopf der Tafel. Was hinter einem Fragezeichen steht, wird zur kleinen Zeile darunter (split_question).
 func setup(title: String, items: Array, cancel := true) -> void:
+	# Erst übersetzen, dann trennen: In der Übersetzungstabelle steht der ganze Satz.
+	var parts := split_question(_title.atr(title))
+	if parts[1] != "":
+		title = parts[0]
+	_note.text = parts[1]
+	_note.visible = parts[1] != ""
+	(_note.get_parent() as Control).visible = _note.visible
 	_title.text = title
 	_title.visible = title != ""
 	# Versalien nur, wenn der Kopf so in eine Zeile passt; lange Fragen bleiben in normaler Schreibung (sonst
