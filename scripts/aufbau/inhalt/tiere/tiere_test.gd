@@ -339,6 +339,17 @@ func _test_leben() -> void:
 	for id in schreck:
 		_ok(leben.art_von(id) in beute, "%s flieht ohne Grund" % leben.art_von(id))  # i18n: aus
 	_ok(_gezeichnet(leben) == leben.anzahl(), "%d von %d Tieren gezeichnet" % [_gezeichnet(leben), leben.anzahl()])  # i18n: aus
+	# Jedes Tier bleibt beim Laufen, Fliehen und Fliegen ganz im Rahmen seiner Art (sonst verschwände es am Bildrand).
+	var draussen := 0
+	for runde in 600:
+		if runde % 150 == 0:
+			leben.scheuche(Vector3.ZERO, 400.0)
+		leben.schritt(0.05)
+		for id in leben._tiere:
+			var f: Dictionary = leben._tiere[id]
+			var box: AABB = (f.art_mm.node as MultiMeshInstance3D).custom_aabb
+			draussen += int(not box.encloses(AABB((f.ort as Vector3) + (f.ab as Vector3), Vector3.ZERO).grow(0.5 * float(f.mass) * (f.mesh as Mesh).get_aabb().size.x)))
+	_ok(draussen == 0, "%d-mal ein Tier außerhalb des Rahmens seiner Art" % draussen)  # i18n: aus
 	for id in alle:
 		var ort: Vector3 = leben.ort(id)
 		_ok(ort.is_finite() and Vector2(ort.x - mitte.x, ort.z - mitte.z).length() < 30.0, "%s wandert aus dem Revier: %s" % [leben.art_von(id), ort])  # i18n: aus
