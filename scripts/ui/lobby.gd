@@ -2122,7 +2122,10 @@ func _refresh_card(i: int) -> void:
 	# und steht im Lichtkegel. Die Volksfarbe steht nur im Wappenschild.
 	c.title.modulate = Color.WHITE
 	c.title.text = seat_name(i)
-	c.device.text = ("Stufe: %s" % Bot.level_name(str(seat.get("level", Bot.DEFAULT_LEVEL)))) if is_bot else ("Online" if kind == "online" else ControllerType.display_name(kind))
+	# Computer: Die Stufe steht nur auf ihrem Knopf unten. Das „i“ öffnet bei Computern nichts und fehlt dort (sein
+	# Platz bleibt, damit der Volksname nicht rückt).
+	c.info_btn.modulate.a = 0.0 if is_bot else 1.0
+	c.device.text = "" if is_bot else ("Online" if kind == "online" else ControllerType.display_name(kind))
 	# Wer mehrere Karten erreicht, hat einen Rahmen auf der Karte, die er gerade einstellt; die anderen offenen
 	# Plätze desselben Geräts warten gedimmt.
 	var dev := int(seat.device)
