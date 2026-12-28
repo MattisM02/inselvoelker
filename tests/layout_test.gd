@@ -467,6 +467,23 @@ func test_ui_scales_fit() -> void:
 		await _fits(vp, menu, tag + " Laden")
 		vp.queue_free()
 		await frames(2)
+		# Pause, „Regeln kurz“: beide Sprachen, normale und große Schrift.
+		for lang in ["de", "en"]:
+			for big in [1.0, 1.3]:
+				TranslationServer.set_locale(lang)
+				UITheme.text_scale = big
+				vp = SubViewport.new()
+				vp.size = sz
+				add_child(vp)
+				var pm = load("res://scripts/ui/pause_menu.gd").new()
+				vp.add_child(pm)
+				pm.cfg = Game.load_config("res://data/balance.json", "")
+				pm.show_rules()
+				await frames(4)
+				await _fits(vp, pm, "%s Regeln kurz %s, Schrift %d %%" % [tag, lang, roundi(big * 100)])
+				vp.queue_free()
+		TranslationServer.set_locale("de")
+		UITheme.text_scale = 1.0
 		# Lobby mit vier Plätzen.
 		vp = SubViewport.new()
 		vp.size = sz

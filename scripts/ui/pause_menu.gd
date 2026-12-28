@@ -25,12 +25,14 @@ signal options_changed(values: Dictionary)
 
 const MenuList = preload("res://scripts/ui/menu_list.gd")
 const OptionsList = preload("res://scripts/ui/options_list.gd")
-const Res = preload("res://scripts/core/res.gd")
+const RulesBoard = preload("res://scripts/ui/rules_board.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const KeyHints = preload("res://scripts/ui/key_hints.gd")
 const WebEnv = preload("res://scripts/platform/web_env.gd")
 
+## Rand links und rechts neben mittigen Tafeln.
+const SIDE_MARGIN := 64
 ## Breite des Regeltexts und größte Höhe der ganzen Tafel bei 1280 × 720.
 const RULES_W := 1000.0
 const RULES_H := 590.0
@@ -48,7 +50,7 @@ var settings_path := ""
 var owner_name := ""
 ## Controller-Typ des Geräts, das pausiert hat (Beschriftung der Hinweise).
 var kind := "generic"
-## Spielkonfiguration für die Baukosten in der Regelübersicht (leer = Standardtext).
+## Spielkonfiguration für Kosten und Zahlen in der Regeltafel.
 var cfg: Dictionary = {}
 ## Text der Sicherheitsfrage beim Verlassen.
 var quit_question := "Partie wirklich verlassen? Der Spielstand geht verloren."
@@ -145,8 +147,10 @@ func _fit_margins() -> void:
 	if not is_inside_tree():
 		return
 	var root: Control = _margin.get_child(0)
+	# Die Regeltafel ist breit: bei UI 125 % (1024 Punkte) als Ganzes verkleinern, statt seitlich hinauszuragen.
+	var max_w := get_viewport().get_visible_rect().size.x - 2.0 * SIDE_MARGIN if page == "rules" else 0.0
 	if is_instance_valid(_fit):
-		_fit.max_size = Vector2.ZERO
+		_fit.max_size = Vector2(max_w, 0.0)
 	var need := root.get_combined_minimum_size().y
 	var spare := get_viewport().get_visible_rect().size.y - need
 	var top := 40.0
@@ -154,7 +158,7 @@ func _fit_margins() -> void:
 	# Passt die Seite auch mit kleinstem Rand nicht (UI 125 %, viele Einträge wie „Neu starten“ und „Spiel
 	# beenden“): als Ganzes so weit verkleinern, dass sie mit je 4 Bildpunkten Rand ins Bild passt.
 	if spare < 8.0 and is_instance_valid(_fit) and is_instance_valid(_widget):
-		_fit.max_size = Vector2(0.0, _widget.get_combined_minimum_size().y + spare - 8.0)
+		_fit.max_size = Vector2(max_w, _fit.get_combined_minimum_size().y + spare - 8.0)
 		spare = 8.0
 	if spare < top + bottom:
 		top = clampf(spare * 0.5, 4.0, top)
@@ -170,7 +174,7 @@ func _place() -> void:
 	_margin.offset_left = MenuList.SIDE_LEFT if side else 0.0
 	_margin.offset_right = MenuList.SIDE_LEFT + MenuList.SIDE_W if side else 0.0
 	for m in ["margin_left", "margin_right"]:
-		_margin.add_theme_constant_override(m, 0 if side else 64)
+		_margin.add_theme_constant_override(m, 0 if side else SIDE_MARGIN)
 	_dim.visible = not side
 	_dim_side.visible = side
 
@@ -352,8 +356,15 @@ func show_rules() -> void:
 	var title := UITheme.title_label("Regeln kurz", UITheme.FS_HEADING)
 	title.draw.connect(UITheme.draw_head_divider.bind(title))
 	box.add_child(title)
+	# Klassisches Spiel: Tafel mit Symbolen. Eigene Regeltexte (Archipel, Aufbau) bleiben Fließtext.
+	if rules_override == "":
+		var board := RulesBoard.new()
+		board.setup(cfg)
+		box.add_child(board)
+		_set_widget(panel)
+		return
 	var text := Label.new()
-	text.text = rules_override if rules_override != "" else rules_text(cfg)
+	text.text = rules_override
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	text.custom_minimum_size.x = RULES_W
 	text.size.x = RULES_W
@@ -471,28 +482,3 @@ func hover(pos: Vector2) -> StringName:
 	if is_instance_valid(_widget) and _widget.has_method("hover"):
 		return _widget.hover(pos)
 	return &""
-
-
-## Kurzfassung der Regeln; Baukosten aus der Konfiguration, wenn vorhanden.
-## Online mit Freunden über Steam Remote Play Together (kein eigener Netzcode).
-const ONLINE_HINT := "Online mit Freunden: im Steam-Overlay (Umschalt+Tab) einen Freund per „Remote Play Together“ einladen. Gäste spielen mit ihrem eigenen Controller und treten wie lokale Spieler bei."
-
-
-static func rules_text(config: Dictionary = {}) -> String:
-	var costs: Dictionary = config.get("costs", {})
-	var c := func(kind: String, fallback: String) -> String:
-		return Res.describe(Res.from_dict(costs[kind])) if costs.has(kind) else fallback
-	var win := int(config.get("win_points", 10))
-	var lines: Array[String] = [
-		"Ziel: als Erster im eigenen Zug %d Siegpunkte." % win,
-		"Zug: würfeln – Felder mit der Zahl liefern 1 Karte je Siedlung, 2 je Stadt. Dann handeln und bauen, höchstens 1 Entwicklungskarte ausspielen, Volksfähigkeit nutzen, wenn aufgeladen.",
-		"Bauen: Straße %s · Siedlung %s · Stadt %s · Entwicklungskarte %s." % [
-			c.call("road", "1 Holz, 1 Lehm"), c.call("settlement", "1 Holz, 1 Lehm, 1 Wolle, 1 Getreide"),
-			c.call("city", "3 Erz, 2 Getreide"), c.call("dev", "1 Wolle, 1 Getreide, 1 Erz")],
-		"Siedlungen liegen am eigenen Straßennetz, mit mindestens zwei Kanten Abstand zu jedem Gebäude.",
-		"Handel: nur mit dem aktiven Spieler, mit der Bank 4:1 oder über Häfen (3:1, 2:1).",
-		"Die 7: niemand erhält etwas, wer zu viele Karten hat, wirft die Hälfte ab. Der Sturm zieht weiter und blockiert sein Feld; danach 1 Karte von einem Nachbarn ziehen.",
-		"Siegpunkte: Siedlung 1 · Stadt 2 · Siegpunktkarte 1 · Längster Handelsweg 2 · Stärkste Wache 2.",
-		ONLINE_HINT,
-	]
-	return "\n".join(lines)
