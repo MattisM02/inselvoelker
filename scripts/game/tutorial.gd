@@ -247,7 +247,7 @@ func _goto(id: String) -> void:
 	var me = game.players[ME]
 	match id:
 		"intro":
-			_say("Willkommen! Du spielst die %s. Wer zuerst %d Siegpunkte hat, gewinnt. Deine zwei Siedlungen zählen je 1." % [me.display_name(), _win_points()], _at_player, true)
+			_say("Du spielst die %s. Wer zuerst %d Siegpunkte hat, gewinnt." % [me.display_name(), _win_points()], _at_player, true)
 			_menu([{"id": "next", "text": "Los geht's"}, {"id": "l2", "text": "Lektion 2: Erste Partie"}], func(id):
 				if id == "l2":
 					lesson_requested.emit(2)
@@ -262,7 +262,7 @@ func _goto(id: String) -> void:
 					gained[r] = me.res[r] - before[r]
 				_gain_text = Res.describe(gained)
 				_goto("yield"))
-			_say("Jeder Zug beginnt mit Würfeln. Felder mit der gewürfelten Zahl liefern Rohstoffe.")
+			_say("Würfle. Felder mit deiner Zahl liefern Rohstoffe.")
 		"yield":
 			_tell("Gewürfelt: %d. Du bekommst %s. Siedlungen bringen 1 Karte, Städte 2." % [game.last_roll[0] + game.last_roll[1], _gain_text], _at_hand, func(): _goto("build"))
 		"build":
@@ -289,7 +289,7 @@ func _goto(id: String) -> void:
 				return
 			_step_ability()
 		"end":
-			_bar("end", "Fertig? Dann beende deinen Zug.", func():
+			_bar("end", "Beende deinen Zug.", func():
 				_ok(game.end_turn())
 				# Die Mitspieler sind nur Kulisse: gleich ist der Lernende wieder dran.
 				game.active = ME
@@ -307,12 +307,12 @@ func _goto(id: String) -> void:
 				_pick("hex", _storm_targets(), func(h):
 					if _ok(game.move_storm(h)):
 						_goto("steal"))
-				_say("Eine 7! Zieh den Sturm auf ein Feld der anderen: Es liefert dann nichts mehr.")
+				_say("Eine 7! Schick den Sturm auf ein fremdes Feld: Es liefert nichts mehr.")
 				_refresh())
-			_say("Du bist wieder dran. Bei einer 7 bekommt niemand etwas, dafür kommt der Sturm.")
+			_say("Würfle wieder. Bei einer 7 kommt der Sturm.")
 		"steal":
 			if game.phase != P.STEAL:
-				_tell("Außerdem hast du einem Spieler an diesem Feld 1 zufällige Karte abgenommen.", _at_hand, func(): _goto("done"))
+				_tell("Dazu bekommst du 1 Karte von einem Spieler an diesem Feld.", _at_hand, func(): _goto("done"))
 				_refresh()
 				return
 			var items: Array = []
@@ -324,7 +324,7 @@ func _goto(id: String) -> void:
 			_say("Von wem ziehst du 1 zufällige Karte?")
 		"done":
 			SteamLayer.unlock("TUTORIAL")
-			_say("Geschafft! Du kennst jetzt einen ganzen Zug. Die Regeln stehen kurz in der Pause (+).")
+			_say("Geschafft! Das war ein ganzer Zug. Die Regeln stehen in der Pause (+).")
 			_menu([{"id": "menu", "text": "Zum Hauptmenü"}, {"id": "l2", "text": "Lektion 2: Erste Partie"}], func(id):
 				if id == "l2":
 					lesson_requested.emit(2)
@@ -336,23 +336,23 @@ func _goto(id: String) -> void:
 # --- Schritte auf der Aktionsleiste ---------------------------------------------------
 
 func _step_road() -> void:
-	_bar("road", "Bauen: Eine Straße kostet %s." % Res.describe(game.cost_of(ME, "road")), func():
+	_bar("road", "Baue eine Straße. Sie kostet %s." % Res.describe(game.cost_of(ME, "road")), func():
 		_pick("edge", _road_spots(), func(e):
 			if _ok(game.build_road(e)):
 				_goto("settlement"), _step_road)
-		_say("Wähle eine leuchtende Kante für deine Straße."))
+		_say("Wähle eine leuchtende Kante."))
 
 
 func _step_settlement() -> void:
-	_bar("settlement", "Am Ende der Straße ist Platz: Eine Siedlung bringt 1 Siegpunkt.", func():
+	_bar("settlement", "Baue eine Siedlung. Sie bringt 1 Siegpunkt.", func():
 		_pick("vertex", game.valid_settlement_spots(ME), func(v):
 			if _ok(game.build_settlement(v)):
 				_goto("city"), _step_settlement)
-		_say("Siedlungen brauchen 2 Kanten Abstand zum nächsten Gebäude."))
+		_say("Abstand zum nächsten Gebäude: 2 Kanten."))
 
 
 func _step_city() -> void:
-	_bar("city", "Eine Stadt ersetzt eine Siedlung: 2 Siegpunkte und doppelter Ertrag.", func():
+	_bar("city", "Mach eine Siedlung zur Stadt: 2 Siegpunkte, doppelter Ertrag.", func():
 		_pick("vertex", game.valid_city_spots(ME), func(v):
 			if _ok(game.build_city(v)):
 				_goto("trade"), _step_city)
@@ -361,7 +361,7 @@ func _step_city() -> void:
 
 ## Handeln wie in der Partie: Leiste, dann das Handelsfenster (hier nur mit der Bank, Wolle ist schon eingestellt).
 func _step_trade() -> void:
-	_bar("trade_menu", "Dir fehlt ein Rohstoff? Tausche mit der Bank oder mit Mitspielern.", func():
+	_bar("trade_menu", "Dir fehlt ein Rohstoff? Tausche andere dafür.", func():
 		var rates: Array = range(Res.COUNT).map(func(r): return game.trade_rate(ME, r))
 		var net := Res.empty()
 		net[Res.WOOL] = -int(rates[Res.WOOL])
@@ -370,7 +370,7 @@ func _step_trade() -> void:
 		w.banked.connect(func(_to, give: int, r: int):
 			if _ok(game.bank_trade(give, r)):
 				_goto("ability"))
-		_say("Wähle rechts, was du möchtest. Die Bank nimmt dafür %d gleiche Karten, mit Häfen weniger." % rates[Res.WOOL]))
+		_say("Die Bank nimmt %d gleiche Karten, mit Hafen weniger." % rates[Res.WOOL]))
 
 
 ## Das echte Handelsfenster; die Tasten stehen im Fenster selbst (wie in der Partie).
@@ -500,7 +500,7 @@ func _goto2(id: String) -> void:
 	var me = game.players[ME]
 	match id:
 		"l2_intro":
-			_say("Erste Partie: Du spielst die %s gegen den Computer (%s). Wer zuerst %d Siegpunkte hat, gewinnt." % [_name(ME), _name(BOT), _win_points()], _at_player, true)
+			_say("Jetzt gegen den Computer. Wer zuerst %d Siegpunkte hat, gewinnt." % _win_points(), _at_player, true)
 			_menu([{"id": "next", "text": "Los geht's"}], func(_id): _goto("l2_setup"))
 		"l2_setup":
 			_setup_turn()
@@ -527,29 +527,29 @@ func _goto2(id: String) -> void:
 			extra[Res.BRICK] = me.res[Res.BRICK] + 3
 			extra[Res.GRAIN] = me.res[Res.GRAIN] + 3
 			_top_up(ME, extra)
-			_say("Bei einer 7: Wer mehr als %d Karten hat, wirft die Hälfte ab. Du hast jetzt %s – würfle." % [game.discard_limit(ME), UiTheme.cards(me.card_count())])
+			_say("Würfle. Bei einer 7 verliert die Hälfte, wer mehr als %d Karten hat. Du hast %s." % [game.discard_limit(ME), UiTheme.cards(me.card_count())])
 			_auto_roll(7, func():
 				game.roll(7)
 				_refresh()
 				_seven_flow())
 		"l2_titles":
-			_tell("Titel: Längster Handelsweg (ab %d Straßen am Stück) und Stärkste Wache (ab %d ausgespielten Wächtern) bringen je %d Punkte – bis jemand mehr hat." % [
+			_tell("Titel für %d Straßen am Stück oder %d Wächter: je %d Punkte, bis jemand mehr hat." % [
 				int(game.cfg.get("longest_road_min", 5)), int(game.cfg.get("largest_army_min", 3)), int(game.cfg.get("bonus_points", 2))],
 				_at_player, func(): _goto("l2_win"))
 		"l2_win":
-			_bar("end", "Sieg: Wer in seinem Zug %d Punkte hat, gewinnt sofort. Punktkarten zählen von selbst. Du hast jetzt %d." % [_win_points(), game.total_vp(ME)], func():
+			_bar("end", "Mit %d Punkten in deinem Zug gewinnst du sofort. Du hast %d." % [_win_points(), game.total_vp(ME)], func():
 				_trim_hands()
 				_ok(game.end_turn())
 				_goto("l2_done"))
 		"l2_done":
 			SteamLayer.unlock("TUTORIAL_2")
-			_say("Geschafft! Du kennst jetzt die ganze Partie. In der Lobby spielst du gegen bis zu drei Computer oder Freunde. Viel Spaß auf der Insel!")
+			_say("Geschafft! Du kennst jetzt die ganze Partie. Viel Spaß auf der Insel!")
 			_menu([{"id": "menu", "text": "Zum Hauptmenü"}], func(_id): finished.emit())
 
 
 ## Entwicklungskarte kaufen über die Aktionsleiste.
 func _step_dev() -> void:
-	_bar("dev", "Entwicklungskarten kosten %s. Nur du siehst sie. Ausspielen darfst du sie frühestens im nächsten Zug." % Res.describe(game.cost_of(ME, "dev")), func():
+	_bar("dev", "Kaufe eine Entwicklungskarte. Spielen kannst du sie ab dem nächsten Zug.", func():
 		if _ok(game.buy_dev()):
 			var t: String = game.players[ME].dev_cards[-1].type
 			hud.toast("Gezogen: %s – %s" % [Res.DEV_NAMES[t], Res.DEV_TEXTS[t]], 4.0)
@@ -558,7 +558,7 @@ func _step_dev() -> void:
 
 ## Handeln mit dem Computer wie in der Partie: Leiste, dann das Handelsfenster.
 func _step_trade2() -> void:
-	_bar("trade_menu", "Handel mit Mitspielern: Du bietest Karten an und sagst, was du dafür willst. Der andere nimmt an oder lehnt ab.", _trade_window)
+	_bar("trade_menu", "Biete deinem Mitspieler einen Tausch an.", _trade_window)
 
 
 ## Das echte Handelsfenster, vorbelegt mit 1 Wolle gegen 1 Erz.
@@ -571,7 +571,7 @@ func _trade_window() -> void:
 	var w = _open_trade([{"id": BOT, "name": o.people_name(), "people": o.people_id, "color": o.color(), "cap": cap,
 		"can_pay": func(want: Array) -> bool: return game.can_afford(BOT, want)}], {"net": net, "index": TradePanel.ROW + Res.ORE}, {}, _step_trade2)
 	w.offered.connect(func(_to, give: Array, want: Array): _offer(give, want))
-	_say("1 Wolle gegen 1 Erz ist schon eingestellt. Biete es an.")
+	_say("Biete 1 Wolle gegen 1 Erz an.")
 
 
 ## Der Computer nimmt das Angebot an; danach Zug beenden.
@@ -587,7 +587,7 @@ func _offer(give: Array, want: Array) -> void:
 			return
 		hud.toast("%s nimmt an: %s gegen %s." % [_name(BOT), Res.describe(give), Res.describe(want)], 3.0, true)
 		_refresh()
-		_bar("end", "Handel angenommen. Jetzt beendest du deinen Zug – dann spielt der Computer.", func():
+		_bar("end", "Angenommen! Beende deinen Zug.", func():
 			_trim_hands()
 			_ok(game.end_turn())
 			_goto("l2_bot")))
@@ -613,7 +613,7 @@ func _setup_turn() -> void:
 		_goto("l2_dev")
 		return
 	if game.active != ME:
-		_say("Aufbau: Jetzt setzt %s. Der Letzte setzt zweimal, dann geht es rückwärts weiter." % _name(BOT))
+		_say("Jetzt setzt %s. Der Letzte setzt zweimal, dann geht es rückwärts." % _name(BOT))
 		_bot_step(_setup_turn)
 		return
 	var mine := 0
@@ -622,14 +622,14 @@ func _setup_turn() -> void:
 			mine += 1
 	if game.phase == P.SETUP_SETTLEMENT:
 		if mine == 0:
-			_say("Aufbau: Setze deine erste Siedlung. Gut sind Ecken an einer 6 oder 8 und an verschiedenen Rohstoffen.")
+			_say("Setze deine erste Siedlung. Gut sind 6, 8 und verschiedene Rohstoffe.")
 		else:
-			_say("Deine zweite Siedlung: Für sie bekommst du sofort je 1 Rohstoff der angrenzenden Felder.")
+			_say("Setze die zweite Siedlung. Sie bringt sofort 1 Rohstoff je Feld daneben.")
 		_pick("vertex", game.valid_settlement_spots(ME), func(v):
 			if _ok(game.place_setup_settlement(v)):
 				_setup_turn())
 	else:
-		_say("Und eine Straße an diese Siedlung.")
+		_say("Setze eine Straße daran.")
 		_pick("edge", game.valid_road_spots(ME), func(e):
 			if _ok(game.place_setup_road(e)):
 				_setup_turn())
@@ -665,10 +665,10 @@ func _seven_flow() -> void:
 					_seven_flow())
 			_widget = picker
 			hud.set_action(picker)
-			_say("Du hast %s – wähle %d zum Abwerfen." % [UiTheme.cards(game.players[ME].card_count()), need])
+			_say("Du hast %s. Wirf %d ab." % [UiTheme.cards(game.players[ME].card_count()), need])
 			_keys("Links/Rechts: Rohstoff · Hoch/Runter: Menge · A: abwerfen · +: Pause")
 		P.MOVE_STORM:
-			_say("Jetzt versetzt du den Sturm: Sein Feld liefert nichts. Am besten auf ein Feld des Computers.")
+			_say("Schick den Sturm am besten auf ein Feld des Computers.")
 			_pick("hex", _storm_targets(), func(h):
 				if _ok(game.move_storm(h)):
 					_seven_flow())

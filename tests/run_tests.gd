@@ -6983,8 +6983,8 @@ func test_hint_text() -> void:
 	# Englisch: Der Artikel „A“ ist keine Taste, solange der deutsche Text keine nennt.
 	var before := TranslationServer.get_locale()
 	load("res://scripts/core/i18n.gd").apply("en")
-	eq(ControllerType.hint_text("keyboard", "Eine Stadt ersetzt eine Siedlung: 2 Siegpunkte und doppelter Ertrag."),
-		"A city replaces a settlement: 2 victory points and double yield.", "englischer Artikel bleibt")
+	eq(ControllerType.hint_text("keyboard", "Eine Stadt ersetzt eine eigene Siedlung."),
+		"A city replaces one of your settlements.", "englischer Artikel bleibt")
 	eq(ControllerType.hint_text("keyboard", "A: Würfeln"), "Enter: Roll", "Taste wird auch auf Englisch ersetzt")
 	TranslationServer.set_locale(before)
 
