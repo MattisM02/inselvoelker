@@ -616,7 +616,8 @@ func _sammle(n: Node, viele: Array, einzelne: Array) -> void:
 	for k in n.get_children():
 		if k == boden or k == flecken or k is CanvasLayer or k.name == &"Wetter":
 			continue
-		if k is GeometryInstance3D and k.visible:
+		# „ruht“: leere Gruppe einer Quellen-Stufe (d_world.gd) – zählt mit, wirft aber nichts.
+		if k is GeometryInstance3D and (k.visible or k.has_meta(&"ruht")):
 			var g := k as GeometryInstance3D
 			if g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 				if k is MultiMeshInstance3D:
