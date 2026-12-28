@@ -3654,6 +3654,22 @@ func test_ability_mark() -> void:
 		eq(bar._row.get_child(ids.find("ability")).custom_minimum_size, ActionBar.TILE, "Kachel bleibt gleich groß (%s)" % c[0])
 		bar.free()
 	check(AbilityMark.Crest.gray("bergvolk") != null, "graues Wappen")
+	# Formen in einem Aufruf: ein Stapel mit gültigen Ecken; die Marke baut ihn nur nach einer Änderung neu.
+	var stapel = preload("res://scripts/ui/form_stapel.gd").new()
+	stapel.kreis(Vector2(20, 20), 10.0, Color.RED)
+	stapel.bogen(Vector2(20, 20), 10.0, 0.0, PI, 12, Color.BLUE, 3.0)
+	stapel.rechteck(Rect2(0, 0, 4, 4), Color.WHITE)
+	check(stapel.ecken.size() % 3 == 0 and stapel.punkte.size() == stapel.farben.size(), "Formen-Stapel: ganze Dreiecke, je Ecke eine Farbe")
+	check(Array(stapel.ecken).max() == stapel.punkte.size() - 1 and Array(stapel.ecken).min() == 0, "Formen-Stapel: Ecken im Bereich")
+	var ring = AbilityMark.make("bergvolk", Color.RED, 1, 4, 58.0, true, true)
+	ring._forme()
+	var erst = ring._ring
+	ring._forme()
+	check(ring._ring == erst and ring._hinten == ring._ring, "Ring am Porträt: ein Stapel, bleibt ohne Änderung stehen")
+	ring.charge = 2
+	ring._forme()
+	check(ring._ring != erst, "Ring am Porträt: nach einem Zug neu gebaut")
+	ring.free()
 
 	var hud = Hud.new()
 	root.add_child(hud)
