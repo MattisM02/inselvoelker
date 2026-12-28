@@ -2395,6 +2395,7 @@ func _sync_paths(budget := 0) -> void:
 		_trail_n = n0
 		return
 	_cover_update()
+	_hof_update()
 	if _paths != null:
 		_paths.queue_free()
 	_paths = Node3D.new()
@@ -2422,6 +2423,18 @@ func _sync_paths(budget := 0) -> void:
 		_paths.add_child(mi)
 
 
+## Festgetretene Erde um die Gebäude (look.gd zeichnet sie in den Boden). Mauern und Tore stehen im Gras.
+func _hof_update() -> void:
+	if look == null or not is_instance_valid(look):
+		return
+	var fort: Array = (game.cfg.get("build_menu", {}) as Dictionary).get("befestigung", [])
+	var haeuser: Array = []
+	for b in game.buildings:
+		if not str(b.type) in fort:
+			haeuser.append([Vector2(b.x, b.z), footprint(str(b.type)) * 0.5, int(b.rot) * PI * 0.25])
+	look.hof_setze(haeuser)
+
+
 ## Trampelpfad: Abstand der Stützpunkte (m), halbe Breite in der Mitte bzw. an den Enden, Saum ins Gras.
 ## Wege bei Nacht (Mattis 26.12.2026: „Wege verdunkeln nicht bei Nacht“): Helligkeit fällt mit dem Licht wie beim
 ## Boden, aber ihr warmes Braun blieb nachts rötlich hell stehen, während der Boden ins kühle Blau ging. Ganz in der
@@ -2443,7 +2456,7 @@ func way_material() -> StandardMaterial3D:
 ## der Farbkarte des Geländes. Ohne Boden-Material (Stufe ohne Look) das Wege-Material.
 var _trail_mat: Material
 var _trail_src: Material
-const TRAIL_SHARED := ["kontakt", "ursprung", "spanne", "korn", "zellen", "zelle"]
+const TRAIL_SHARED := ["kontakt", "hof", "ursprung", "spanne", "korn", "zellen", "zelle"]
 
 
 func trail_material() -> Material:
