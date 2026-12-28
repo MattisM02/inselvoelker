@@ -1903,11 +1903,14 @@ func _pause_button() -> void:
 
 
 ## Wappen des eigenen Volks und die Nachbarn (Wappen, Bewohner): Wer wohnt auf dieser Karte?
-func _crests() -> void:
+func _wappen() -> void:
 	_pause_button()
 	_box("tafel", WAPPEN)
 	var own := str(game.players[me].people)
 	KtArt.draw(_cv, KtArt.shield(own, 34.0), Rect2(WAPPEN.get_center() - Vector2(17, 17), Vector2(34, 34)))
+
+
+func _nachbarn() -> void:
 	var fb := UITheme.font_bold()
 	var others := neighbours()
 	for k in others.size():
@@ -1963,6 +1966,64 @@ func _bar_look() -> Array:
 		out.append([state, art, locked, tr_offers().size() if kind == "handel" else -1, slot_arms(i),
 			game.arms(me) < slot_arms(i), cost, lacks, _deny if i == _deny_slot else 0.0])
 	return out
+
+
+## Teile der Kopfzeile, jeder auf eigener Ebene (bild_ebene.gd): Sie zeichnen nur neu, wenn sich ihre Zahlen ändern.
+## Name -> {ebene, malen, sig, n, hoechstens}; angelegt in _layers, in der Reihenfolge, in der sie übereinander liegen.
+var _felder := {}
+## Das vorsorgliche Neuzeichnen (siehe BAR_MAX) kommt je Teil etwas später, damit nie alle in dasselbe Bild fallen.
+const FELD_VERSATZ := 3
+## Wie oft welcher Teil neu gezeichnet hat (Tests, Messung).
+var feld_redraws := {}
+
+
+func _feld_anlegen(nm: String, malen: Callable) -> Control:
+	var e := BildEbene.new()
+	e.name = nm.capitalize()
+	e.show_behind_parent = true
+	_felder[nm] = {"ebene": e, "malen": malen, "sig": 0, "n": 0,
+		"hoechstens": BAR_MAX + FELD_VERSATZ * (_felder.size() + 1)}
+	feld_redraws[nm] = 0
+	e.maler.draw.connect(_feld_malen.bind(nm))
+	return e
+
+
+## Zeichnet den Teil nm neu, wenn sich look geändert hat. look muss alles enthalten, was seine Zeichenfunktion liest.
+func _feld(nm: String, look: Array, flaeche: Rect2) -> void:
+	var f: Dictionary = _felder[nm]
+	f.n += 1
+	var sg := hash([look, size, f.ebene.lage(), TranslationServer.get_locale(), log_text])
+	if sg == int(f.sig) and int(f.n) < int(f.hoechstens):
+		return
+	f.sig = sg
+	f.n = 0
+	f.ebene.erneuern(flaeche.grow(BAR_RAND))
+
+
+func _feld_malen(nm: String) -> void:
+	var f: Dictionary = _felder[nm]
+	_cv = f.ebene.maler
+	feld_redraws[nm] += 1
+	_drawn.erase(str(_cv.get_path()))
+	f.malen.call()
+	_cv = self
+
+
+func _kopf() -> void:
+	var pl: Dictionary = game.players[me]
+	var caps: Array = []
+	for r in Res.COUNT:
+		caps.append(game.stock_cap(me, r))
+	_feld("vorrat", [pl.res, caps, game.hungry(me)], STOCK)
+	_feld("volk", [str(pl.people), game.pop(me), game.beds(me), game.idle_count(me), idle_hover, game.arms(me),
+		game.guards(me).size(), pause_hover], FOLK.merge(WEHR).merge(WAPPEN).merge(PAUSE))
+	var others := neighbours()
+	if others.is_empty():
+		return
+	var look: Array = []
+	for p in others:
+		look.append([p, str(game.players[p].people), game.pop(p)])
+	_feld("nachbarn", look, neighbour_rect(0).merge(neighbour_rect(others.size() - 1)))
 
 
 ## Die Leiste hat eine eigene Ebene (_leiste) und zeichnet nur neu, wenn sie anders aussieht: Sie kostet mehr als die
@@ -2786,7 +2847,8 @@ const REDRAW_MAX := 30
 ## Felder, die nicht ins Gesicht der Tafel gehen: jedes Bild neu (Ebenen), reine Zähler oder große Zwischenspeicher.
 const SIG_SKIP := ["hover_px", "map_view", "box", "_tip_t", "_map_base", "_map_tex", "_sig", "_sig_n", "_sig_names",
 	"_cv", "_low", "_top", "redraws", "alarm", "_flash", "_rev", "_rev_wait", "_rev_last", "_drawn",
-	"_leiste", "_bar_now", "_bar_sig", "_bar_n", "bar_redraws"]
+	"_leiste", "_bar_now", "_bar_sig", "_bar_n", "bar_redraws",
+	"_felder", "feld_redraws"]
 var _cv: CanvasItem = self
 var _low: Control
 var _top: Control
@@ -2806,7 +2868,17 @@ func _layers() -> void:
 	_leiste.show_behind_parent = true
 	_top = Control.new()
 	_top.name = "Oben"  # i18n: aus
-	for layer in [_low, _leiste, _top]:
+	# Warensymbole werden stark verkleinert und brauchen dafür Zwischengrößen. Die Ebenen übernehmen den Filter.
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var ebenen: Array = [_low]
+	ebenen.append(_feld_anlegen("vorrat", _stock))
+	ebenen.append(_feld_anlegen("volk", func():
+		_folk()
+		_wehr()
+		_wappen()))
+	ebenen.append(_feld_anlegen("nachbarn", _nachbarn))
+	ebenen.append_array([_leiste, _top])
+	for layer in ebenen:
 		layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(layer)
 		layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -2895,15 +2967,14 @@ func _draw() -> void:
 	redraws += 1
 	_drawn.erase(str(get_path()))
 	_leiste.visible = game != null and not waiting
+	for f in _felder.values():
+		f.ebene.visible = _leiste.visible
 	if game == null:
 		return
 	if waiting:
 		_join_sign()
 		return
-	_stock()
-	_folk()
-	_wehr()
-	_crests()
+	_kopf()
 	_minimap()
 	_profile()
 	_bar()
@@ -2998,7 +3069,7 @@ func text_findings() -> Array[String]:
 ## Alles zuletzt Gezeichnete in Zeichenreihenfolge (log_text an).
 func text_log() -> Array:
 	var all: Array = []
-	for layer in [_low, _leiste.maler, self, _top]:
+	for layer in [_low] + _felder.values().map(func(f): return f.ebene.maler) + [_leiste.maler, self, _top]:
 		all.append_array(_drawn.get(str(layer.get_path()), []))
 	return all
 

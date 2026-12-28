@@ -3255,6 +3255,21 @@ func _quiet_hud() -> void:
 		g.players[0].res[r] = 0
 	await frames(3)
 	check(hud.bar_redraws > b0, "fehlende Ware zeichnet die Leiste neu")
+	# Die Teile der Kopfzeile ebenso: Neuer Vorrat zeichnet nur den Vorrat neu, nicht Volk und Nachbarn.
+	hud._felder.volk.n = 0
+	hud._felder.nachbarn.n = 0
+	var fr: Dictionary = hud.feld_redraws.duplicate()
+	g.players[0].res[0] = 7
+	await frames(3)
+	check(hud.feld_redraws.vorrat > fr.vorrat, "neuer Vorrat zeichnet den Vorrat neu")
+	check(hud.feld_redraws.volk == fr.volk and hud.feld_redraws.nachbarn == fr.nachbarn, "neuer Vorrat lässt Volk und Nachbarn in Ruhe")
+	hud.pause_hover = not hud.pause_hover
+	await frames(3)
+	check(hud.feld_redraws.volk > fr.volk, "Maus auf der Pause zeichnet ihren Teil neu")
+	hud.pause_hover = not hud.pause_hover
+	# Der Bildfilter gilt für die ganze Tafel, nicht nur dort, wo Münzen liegen (sonst wirken die Symbole gerastert).
+	check(hud._leiste.maler.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		and hud.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS, "Warensymbole werden weich verkleinert")
 	# Gezeigt wird die Leiste als ein Bild: Es deckt alle Plätze ab und liegt genau auf den Bildschirmpixeln.
 	var bild: Rect2 = hud._leiste.lage() * hud._leiste._ziel
 	check(hud._leiste._ziel.encloses(hud.bar_rect(0).merge(hud.bar_rect(hud.slots.size() - 1))), "Bild der Leiste deckt alle Plätze ab")
