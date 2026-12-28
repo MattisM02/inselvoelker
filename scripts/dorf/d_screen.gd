@@ -12,6 +12,7 @@ signal settings_changed(values: Dictionary)
 const DGame = preload("res://scripts/dorf/d_game.gd")
 const DWorld = preload("res://scripts/dorf/d_world.gd")
 const DHud = preload("res://scripts/dorf/d_hud.gd")
+const DRules = preload("res://scripts/dorf/d_rules.gd")
 const PauseMenu = preload("res://scripts/ui/pause_menu.gd")
 const DSave = preload("res://scripts/dorf/d_save.gd")
 const DBot = preload("res://scripts/dorf/d_bot.gd")
@@ -26,11 +27,6 @@ const BOT_DEVICE := -10
 const DSteuerung = preload("res://scripts/dorf/d_steuerung.gd")
 ## Ton-Bus des Dorfs: Der Kern meldet, was geschieht; der Bus entscheidet, wie es klingt (scripts/dorf/ton/LIESMICH.md).
 const DorfTon = preload("res://scripts/dorf/ton/dorf_ton.gd")
-const HELP_LINES: Array = [
-	"Aufbau (Vorschau): Baue auf der Lichtung ein Dorf. Zeige auf Baum, Fels, Lehmgrube oder Korn und schicke einen freien Insulaner; er trägt den Rohstoff ins Lager.",
-	"Bauen: Gebäude in der Leiste wählen, Platz zeigen, setzen. Bezahlt wird sofort, ein Insulaner baut fertig.",
-	"Hütten geben Schlafplätze. Ein weiterer Insulaner kostet 1 Getreide und 1 Wolle. Acker und Pferch liefern Getreide und Wolle ohne Ende.",
-]
 
 var settings := {}
 var settings_path := ""
@@ -2092,10 +2088,7 @@ func open_pause(device: int) -> void:
 	pause_menu.settings = settings
 	pause_menu.settings_path = settings_path
 	pause_menu.show_history = false
-	var rules: Array = []
-	for line in HELP_LINES:
-		rules.append(tr(line))
-	pause_menu.rules_override = "\n".join(rules)
+	pause_menu.rules_columns = DRules.columns(game, hud)
 	pause_menu.can_save = saves()
 	pause_menu.save_requested.connect(func():
 		var err := save_now()

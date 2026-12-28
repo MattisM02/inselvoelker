@@ -199,6 +199,12 @@ static func draw_symbol(ci: CanvasItem, name: String, rect: Rect2, mod := Color.
 			var head := PackedVector2Array([c + Vector2(-3, -9) * u, c + Vector2(4, -13) * u, c + Vector2(12, -3) * u, c + Vector2(6, 1) * u])
 			ci.draw_colored_polygon(_grow(head, c + Vector2(5, -6) * u, 1.25), ink)
 			ci.draw_colored_polygon(head, Color("#b7c0ca") * mod)
+		"figur":
+			# Insulaner als Spielfigur, wie in der Bauleiste des Aufbaus.
+			var gold := Color(UITheme.OLD_GOLD, mod.a)
+			ci.draw_circle(c + Vector2(0, -7) * u, 5.5 * u, gold, true, -1.0, true)
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-3, -3) * u, c + Vector2(3, -3) * u, c + Vector2(7, 9) * u,
+				c + Vector2(9, 13) * u, c + Vector2(-9, 13) * u, c + Vector2(-7, 9) * u]), gold)
 		"karten":
 			for i in 2:
 				var o := Vector2(-4 + i * 6, -2 + i * 2) * u

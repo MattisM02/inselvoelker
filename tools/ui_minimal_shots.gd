@@ -42,6 +42,16 @@ func _run() -> void:
 	a.open_pause(-1)
 	a.pause_menu.show_rules()
 	await _shot("pause_regeln_archipel", a.pause_menu)
+	a.queue_free()
+	var d = load("res://scripts/dorf/d_screen.gd").new()
+	d.settings = {"bot_speed": "normal"}
+	add_child(d)
+	d.start([{"device": -1, "people": "waldlaeufer", "bot": false, "name": "Spieler 1"}], {"test": true}, 7)
+	for i in 150:
+		await get_tree().process_frame  # Die Bilder der Bauleiste entstehen nach und nach.
+	d.open_pause(-1)
+	d.pause_menu.show_rules()
+	await _shot("pause_regeln_aufbau", d.pause_menu)
 	get_tree().quit()
 
 

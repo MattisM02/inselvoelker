@@ -244,6 +244,11 @@ static func thumb_key(type: String, pal: bool) -> String:
 	return ("d:" if pal else "b:") + type
 
 
+## Fertiges Bild eines Gebäudes aus der Bauleiste (null, solange es noch nicht gerendert ist).
+func thumb(type: String) -> Texture2D:
+	return _thumbs.get(thumb_key(type, false))
+
+
 ## Welche Bilder es gibt: je Schmuckteil der Tafel (als Schmuck gezeichnet) und je Gebäude des Bau-Panels.
 func thumb_list() -> Array:
 	var out: Array = []
