@@ -281,7 +281,37 @@ static func erzeuge(was: String, art := "", volk := "", variante := 0) -> AudioS
 	var rezept = _rezept(was, art)
 	if rezept == null:
 		return null
-	return _baue(rezept as Dictionary, STIL.get(volk, NEUTRAL), hash([was, art, volk]), variante)
+	var kasten: Array = [null]
+	_baue(kasten, rezept as Dictionary, STIL.get(volk, NEUTRAL), hash([was, art, volk]), variante, null)
+	return kasten[0]
+
+
+## Wie erzeuge, aber in Scheiben über mehrere Bilder (Browser ohne Threads): Der Bau hält an, sobald takt voll ist, und
+## geht mit takt.naechste() weiter. Der fertige Klang (derselbe wie aus erzeuge) steht danach in kasten[0].
+static func erzeuge_in_scheiben(kasten: Array, takt: Takt, was: String, art := "", volk := "", variante := 0) -> void:
+	var rezept = _rezept(was, art)
+	if rezept != null:
+		_baue(kasten, rezept as Dictionary, STIL.get(volk, NEUTRAL), hash([was, art, volk]), variante, takt)
+
+
+## So oft (je 64 Proben) schaut der Bau auf die Uhr.
+const TAKT_PROBEN := 63
+
+
+## Zeitscheibe für erzeuge_in_scheiben.
+class Takt:
+	signal weiter
+	var _ende := 0
+
+	func _init(us: int) -> void:
+		_ende = Time.get_ticks_usec() + us
+
+	func voll() -> bool:
+		return Time.get_ticks_usec() >= _ende
+
+	func naechste(us: int) -> void:
+		_ende = Time.get_ticks_usec() + us
+		weiter.emit()
 
 
 static func hat_rezept(was: String, art := "") -> bool:
@@ -298,7 +328,7 @@ static func _rezept(was: String, art: String):
 	return REZEPTE.get(was + "/" + art, REZEPTE.get(was, null)) if art != "" else REZEPTE.get(was, null)
 
 
-static func _baue(rezept: Dictionary, stil_volk: Dictionary, samen: int, variante: int) -> AudioStreamWAV:
+static func _baue(kasten: Array, rezept: Dictionary, stil_volk: Dictionary, samen: int, variante: int, takt: Takt) -> void:
 	var stil := stil_volk.duplicate()
 	var zufall := RandomNumberGenerator.new()
 	zufall.seed = samen
@@ -319,15 +349,19 @@ static func _baue(rezept: Dictionary, stil_volk: Dictionary, samen: int, variant
 	var puffer := PackedFloat32Array()
 	puffer.resize(n)
 	for teil in rezept.teile:
-		_mische(puffer, teil as Dictionary, stil, zufall, wackel)
-	_feinschliff(puffer, float(rezept.get("hell", 8500.0)) * float(stil.dumpf), hall)
+		await _mische(puffer, teil as Dictionary, stil, zufall, wackel, takt)
+	await _feinschliff(puffer, float(rezept.get("hell", 8500.0)) * float(stil.dumpf), hall, takt)
 	# Lautheit statt Spitze angleichen: Hörner und Klopfer klingen gleich laut gemeint, nichts sticht heraus.
 	var hoch := 0.0
 	var summe := 0.0
 	var zaehl := 0
 	for i in n:
+		if takt != null and (i & TAKT_PROBEN) == 0 and takt.voll():
+			await takt.weiter
 		hoch = maxf(hoch, absf(puffer[i]))
 	for i in n:
+		if takt != null and (i & TAKT_PROBEN) == 0 and takt.voll():
+			await takt.weiter
 		if absf(puffer[i]) > hoch * 0.02:
 			summe += puffer[i] * puffer[i]
 			zaehl += 1
@@ -338,6 +372,8 @@ static func _baue(rezept: Dictionary, stil_volk: Dictionary, samen: int, variant
 	var wav_daten := PackedByteArray()
 	wav_daten.resize(n * 2)
 	for i in n:
+		if takt != null and (i & TAKT_PROBEN) == 0 and takt.voll():
+			await takt.weiter
 		var h := minf(1.0, float(n - 1 - i) / aus) * minf(1.0, float(i) / (0.0015 * RATE))
 		wav_daten.encode_s16(i * 2, int(clampf(puffer[i] * gain * h, -1.0, 1.0) * 32767.0))
 	var wav := AudioStreamWAV.new()
@@ -345,12 +381,12 @@ static func _baue(rezept: Dictionary, stil_volk: Dictionary, samen: int, variant
 	wav.mix_rate = RATE
 	wav.stereo = false
 	wav.data = wav_daten
-	return wav
+	kasten[0] = wav
 
 
 ## Gemeinsamer Feinschliff: Rumpeln unter 40 Hz und Schärfe über `hell` weg, Spitzen sanft gerundet (wie ein
 ## warmes Band), dann ein kleiner Raum (vier Kammfilter, zwei Allpässe, gedämpft).
-static func _feinschliff(puffer: PackedFloat32Array, hell: float, hall: float) -> void:
+static func _feinschliff(puffer: PackedFloat32Array, hell: float, hall: float, takt: Takt) -> void:
 	var n := puffer.size()
 	var a_lp := 1.0 - exp(-TAU * clampf(hell, 1500.0, 10000.0) / RATE)
 	var a_hp := 1.0 - exp(-TAU * 40.0 / RATE)
@@ -358,6 +394,8 @@ static func _feinschliff(puffer: PackedFloat32Array, hell: float, hall: float) -
 	var tief := 0.0
 	var hoch := 0.0
 	for i in n:
+		if takt != null and (i & TAKT_PROBEN) == 0 and takt.voll():
+			await takt.weiter
 		lp = lerpf(lp, puffer[i], a_lp)
 		tief = lerpf(tief, lp, a_hp)
 		puffer[i] = lp - tief
@@ -367,6 +405,8 @@ static func _feinschliff(puffer: PackedFloat32Array, hell: float, hall: float) -
 	var k := 1.6
 	var norm := 1.0 / tanh(k)
 	for i in n:
+		if takt != null and (i & TAKT_PROBEN) == 0 and takt.voll():
+			await takt.weiter
 		puffer[i] = tanh(k * puffer[i] / hoch) * norm
 	if hall <= 0.0:
 		return
@@ -380,6 +420,8 @@ static func _feinschliff(puffer: PackedFloat32Array, hell: float, hall: float) -
 		var pos := 0
 		var daempf := 0.0
 		for i in n:
+			if takt != null and (i & TAKT_PROBEN) == 0 and takt.voll():
+				await takt.weiter
 			var y := ring[pos]
 			daempf = lerpf(y, daempf, 0.32)
 			ring[pos] = puffer[i] + daempf * 0.64
@@ -390,6 +432,8 @@ static func _feinschliff(puffer: PackedFloat32Array, hell: float, hall: float) -
 		ring.resize(verz)
 		var pos := 0
 		for i in n:
+			if takt != null and (i & TAKT_PROBEN) == 0 and takt.voll():
+				await takt.weiter
 			var y := ring[pos]
 			var x := nass[i]
 			ring[pos] = x + y * 0.5
@@ -397,11 +441,13 @@ static func _feinschliff(puffer: PackedFloat32Array, hell: float, hall: float) -
 			pos = (pos + 1) % verz
 	var trocken := 1.0 - hall * 0.5
 	for i in n:
+		if takt != null and (i & TAKT_PROBEN) == 0 and takt.voll():
+			await takt.weiter
 		puffer[i] = puffer[i] * trocken + nass[i] * hall * 1.6
 
 
 static func _mische(puffer: PackedFloat32Array, teil: Dictionary, stil: Dictionary, zufall: RandomNumberGenerator,
-		wackel: float) -> void:
+		wackel: float, takt: Takt) -> void:
 	var start := int(float(teil.get("t", 0.0)) * RATE)
 	if start > 0 and wackel > 0.0:
 		start = maxi(0, start + int(zufall.randf_range(-0.006, 0.006) * RATE))
@@ -410,18 +456,18 @@ static func _mische(puffer: PackedFloat32Array, teil: Dictionary, stil: Dictiona
 	match str(teil.art):
 		"klang":
 			var staerke := (float(stil.metall) if bool(teil.get("metall", false)) else 1.0) * mehr
-			_klang(puffer, start, teil.m, float(teil.get("an", 0.0015)), float(teil.get("schweb", 0.0)), stil, staerke)
+			await _klang(puffer, start, teil.m, float(teil.get("an", 0.0015)), float(teil.get("schweb", 0.0)), stil, staerke, takt)
 		"glocke":
 			var f := float(teil.f)
 			var z := float(teil.get("zerfall", 3.0))
 			var m: Array = []
 			for g in GLOCKE:
 				m.append([f * float(g[0]), float(g[1]) * float(teil.get("stark", 0.4)), z * float(g[2])])
-			_klang(puffer, start, m, 0.002, 0.0012, stil, float(stil.metall) ** 0.5 * mehr)
+			await _klang(puffer, start, m, 0.002, 0.0012, stil, float(stil.metall) ** 0.5 * mehr, takt)
 		"rausch":
-			_rausch(puffer, start, teil, stil, zufall, mehr)
+			await _rausch(puffer, start, teil, stil, zufall, mehr, takt)
 		"zupf":
-			_zupf(puffer, start, teil, stil, zufall, mehr)
+			await _zupf(puffer, start, teil, stil, zufall, mehr, takt)
 		"stimme":
 			var d := float(teil.get("d", 0.6))
 			var n := puffer.size()
@@ -433,6 +479,8 @@ static func _mische(puffer: PackedFloat32Array, teil: Dictionary, stil: Dictiona
 			var stark := float(teil.get("stark", 0.4)) * mehr
 			var count := int(d * RATE)
 			for k in count:
+				if takt != null and (k & TAKT_PROBEN) == 0 and takt.voll():
+					await takt.weiter
 				var i := start + k
 				if i >= n:
 					break
@@ -450,13 +498,13 @@ static func _mische(puffer: PackedFloat32Array, teil: Dictionary, stil: Dictiona
 					h += 1
 				puffer[i] += s * stark * 0.5 * sin(PI * tt) ** 0.6
 		"horn":
-			_horn(puffer, start, teil, stil, zufall, mehr)
+			await _horn(puffer, start, teil, stil, zufall, mehr, takt)
 
 
 ## Abklingende Teiltöne mit weichem Einschwingen; schweb > 0 legt einen leicht verstimmten Zwilling daneben
 ## (Schwebung wie bei echten Glocken und Klingen, klingt voller als ein reiner Sinus).
 static func _klang(puffer: PackedFloat32Array, start: int, m: Array, an: float, schweb: float, stil: Dictionary,
-		staerke: float) -> void:
+		staerke: float, takt: Takt) -> void:
 	var n := puffer.size()
 	var ton := float(stil.ton)
 	var lang := float(stil.lang)
@@ -483,6 +531,8 @@ static func _klang(puffer: PackedFloat32Array, start: int, m: Array, an: float, 
 		var rest := 1.0
 		var ende := mini(n, start + int(log(500.0 * maxf(amp, 0.01)) / maxf(zerfall * dumpf, 0.1) * RATE) + 1)
 		for i in range(start, ende):
+			if takt != null and (i & TAKT_PROBEN) == 0 and takt.voll():
+				await takt.weiter
 			var s1 := c1 * a1 - b1
 			b1 = a1
 			a1 = s1
@@ -498,7 +548,7 @@ static func _klang(puffer: PackedFloat32Array, start: int, m: Array, an: float, 
 
 
 static func _rausch(puffer: PackedFloat32Array, start: int, teil: Dictionary, stil: Dictionary,
-		zufall: RandomNumberGenerator, mehr: float) -> void:
+		zufall: RandomNumberGenerator, mehr: float, takt: Takt) -> void:
 	var n := puffer.size()
 	var ton := float(stil.ton)
 	var lang := float(stil.lang)
@@ -520,6 +570,8 @@ static func _rausch(puffer: PackedFloat32Array, start: int, teil: Dictionary, st
 	var ez := 1.0
 	var ende := mini(n, start + int(log(500.0) / maxf(zerfall, 0.1) * RATE) + 1)
 	for i in range(start, ende):
+		if takt != null and (i & TAKT_PROBEN) == 0 and takt.voll():
+			await takt.weiter
 		var tt := float(i - start) / RATE
 		var e := ez * minf(1.0, tt / an)
 		ez *= k
@@ -537,7 +589,7 @@ static func _rausch(puffer: PackedFloat32Array, start: int, teil: Dictionary, st
 
 ## Gezupfte Saite (Karplus-Strong), klingt wie eine Laute: warm, gedämpft, ohne Schärfe.
 static func _zupf(puffer: PackedFloat32Array, start: int, teil: Dictionary, stil: Dictionary,
-		zufall: RandomNumberGenerator, mehr: float) -> void:
+		zufall: RandomNumberGenerator, mehr: float, takt: Takt) -> void:
 	var n := puffer.size()
 	var f := float(teil.f) * float(stil.ton)
 	var laenge := maxi(2, int(round(RATE / f)))
@@ -561,6 +613,8 @@ static func _zupf(puffer: PackedFloat32Array, start: int, teil: Dictionary, stil
 	var pos := 0
 	var aus := int(0.04 * RATE)
 	for k in count:
+		if takt != null and (k & TAKT_PROBEN) == 0 and takt.voll():
+			await takt.weiter
 		var y := ring[pos]
 		var nach := ring[(pos + 1) % laenge]
 		ring[pos] = verlust * ((1.0 - c) * y + c * nach)
@@ -571,7 +625,7 @@ static func _zupf(puffer: PackedFloat32Array, start: int, teil: Dictionary, stil
 
 ## Warmer Blechton: je lauter, desto heller (wie ein echtes Horn), sanftes Vibrato nach dem Einsatz, etwas Atem.
 static func _horn(puffer: PackedFloat32Array, start: int, teil: Dictionary, stil: Dictionary,
-		zufall: RandomNumberGenerator, mehr: float) -> void:
+		zufall: RandomNumberGenerator, mehr: float, takt: Takt) -> void:
 	var n := puffer.size()
 	var ton := float(stil.ton)
 	var d := float(teil.get("d", 0.8))
@@ -585,6 +639,8 @@ static func _horn(puffer: PackedFloat32Array, start: int, teil: Dictionary, stil
 	var atem := 0.0
 	var count := int(d * RATE)
 	for k in count:
+		if takt != null and (k & TAKT_PROBEN) == 0 and takt.voll():
+			await takt.weiter
 		var i := start + k
 		if i >= n:
 			break
