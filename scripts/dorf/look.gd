@@ -113,6 +113,10 @@ const ERDIG_NACHT := 0.5
 ## glatte dunkle Fläche mit Schimmer. Jetzt dunkelt der Boden selbst ab (Helligkeit des ganz nassen Bodens, 1 = wie
 ## trocken; die Decke kam auf 0,63) und behält Struktur und Schatten; einen Schimmer hat er nicht mehr.
 const NASS_HELL := 0.68
+## Aufschlag des Regens am Boden (look_boden.gdshader): Feld (m) mit höchstens einem Ring, Dauer (s), größter Radius (m)
+## und wie viel heller der Ring ist als der Boden. ANTEIL: so viele Felder haben beim dichtesten Regen einen Ring.
+const TROPFEN := {"feld": 0.9, "dauer": 0.45, "radius": 0.15, "hell": 0.36}
+const TROPFEN_ANTEIL := 0.6
 ## Flaches Licht (Abend, Morgen): Steht die Sonne tief, macht jede kleine Neigung viel aus – die Buckel des Reliefs
 ## werden auch dann zu Kräuselwellen. Unter LICHT_TIEF Grad Höhe ist das Relief aus, ab LICHT_HOCH Grad voll da.
 ## Die Sommersonne steht mittags bei 58 Grad, die Wintersonne bei 28.
@@ -161,6 +165,7 @@ var _karte_ecken := Vector2.ZERO
 ## Nachtwert und Nässe, mit denen der Boden zuletzt eingestellt wurde (-1 = noch nie).
 var _boden_nacht := -1.0
 var _boden_nass := -1.0
+var _boden_tropfen := 0.0
 var _boden_hoehe := -1.0
 var _zelle := 1.5
 
@@ -442,10 +447,24 @@ static func boden_werte(nacht: float, nass := 0.0, hoehe := 90.0) -> Dictionary:
 	}
 
 
+## Anteil der Felder mit einem Regenring (0 trocken); bei „Bewegung reduzieren“ keine.
+func aufschlag() -> float:
+	if welt == null or welt.wetter == null or welt.wetter.regen == null or welt.reduced:
+		return 0.0
+	return float(welt.wetter.regen.menge) * TROPFEN_ANTEIL
+
+
 ## Der Boden folgt Tag, Nacht und Regen (nur wenn sich einer der Werte merklich geändert hat).
 func _boden_folgen() -> void:
 	if boden_material == null:
 		return
+	var regen := aufschlag()
+	if regen != _boden_tropfen and (absf(regen - _boden_tropfen) > 0.01 or regen == 0.0):
+		if _boden_tropfen == 0.0:
+			for k in TROPFEN:
+				boden_material.set_shader_parameter("tropfen_" + k, TROPFEN[k])
+		_boden_tropfen = regen
+		boden_material.set_shader_parameter("tropfen", regen)
 	var n := nachtwert()
 	var f := naesse()
 	var h := sonnenhoehe()

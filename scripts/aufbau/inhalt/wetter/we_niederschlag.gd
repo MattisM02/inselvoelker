@@ -14,7 +14,7 @@ const SHADER := preload("res://scripts/aufbau/inhalt/wetter/we_niederschlag.gdsh
 const TEILE := 3600
 ## Fallgeschwindigkeit in m/s, Drift je Windstärke in m/s, Strichlänge, Breite, Taumeln, Deckkraft.
 const ARTEN := {
-	"regen": {"fall": 21.0, "drift": 4.2, "laenge": 0.95, "breite": 0.028, "taumeln": 0.0, "flocke": 0.0, "deck": 0.5},
+	"regen": {"fall": 21.0, "drift": 4.2, "laenge": 1.5, "breite": 0.014, "taumeln": 0.0, "flocke": 0.0, "deck": 0.42},
 	"schnee": {"fall": 1.9, "drift": 1.5, "laenge": 0.1, "breite": 0.075, "taumeln": 0.45, "flocke": 1.0, "deck": 0.92},
 }
 
