@@ -212,6 +212,11 @@ func _run() -> void:
 	look._boden_folgen()
 	check(look.naesse() > 0.5, "Boden: im Regen nass (%.2f)" % look.naesse())
 	check(float(look.boden_material.get_shader_parameter("nass_ton")) < 0.9, "Boden: im Regen dunkelt er selbst ab")
+	check(float(look.boden_material.get_shader_parameter("tropfen")) > 0.0, "Boden: im Regen schlagen Tropfen auf")
+	world.reduced = true
+	look._boden_folgen()
+	check(is_zero_approx(float(look.boden_material.get_shader_parameter("tropfen"))), "Boden: keine Tropfenringe bei reduzierter Bewegung")
+	world.reduced = false
 	check(ground.material_overlay != null and ground.material_override == look.boden_material,
 			"Boden: im Regen bleibt sein Material unter der Decke (Schnee und Jahreszeit gehen weiter)")
 	world.wetter.setze("klar", 0.8, 0.0)

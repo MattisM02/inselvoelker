@@ -49,6 +49,12 @@ uniform float erdig = 0.0;
 // Helligkeit des nassen Bodens (1 trocken). Nasse Erde ist dunkler, aber nicht glatt und ohne Schimmer: Die Struktur
 // bleibt. Die Wetter-Decke lässt den Boden dafür aus (boden_eigen in we_decke.gdshader).
 uniform float nass_ton = 1.0;
+// Aufschlag des Regens: kleine helle Ringe, die kurz aufgehen (0 aus … 1 dicht). Werte in look.gd (TROPFEN).
+uniform float tropfen = 0.0;
+uniform float tropfen_feld = 0.9;
+uniform float tropfen_dauer = 0.45;
+uniform float tropfen_radius = 0.15;
+uniform float tropfen_hell = 0.36;
 
 // Büschel und Krumen: ab welchem Wert des Rauschens (Mittel 0,5) ein Fleck beginnt und wie breit seine Kante ist.
 const float BUESCHEL_AB = 0.545;
@@ -79,6 +85,28 @@ vec2 dreh_b(vec2 p) {
 // mehreren Metern wirken im Licht wie Wolken auf dem Gras) und nichts Feineres (das wird im Licht zu Riffeln).
 float hoehe(vec2 p) {
 	return textureLod(korn, p.yx / 6.3 + 0.71, 2.0).r;
+}
+
+vec3 zufall3(vec2 p) {
+	vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+	q += dot(q, q.yxz + 33.33);
+	return fract((q.xxy + q.yzz) * q.zyx);
+}
+
+// Ein Ring je Feld und Takt, jedes Mal an einer anderen Stelle des Felds. px: Meter je Bildpunkt.
+float ringe(vec2 p, float px) {
+	vec2 feld = floor(p / tropfen_feld);
+	float takt = TIME / tropfen_dauer + zufall3(feld).x * 17.0;
+	vec3 z = zufall3(feld + mod(floor(takt), 97.0) * vec2(7.0, 13.0));
+	if (z.z > tropfen) {
+		return 0.0;
+	}
+	float t = fract(takt);
+	float rand = tropfen_radius * 1.2 / tropfen_feld;
+	vec2 mitte = (feld + mix(vec2(rand), vec2(1.0 - rand), z.xy)) * tropfen_feld;
+	float breit = max(tropfen_radius * 0.16, px * 0.75);
+	float ab = abs(length(p - mitte) - tropfen_radius * sqrt(t));
+	return (1.0 - smoothstep(breit * 0.4, breit, ab)) * (1.0 - t);
 }
 
 void vertex() {
@@ -162,6 +190,14 @@ void fragment() {
 	c = g * gras + e * erde + f * fels;
 	// Nacht: wärmerer, erdiger Ton. Die Helligkeit bleibt (die Nacht-Mindesthelligkeit der Wetter-Bibliothek gilt).
 	c *= mix(vec3(1.0), ERDIG, erdig) * nass_ton;
+	float px = length(fwidth(p));
+	if (tropfen > 0.0) {
+		// Weit weg, wo ein Ring nur noch ein, zwei Bildpunkte groß wäre, würde es flimmern: dort ausblenden.
+		float da = 1.0 - smoothstep(tropfen_radius * 0.3, tropfen_radius * 0.7, px);
+		if (da > 0.0) {
+			c *= 1.0 + ringe(p, px) * da * tropfen_hell;
+		}
+	}
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	// GLES3 (Web, iPad) beleuchtet im sRGB-Raum (wie bi_wind.gdshader): die Farbe geht dort als sRGB hinaus, sonst
 	// wird der Boden doppelt dunkel und viel satter als am PC.
