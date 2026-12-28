@@ -31,6 +31,7 @@ const ControllerType = preload("res://scripts/ui/controller_type.gd")
 const AExplain = preload("res://scripts/archipel/a_explain.gd")
 const ARecap = preload("res://scripts/archipel/a_recap.gd")
 const ANet = preload("res://scripts/archipel/a_net.gd")
+const ARules = preload("res://scripts/archipel/a_rules.gd")
 const Achievements = preload("res://scripts/platform/achievements.gd")
 const NetPointer = preload("res://scripts/net/net_pointer.gd")
 const DiceInput = preload("res://scripts/game/dice_input.gd")
@@ -1830,10 +1831,7 @@ func open_pause(device: int) -> void:
 	if pause_menu.can_save:
 		pause_menu.quit_question = "Partie wirklich verlassen? Der Stand vom Zugbeginn bleibt gespeichert."
 	pause_menu.kind = InputRouter.device_kind(device)
-	var rules: Array = []
-	for line in HELP_LINES:
-		rules.append(tr(line))
-	pause_menu.rules_override = "\n".join(rules)
+	pause_menu.rules_columns = ARules.columns(game, str(game.players[game.current].people))
 	pause_menu.settings = settings
 	pause_menu.settings_path = settings_path
 	_offer_resign(device)
