@@ -1968,7 +1968,11 @@ func _bar_look() -> Array:
 ## Die Leiste hat eine eigene Ebene (_leiste) und zeichnet nur neu, wenn sie anders aussieht: Sie kostet mehr als die
 ## halbe Tafel, ändert sich aber selten. Zur Sicherheit kommt sie nach BAR_MAX Neuzeichnungen der Tafel trotzdem dran.
 const BAR_MAX := 20
-var _leiste: Control
+## Die Ebene zeigt die Leiste als ein Bild (bild_ebene.gd): sonst wären es in jedem Bild über 180 Zeichenaufrufe.
+const BildEbene = preload("res://scripts/ui/bild_ebene.gd")
+## So weit ragen Schatten, Schein und Rauten eines gewählten Platzes über die Leiste hinaus.
+const BAR_RAND := 16.0
+var _leiste: BildEbene
 var _bar_now: Array = []
 var _bar_sig := 0
 var _bar_n := 0
@@ -1979,18 +1983,19 @@ var bar_redraws := 0
 func _bar() -> void:
 	_bar_now = _bar_look()
 	_bar_n += 1
-	var sg := hash([_bar_now, size, TranslationServer.get_locale(), log_text])
+	var sg := hash([_bar_now, size, _leiste.lage(), TranslationServer.get_locale(), log_text])
 	if sg == _bar_sig and _bar_n < BAR_MAX:
 		return
 	_bar_sig = sg
 	_bar_n = 0
-	_leiste.queue_redraw()
+	if not slots.is_empty():
+		_leiste.erneuern(bar_rect(0).merge(bar_rect(slots.size() - 1)).grow(BAR_RAND))
 
 
 func _draw_bar() -> void:
-	_cv = _leiste
+	_cv = _leiste.maler
 	bar_redraws += 1
-	_drawn.erase(str(_leiste.get_path()))
+	_drawn.erase(str(_leiste.maler.get_path()))
 	for i in _bar_now.size():
 		var look: Array = _bar_now[i]
 		var rect := bar_rect(i)
@@ -2796,7 +2801,7 @@ func _layers() -> void:
 	_low = Control.new()
 	_low.name = "Unten"  # i18n: aus
 	_low.show_behind_parent = true
-	_leiste = Control.new()
+	_leiste = BildEbene.new()
 	_leiste.name = "Leiste"  # i18n: aus
 	_leiste.show_behind_parent = true
 	_top = Control.new()
@@ -2806,7 +2811,7 @@ func _layers() -> void:
 		add_child(layer)
 		layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_low.draw.connect(_draw_low)
-	_leiste.draw.connect(_draw_bar)
+	_leiste.maler.draw.connect(_draw_bar)
 	_top.draw.connect(_draw_top)
 
 
@@ -2993,7 +2998,7 @@ func text_findings() -> Array[String]:
 ## Alles zuletzt Gezeichnete in Zeichenreihenfolge (log_text an).
 func text_log() -> Array:
 	var all: Array = []
-	for layer in [_low, _leiste, self, _top]:
+	for layer in [_low, _leiste.maler, self, _top]:
 		all.append_array(_drawn.get(str(layer.get_path()), []))
 	return all
 

@@ -3255,6 +3255,11 @@ func _quiet_hud() -> void:
 		g.players[0].res[r] = 0
 	await frames(3)
 	check(hud.bar_redraws > b0, "fehlende Ware zeichnet die Leiste neu")
+	# Gezeigt wird die Leiste als ein Bild: Es deckt alle Plätze ab und liegt genau auf den Bildschirmpixeln.
+	var bild: Rect2 = hud._leiste.lage() * hud._leiste._ziel
+	check(hud._leiste._ziel.encloses(hud.bar_rect(0).merge(hud.bar_rect(hud.slots.size() - 1))), "Bild der Leiste deckt alle Plätze ab")
+	check(bild.size.is_equal_approx(Vector2(hud._leiste._vp.size)) and bild.position.is_equal_approx(bild.position.round()),
+		"Bild der Leiste liegt auf ganzen Pixeln (%s)" % bild)
 	scr.set_process(true)
 
 
