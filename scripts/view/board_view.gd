@@ -3023,6 +3023,8 @@ func _terrain_mat(terrain: String, col: Color) -> ShaderMaterial:
 	m.set_shader_parameter("base_color", col)
 	# Seitenwand und steile Flanken: Erde, Lehmabbruch, Fels oder Sandstein (Hügel ragen sichtbar heraus).
 	m.set_shader_parameter("side_color", FLANK_COLORS.get(terrain, col * 0.6))
+	if terrain != "sea":
+		m.set_shader_parameter("rim_h", TILE_H + 0.01)  # Spielraum für die Kantenglättung
 	if terrain == "mountains":
 		m.set_shader_parameter("snow_h", TILE_H + 0.78 * relief_max(terrain))
 	# Kontaktschatten unter den Requisiten (gleiche Lage in jedem Feld dieser Landschaft).

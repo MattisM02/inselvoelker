@@ -6,6 +6,9 @@ shader_type spatial;
 uniform int terrain = 0;
 uniform vec3 base_color : source_color = vec3(0.18, 0.42, 0.2);
 uniform vec3 side_color : source_color = vec3(0.36, 0.24, 0.15);
+// Bis zu dieser Höhe reicht der schmale Rand der Platte über dem Sand (board_view.gd, TILE_H).
+uniform float rim_h = -1.0;
+uniform float rim_tone = 0.86;  // Ton des Rands gegenüber der Fläche
 // Gebirge: ab dieser Höhe (Feldkoordinaten) Schneekuppe; sehr hoch = aus.
 uniform float snow_h = 99.0;
 // Low-Poly: facettierte Schattierung, ruhige Flächen mit klaren Kanten und Kontaktschatten unter den
@@ -111,7 +114,9 @@ void fragment() {
 		// Fels und Lehm: Schichtlinien in der Flanke.
 		sc *= 0.86 + 0.18 * step(0.5, fract(local_y * 22.0 + n * 0.8));
 	}
-	c = mix(c, sc, side);
+	// Der schmale Rand der Platte trägt den Ton des Felds, sonst liegt er im Schatten als schwarzer Strich um jedes Feld.
+	float rim = side * step(local_y, rim_h);
+	c = mix(c, mix(sc, base_color * rim_tone, rim), side);
 	// Gebirge: Schneekuppe oben (auch auf steilen Hängen, mit ausgefranstem Rand).
 	float snow = step(snow_h + 0.08 * (n - 0.5), local_y);
 	c = mix(c, vec3(0.96, 0.97, 1.0) * (0.92 + 0.08 * world_normal.y), snow);
@@ -137,5 +142,5 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.12;
-	NORMAL = flat_normal(VERTEX);
+	NORMAL = normalize(mix(flat_normal(VERTEX), (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, rim));
 }
