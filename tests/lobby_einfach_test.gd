@@ -22,6 +22,7 @@ func _ready() -> void:
 	if check(router != null, "InputRouter vorhanden"):
 		await test_free_cards()
 		await test_bot_card()
+		await test_people_names_fit()
 		await test_two_on_one_controller()
 		await test_remove()
 		await test_computer_cards()
@@ -100,6 +101,36 @@ func test_bot_card() -> void:
 	eq(dx.call(bot), dx.call(human), "Platz des „i“ bleibt frei")
 	lobby.queue_free()
 	await get_tree().process_frame
+
+
+## Volksnamen stehen immer ganz auf der Karte (kein „Seefahrerbu…“): jedes Volk, deutsch und englisch, auch mit großer Schrift.
+func test_people_names_fit() -> void:
+	var UITheme = load("res://scripts/ui/ui_theme.gd")
+	var I18n = load("res://scripts/core/i18n.gd")
+	var old_scale: float = UITheme.text_scale
+	for lang in ["de", "en"]:
+		I18n.apply(lang)
+		for scale in [1.0, 1.3]:
+			UITheme.text_scale = scale
+			var lobby := _lobby()
+			await get_tree().process_frame
+			_press(0, &"accept")
+			var width := -1.0
+			for k in lobby._people_ids.size():
+				for i in 3:
+					await get_tree().process_frame
+				var l: Label = lobby._cards[0].name
+				var shown := l.atr(l.text).to_upper()
+				var need := l.get_theme_font("font").get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, l.get_theme_font_size("font_size")).x
+				check(need <= l.size.x, "%s %d %%: „%s“ passt (%d von %d)" % [lang, roundi(scale * 100.0), shown, ceili(need), floori(l.size.x)])
+				if width < 0.0:
+					width = lobby._cards[0].panel.size.x
+				eq(lobby._cards[0].panel.size.x, width, "Karte bleibt gleich breit")
+				_press(0, &"right")
+			lobby.queue_free()
+			await get_tree().process_frame
+	UITheme.text_scale = old_scale
+	I18n.apply("de")
 
 
 ## Zwei (und mehr) an einem Controller: RB fügt einen weiteren Spieler am selben Gerät hinzu, ohne Umweg.

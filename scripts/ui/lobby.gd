@@ -1837,16 +1837,16 @@ func _build_card(i: int) -> Dictionary:
 	c.name.add_theme_font_override("font", UITheme.font_title())
 	c.name.uppercase = true
 	# Feste Breite: die Form davor bleibt stehen, lange Namen werden kleiner geschrieben.
-	c.name.custom_minimum_size.x = 180  # reicht auch für „Highlanders“, „Trade League“
+	c.name.custom_minimum_size.x = PEOPLE_NAME_W
 	# Alle Völker in derselben Größe (Cinzel-Versalien): die größte, in der auch der längste Name passt.
 	var names: Array = []
 	for k in _people_ids.size():
 		names.append(c.name.atr(_people_name(k)).to_upper())
 	var name_fs := UITheme.fs(UITheme.FS_LEAD)
 	var title_font := UITheme.font_title()
-	while name_fs > UITheme.fs(UITheme.FS_BODY) and names.any(func(t): return title_font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, name_fs).x > 180.0):
+	while name_fs > UITheme.MIN_FONT and names.any(func(t): return title_font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, name_fs).x > PEOPLE_NAME_W):
 		name_fs -= 1
-	UITheme.fit_text(c.name, name_fs, UITheme.FS_BODY)
+	UITheme.fit_text(c.name, name_fs, UITheme.MIN_FONT)
 	# Zeile so hoch wie früher (Alegreya fett in Überschriftgröße): „i“, Spielstil und Leiste bleiben an ihrem Platz.
 	c.name.custom_minimum_size.y = UITheme.font_bold().get_height(UITheme.fs(UITheme.FS_HEADING))
 	c.name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -2274,6 +2274,9 @@ func _chip_at(node: Node, pos: Vector2) -> String:
 
 ## Wappenschilde in der Lobby: vor dem Namen und in der Leiste der Völker (Breite in Pixeln bei 720 Zeilen).
 const MINI_SHIELD := 22.0
+## Platz für den Volksnamen auf der Karte. Mit Schild, „i“ und Abständen füllt er die Karte fast ganz; der längste Name
+## („Seefahrerbund“) bestimmt die Schriftgröße aller (nie unter UITheme.MIN_FONT).
+const PEOPLE_NAME_W := 186.0
 ## Knöpfe auf den Karten: mindestens 44 Punkte hoch (Finger), feste Größe (Text verändert sie nie).
 const CHIP_H := 44.0
 ## Zusätzlicher Abstand des ✕ zur rechten Kartenkante: Ecke (14,7) + innere Zierlinie (5,3) + Luft, gemessen ab
