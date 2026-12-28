@@ -1636,12 +1636,7 @@ static func troop_pose(kind: String, mode: float, fight: bool, takt := 0) -> int
 
 ## Wer gerade ein Räuberlager bedrängt: Nummer des Insulaners -> Lagermitte (Ziel für Blick und Pfeil).
 func _fighting() -> Dictionary:
-	var out := {}
-	for c in game.camps:
-		for p in game.players.size():
-			for isl in game._siege_squad(c, p):
-				out[int(isl.id)] = Vector2(c.x, c.z)
-	return out
+	return game.siege_fighters()
 
 
 ## Fliegende Pfeile: {"a": Start, "b": Ziel, "t": Zeit, "d": Flugdauer}.
