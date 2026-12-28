@@ -27,6 +27,8 @@ const TREES_BY_BIOME := {
 }
 ## Weide: Baum höchstens so weit (m) vom Wasser eines Teichs.
 const WILLOW_POND := 6.0
+## Punkte am Rand einer Lehmgrube, aus denen Neigung und Höhe ihres Platzes folgen.
+const HANG_PROBEN := 8
 ## Stufe „low“ (Web, iPad mit wenig Kraft): weniger verschiedene Baum-Meshes (je Variante drei MultiMeshes für voll,
 ## halb und leer). Andere Arten fallen auf die nächste dieser Formen.
 const TREES_LOW := {4: 0, 6: 0, 7: 1, 8: 1, 9: 1, 11: 5}
@@ -464,13 +466,33 @@ func _node_xf(nd: Dictionary, scale := 1.0) -> Transform3D:
 	if str(nd.kind) == "tree":
 		s = (0.9 + 0.35 * float(v % 97) / 96.0) * scale
 	var basis := Basis.from_euler(Vector3(0, float(v % 628) * 0.01, 0)).scaled(Vector3(s, s * (0.92 + 0.2 * float(v % 13) / 12.0), s))
-	# Breite Quellen (Fels, Lehmgrube) sitzen auf dem tiefsten Punkt ihres Platzes, damit am Hang nichts schwebt.
+	if str(nd.kind) == "clay":
+		return _am_hang(Vector2(nd.x, nd.z), basis)
+	# Felsen sitzen auf dem tiefsten Punkt ihres Platzes, damit am Hang nichts schwebt.
 	var y := ground(nd.x, nd.z)
-	if str(nd.kind) == "rock" or str(nd.kind) == "clay":
+	if str(nd.kind) == "rock":
 		var r := float(game.cfg.nodes[nd.kind].radius) * 0.7 * s
 		for o in [Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]:
 			y = minf(y, ground(nd.x + o.x, nd.z + o.y))
 	return Transform3D(basis, Vector3(nd.x, y - 0.05, nd.z))
+
+
+## Flache, breite Quellen (Lehmgrube) liegen schräg im Hang: Stünden sie waagerecht, stieße bergauf das Gelände
+## durch den Grubenboden. Die Neigung kommt aus HANG_PROBEN Punkten am Rand der Grube; angehoben wird nur so weit,
+## dass der Boden auch auf einer Kuppe über dem Gelände bleibt.
+func _am_hang(at: Vector2, basis: Basis) -> Transform3D:
+	var rand := BiProps.GRUBE_RADIUS * basis.x.length()
+	var steigung := Vector2.ZERO
+	for k in HANG_PROBEN:
+		var o := Vector2.from_angle(k * TAU / HANG_PROBEN) * rand
+		steigung += o * ground(at.x + o.x, at.y + o.y)
+	steigung *= 2.0 / (HANG_PROBEN * rand * rand)
+	var y := ground(at.x, at.y)
+	for k in HANG_PROBEN * 2:
+		var o := Vector2.from_angle(k * TAU / HANG_PROBEN) * rand * (0.5 if k < HANG_PROBEN else 1.0)
+		y = maxf(y, ground(at.x + o.x, at.y + o.y) - steigung.dot(o))
+	var hoch := Vector3(-steigung.x, 1.0, -steigung.y).normalized()
+	return Transform3D(Basis(Quaternion(Vector3.UP, hoch)) * basis, Vector3(at.x, y, at.y))
 
 
 ## Variante der Quelle in der Biom-Bibliothek.

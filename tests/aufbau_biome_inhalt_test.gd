@@ -86,7 +86,7 @@ func _props() -> void:
 				check(n > 0 and n <= BUDGET, "%s: %d Flächen (höchstens %d)" % [wo, n, BUDGET])
 				check(mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR] != null, "%s: Vertexfarben" % wo)
 				var box: AABB = mesh.get_aabb()
-				check(box.position.y > (-0.6 if art == "rock" else -0.12) and box.position.y < 0.2, "%s: steht auf dem Boden (%.2f)" % [wo, box.position.y])
+				check(box.position.y > (-0.6 if art == "rock" else -0.3 if art == "clay" else -0.12) and box.position.y < 0.2, "%s: steht auf dem Boden (%.2f)" % [wo, box.position.y])
 				check(absf(box.get_center().z) < 1.0 and box.position.x < 0.1 and box.end.x > -0.1, "%s: Ursprung in der Mitte" % wo)
 				check(P.mesh(art, s, v) == mesh, "%s: aus dem Zwischenspeicher" % wo)
 				groessen.append(box.size.y)

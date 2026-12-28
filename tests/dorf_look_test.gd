@@ -73,6 +73,7 @@ func _run() -> void:
 	check((px.call(home + Vector2(0, -90)) as Color).r < 0.1, "ganz weg: unerkundet")
 	check(world.in_sight(0, home.x, home.y) and not world.in_sight(0, far.x, far.y), "in_sight stimmt mit dem Bild")
 	var t0 := Time.get_ticks_usec()
+	_lehmgruben(world)
 	var look = Look.setup(world, "high")
 	var ms := (Time.get_ticks_usec() - t0) / 1000.0
 	print("  Einrichten: %.0f ms" % ms)
@@ -404,6 +405,30 @@ func _run() -> void:
 	check(look.atlas == 0, "beim Verlassen: Schattenkarte zurück auf die Projekteinstellung")
 	world.add_child(look)
 	check(look.atlas == Look.atlas_fuer(look.stufe), "zurück in der Welt: Schattenkarte wieder gesetzt")
+
+
+## Lehmgruben am Hang: Der Grubenboden bleibt in jeder Stufe über dem Gelände, der äußere Rand steckt darin.
+func _lehmgruben(world: Node3D) -> void:
+	var anzahl := 0
+	var frei := INF
+	var rand := -INF
+	for nd in world.game.nodes:
+		if str(nd.kind) != "clay":
+			continue
+		anzahl += 1
+		var xf: Transform3D = world._node_xf(nd)
+		for stufe in BiProps.STUFEN:
+			var ecken: PackedVector3Array = BiProps.mesh("clay", stufe, world.node_variant(nd)).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			for e in ecken:
+				var p := xf * e
+				var luft: float = p.y - world.ground(p.x, p.z)
+				if e.y == BiProps.GRUBE_SOCKEL:
+					rand = maxf(rand, luft)
+				elif Vector2(e.x, e.z).length() < BiProps.GRUBE_RADIUS:
+					frei = minf(frei, luft)
+	print("  Lehmgruben: %d, frei %.3f, Rand %.3f" % [anzahl, frei, rand])
+	check(anzahl > 0 and frei > 0.0, "Lehmgruben: kein Gelände im Grubenboden (%d Gruben, knappste Stelle %.3f m)" % [anzahl, frei])
+	check(is_finite(rand) and rand < 0.0, "Lehmgruben: der Rand schwebt nirgends (höchste Stelle %.3f m)" % rand)
 
 
 ## Aus der Einheitsform abgeleitete Kästen und Zylinder sind Zahl für Zahl die von Godot (ändert Godot seine Formen,
