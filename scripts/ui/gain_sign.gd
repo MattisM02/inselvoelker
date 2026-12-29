@@ -15,8 +15,10 @@ var lost: Array = []
 var follow := Callable()
 ## Restliche Standzeit; < 0 = der Wurf läuft noch.
 var left := -1.0
+## Plätze (Zahl + Symbol) je Gut; null, bis das Gut zum ersten Mal vorkommt.
 var _slots: Array = []
 var _lost_slots: Array = []
+var _box: HBoxContainer
 var _pop := 1.0
 ## Eigene Zeilen mit kurzem Namen davor (z. B. „Fleiß“): Name -> {counts, slots}. Erst beim ersten Zuwachs gebaut.
 var sections := {}
@@ -43,20 +45,12 @@ func setup(seat_index: int, color: Color, icons: Array) -> void:
 	_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_rows.add_theme_constant_override("separation", 0)
 	add_child(_rows)
-	var box := _row_box()
+	_box = _row_box()
 	counts.resize(icons.size())
 	counts.fill(0)
 	lost = counts.duplicate()
-	# Feste Plätze je Rohstoff (Zahl + Symbol), nur sichtbar/unsichtbar: kein Neuaufbau, kein Flackern.
-	for tex in icons:
-		_slots.append(_slot(box, tex, UITheme.INK))
-	for tex in icons:
-		var pair := _slot(box, tex, RED)
-		pair[1].self_modulate = Color(1, 1, 1, 0.45)
-		pair[1].draw.connect(func():
-			pair[1].draw_line(Vector2(3, 25), Vector2(25, 3), Color.WHITE, 6.0, true)
-			pair[1].draw_line(Vector2(3, 25), Vector2(25, 3), RED, 3.5, true))
-		_lost_slots.append(pair)
+	_slots.resize(icons.size())
+	_lost_slots.resize(icons.size())
 
 
 func _row_box() -> HBoxContainer:
@@ -81,17 +75,24 @@ func set_section(section: String, i: int, n: int) -> void:
 		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		box.add_child(l)
 		var slots: Array = []
-		for tex in _icons:
-			slots.append(_slot(box, tex, UITheme.INK))
+		slots.resize(_icons.size())
 		var zero: Array = []
 		zero.resize(_icons.size())
 		zero.fill(0)
-		sections[section] = {"counts": zero, "slots": slots}
+		sections[section] = {"counts": zero, "slots": slots, "box": box}
 	var sec: Dictionary = sections[section]
-	_apply(sec.counts, sec.slots, i, n, "+%d" % n)
+	_apply(sec.counts, sec.slots, i, n, "+%d" % n, sec.box)
 
 
-func _slot(box: Control, tex: Texture2D, ink: Color) -> Array:
+## Platz für Gut i in der Zeile box, dauerhaft an seiner Stelle: erst alle Zuwächse, dann alles Verfallene (is_lost).
+## Er entsteht beim ersten Mal; vorher alle anzulegen kostete beim Wurf bis zu 160 meist unsichtbare Bausteine.
+func _slot(box: Control, i: int, is_lost: bool) -> Array:
+	var tex: Texture2D = _icons[i]
+	var ink := RED if is_lost else UITheme.INK
+	var place_no := i + (_icons.size() if is_lost else 0)
+	var at := 0
+	while at < box.get_child_count() and int(box.get_child(at).get_meta("place_no", -1)) < place_no:
+		at += 1
 	var l := Label.new()
 	l.add_theme_font_override("font", UITheme.font_title())
 	l.add_theme_font_size_override("font_size", mini(UITheme.fs(UITheme.FS_SUBHEAD), 28))
@@ -107,15 +108,23 @@ func _slot(box: Control, tex: Texture2D, ink: Color) -> Array:
 	icon.visible = false
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(icon)
+	if is_lost:
+		icon.self_modulate = Color(1, 1, 1, 0.45)
+		icon.draw.connect(func():
+			icon.draw_line(Vector2(3, 25), Vector2(25, 3), Color.WHITE, 6.0, true)
+			icon.draw_line(Vector2(3, 25), Vector2(25, 3), RED, 3.5, true))
+	for n: Control in [icon, l]:
+		n.set_meta("place_no", place_no)
+		box.move_child(n, at)
 	return [l, icon]
 
 
 func set_count(i: int, n: int) -> void:
-	_apply(counts, _slots, i, n, "+%d" % n)
+	_apply(counts, _slots, i, n, "+%d" % n, _box)
 
 
 func set_lost(i: int, n: int) -> void:
-	_apply(lost, _lost_slots, i, n, str(n))
+	_apply(lost, _lost_slots, i, n, str(n), _box, true)
 
 
 ## Nimmt die Mengen eines älteren Schilds dazu und steht mindestens so lange wie beide.
@@ -131,10 +140,12 @@ func absorb(old) -> void:
 	modulate.a = 1.0
 
 
-func _apply(values: Array, slots: Array, i: int, n: int, text: String) -> void:
+func _apply(values: Array, slots: Array, i: int, n: int, text: String, box: Control, is_lost := false) -> void:
 	if int(values[i]) == n:
 		return
 	values[i] = n
+	if slots[i] == null:
+		slots[i] = _slot(box, i, is_lost)
 	slots[i][0].text = text
 	slots[i][0].visible = n > 0
 	slots[i][1].visible = n > 0

@@ -127,7 +127,7 @@ func _initialize() -> void:
 		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_extend_camera_ahead", "test_board_view_rim", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_terrain_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_camera_home_hold", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
-		"test_controller_type", "test_apple_keyboard", "test_music_moods", "test_crest_cut_out", "test_fx", "test_coin_flight", "test_coin_stack_cover", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
+		"test_controller_type", "test_apple_keyboard", "test_music_moods", "test_gain_sign_slots", "test_crest_cut_out", "test_fx", "test_coin_flight", "test_coin_stack_cover", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
 		"test_mouse_scene", "test_touch_scene", "test_archipel_input_scene", "test_sofa_scene", "test_controller_scene", "test_layout_scene", "test_credits", "test_menu_release", "test_web_env", "test_web_shell", "test_volk_card", "test_i18n", "test_i18n_table", "test_achievements", "test_achievements_play", "test_victory_headline", "test_victory_stage_warm", "test_victory_wide_camera",
 		"test_audio_mix",
 		"test_key_bindings", "test_hint_keys", "test_camera_stick", "test_accessibility_options",
@@ -5292,6 +5292,24 @@ func test_audio_mix() -> void:
 	check(au._pool.all(func(m): return m.playback_type == AudioServer.PLAYBACK_TYPE_DEFAULT), "Klänge bleiben bei der Vorgabe")
 	check(int(ProjectSettings.get_setting("audio/driver/output_latency.web")) >= 250, "Tonpuffer im Browser trägt lange Bilder")
 	au.free()
+
+
+## Ertragsschild: Plätze entstehen erst bei Bedarf und stehen trotzdem in fester Reihenfolge (erst Zuwachs, dann Verfallenes).
+func test_gain_sign_slots() -> void:
+	var sign = load("res://scripts/ui/gain_sign.gd").new()
+	var icons: Array = range(4).map(func(_i): return PlaceholderTexture2D.new())
+	sign.setup(0, Color.RED, icons)
+	eq(sign._box.get_child_count(), 0, "Schild ohne Ertrag: keine Plätze")
+	sign.set_lost(0, 1)
+	sign.set_count(3, 2)
+	sign.set_count(1, 5)
+	var row: Array = sign._box.get_children()
+	eq(row.map(func(n): return n.text if n is Label else icons.find(n.texture)), ["+5", 1, "+2", 3, "1", 0], "Plätze in fester Reihenfolge")
+	sign.set_count(1, 0)
+	sign.set_count(1, 7)
+	eq(sign._box.get_children(), row, "Platz bleibt derselbe")
+	check(sign.visible and row[0].visible and row[0].text == "+7", "Zuwachs erscheint wieder")
+	sign.free()
 
 
 func test_music_moods() -> void:
