@@ -110,18 +110,7 @@ func _arrive(p: int) -> void:
 	_stall.position = _extras.vertex_pos(v) + Vector3(inland.x, 0, inland.y) * 0.3
 	_stall.rotation.y = 0.15
 	add_child(_stall)
-	_sign = Label3D.new()
-	_sign.font = UITheme.font_bold()
-	_sign.font_size = 96
-	_sign.outline_size = 34
-	_sign.pixel_size = 0.0046
-	_sign.modulate = Color.WHITE
-	_sign.outline_modulate = Color("#3a1d0c")
-	_sign.shaded = false
-	_sign.render_priority = 2
-	_sign.outline_render_priority = 1
-	_sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_sign.no_depth_test = true
+	_sign = sign_label()
 	_sign.position = _stall.position + Vector3(-0.1, 0.78, 0)
 	add_child(_sign)
 	_since = 0.0
@@ -292,6 +281,23 @@ static func ship() -> Node3D:
 	Models.box(n, Vector3(0.04, 0.035, 0.04), Models.GOODS_COLORS[3], Vector3(0.03, 0.075, -0.05))
 	Models.ball(n, Vector3(0.022, 0.028, 0.022), Models.GOODS_COLORS[2], Vector3(0.03, 0.095, 0.1))
 	return n
+
+
+## Preisschild über dem Stand (ohne Text; auch fürs Vorwärmen, a_warmup.gd).
+static func sign_label() -> Label3D:
+	var l := Label3D.new()
+	l.font = UITheme.font_bold()
+	l.font_size = 96
+	l.outline_size = 34
+	l.pixel_size = 0.0046
+	l.modulate = Color.WHITE
+	l.outline_modulate = Color("#3a1d0c")
+	l.shaded = false
+	l.render_priority = 2
+	l.outline_render_priority = 1
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	return l
 
 
 ## Marktstand mit gestreiftem Dach, Auslage und Laterne.
