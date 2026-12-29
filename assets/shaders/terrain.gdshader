@@ -9,6 +9,9 @@ uniform vec3 side_color : source_color = vec3(0.36, 0.24, 0.15);
 // Bis zu dieser Höhe reicht der schmale Rand der Platte über dem Sand (board_view.gd, TILE_H).
 uniform float rim_h = -1.0;
 uniform float rim_tone = 0.86;  // Ton des Rands gegenüber der Fläche
+// Sanfte Hänge: Die Flächen werden für das Licht um diesen Anteil zur Senkrechten gedreht. Die Sonne steht nur 30°
+// hoch; ohne das bekommen einzelne Reihen von Dreiecken gar kein Licht und liegen als dunkle Streifen auf dem Feld.
+uniform float hang_licht = 0.5;
 // Gebirge: ab dieser Höhe (Feldkoordinaten) Schneekuppe; sehr hoch = aus.
 uniform float snow_h = 99.0;
 // Low-Poly: facettierte Schattierung, ruhige Flächen mit klaren Kanten und Kontaktschatten unter den
@@ -214,5 +217,6 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.12;
-	NORMAL = normalize(mix(flat_normal(VERTEX), (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, rim));
+	float auf = max(rim, hang_licht * (1.0 - side));
+	NORMAL = normalize(mix(flat_normal(VERTEX), (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, auf));
 }
