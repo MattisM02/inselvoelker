@@ -679,7 +679,9 @@ func _pruefe() -> void:
 	var sig_viele := viele.size()
 	for w in viele:
 		var mm := (w as MultiMeshInstance3D).multimesh
-		sig_viele = sig_viele * 31 + mm.visible_instance_count + mm.instance_count * 7
+		# Quellen (d_world.gd) zeichnen nur ihre belegten Plätze; ihre Zahl im Zeichen bleibt, sonst würde bei jedem
+		# gefällten Baum alles neu gerechnet.
+		sig_viele = sig_viele * 31 + int(mm.get_meta(&"plaetze", mm.visible_instance_count)) + mm.instance_count * 7
 	var sig := sig_viele
 	for w in einzelne:
 		var p: Vector3 = (w as Node3D).global_position
