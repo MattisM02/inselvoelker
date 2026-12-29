@@ -862,6 +862,7 @@ func test_bot_stage() -> void:
 	check(gs.fx.bot_stage.summary_text().contains("Seit deinem Zug"), "Tafel: Überschrift")
 	check(gs.fx.bot_stage.summary_text().contains("Gestohlen"), "Tafel: Diebstahl bei dir")
 	check(gs.fx.bot_stage.summary_text().contains("−1"), "Tafel: verlorene Karte")
+	check(not gs.fx.bot_stage.summary_text().contains("·"), "Tafel: Unverändertes bleibt leer")
 	await frames(2)
 	var head = gs.fx.bot_stage._summary_head
 	check(not head._has_emblem(), "Tafel: Band ohne Medaillon")

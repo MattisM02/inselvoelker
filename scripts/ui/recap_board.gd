@@ -227,7 +227,8 @@ func _own(me: Dictionary) -> void:
 		card.dim = now == 0 and n == 0
 		card.modulate = Color(1, 1, 1, 1.0 if n != 0 else 0.6)
 		v.add_child(card)
-		var l := _text(_signed(n) if n != 0 else "·", 22 if many else 28, _tint(n) if n != 0 else Color(UITheme.PARCHMENT_DIM, 0.6))
+		# Unverändert: Das Feld bleibt leer (die Karte ist schon blass), die Zeile behält ihre Höhe.
+		var l := _text(_signed(n) if n != 0 else "", 22 if many else 28, _tint(n))
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
 		_part(top, v)
