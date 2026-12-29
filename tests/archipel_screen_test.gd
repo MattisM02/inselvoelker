@@ -153,13 +153,12 @@ func _test_bar(s) -> void:
 			if it.id == id:
 				return it
 		return {}
-	# Reich: was einen Platz hat, geht; sonst steht ein Grund da, der nicht „zu teuer“ heißt.
+	# Reich: was einen Platz hat, geht; sonst steht ein Grund da.
 	g.builds_left = 3
 	pl.stock.fill(12)
 	s.show_main()
 	for it in s.builder.items():
 		ok(bool(it.enabled) == (str(it.reason) == ""), "%s: Grund genau dann, wenn es nicht geht (%s)" % [it.id, it.reason])
-		ok(it.reason != "zu teuer", "%s: mit vollem Lager nie zu teuer" % it.id)
 		ok(it.picture != null, "%s hat ein Bild" % it.id)
 		if it.id != "monument":
 			ok(bool(it.enabled) == not s.builder.targets(it.id).is_empty(), "%s: machbar wie im Regelkern" % it.id)
@@ -178,7 +177,11 @@ func _test_bar(s) -> void:
 	# Arm: alles mit Platz ist zu teuer, gesperrte Kachel tut nichts.
 	pl.stock.fill(0)
 	s.show_main()
-	ok(at.call("road").reason == "zu teuer" or at.call("road").reason == "kein Wegstück frei", "Weg ohne Rohstoffe: %s" % at.call("road").reason)
+	ok(at.call("road").reason in ["", "kein Wegstück frei"], "Weg ohne Rohstoffe: %s" % at.call("road").reason)
+	# Fehlen nur Rohstoffe, steht kein Text da; dann muss die Kachel die fehlenden rot zeigen.
+	for it in s.builder.items():
+		if not it.enabled and str(it.reason) == "":
+			ok(s.bar.PictureTile.cost_marks(it).any(func(m): return int(m.missing) > 0), "%s: ohne Grund, aber fehlende Rohstoffe rot" % it.id)
 	s.bar.select("road")
 	_press(&"accept")
 	ok(s.mode == "main" and s.bar.current() == "road", "Gesperrte Kachel ändert nichts")

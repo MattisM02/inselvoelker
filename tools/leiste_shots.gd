@@ -116,6 +116,12 @@ func _run() -> void:
 	screen.show_main()
 	await _frames(6)
 	await _shot("07_arm")
+	# Nur Rohstoffe fehlen: kein Text, die fehlenden stehen rot auf der Kachel.
+	g.builds_left = 3
+	screen.show_main()
+	screen.bar.select("road")
+	await _frames(6)
+	await _shot("09_zu_teuer")
 	print("FERTIG")
 	get_tree().quit()
 
