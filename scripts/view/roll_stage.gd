@@ -298,14 +298,15 @@ func show_yield_table(gains: Array, note: String, confirm_kind: String, auto_sec
 	_count("table")
 
 
-## Sturm-Tafel: wer mehr als 7 Karten hat und wie viele er abwerfen muss.
+## Sturm-Tafel: wer abwerfen muss, als „vorher → nachher“ (wie beim Abwerfen und Handeln).
 func show_storm_table(discards: Dictionary, confirm_kind: String, auto_secs: float) -> void:
 	var rows: Array = []
 	for p in discards:
-		rows.append({"player": int(p), "text": "wirft %d Karten ab (hat %d)" % [int(discards[p]), fx.game.players[int(p)].card_count()]})
-	var note := "Wer mehr als 7 Karten hat, wirft die Hälfte ab. Danach wird der Sturm versetzt."
+		var before: int = fx.game.players[int(p)].card_count()
+		rows.append({"player": int(p), "text": "%d → %d" % [before, before - int(discards[p])]})
+	var note := "Ab %d Karten die Hälfte abwerfen" % (int(fx.game.cfg.get("discard_more_than", 7)) + 1)
 	if rows.is_empty():
-		note = "Niemand hat mehr als 7 Karten – keiner wirft ab. Danach wird der Sturm versetzt."
+		note = "Niemand muss abwerfen."
 	_show_table("Sturm! Eine 7", STORM_RED, rows, note, confirm_kind, auto_secs)
 	_count("storm_table")
 
@@ -342,6 +343,8 @@ func _show_table(title: String, border: Color, rows: Array, note: String, confir
 		if row.has("text"):
 			var tl := _title_label(str(row.text), UiTheme.FS_SUBHEAD, UiTheme.PARCHMENT)
 			tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			# Zahlen untereinander am rechten Rand.
+			name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			line.add_child(tl)
 		elif row.items.is_empty():
 			var dash := _title_label("nichts", UiTheme.FS_SUBHEAD, UiTheme.PARCHMENT_DIM)
