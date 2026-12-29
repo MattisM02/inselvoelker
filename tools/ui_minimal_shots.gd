@@ -42,6 +42,8 @@ func _run() -> void:
 		pm._widget._render()
 		await _shot("optionen_" + row, pm)
 	pm._widget.show_keys()
+	pm._widget._index = pm._widget.rows.find("key_x")
+	pm._widget._render()
 	await _shot("optionen_tasten", pm)
 	pm.queue_free()
 	# Neues Spiel: Plätze allein, geteilt, voll, dann Archipel auf der Zeile „Modus“.

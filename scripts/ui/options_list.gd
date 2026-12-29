@@ -74,15 +74,15 @@ const LABELS := {
 	"reduce_motion": "Bewegung reduzieren",
 	"key_reset": "Grundbelegung wiederherstellen",
 	"key_accept": "Bestätigen",
-	"key_back": "Zurück / Abbrechen",
-	"key_x": "Taste X (z. B. + Computer)",
-	"key_y": "Taste Y (z. B. Karten zeigen)",
-	"key_start": "Pause / Start",
+	"key_back": "Zurück",
+	"key_x": "Nächster Platz",
+	"key_y": "Karten zeigen",
+	"key_start": "Pause",
 	"key_up": "Nach oben",
 	"key_down": "Nach unten",
 	"key_left": "Links",
 	"key_right": "Rechts",
-	"key_lb": "Zoom weg (halten: Gesamtansicht)",
+	"key_lb": "Zoom weg",
 	"key_rb": "Zoom heran",
 	"key_lt": "Handeln",
 	"key_rt": "Zug beenden",
@@ -108,6 +108,10 @@ const HINTS := {
 	"piece_symbols": "Hilft, wenn Farben schwer zu unterscheiden sind",
 	"reduce_motion": "Wind, Wellen und Tiere stehen still",
 	"key": "Eine schon vergebene Taste wird getauscht",
+	# Zweite Aufgabe einer Taste: nur bei ihrer Zeile, statt des allgemeinen Zusatzes.
+	"key_x": "In der Lobby: Computer dazu",
+	"key_start": "In der Lobby: Spiel starten",
+	"key_lb": "Gehalten: ganze Insel",
 	"key_wait": "Jetzt die neue Taste drücken. Esc bricht ab.",
 	"window_mode": "F11 schaltet um",
 	"resolution": "Nur im Fenstermodus",
@@ -707,7 +711,7 @@ func _render() -> void:
 		UITheme.fit_text(name_l, UITheme.fs(UITheme.FS_SUBHEAD), UITheme.MIN_FONT)
 	var hk := current_row()
 	if hk.begins_with("key_") and hk != "key_reset":
-		hk = "key_wait" if _capturing != &"" else "key"
+		hk = "key_wait" if _capturing != &"" else (hk if HINTS.has(hk) else "key")
 	# Browser: F11 gehört dort dem Browser.
 	_hint.text = "" if hk == "window_mode" and WebEnv.is_web() else ControllerType.hint_text(kind, HINTS.get(hk, ""))
 	_list.queue_redraw()
