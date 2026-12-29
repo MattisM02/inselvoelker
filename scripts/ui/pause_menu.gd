@@ -1,7 +1,7 @@
 extends Control
 ## Pausemenü über dem Spiel: Weiter, Regeln kurz, Verlauf, Optionen, Speichern (wenn möglich), Aufgeben (K-06,
 ## mit Bestätigung; bei mehreren Spielern an diesem Gerät erst wählen, wer), Neu starten (gleiche Einstellungen),
-## Zurück zum Hauptmenü und Spiel beenden (zum Desktop), alle mit Sicherheitsfrage, „Nein“ vorgewählt.
+## Hauptmenü und Spiel beenden (zum Desktop), alle mit Sicherheitsfrage, „Nein“ vorgewählt.
 ## Bedienung nur über handle(cmd); + (start) oder B auf der ersten Seite schließt es.
 ## Lage wie im Hauptmenü (DESIGN.md): Listen und Sicherheitsfragen stehen links in derselben Spalte wie die
 ## Hauptmenü-Seiten, rechts bleibt das Brett unter leichterer Abdunkelung sichtbar; große Tafeln (Regeln,
@@ -238,11 +238,11 @@ func show_main(select := "") -> void:
 		[{"id": "restart", "text": "Neu starten"}] if can_restart else [])
 	var items: Array = [
 		{"id": "resume", "text": "Weiter"},
-		{"id": "rules", "text": "Regeln kurz", "group": true},
+		{"id": "rules", "text": "Regeln", "group": true},
 	] + ([{"id": "history", "text": "Verlauf"}] if show_history else []) + [
 		{"id": "options", "text": "Optionen"},
 	] + party + [
-		{"id": "quit", "text": "Zurück zum Hauptmenü", "group": true},
+		{"id": "quit", "text": "Hauptmenü", "group": true},
 	] + ([] if WebEnv.is_web() else [{"id": "exit", "text": "Spiel beenden"}])  # im Browser schließt man den Tab
 	if not party.is_empty():
 		party[0]["group"] = true
@@ -357,7 +357,7 @@ func show_rules() -> void:
 	UITheme.menu_panel(panel)
 	var box := VBoxContainer.new()
 	panel.add_child(box)
-	var title := UITheme.title_label("Regeln kurz", UITheme.FS_HEADING)
+	var title := UITheme.title_label("Regeln", UITheme.FS_HEADING)
 	title.draw.connect(UITheme.draw_head_divider.bind(title))
 	box.add_child(title)
 	# Tafel mit Symbolen (klassisch, Archipel). Ein eigener Regeltext (Aufbau) bleibt Fließtext.

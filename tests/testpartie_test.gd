@@ -585,6 +585,8 @@ func test_debug_win_and_hotseat() -> void:
 	press(&"back")
 	check(not gs.hud.is_history_open(), "B schließt den Verlauf")
 	gs.open_pause(KB)
+	eq(gs.pause_menu._widget._title.text, "Pause", "allein am Tisch: Kopf ohne Namen")
+	eq(gs.pause_menu._widget.current().get("text"), "Weiter", "„Weiter“ ist vorgewählt")
 	gs.pause_menu._widget.select("history")
 	press(&"accept")
 	check(not gs.is_paused() and gs.hud.is_history_open(), "Pausemenü: Verlauf")
@@ -1864,6 +1866,7 @@ func test_resign() -> void:
 	gs.revealed_for = 1
 	gs._advance()
 	gs.open_pause(KB)
+	check(gs.pause_menu._widget._title.text.begins_with("Pause – "), "zu zweit: Der Kopf nennt, wessen Pause es ist")
 	var texts: Array = gs.pause_menu._widget._items.map(func(it): return str(it.text))
 	check(texts.has("Spieler verlässt"), "Pausemenü zeigt „Spieler verlässt“ (%s)" % ", ".join(texts))
 	eq(gs.pause_menu.resign_seats.size(), 2, "zwei Menschen am Gerät: beide wählbar")

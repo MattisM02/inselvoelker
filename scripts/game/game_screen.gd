@@ -3,7 +3,7 @@ extends Node
 ## Jede Eingabe zählt nur vom Gerät des Spielers, der gerade gefragt ist.
 
 signal finished
-## Pausemenü: „Zurück zum Hauptmenü“ bestätigt.
+## Pausemenü: „Hauptmenü“ bestätigt.
 signal quit_to_menu
 ## Siegtafel: „Revanche“ (gleiche Runde, neue Insel).
 signal rematch_requested
@@ -2845,7 +2845,9 @@ func open_pause(device: int) -> void:
 	pause_menu.show_main()  # Hinweise in der Beschriftung dieses Controllers
 	for i in seats.size():
 		if int(seats[i].device) == device:
-			pause_menu.owner_name = _name(i)
+			# Wessen Pause es ist, muss nur wissen, wer nicht allein spielt.
+			if _humans_besides(i) > 0:
+				pause_menu.owner_name = _name(i)
 			break
 	_offer_resign(device)
 	pause_menu.resign_confirmed.connect(resign)
