@@ -1046,6 +1046,16 @@ func test_trade_counter_view() -> void:
 	eq([w._give_cards[2].before, w._give_cards[2].after], [4, 3], "Bestand vorher und nachher")
 	check(w.tile(2).modulate.a < 1.0 and w.tile(1).modulate.a == 1.0, "wer nichts vorschlägt, tritt zurück")
 	check(not w.can_offer() and w._info.text == "", "nur Annehmen ist hell, kein Satz darunter")
+	# Kurs unter dem Pfeil: erst, wenn beide Seiten etwas haben.
+	var was: Array = w.net.duplicate()
+	var rates: Array = []
+	for n in [[0, 0, 0, 0, 0], [-1, 0, 0, 0, 0], [0, 2, 0, 0, 0], [-1, 2, 0, 0, 0]]:
+		w.net = n
+		w._update()
+		rates.append(w._rate_label.text)
+	eq(rates, ["", "", "", "1 : 2"], "Kurs nur bei Geben und Bekommen")
+	w.net = was
+	w._update()
 	w.handle(&"x")
 	eq(taken, [], "im Augenblick des Erscheinens nimmt X nichts an")
 	w._fresh_until = 0
