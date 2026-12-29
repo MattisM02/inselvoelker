@@ -557,7 +557,8 @@ func _update() -> void:
 		c.queue_redraw()
 	var gn := _sum(gv)
 	var wn := _sum(wt)
-	_rate_label.text = "%d : %d" % [gn, wn] if gn + wn > 0 else ""
+	# Kurs erst, wenn beide Seiten etwas haben: „1 : 0“ sagt nichts.
+	_rate_label.text = "%d : %d" % [gn, wn] if gn > 0 and wn > 0 else ""
 	for t in _tiles:
 		var on: bool = t.id == target
 		var sb: StyleBox = UITheme.row_box(on).duplicate()
