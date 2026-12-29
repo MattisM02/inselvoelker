@@ -110,6 +110,8 @@ const STRAND_SHADER := preload("res://assets/shaders/strand.gdshader")
 const TOON_SHADER := preload("res://assets/shaders/toon.gdshader")
 const PROP_TOON_SHADER := preload("res://assets/shaders/prop_toon.gdshader")
 const SMOKE_SHADER := preload("res://assets/shaders/smoke.gdshader")
+const SEA_COLS := 84  # Wellengitter des Meers
+const SEA_ROWS := 96
 const SEA_SHADER := preload("res://assets/shaders/sea.gdshader")
 const SeaLife = preload("res://scripts/view/sea_life.gd")
 const TERRAIN_IDS := {
@@ -2153,10 +2155,12 @@ func _make_boat() -> Node3D:
 func _build_sea() -> void:
 	var sea := MeshInstance3D.new()
 	sea.name = "Sea"
-	sea.mesh = _sea_mesh(60.0 * maxf(1.0, _scale()))
+	var sea_size := 60.0 * maxf(1.0, _scale())
+	sea.mesh = _sea_mesh(sea_size)
 	sea.position = Vector3(0, SEA_H - 0.01, 0)
 	var m := ShaderMaterial.new()
 	m.shader = SEA_SHADER
+	m.set_shader_parameter("masche", sea_size / SEA_COLS * 1.9)  # längste Kante im verschobenen Gitter
 	_sea_coast(m)
 	m.set_shader_parameter("shore_apothem", _shore_radius() * 0.866)
 	# Sandgrund im Flachwasser: heller, feiner Sand des Strands (unter Wasser türkis gefiltert, nicht braun).
@@ -2188,27 +2192,26 @@ func _sea_coast(m: ShaderMaterial) -> void:
 
 
 ## Wellengitter: Dreiecke mit versetzten Reihen und unregelmäßig verschobenen Ecken. Auf einem geraden Gitter aus
-## Vierecken spiegeln ganze Vierecke gleich und man sieht große helle Rechtecke im Wasser.
+## Vierecken spiegeln ganze Vierecke gleich und man sieht große helle Rechtecke im Wasser. Benachbarte Dreiecke
+## beginnen und enden an verschiedenen Ecken: Der Farbton je Dreieck (feld in sea.gdshader) hängt an einer davon.
 static func _sea_mesh(size: float) -> ArrayMesh:
-	const COLS := 84
-	const ROWS := 96
-	var step := Vector2(size / COLS, size / ROWS)
+	var step := Vector2(size / SEA_COLS, size / SEA_ROWS)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4711
 	var verts := PackedVector3Array()
 	var idx := PackedInt32Array()
-	for y in ROWS + 1:
-		for x in COLS + 1:
+	for y in SEA_ROWS + 1:
+		for x in SEA_COLS + 1:
 			var p := Vector2(x + (0.5 if y % 2 == 1 else 0.0) + rng.randf_range(-0.27, 0.27), y + rng.randf_range(-0.27, 0.27)) * step
 			verts.append(Vector3(p.x - size * 0.5, 0, p.y - size * 0.5))
-			if x == COLS or y == ROWS:
+			if x == SEA_COLS or y == SEA_ROWS:
 				continue
-			var i := y * (COLS + 1) + x
-			var d := i + COLS + 1
+			var i := y * (SEA_COLS + 1) + x
+			var d := i + SEA_COLS + 1
 			if y % 2 == 1:
-				idx.append_array([i, i + 1, d + 1, i, d + 1, d])
+				idx.append_array([i, i + 1, d + 1, d + 1, d, i])
 			else:
-				idx.append_array([i, i + 1, d, i + 1, d + 1, d])
+				idx.append_array([i, i + 1, d, d + 1, d, i + 1])
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts

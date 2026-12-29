@@ -30,7 +30,16 @@ uniform vec4 wake = vec4(1000.0, 1000.0, 1.0, 0.0);  // Segelboot: x, z, Fahrtri
 uniform float foam_amount = 1.0;
 uniform float gloss_rough = 0.16;  // Rauheit des Wassers: höher = weicherer Glanz, weniger Glitzern
 
+// Hohe See: Ab diesem Abstand zur nächsten Feldmitte (gut 2,7 zur Küste) sind Sandgrund, Lichtnetz und Brandung nicht mehr zu sehen und werden
+// nicht gerechnet. masche = längste Kante des Wellengitters (board_view.gd), so weit kann die Schätzung danebenliegen.
+const float OFFEN_AB = 4.4;
+uniform float masche = 1.4;
+// Helle Farbfelder im offenen Wasser: ein Ton je Dreieck des Wellengitters, sie treiben langsam.
+uniform float felder = 0.15;
+
 varying vec3 world_pos;
+varying flat float feld;
+varying float fern;  // Abstand zur nächsten Feldmitte, zwischen den Ecken des Gitters nur geschätzt
 
 #include "res://assets/shaders/zufall.gdshaderinc"
 
@@ -74,14 +83,32 @@ float smin(float a, float b, float k) {
 	return mix(b, a, h) - k * h * (1.0 - h);
 }
 
-// Abstand zur Küste in Welteinheiten (> 0 im Wasser).
-float coast(vec2 p) {
-	float d = 1e4;
+// Abstand zur Mitte des nächsten Landfelds.
+float naechstes(vec2 p) {
+	float q = 1e8;
 	for (int i = 0; i < 128; i++) {
 		if (i >= land_count) {
 			break;
 		}
-		d = smin(d, sd_hex(p - land[i], shore_apothem), 0.35);
+		vec2 v = p - land[i];
+		q = min(q, dot(v, v));
+	}
+	return sqrt(q);
+}
+
+// Abstand zur Küste in Welteinheiten (> 0 im Wasser); mitte = naechstes(p). Felder, deren Mitte so viel weiter weg
+// ist, ändern am Ergebnis nichts: Umkreis minus Inkreis (0,18), Verschmelzung (0,35) und etwas Luft.
+float coast(vec2 p, float mitte) {
+	float d = 1e4;
+	float grenze = (mitte + 0.7) * (mitte + 0.7);
+	for (int i = 0; i < 128; i++) {
+		if (i >= land_count) {
+			break;
+		}
+		vec2 v = p - land[i];
+		if (dot(v, v) < grenze) {
+			d = smin(d, sd_hex(v, shore_apothem), 0.35);
+		}
 	}
 	// Buchten und Landzungen: Küstenlinie leicht verrauscht, damit sie nicht geometrisch wirkt.
 	d += gnoise(p * 1.4) * 0.14 + gnoise(ROT * p * 4.3 + 7.0) * 0.04;
@@ -111,12 +138,13 @@ void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	VERTEX.y += amplitude * sea_wave(world_pos.xz, clock, wave_period);
 	world_pos.y = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
+	fern = naechstes(world_pos.xz);
+	vec2 q = world_pos.xz;
+	feld = smoothstep(-0.2, 0.6, gnoise(q * 0.17 + vec2(clock * 0.006, 0.0)) + 0.6 * gnoise(ROT * q * 0.5 - vec2(0.0, clock * 0.01)));
 }
 
-void fragment() {
-	vec2 p = world_pos.xz;
-	float t = clock;
-	float d = coast(p);
+// Wasser in Küstennähe: Farbe (rgb) und Schaum (a), d = Abstand zur Küste.
+vec4 kueste(vec2 p, float t, float d) {
 	float dw = max(d, 0.0);
 
 	// Tiefe: flacher Schelf an der Küste, dann Abfall der Insel unter Wasser.
@@ -150,6 +178,23 @@ void fragment() {
 	float roll = fract(d * 1.5 + t * 0.11 + gnoise(p * 0.9) * 0.8);
 	float line = smoothstep(0.0, 0.03, roll) * smoothstep(0.13, 0.05, roll);
 	float rollers = line * smoothstep(0.42, 0.62, lace) * smoothstep(0.12, 0.3, d) * smoothstep(1.35, 0.5, d) * 0.6;
+	return vec4(col, max(max(front, contact * 0.85), max(rest, rollers)));
+}
+
+void fragment() {
+	vec2 p = world_pos.xz;
+	float t = clock;
+	float dw = 10.0;
+	vec4 nah = vec4(0.0);
+	vec3 col = deep;
+	float mitte = fern < OFFEN_AB + masche ? naechstes(p) : 1e4;
+	if (mitte < OFFEN_AB) {
+		float d = coast(p, mitte);
+		dw = max(d, 0.0);
+		nah = kueste(p, t, d);
+		col = nah.rgb;
+	}
+	col = mix(col, body, felder * feld * smoothstep(1.2, 3.5, dw));
 	float crest = crests(p, t) * smoothstep(1.1, 1.9, dw) * 0.6;
 	// Ringe springender Fische und Kielwasser des Segelboots.
 	float extra = 0.0;
@@ -162,9 +207,11 @@ void fragment() {
 	float behind = -dot(wp, wake.zw);
 	float aside = abs(dot(wp, vec2(-wake.w, wake.z)));
 	float arm = abs(aside - 0.07 - max(behind, 0.0) * 0.2);
-	extra = max(extra, smoothstep(0.03, 0.008, arm) * smoothstep(-0.2, 0.05, behind) * smoothstep(0.95, 0.1, behind)
+	if (arm < 0.03 && behind > -0.2 && behind < 0.95) {
+		extra = max(extra, smoothstep(0.03, 0.008, arm) * smoothstep(-0.2, 0.05, behind) * smoothstep(0.95, 0.1, behind)
 			* smoothstep(0.3, 0.55, 0.5 + gnoise(p * 7.0) * 0.7 + 0.25 * smoothstep(0.5, 0.0, behind)) * 0.55);
-	float foam = clamp(max(max(front, contact * 0.85), max(max(rest, rollers), max(crest, extra))), 0.0, 1.0) * foam_amount;
+	}
+	float foam = clamp(max(nah.a, max(crest, extra)), 0.0, 1.0) * foam_amount;
 
 	col = mix(col, foam_color, foam);
 	ALBEDO = col;
