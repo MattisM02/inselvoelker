@@ -817,7 +817,7 @@ func _show_options(select := "", reset_keys := false) -> void:
 		settings = values
 		_show_achievements())
 	_set_widget(o)
-	_set_hints([[&"accept", "Ändern"], [&"back", "Zurück"]])
+	_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
 
 
 ## Abspann „Mitwirkende“ (aus den Optionen): läuft von selbst; A oder B führt zurück in die Optionen.
