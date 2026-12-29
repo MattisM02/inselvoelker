@@ -1737,6 +1737,15 @@ func _run() -> void:
 		for k in 4:
 			s.merchant._process(2.0)
 		ok(s.merchant.player == -1 and s.merchant._ship == null, "Händler ist weg")
+		# Er kommt alle paar Runden wieder: Schiff und Stand bestehen aus wenigen Netzen, die nur einmal entstehen.
+		for build: Callable in [s.merchant.ship, s.merchant.stall]:
+			var one: Node3D = build.call()
+			var two: Node3D = build.call()
+			ok(one.get_child_count() <= 3 and one.get_child_count() == two.get_child_count(), "Händler aus höchstens drei Netzen")
+			for i in one.get_child_count():
+				ok(one.get_child(i).mesh == two.get_child(i).mesh, "Netz des Händlers wird wiederverwendet")
+			one.free()
+			two.free()
 		# Gemeinsame Bausteine des klassischen Spiels: Tafeln, Protokoll, Band, Verlauf.
 		var base = s.hud.base
 		ok(base._players_row.get_child_count() == 4 and base._ware_strips.size() == 4, "Vier Spielertafeln mit Rohstoff- und Warenspalte")

@@ -156,7 +156,7 @@ static func build(people: String, stage: int, color: Color, dir := Vector2(0.5, 
 		body.add_child(m)
 		if stage < LAST:
 			_works(body, people, stage, color)
-		_baked[key] = _bake(n)
+		_baked[key] = bake(n)
 		n.free()
 	var out := Node3D.new()
 	for part in _baked[key]:
@@ -277,7 +277,7 @@ static func _scaffold(n: Node3D, at: Vector3, w: float, d: float, h: float) -> v
 
 
 ## Fasst alle Teile zu höchstens zwei Netzen zusammen: Farbe je Ecke, Leuchtendes getrennt. Liefert [[Netz, Material]].
-static func _bake(root: Node3D) -> Array:
+static func bake(root: Node3D) -> Array:
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var cols := PackedColorArray()
