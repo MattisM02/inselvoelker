@@ -500,6 +500,35 @@ func _test_fleet_sliced() -> void:
 		f.queue_free()
 
 
+## Rohstoffstreifen: Die Leiste setzt bei jedem Abgleich alle acht; gezeichnet wird nur, was sich geändert hat.
+func _test_strip_redraw() -> void:
+	var strip = preload("res://scripts/ui/res_strip.gd").new()
+	add_child(strip)
+	var draws := [0]
+	strip.draw.connect(func(): draws[0] += 1)
+	strip.set_counts([1, 0, 2, 0, 0])
+	for k in 2:
+		await get_tree().process_frame
+	ok(draws[0] > 0, "Streifen: erster Bestand wird gezeichnet")
+	draws[0] = 0
+	for k in 3:
+		strip.set_counts([1, 0, 2, 0, 0])
+		await get_tree().process_frame
+	ok(draws[0] == 0, "Streifen: gleicher Bestand zeichnet nichts neu (%d)" % draws[0])
+	strip.set_counts([0, 0, 2, 0, 0])
+	strip._process(10.0)
+	strip.set_process(false)
+	for k in 2:
+		await get_tree().process_frame
+	ok(draws[0] > 0, "Streifen: gesunkene Zahl wird gezeichnet")
+	draws[0] = 0
+	strip.marks = [1, 0, 0, 0, 0]
+	for k in 2:
+		await get_tree().process_frame
+	ok(draws[0] > 0, "Streifen: neue Zeichen werden gezeichnet")
+	strip.queue_free()
+
+
 ## Zugbeginn: kein sichtbares fremdes Feld schaut halb unter den Spielertafeln hervor oder stößt an ihre Unterkante,
 ## die Heimatinsel liegt ganz frei (nicht unter den Würfeln). Schultertasten suchen den Ruhepunkt neu.
 func _test_clear_focus() -> void:
@@ -1341,6 +1370,7 @@ func _run() -> void:
 	await _test_explain()
 	await _dice_free()
 	await _test_clear_focus()
+	await _test_strip_redraw()
 	await _test_fleet_sliced()
 	await _test_turn_change()
 	await _test_signs_true()
