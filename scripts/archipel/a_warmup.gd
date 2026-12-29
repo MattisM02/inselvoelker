@@ -7,6 +7,7 @@ extends Node3D
 const ShipModels = preload("res://scripts/archipel/a_ship_models.gd")
 const Merchant = preload("res://scripts/archipel/a_merchant.gd")
 const Shipping = preload("res://scripts/archipel/a_shipping.gd")
+const Res = preload("res://scripts/core/res.gd")
 
 const FRAMES := 3
 const DEPTH := 0.6
@@ -17,8 +18,8 @@ const CULL_MARGIN := 1000.0
 var _frames := 0
 
 
-## at: Mitte der Heimatinsel; color: Volksfarbe für das Schiff (auf den Shader hat sie keinen Einfluss).
-func _init(at: Vector3, color: Color) -> void:
+## view: das Brett (Schilder und Zahlen aus seinen Bausteinen); at: Mitte der Heimatinsel; color: Volksfarbe für das Schiff (auf den Shader hat sie keinen Einfluss).
+func _init(view, at: Vector3, color: Color) -> void:
 	name = "Warmup"
 	position = at + Vector3.DOWN * DEPTH
 	scale = Vector3.ONE * SIZE
@@ -27,7 +28,18 @@ func _init(at: Vector3, color: Color) -> void:
 	wake.material_override = ShaderMaterial.new()
 	wake.material_override.shader = Shipping.WAKE
 	wake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for n: Node3D in [ShipModels.ship(color), Merchant.ship(), Merchant.stall(), wake]:
+	# Schilder stehen vor allem anderen, auch vor der Insel darüber: hier durchsichtig, der Shader bleibt derselbe.
+	var signs := Node3D.new()
+	view.fill_sign(signs, 2, 0)
+	var price := Merchant.sign_label()
+	price.text = "1"
+	signs.add_child(price)
+	for l in signs.get_children():
+		l.modulate.a = 0.0
+		if l is Label3D:
+			l.outline_modulate.a = 0.0
+	var chip: Node3D = view.chip_node(6, Res.TERRAIN_RES.keys()[0])
+	for n: Node3D in [ShipModels.ship(color), Merchant.ship(), Merchant.stall(), wake, signs, chip]:
 		add_child(n)
 	for n: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
 		n.extra_cull_margin = CULL_MARGIN

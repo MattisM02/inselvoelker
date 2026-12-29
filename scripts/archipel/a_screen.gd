@@ -358,7 +358,7 @@ func _begin() -> void:
 	_canvas.add_child(_marks)
 	shipping = AShipping.new(self)
 	add_child(shipping)
-	view.add_child(AWarmup.new(view.world_pos("hex", game.home_field(0)), board_colors[0]))
+	view.add_child(AWarmup.new(view, view.world_pos("hex", game.home_field(0)), board_colors[0]))
 	hud = AHud.new()
 	hud.hint_owner = _hint_owner
 	_canvas.add_child(hud)

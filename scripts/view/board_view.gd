@@ -3156,11 +3156,16 @@ const HOT_INK := Color("#cc3e30")
 func _build_chip(i: int) -> void:
 	var h = _board.hexes[i]
 	var num := int(h.number)
-	var hot := num == 6 or num == 8
-	var chip := _instance("number_chip", _make_chip)
+	var chip := chip_node(num, h.terrain)
 	chip.position = _v3(h.pos + TERRACE_C, TILE_H + TERRACE_H)
 	chip.name = "Chip%d" % i
 	_static.add_child(chip)
+
+
+## Zahlenplättchen mit Ziffern, Punkten und Rohstoffsymbol (auch fürs Vorwärmen, a_warmup.gd).
+func chip_node(num: int, terrain: String) -> Node3D:
+	var hot := num == 6 or num == 8
+	var chip := _instance("number_chip", _make_chip)
 	var ink := HOT_INK if hot else Color("#2b2118")
 	var lbl := Label3D.new()
 	lbl.text = str(num)
@@ -3203,14 +3208,15 @@ func _build_chip(i: int) -> void:
 		ring.position.y = 0.04
 		chip.add_child(ring)
 	# Rohstoffsymbol oben am Chip.
-	if Res.TERRAIN_RES.has(h.terrain):
+	if Res.TERRAIN_RES.has(terrain):
 		var ic := MeshInstance3D.new()
 		ic.name = "ResIcon"
 		ic.mesh = _shared("icon_quad", _icon_quad)
-		ic.material_override = _icon_mat(int(Res.TERRAIN_RES[h.terrain]))
+		ic.material_override = _icon_mat(int(Res.TERRAIN_RES[terrain]))
 		ic.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ic.position = Vector3(0, 0.043, -0.165)
 		chip.add_child(ic)
+	return chip
 
 
 ## Erzeugt die Ziffern aller Chips einmal vorab (beim ersten Brett). Sonst kostet jede Zahl, die erst mitten im
@@ -3363,6 +3369,11 @@ func _build_harbor(i: int) -> void:
 	sign.set_meta("base", sign_pos)
 	_sign_nodes[i] = sign
 	sign.visible = not scenery
+	fill_sign(sign, int(hb.rate), res)
+
+
+## Tafel, Tauschkurs und Rohstoffsymbol eines Hafenschilds; res < 0: jeder Rohstoff (auch fürs Vorwärmen).
+func fill_sign(sign: Node3D, rate: int, res: int) -> void:
 	var board := Sprite3D.new()
 	board.texture = _sign_board_tex(res >= 0)
 	board.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -3376,7 +3387,7 @@ func _build_harbor(i: int) -> void:
 	board.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sign.add_child(board)
 	var lbl := Label3D.new()
-	lbl.text = "%d:1 ?" % int(hb.rate) if res < 0 else "%d:1" % int(hb.rate)
+	lbl.text = "%d:1 ?" % rate if res < 0 else "%d:1" % rate
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.fixed_size = true
 	lbl.font = UiTheme.font_bold()

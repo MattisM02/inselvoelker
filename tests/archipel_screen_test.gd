@@ -324,9 +324,12 @@ func _test_sea_island() -> void:
 	s.bot_delay = 0.0
 	add_child(s)
 	s.start(_seats(1), {"mode": "archipel"}, 5)
-	# Schiff, Händler, Stand und Kielwasser zeichnet der Start einmal vor, danach räumt sich das selbst weg.
+	# Schiff, Händler, Stand, Kielwasser, Schilder und Zahlenplättchen zeichnet der Start einmal vor, danach räumt sich das selbst weg.
 	var warm = s.view.get_node_or_null("Warmup")
-	ok(warm != null and warm.get_child_count() == 4, "Vorwärmen läuft beim Start")
+	ok(warm != null and warm.get_child_count() == 6, "Vorwärmen läuft beim Start")
+	var signs: Array = warm.find_children("*", "SpriteBase3D", true, false) + warm.find_children("*", "Label3D", true, false)
+	signs = signs.filter(func(l): return l.no_depth_test)
+	ok(signs.size() == 4 and signs.all(func(l): return l.modulate.a == 0.0), "Vorgewärmte Schilder sind unsichtbar (%d)" % signs.size())
 	for _i in 8:
 		await get_tree().process_frame
 	ok(not is_instance_valid(warm), "Vorwärmen räumt sich nach wenigen Bildern weg")
