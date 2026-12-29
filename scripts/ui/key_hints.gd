@@ -91,6 +91,13 @@ static func fill(row: HBoxContainer, kind: String, base: String, glyph := UIThem
 	row.set_meta("key_hints", [kind, base, glyph, font, outline])
 
 
+## Taste cmd (Bild und Text) blass zeigen, solange sie gerade nichts bewirkt. Sie behält ihren Platz: nichts verschiebt sich.
+static func set_usable(row: Control, cmd: StringName, usable: bool) -> void:
+	for part in row.get_children():
+		if part.has_meta("cmd") and part.get_meta("cmd") == cmd:
+			part.modulate.a = 1.0 if usable else UITheme.KEY_IDLE_ALPHA
+
+
 ## Sprache gewechselt (Optionen): alle Tastenzeilen im Baum in der neuen Sprache neu aufbauen. Eine Zeile mit
 ## Meta "refill" (Callable) baut ihr Besitzer selbst (HUD: Zeile mit Zusatz „Volk“).
 static func refresh_all(tree: SceneTree) -> void:
