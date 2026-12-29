@@ -78,6 +78,9 @@ const UEBERALL := AABB(Vector3(-4096, -64, -4096), Vector3(8192, 512, 8192))
 const PROJEKT_ATLAS := "rendering/lights_and_shadows/directional_shadow/size"
 ## Wie oft (Sekunden) nachgesehen wird, ob neue Gebäude oder Bäume Kontaktschatten brauchen.
 const PRUEF_TAKT := 1.0
+## Rechenzeit je Bild (µs) für neue Kontaktschatten der vielen Bäume und Felsen. Alles auf einmal dauert bei ganz
+## erkundeter Karte über 100 ms und wäre als Ruckler zu sehen.
+const KONTAKT_HAPPEN := 1000
 ## Was größer ist (Grundfläche, Halbmesser), wirft keinen Kontaktschatten (Kulisse, Boden, Nebel).
 const MAX_FLAECHE := 9.0
 ## Kantenlänge der beiden kachelbaren Rauschtexturen des Bodens (Korn und Zellen).
@@ -159,6 +162,12 @@ var _signatur := -1
 ## Letzte Lage jedes einzelnen Meshes: Was sich seitdem bewegt hat, wirft diese Runde keinen Kontaktschatten.
 var _lage := {}
 var _sig_viele := -1
+## Zählt die Welt hoch, wenn sie Kulisse aufdeckt oder verdeckt (deren Anzahl im MultiMesh bleibt dabei gleich).
+var bestand := 0
+## Neue Schicht der Bäume und Felsen, die gerade entsteht: ihre Bytes, die MultiMeshes und die nächste Instanz.
+var _neu := PackedByteArray()
+var _neu_viele: Array = []
+var _neu_k := 0
 var _geglaettet := 0
 ## Dauer des Boden-Umbaus beim Einrichten (Messwert für Tests und Bilder).
 var glaetten_ms := 0.0
@@ -328,6 +337,7 @@ func _process(delta: float) -> void:
 	_schatten_folgen()
 	_flecken_folgen()
 	_boden_folgen()
+	_kontakt_weiter(KONTAKT_HAPPEN)
 	_pruef -= delta
 	if _pruef <= 0.0:
 		_pruef = PRUEF_TAKT
@@ -665,7 +675,8 @@ static func _rauschen_anlegen() -> void:
 
 
 ## Sieht nach, ob sich die Welt verändert hat (neue Gebäude, Bäume gefällt), und zeichnet dann die Kontaktschatten neu.
-## Die vielen Bäume und Felsen (MultiMesh) werden nur neu gerechnet, wenn sich ihre Zahl ändert; Gebäude und Zäune
+## Die vielen Bäume und Felsen (MultiMesh) werden nur neu gerechnet, wenn sich ihre Zahl oder der Bestand ändert, und
+## außer beim ersten Mal in Häppchen über viele Bilder (_kontakt_weiter); Gebäude und Zäune
 ## (wenige einzelne Meshes) kommen jedes Mal frisch darauf. Was sich seit der letzten Prüfung bewegt hat (Figuren,
 ## Tiere, ein Bau, der gerade aus dem Boden wächst), lässt diese Runde aus.
 func _pruefe() -> void:
@@ -676,12 +687,10 @@ func _pruefe() -> void:
 	_laeufer.clear()
 	_sammle(welt, viele, einzelne)
 	_flecken_aufraeumen()
-	var sig_viele := viele.size()
+	var sig_viele := viele.size() * 31 + bestand
 	for w in viele:
 		var mm := (w as MultiMeshInstance3D).multimesh
-		# Quellen (d_world.gd) zeichnen nur ihre belegten Plätze; ihre Zahl im Zeichen bleibt, sonst würde bei jedem
-		# gefällten Baum alles neu gerechnet.
-		sig_viele = sig_viele * 31 + int(mm.get_meta(&"plaetze", mm.visible_instance_count)) + mm.instance_count * 7
+		sig_viele = sig_viele * 31 + mm.visible_instance_count + mm.instance_count * 7
 	var sig := sig_viele
 	for w in einzelne:
 		var p: Vector3 = (w as Node3D).global_position
@@ -690,16 +699,50 @@ func _pruefe() -> void:
 		return
 	_signatur = sig
 	var n := kontakt_bild.get_width()
-	if sig_viele != _sig_viele or _grund.size() != n * n:
+	if (sig_viele != _sig_viele and _neu.is_empty()) or _grund.size() != n * n:
 		_sig_viele = sig_viele
-		_grund = PackedByteArray()
-		_grund.resize(n * n)
-		_grund.fill(255)
-		_zeichne(_grund, viele, 1.1)
+		_neu = PackedByteArray()
+		_neu.resize(n * n)
+		_neu.fill(255)
+		_neu_viele = viele
+		_neu_k = 0
+		if _grund.size() != n * n:
+			_kontakt_weiter(0)
+			return
 	var daten := _grund.duplicate()
-	_zeichne(daten, einzelne, 1.45)
+	var px := Vector2(n / _spanne.x, n / _spanne.y)
+	for w in einzelne:
+		_blob(daten, n, px, (w as Node3D).global_transform, (w as MeshInstance3D).get_aabb(), 1.45)
 	kontakt_bild.set_data(n, n, false, Image.FORMAT_L8, daten)
 	kontakt_tex.update(kontakt_bild)
+
+
+## Rechnet an der neuen Schicht der Bäume und Felsen weiter, höchstens so viele µs (0 = bis zum Ende). Ist sie fertig,
+## löst sie die alte ab. Ändert sich währenddessen etwas, folgt danach die nächste Runde.
+func _kontakt_weiter(happen: int) -> void:
+	if _neu.is_empty():
+		return
+	var ende := Time.get_ticks_usec() + happen
+	var n := kontakt_bild.get_width()
+	var px := Vector2(n / _spanne.x, n / _spanne.y)
+	while not _neu_viele.is_empty():
+		var w = _neu_viele.back()
+		var mm: MultiMesh = (w as MultiMeshInstance3D).multimesh if is_instance_valid(w) else null
+		if mm != null and mm.mesh != null:
+			var box := mm.mesh.get_aabb()
+			var lage := (w as Node3D).global_transform
+			var zahl := mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count
+			while _neu_k < zahl:
+				_blob(_neu, n, px, lage * mm.get_instance_transform(_neu_k), box, 1.1)
+				_neu_k += 1
+				if happen > 0 and Time.get_ticks_usec() >= ende:
+					return
+		_neu_viele.pop_back()
+		_neu_k = 0
+	_grund = _neu
+	_neu = PackedByteArray()
+	_signatur = -1
+	_pruefe()
 
 
 func _sammle(n: Node, viele: Array, einzelne: Array) -> void:
@@ -725,20 +768,6 @@ func _sammle(n: Node, viele: Array, einzelne: Array) -> void:
 						einzelne.append(k)
 		if k is Node3D and (k as Node3D).visible:
 			_sammle(k, viele, einzelne)
-
-
-func _zeichne(daten: PackedByteArray, werfer: Array, rand: float) -> void:
-	var n := kontakt_bild.get_width()
-	var px := Vector2(n / _spanne.x, n / _spanne.y)
-	for w in werfer:
-		if w is MultiMeshInstance3D:
-			var mm := (w as MultiMeshInstance3D).multimesh
-			var box := mm.mesh.get_aabb()
-			var basis_t := (w as Node3D).global_transform
-			for i in mm.visible_instance_count if mm.visible_instance_count >= 0 else mm.instance_count:
-				_blob(daten, n, px, basis_t * mm.get_instance_transform(i), box, rand)
-		else:
-			_blob(daten, n, px, (w as Node3D).global_transform, (w as MeshInstance3D).get_aabb(), rand)
 
 
 ## Ein weicher, dunkler Fleck unter einem Gegenstand: so groß wie seine Grundfläche, außen auslaufend.

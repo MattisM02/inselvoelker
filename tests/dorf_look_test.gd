@@ -346,6 +346,25 @@ func _run() -> void:
 	check(_wert(look, spot.x, spot.y) >= vorher - 2, "was sich bewegt, lässt keinen Schatten am alten Platz")
 	kiste.queue_free()
 
+	# Ändert sich der Bestand an Bäumen und Felsen (gefällt, aufgedeckt), entsteht ihre Schicht in Häppchen neu.
+	while not look._neu.is_empty():
+		look._kontakt_weiter(0)
+	look.bestand += 1
+	look._pruefe()
+	check(not look._neu.is_empty(), "Kontaktschatten: neuer Bestand beginnt eine Runde, ohne sie abzuwarten")
+	var happen := 0
+	while not look._neu.is_empty() and happen < 100000:
+		look._kontakt_weiter(1)
+		happen += 1
+	check(happen > 1 and look._neu.is_empty(), "Kontaktschatten: die Runde wird in Häppchen fertig (%d)" % happen)
+	var gestueckelt: PackedByteArray = look._grund.duplicate()
+	look.bestand += 1
+	look._pruefe()
+	look._kontakt_weiter(0)
+	check(gestueckelt == look._grund, "Kontaktschatten: in Häppchen genau wie in einem Zug")
+	look._pruefe()
+	check(look._neu.is_empty(), "Kontaktschatten: ohne Änderung keine neue Runde")
+
 	# Schatten folgen dem Zoom: nah kurz und scharf, weit lang genug fürs ganze Bild.
 	var cam: Camera3D = world.camera
 	cam.global_position = Vector3(0, 20, 20)
