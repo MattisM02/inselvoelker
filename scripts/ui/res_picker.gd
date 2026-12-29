@@ -145,7 +145,7 @@ func setup_single(title: String, enabled: Array, info: Array, cancel := true) ->
 
 
 ## Mengen kommen aus der eigenen Hand (Abwerfen): Unter jeder Karte steht wie im Handel, was man hat („3“) und was bleibt
-## („3 → 2“). Sonst „gewählt / höchstens“. Vor setup_counts setzen.
+## („3 → 2“). Sonst steht dort nur etwas, wenn der Vorrat knapp ist: „gewählt / höchstens“. Vor setup_counts setzen.
 var from_hand := false
 
 
@@ -217,7 +217,9 @@ func _render() -> void:
 		if mode != "counts":
 			val.text = str(_info[i])
 		elif not from_hand:
-			val.text = "%d / %d" % [int(_counts[i]), int(_max[i])]
+			# Wie viel gewählt ist, steht schon auf der Karte und oben; leerer Vorrat ist blass.
+			var scarce: bool = int(_max[i]) > 0 and (_required < 0 or int(_max[i]) < _required)
+			val.text = "%d / %d" % [int(_counts[i]), int(_max[i])] if scarce else ""
 		else:
 			val.text = _hand_text(int(_max[i]), int(_max[i]) - int(_counts[i]))
 			# Platz für den längsten Text: Die Karten rücken beim Wählen nicht.
