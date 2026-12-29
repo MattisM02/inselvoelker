@@ -392,6 +392,7 @@ func _run() -> void:
 	await _hall_menu()
 	await _ausbau_models()
 	await _quiet_hud()
+	await _quiet_aim()
 	await _trails_spread()
 	await _pick_cards()
 	await _wall_corner_card()
@@ -3198,6 +3199,37 @@ func _hall_menu() -> void:
 
 ## Ausbau-Stufen sichtbar (Gebäude-Bibliothek mesh_ausbau): Jede Stufe zeigt ihr eigenes Modell am selben Platz, ohne
 ## Verkleinern; das Rathaus baut mit Bauzeit um (die neue Stufe wächst sichtbar), Rauch und Turmspitze folgen.
+## Ruhen Zeiger und Kamera, sucht das Zielen nur ab und zu; jede Änderung löst es im selben Bild aus.
+func _quiet_aim() -> void:
+	await open(7, true)
+	scr.set_process(false)
+	var tree := nearest("tree")
+	look_at(Vector2(tree.x, tree.z))
+	check(str(scr.hud.hover.get("tk", "")) == "n", "der Baum unter dem Fadenkreuz ist das Ziel")
+	scr._aim_due(1.0)
+	check(not scr._aim_due(0.0), "nichts bewegt: das Zielen ruht")
+	check(scr._aim_due(scr.AIM_EVERY + 0.01), "nach kurzer Zeit schaut es wieder nach")
+	scr.world.cam_at += Vector2(1, 0)
+	scr.world._place_camera(true)
+	check(scr._aim_due(0.0) and not scr._aim_due(0.0), "die Kamera bewegt sich: sofort, dann wieder Ruhe")
+	scr._mouse = true
+	InputRouter.mouse_pos += Vector2(3, 0)
+	check(scr._aim_due(0.0) and not scr._aim_due(0.0), "der Zeiger bewegt sich: sofort, dann wieder Ruhe")
+	scr.hud.ghost = "lager"
+	check(scr._aim_due(0.0) and scr._aim_due(0.0), "mit einem Bauteil am Zeiger jedes Bild")
+	scr.hud.ghost = ""
+	# Ein Schaf zählt dort, wo es gerade grast, nicht nur an seiner Stelle.
+	var w = scr.world
+	for nid in w._sheep_life:
+		var lid := int(w._sheep_life[nid])
+		var nd: Dictionary = scr.game.nodes[int(nid)]
+		var weg := Vector2(nd.x, nd.z) + Vector2(4, 0)
+		w.leben.setze(lid, Vector3(weg.x, 0, weg.y))
+		var t: Dictionary = w.target_at(weg, 0.3)
+		check(not t.is_empty() and int(t.t) == int(nid), "das Schaf ist dort Ziel, wo es steht")
+		break
+
+
 ## Ruhige Tafel (Kern 6, Perf): Die Tafel zeichnet nur neu, wenn sich etwas zeigt; das Aufleuchten einer Münze,
 ## Blickring, Fadenkreuz und Alarm liegen auf eigenen Ebenen. Der Zähler der Spieländerungen gehört nicht zum Spielstand.
 func _quiet_hud() -> void:

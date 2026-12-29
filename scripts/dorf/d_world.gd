@@ -3746,7 +3746,14 @@ func target_at(at: Vector2, reach := 1.2) -> Dictionary:
 				near.append(int(e[0]))
 	for id in _sheep_life:
 		var k := int(id)
-		if k >= 0 and k < game.nodes.size() and int(game.nodes[k].id) == k and not near.has(k):
+		if k < 0 or k >= game.nodes.size() or int(game.nodes[k].id) != k:
+			continue
+		# Steht das Schaf selbst nicht in Reichweite, zählt nur seine Stelle, und die liegt in den Zellen oben.
+		var lid := int(_sheep_life[id])
+		if leben == null or not leben.gibt(lid):
+			continue
+		var wo: Vector3 = leben.ort(lid)
+		if absf(wo.x - at.x) < reach + SHEEP_BODY and absf(wo.z - at.y) < reach + SHEEP_BODY and not near.has(k):
 			near.append(k)
 	near.sort()
 	for k in near:
