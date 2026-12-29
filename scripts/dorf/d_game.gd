@@ -4952,7 +4952,30 @@ func _skip(what: String) -> void:
 	load_skipped[what] = int(load_skipped.get(what, 0)) + 1
 
 
+## Baut das Dorf aus einem Spielstand; false, wenn er nicht passt.
 func from_dict(config: Dictionary, d: Dictionary) -> bool:
+	if not read_state(config, d):
+		return false
+	d = _migrate(d.duplicate())
+	_build_ground()
+	# Nebel (fehlt in älteren Ständen: dann vom Dorfplatz und vom heutigen Stand aus neu erkundet).
+	_reset_fog()
+	var fog = d.get("seen", [])
+	if fog is Array and (fog as Array).size() == players.size():
+		for p in players.size():
+			var raw := Marshalls.base64_to_raw(str(fog[p])) if fog[p] is String else PackedByteArray()
+			if raw.size() == fog_n * fog_n:
+				for k in raw.size():
+					raw[k] = 1 if raw[k] != 0 or (seen[p] as PackedByteArray)[k] != 0 else 0
+				seen[p] = raw
+	for p in players.size():
+		_scout(p)
+	return true
+
+
+## Erster Teil von from_dict(): liest und prüft den Stand. Hier fällt jede Ablehnung; Gelände und Nebel folgen nur noch
+## daraus und fehlen danach. Allein genügt das zum Prüfen einer Datei (d_save.gd), das Gelände kostet rund 0,6 s.
+func read_state(config: Dictionary, d: Dictionary) -> bool:
 	if int(d.get("v", 0)) != 1 or not (d.get("players") is Array) or (d.players as Array).is_empty():
 		return false
 	d = _migrate(d.duplicate())
@@ -5176,17 +5199,4 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 	winner = int(d.get("winner", -1))
 	if winner < -1 or winner >= players.size():
 		return false
-	_build_ground()
-	# Nebel (fehlt in älteren Ständen: dann vom Dorfplatz und vom heutigen Stand aus neu erkundet).
-	_reset_fog()
-	var fog = d.get("seen", [])
-	if fog is Array and (fog as Array).size() == players.size():
-		for p in players.size():
-			var raw := Marshalls.base64_to_raw(str(fog[p])) if fog[p] is String else PackedByteArray()
-			if raw.size() == fog_n * fog_n:
-				for k in raw.size():
-					raw[k] = 1 if raw[k] != 0 or (seen[p] as PackedByteArray)[k] != 0 else 0
-				seen[p] = raw
-	for p in players.size():
-		_scout(p)
 	return true

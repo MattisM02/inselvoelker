@@ -554,6 +554,9 @@ func _test_snapshot() -> void:
 	var text := JSON.stringify(a.to_dict())
 	var b := DGame.new()
 	check(b.from_dict(_cfg, JSON.parse_string(text)), "Stand geladen")
+	# Automatisches Speichern prüft den vorigen Stand nur (read_state), ohne das Gelände zu bauen: sonst stand das Spiel.
+	var probe := DGame.new()
+	check(probe.read_state(_cfg, JSON.parse_string(text)) and probe._h.is_empty(), "Prüfen baut kein Gelände")
 	eq(b.tick, a.tick, "Zeit")
 	eq(b.islanders.size(), a.islanders.size(), "Insulaner")
 	check(absf(b.height(3.3, -7.1) - a.height(3.3, -7.1)) < 0.001, "dasselbe Gelände")
