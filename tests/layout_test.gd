@@ -29,6 +29,7 @@ func _ready() -> void:
 	await test_odd_screens()
 	await test_workbench_low()
 	await test_main_menu()
+	await test_backdrop_parked()
 	await test_frames()
 	await test_menu_corner()
 	await test_lobby()
@@ -139,6 +140,24 @@ func cycle(root: Node, cmds: Array, what: String) -> void:
 
 
 # --- Hauptmenü ----------------------------------------------------------------------
+
+## Der 3D-Hintergrund des Menüs hält während einer Partie keine Zeichenpuffer in voller Größe, auch nicht, wenn
+## sich dabei das Fenster ändert. Zurück im Menü hat er im selben Bild wieder die volle Größe.
+func test_backdrop_parked() -> void:
+	var b = load("res://scripts/ui/menu_backdrop.gd").new()
+	add_child(b)
+	await frames(2)
+	var full: Vector2i = b._viewport.size
+	check(full.x >= 320 and full.y >= 180, "Menü-Hintergrund in voller Größe (%s)" % full)
+	b.set_active(false)
+	check(b._viewport.size == b.PARKED_SIZE, "geparkt ohne große Zeichenpuffer (%s)" % b._viewport.size)
+	b._resize()
+	check(b._viewport.size == b.PARKED_SIZE, "geparkt: neue Fenstergröße ändert daran nichts (%s)" % b._viewport.size)
+	b.set_active(true)
+	check(b._viewport.size == full, "zurück im Menü wieder volle Größe (%s)" % b._viewport.size)
+	b.queue_free()
+	await frames(2)
+
 
 func test_main_menu() -> void:
 	MainMenu.force_dev = true  # Testpartie-Tafel mitprüfen
