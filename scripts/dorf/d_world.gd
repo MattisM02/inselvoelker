@@ -547,7 +547,6 @@ func _build_nodes() -> void:
 		var stages: Array = []
 		for stage in BiProps.STUFEN:
 			var mm := _mm(BiProps.mesh(parts[0], stage, int(parts[1])), count, false, false, BiMesh.material())
-			mm.set_meta(&"plaetze", count)
 			_node_used[mm] = {}
 			_node_row[mm] = []
 			_node_rest(mm, true)
@@ -1295,6 +1294,8 @@ func _veil_update() -> void:
 	if revs == _veil_seen:
 		return
 	_veil_seen = revs
+	if look != null:
+		look.bestand += 1
 	for e in _veil:
 		var mm: MultiMesh = e.mm
 		var cells: PackedInt32Array = e.cell
