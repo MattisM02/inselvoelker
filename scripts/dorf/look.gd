@@ -143,6 +143,9 @@ var kontakt_tex: ImageTexture
 ## Karte der Höfe (0 Wiese … 255 festgetretene Erde).
 var hof_bild: Image
 var hof_tex: ImageTexture
+## Die Höfe, die gerade in hof_bild stehen, und die Lage des Bodens dazu (hof_setze).
+var _hof_da := {}
+var _hof_lage := Rect2()
 var vignette: ColorRect
 var farbkurve: GradientTexture1D
 var tiefe: CameraAttributesPractical
@@ -221,11 +224,26 @@ func setze_stufe(stufe_: String) -> void:
 func hof_setze(haeuser: Array) -> void:
 	if hof_bild == null:
 		return
+	# Kam nur etwas dazu, werden nur die neuen Höfe in das alte Bild gemalt (je Bildpunkt zählt der größte Wert, die
+	# Reihenfolge ist also gleich). Fehlt ein Haus oder liegt der Boden anders, entsteht das Bild von vorn.
+	var lage := Rect2(_ursprung, _spanne)
+	var jetzt := {}
+	for h in haeuser:
+		jetzt[h] = true
+	var neu := haeuser
 	var daten := PackedByteArray()
-	daten.resize(HOF_PX * HOF_PX)
+	if lage == _hof_lage and _hof_da.keys().all(func(h): return jetzt.has(h)):
+		neu = jetzt.keys().filter(func(h): return not _hof_da.has(h))
+		if neu.is_empty():
+			return
+		daten = hof_bild.get_data()
+	else:
+		daten.resize(HOF_PX * HOF_PX)
+	_hof_da = jetzt
+	_hof_lage = lage
 	var px := Vector2(HOF_PX, HOF_PX) / _spanne
 	var weit: float = HOF.weit
-	for h in haeuser:
+	for h in neu:
 		var dreh: float = h[2]
 		var vorn := Vector2(sin(dreh), cos(dreh))
 		var quer := Vector2(vorn.y, -vorn.x)
