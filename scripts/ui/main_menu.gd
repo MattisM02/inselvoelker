@@ -644,10 +644,11 @@ func _show_online(select := "") -> void:
 		_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
 		return
 	# Zurück wie in jeder Tafel über B/Esc/Rechtsklick oder die Fußzeile (keine eigene Zeile).
-	var entries: Array = [{"id": "host", "text": "Online hosten"}]
+	# Kurz: „Online“ steht schon im Kopf.
+	var entries: Array = [{"id": "host", "text": "Hosten"}]
 	if not resumable().is_empty():
-		entries.append({"id": "resume", "text": "Online fortsetzen"})
-	entries.append({"id": "join", "text": "Online beitreten"})
+		entries.append({"id": "resume", "text": "Fortsetzen"})
+	entries.append({"id": "join", "text": "Beitreten"})
 	m.setup("Online spielen", entries)
 	if select != "":
 		m.select(select)
