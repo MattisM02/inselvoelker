@@ -1901,6 +1901,28 @@ func _test_node_grid() -> void:
 		ohne += int(soll < 0)
 		fern += int(g.nearest_source(kind, punkte, weit) != soll)
 	check(fern == 0 and ohne > 10 and ohne < 190, "Nächste Quelle wie beim Durchgehen (%d falsch, %d ohne Fund)" % [fern, ohne])
+	# Aufdecken: genau die Zellen im Umkreis, auch am Rand und bei durchlöchertem Nebel.
+	var nebel_falsch := 0
+	for n in 60:
+		var a := PackedByteArray()
+		a.resize(g.fog_n * g.fog_n)
+		for k in a.size():
+			a[k] = int(n % 3 > 0 and rng.randf() < 0.7)
+		var q := Vector2(rng.randf_range(-g.half - 5.0, g.half + 5.0), rng.randf_range(-g.half - 5.0, g.half + 5.0))
+		var r := rng.randf_range(0.0, 30.0)
+		var soll := a.duplicate()
+		var lo := g.fog_cell(q.x - r, q.y - r)
+		var hi := g.fog_cell(q.x + r, q.y + r)
+		for z in range(lo.y, hi.y + 1):
+			for x in range(lo.x, hi.x + 1):
+				var mid := Vector2(-g.half + (x + 0.5) * DGame.FOG_CELL, -g.half + (z + 0.5) * DGame.FOG_CELL)
+				if mid.distance_to(q) <= r + DGame.FOG_CELL * 0.5:
+					soll[z * g.fog_n + x] = 1
+		var stand := int(g.seen_rev[0])
+		g.seen[0] = a.duplicate()
+		g._reveal(0, q, r)
+		nebel_falsch += int(g.seen[0] != soll or (int(g.seen_rev[0]) != stand) != (soll != a))
+	eq(nebel_falsch, 0, "Aufdecken Zelle für Zelle richtig")
 	var alt: Dictionary = g.nodes.filter(func(nd): return str(nd.kind) == "tree" and int(nd.left) > 0)[0]
 	var isl: Dictionary = g.islanders[0]
 	isl.merge({"task": "gather", "tk": "n", "t": int(alt.id), "n": 0, "quit": false}, true)
@@ -2762,8 +2784,7 @@ func _test_regrow() -> void:
 		if not check(not nd.is_empty(), "%s in der Welt" % kind):
 			continue
 		var wait := int(g.cfg.regrow[kind])
-		nd.left = 0
-		nd.dry = g.tick
+		g.empty_source(int(nd.id))
 		var seen := []
 		var cb := func(k, d): if k == "regrow": seen.append(int(d.node))
 		g.event.connect(cb)
@@ -2777,8 +2798,7 @@ func _test_regrow() -> void:
 		g.event.disconnect(cb)
 	# Unter einem Haus wächst nichts nach.
 	var tree: Dictionary = g.nodes.filter(func(o): return str(o.kind) == "tree")[0]
-	tree.left = 0
-	tree.dry = g.tick
+	g.empty_source(int(tree.id))
 	g._add_building("lager", 0, float(tree.x), float(tree.z), 0, true)
 	check(not g.regrow_free(tree), "unter dem Lager ist kein Platz")
 	for k in int(g.cfg.regrow.tree) + 100:
@@ -2918,8 +2938,7 @@ func _test_regrow_village() -> void:
 	var g := _new()
 	var st: Vector2 = g.players[0].start
 	var dry := func(nd: Dictionary) -> void:
-		nd.left = 0
-		nd.dry = g.tick
+		g.empty_source(int(nd.id))
 	var trees: Array = g.nodes.filter(func(o): return str(o.kind) == "tree")
 	trees.sort_custom(func(a, b): return Vector2(a.x, a.z).distance_to(st) < Vector2(b.x, b.z).distance_to(st))
 	var wild: Array = trees.filter(func(o): return not g.village_zone(Vector2(o.x, o.z)))
@@ -3001,8 +3020,7 @@ func _test_saw_grow() -> void:
 	var outside: Array = trees.filter(func(o): return Vector2(o.x, o.z).distance_to(saw_at) > float(gw.near) + 3.0 \
 		and Vector2(o.x, o.z).distance_to(saw_at) < float(gw.near) + 12.0 and g.village_zone(Vector2(o.x, o.z)))
 	for nd in [near] + inside.slice(0, 3) + outside.slice(0, 2):
-		nd.left = 0
-		nd.dry = g.tick
+		g.empty_source(int(nd.id))
 	eq(g.grow_ticks(near), int(gw.ticks), "im Umkreis: kurze Frist")
 	if not outside.is_empty():
 		eq(g.grow_ticks(outside[0]), -1, "außerhalb: keine Frist vom Sägewerk")
@@ -3016,8 +3034,7 @@ func _test_saw_grow() -> void:
 		eq(int(nd.left), 0, "außerhalb im Dorf wächst nichts nach")
 	check(int(gw.ticks) < int(_cfg.regrow.tree), "schneller als in der Wildnis")
 	# Unter einem Haus wächst nichts, auch am Sägewerk nicht.
-	near.left = 0
-	near.dry = g.tick
+	g.empty_source(int(near.id))
 	g._add_building("lager", 0, c.x, c.y, 0, true)
 	check(not g.regrow_free(near, true), "unter dem Lager ist kein Platz")
 	for k in int(gw.ticks) + DGame.REGROW_EVERY * 2:

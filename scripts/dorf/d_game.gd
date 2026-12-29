@@ -2029,9 +2029,19 @@ var _node_of: Array = []
 var _node_n := -1
 var _node_cfg := {}
 var _node_reach := 0.0
+## Nummern der leeren Quellen, für das Nachwachsen; geleert wird nur über empty_source.
+var _empty: Array[int] = []
 ## Dasselbe je Quellenart (Art -> Zelle -> Nummern) und die belegten Zellen, für nearest_source.
 var _kind_grid := {}
 var _kind_cells := {}
+
+
+## Leert die Quelle t; ab jetzt läuft ihre Frist zum Nachwachsen.
+func empty_source(t: int) -> void:
+	nodes[t].left = 0
+	nodes[t].dry = tick
+	if not _empty.has(t):
+		_empty.append(t)
 
 
 func _node_sync() -> void:
@@ -2043,6 +2053,7 @@ func _node_sync() -> void:
 	_node_grid = {}
 	_kind_grid = {}
 	_kind_cells = {}
+	_empty = []
 	_node_reach = 0.0
 	for kind in _node_cfg:
 		_node_reach = maxf(_node_reach, float(_node_cfg[kind].radius) * 0.6)
@@ -2058,6 +2069,8 @@ func _node_sync() -> void:
 		if not _kind_grid[kind].has(c):
 			_kind_grid[kind][c] = PackedInt32Array()
 		_kind_grid[kind][c].append(k)
+		if int(nodes[k].left) <= 0:
+			_empty.append(k)
 		_kind_cells[kind] = (_kind_cells[kind] as Rect2i).expand(c)
 
 
@@ -3110,8 +3123,13 @@ func _regrow() -> void:
 	var rg: Dictionary = cfg.get("regrow", {})
 	if rg.is_empty() and _grow_min < 0:
 		return
-	for nd in nodes:
+	_node_sync()
+	# In der Reihenfolge der Nummern, wie beim Durchgehen aller Quellen.
+	_empty.sort()
+	for id in _empty.duplicate():
+		var nd: Dictionary = nodes[id]
 		if int(nd.left) > 0:
+			_empty.erase(id)
 			continue
 		var wild := int(rg.get(str(nd.kind), -1))
 		if wild < 0 and not _grow_kinds.has(str(nd.kind)):
@@ -3488,7 +3506,7 @@ func _gather(isl: Dictionary) -> void:
 				if tk == "n":
 					nodes[t].left = int(nodes[t].left) - 1
 					if int(nodes[t].left) <= 0:
-						nodes[t].dry = tick
+						empty_source(t)
 						event.emit("gone", {"node": t})
 				if int(isl.n) >= carry(int(isl.p)) or not source_alive(tk, t):
 					isl.st = "back"
@@ -4114,15 +4132,24 @@ func _reveal(p: int, at: Vector2, r: float) -> void:
 	var lo := fog_cell(at.x - r, at.y - r)
 	var hi := fog_cell(at.x + r, at.y + r)
 	var changed := false
-	for j in range(lo.y, hi.y + 1):
-		for i in range(lo.x, hi.x + 1):
-			var k := j * fog_n + i
-			if a[k] != 0:
-				continue
-			var mid := Vector2(-half + (i + 0.5) * FOG_CELL, -half + (j + 0.5) * FOG_CELL)
-			if mid.distance_to(at) <= r + FOG_CELL * 0.5:
-				a[k] = 1
-				changed = true
+	# Nur die noch verdeckten Zellen ansehen: find springt zur nächsten, meist ist längst alles offen.
+	var last := hi.y * fog_n + hi.x
+	var k := a.find(0, lo.y * fog_n + lo.x)
+	while k >= 0 and k <= last:
+		var i := k % fog_n
+		if i < lo.x:
+			k = a.find(0, k - i + lo.x)
+			continue
+		if i > hi.x:
+			k = a.find(0, k - i + fog_n + lo.x)
+			continue
+		@warning_ignore("integer_division")
+		var j := k / fog_n
+		var mid := Vector2(-half + (i + 0.5) * FOG_CELL, -half + (j + 0.5) * FOG_CELL)
+		if mid.distance_to(at) <= r + FOG_CELL * 0.5:
+			a[k] = 1
+			changed = true
+		k = a.find(0, k + 1)
 	if changed:
 		seen[p] = a
 		seen_rev[p] = int(seen_rev[p]) + 1
