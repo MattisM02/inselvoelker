@@ -108,6 +108,30 @@ vec4 bloom(vec2 p) {
 	return vec4(col, here * clamp((petals - l) / px + 0.5, 0.0, 1.0) * min(1.0, 2.0 * r / px));
 }
 
+// Waldboden: helle Moospolster mit klarem Rand, dazu einzelne gefallene Blätter.
+uniform vec3 moos_ton : source_color = vec3(0.47, 0.58, 0.27);
+uniform float moos_deckung = 0.38;
+uniform vec3 laub_a : source_color = vec3(0.80, 0.58, 0.30);  // Ocker
+uniform vec3 laub_b : source_color = vec3(0.60, 0.68, 0.34);  // helles Grün
+uniform float laub_raster = 7.0;  // Zellen je Längeneinheit, höchstens ein Blatt je Zelle
+uniform float laub_r = 0.03;  // halbe Länge eines Blatts
+uniform float laub_anteil = 0.4;
+
+vec3 waldboden(vec3 c, vec2 p) {
+	float m = 0.7 * vnoise(p * 5.5 + 7.0) + 0.3 * vnoise(p * 13.0);
+	c = mix(c, moos_ton, smoothstep(0.62, 0.7, m) * moos_deckung);
+	vec2 cell = floor(p * laub_raster);
+	vec2 seed = vec2(hash(cell + 5.0), hash(cell + 9.0));
+	vec2 d = p - (cell + 0.28 + 0.44 * seed) / laub_raster;
+	float w = 6.2831853 * hash(cell + 13.0);
+	d = vec2(d.x * cos(w) + d.y * sin(w), d.y * cos(w) - d.x * sin(w)) / laub_r;
+	// Blattform: Spindel, spitz an beiden Enden. Kleiner als ein Bildpunkt wird es blasser statt zu flimmern.
+	float px = max(fwidth(p.x), fwidth(p.y)) / laub_r;
+	float rand = 0.45 * (1.0 - d.x * d.x) - abs(d.y);
+	float a = step(1.0 - laub_anteil, hash(cell + 3.0)) * clamp(rand / px + 0.5, 0.0, 1.0) * min(1.0, 0.9 / px);
+	return mix(c, mix(laub_a, laub_b, step(0.5, seed.x)), a);
+}
+
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -119,9 +143,8 @@ void fragment() {
 	vec2 p = world_pos.xz;
 	vec3 c = base_color;
 	float n = fbm(p * 3.0);
-	if (terrain == 0) {  // Wald: dunkles Gras mit Moosflecken
+	if (terrain == 0) {  // Wald: dunkles Gras (Moos und Laub weiter unten)
 		c *= 0.8 + 0.4 * n;
-		c = mix(c, base_color * 0.55, smoothstep(0.55, 0.7, fbm(p * 1.4 + 7.0)) * 0.6);
 	} else if (terrain == 1) {  // Hügel: Lehm mit Rissen
 		c *= 0.88 + 0.25 * n;
 		c = mix(c * 0.6, c, smoothstep(0.02, 0.08, cell_edge(p * 4.0)));
@@ -162,7 +185,9 @@ void fragment() {
 		// Ruhigere, malerische Fläche: Muster halb zurück zur Grundfarbe, große weiche Farbwolken.
 		vec3 calm = base_color * (0.92 + 0.16 * fbm(p * 0.9 + 3.0));
 		c = mix(c, mix(calm, c, 0.45), (1.0 - side) * (1.0 - snow));
-		if (terrain == 2) {
+		if (terrain == 0) {
+			c = mix(c, waldboden(c, p), 1.0 - side);
+		} else if (terrain == 2) {
 			vec4 b = bloom(p);
 			c = mix(c, b.rgb, b.a * (1.0 - side));
 		} else if (terrain == 5) {
