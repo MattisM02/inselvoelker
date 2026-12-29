@@ -2723,16 +2723,52 @@ static func _boulder_mesh() -> ArrayMesh:
 	return st.commit()
 
 
-## Dunkler Nadelbaum: drei gestufte Kegel über einem kurzen Stamm.
+## Bergtanne: drei Zweigkränze mit Zacken über einem kurzen Stamm, auf der Spitze liegt etwas Schnee.
+## Je Kranz: Höhe der Zacken, Höhe der Spitze, Halbmesser, Farbe.
+const PINE_TIERS := [[0.038, 0.142, 0.084, Color("#1f4a33")], [0.102, 0.2, 0.063, Color("#27573b")],
+	[0.164, 0.262, 0.043, Color("#306545")]]
+const PINE_UNDER := Color("#173526")
+const PINE_TRUNK := Color("#6b4a33")
+const PINE_SNOW := Color("#dfe8ee")
+
+
 static func _pine_mesh() -> ArrayMesh:
+	const SPIKES := 6
+	const NOTCH := 0.68  # Halbmesser der Kerben gegenüber den Zacken
+	const SNOW_FROM := 0.55  # ab diesem Anteil der obersten Stufe liegt Schnee
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_cone_into(st, 0.0, 0.05, 0.012, Color("#4a3526"))
-	_cone_into(st, 0.04, 0.12, 0.075, Color("#2c4430"))
-	_cone_into(st, 0.1, 0.11, 0.058, Color("#30493a"))
-	_cone_into(st, 0.16, 0.1, 0.04, Color("#355040"))
+	_cone_into(st, 0.0, 0.09, 0.018, PINE_TRUNK)
+	for ti in PINE_TIERS.size():
+		var tier: Array = PINE_TIERS[ti]
+		var tip := Vector3(0, tier[1], 0)
+		var mid := Vector3(0, float(tier[0]) + 0.02, 0)
+		var last := ti == PINE_TIERS.size() - 1
+		for k in SPIKES * 2:
+			var rim: Array[Vector3] = []
+			for q: int in [k, k + 1]:
+				var out := q % 2 == 0
+				var r: float = float(tier[2]) * (1.0 if out else NOTCH)
+				var a := TAU * (q + ti * 0.7) / (SPIKES * 2)
+				rim.append(Vector3(cos(a) * r, float(tier[0]) + (0.0 if out else 0.014), sin(a) * r))
+			var col: Color = (tier[3] as Color).lightened(0.06 if k % 2 == 0 else 0.0)
+			if last:
+				var s0 := rim[0].lerp(tip, SNOW_FROM)
+				var s1 := rim[1].lerp(tip, SNOW_FROM)
+				_tri_into(st, rim[0], rim[1], s1, col)
+				_tri_into(st, rim[0], s1, s0, col)
+				_tri_into(st, s0, s1, tip, PINE_SNOW)
+			else:
+				_tri_into(st, rim[0], rim[1], tip, col)
+			_tri_into(st, rim[1], rim[0], mid, PINE_UNDER)
 	st.generate_normals()
 	return st.commit()
+
+
+static func _tri_into(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, col: Color) -> void:
+	st.set_color(col.srgb_to_linear())
+	for v in [a, b, c]:
+		st.add_vertex(v)
 
 
 static func _cone_into(st: SurfaceTool, y0: float, h: float, r: float, col: Color) -> void:
