@@ -484,7 +484,8 @@ func _process(delta: float) -> void:
 			_camera_input(delta)
 		else:
 			steuerung.rest()
-		_aim()
+		if _aim_due(delta):
+			_aim()
 		return
 	var running := online() or not is_paused()
 	if net_client != null:
@@ -506,7 +507,8 @@ func _process(delta: float) -> void:
 		_camera_input(delta)
 	else:
 		steuerung.rest()
-	_aim()
+	if _aim_due(delta):
+		_aim()
 	_box_tick()
 	if pane != null:
 		pane._box_tick()
@@ -577,6 +579,33 @@ func _no_ground_click(pos: Vector2) -> bool:
 
 func _cursor() -> Vector2:
 	return _local(InputRouter.mouse_pos) if _mouse else hud.size * 0.5
+
+
+## Ruhen Zeiger und Kamera, schaut _aim() nur so oft (s) nach, ob sich darunter etwas geändert hat.
+const AIM_EVERY := 0.1
+var _aim_t := 0.0
+var _aim_seen: Array = []
+
+
+## Muss _aim() in diesem Bild laufen? Sofort, wenn sich Zeiger, Kamera, Auswahl oder der Bestand an Gebäuden und Leuten
+## ändert, und immer mit einem Bauteil am Zeiger; sonst alle AIM_EVERY Sekunden.
+func _aim_due(delta: float) -> bool:
+	_aim_t -= delta
+	var cam := world.view_camera(blick)
+	var seen := [_mouse, _cursor(), is_paused(), hud.ghost, hud.sel, hud.pick, hud.units.size(), InputRouter.touch_mode,
+		InputRouter.finger_down(), _finger_at, cam.global_transform if cam != null else null, game.buildings.size(),
+		game.islanders.size()]
+	if _aim_t > 0.0 and hud.ghost == "" and seen == _aim_seen and not _pick_gone():
+		return false
+	_aim_t = AIM_EVERY
+	_aim_seen = seen
+	return true
+
+
+## Gibt es das, wozu die Karte offen ist, nicht mehr (abgerissen, leer abgebaut, Tier fort)?
+func _pick_gone() -> bool:
+	return not hud.pick.is_empty() and (hud.picked().is_empty()
+			or (str(hud.pick.k) == "t" and not world.leben.gibt(int(hud.pick.id))))
 
 
 ## Bestimmt, worauf der Zeiger zeigt: beim Bauen der Bauplatz, sonst das Ziel (Quelle, Baustelle, Acker).
@@ -660,7 +689,7 @@ func _aim() -> void:
 	world.ghost("", Vector2.ZERO, 0, true, 0, blick)
 	if hud.sel >= 0 and hud.selected().is_empty():
 		_deselect()
-	if not hud.pick.is_empty() and (hud.picked().is_empty() or (str(hud.pick.k) == "t" and not world.leben.gibt(int(hud.pick.id)))):
+	if _pick_gone():
 		# Abgerissen, geräumt, leer abgebaut, Tier fort: Die Karte schließt.
 		hud.pick = {}
 	if not hud.units.is_empty():
