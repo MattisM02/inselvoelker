@@ -31,7 +31,8 @@ func _run() -> void:
 	TextFit.german_check = _args.get("lang", "de") == "en"
 	var pm = load("res://scripts/ui/pause_menu.gd").new()
 	add_child(pm)
-	pm.cfg = Game.load_config("res://data/balance.json", "")
+	var pm_cfg := Game.load_config("res://data/balance.json", "")
+	pm.cfg = pm_cfg
 	pm.show_rules()
 	await _shot("pause_regeln", pm)
 	# Optionen: eine Zeile mit Wert, eine mit der längsten Erklärung, die Tastenbelegung.
@@ -71,6 +72,22 @@ func _run() -> void:
 	for id in ["spielbar", "neu", "siegpunkt"]:
 		await _shot("karte_" + id, mid)
 		cards.handle(&"right")
+	cards.queue_free()
+	# „Seit deinem Zug“: drei Rohstoffe geändert, zwei nicht.
+	var g := Game.new()
+	g.setup(pm_cfg, ["bergvolk", "waldlaeufer", "seefahrerbund"], 7)
+	g.players[0].res = [2, 2, 2, 2, 2]
+	var rec = load("res://scripts/game/recap.gd").new()
+	rec.begin(g, 0, true)
+	g.last_roll = [3, 5]
+	g.players[0].res = [3, 2, 4, 2, 1]
+	rec.note("produced", {"gains": [[1, 0, 2, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]}, g)
+	rec.note("stolen", {"player": 2, "victim": 0, "count": 1, "cards": [4]}, g)
+	rec.note("built", {"player": 1, "kind": "road", "edge": 0}, g)
+	var board = load("res://scripts/ui/recap_board.gd").new()
+	mid.add_child(board)
+	board.setup(g, rec.board(g), func(p): return g.players[p].display_name())
+	await _shot("seit_deinem_zug", mid)
 	mid.queue_free()
 	if _args.has("kurz"):
 		get_tree().quit()
