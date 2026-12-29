@@ -157,6 +157,9 @@ var fog: AFog
 var veiled := Vector2i(-1, -1)
 ## false: Wegsuche sofort statt im Nebenfaden (Tests).
 var threaded := true
+## Ohne Nebenfäden (Browser): Wegsuche in Stücken von höchstens SLICE Mikrosekunden je Bild.
+var sliced := not OS.has_feature("threads")
+const SLICE := 4000
 ## Andere große Schiffe im Wasser (Händler).
 var guests: Array[Ship] = []
 
@@ -173,6 +176,8 @@ var held := {}
 var _order := {}
 var _planned := ""
 var _task := -1
+var _slicing := false
+var _found := false
 var _result := {}
 var _fresh := true
 var _rest := 0.0
@@ -258,20 +263,31 @@ func sync() -> void:
 
 func _plan() -> void:
 	var key := str(_order)
-	if key == _planned or _task >= 0:
+	if key == _planned or _task >= 0 or _slicing:
 		return
 	_planned = key
 	if _fresh or not threaded or not is_inside_tree():
-		_result = _search(_order)
+		_finder.until = 0
+		_run()
 		_adopt()
+	elif sliced:
+		_slicing = true  # weiter in advance()
+		_finder.until = Time.get_ticks_usec() + SLICE
+		_run()
 	else:
-		_task = WorkerThreadPool.add_task(func(): _result = _search(_order))
+		_task = WorkerThreadPool.add_task(_run)
 
 
-## Läuft im Nebenfaden: fasst nur _finder und die Bestellung an.
+func _run() -> void:
+	_found = false
+	_result = await _search(_order)
+	_found = true
+
+
+## Läuft im Nebenfaden oder in Stücken: fasst nur _finder und die Bestellung an.
 func _search(order: Dictionary) -> Dictionary:
 	_finder.set_piers(order.piers, order.port)
-	var laid := _finder.lay(order.routes, order.guests)
+	var laid: Dictionary = await _finder.lay(order.routes, order.guests)
 	var ways: Array = order.routes.map(func(r): return laid[r].tracks)
 	var taken: Array = order.guests.duplicate()
 	var drawn: Array = []  # die Linien (a_shipping.gd)
@@ -598,6 +614,14 @@ func advance(delta: float) -> void:
 		_task = -1
 		_adopt()
 		_plan()
+	if _slicing:
+		if not _found:
+			_finder.until = Time.get_ticks_usec() + SLICE
+			_finder.go.emit()
+		if _found:
+			_slicing = false
+			_adopt()
+			_plan()
 	_rest = minf(_rest + delta, CATCH_UP)
 	while _rest >= DT:
 		_rest -= DT

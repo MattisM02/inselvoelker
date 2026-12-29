@@ -78,7 +78,7 @@ func _run() -> void:
 		for to in g.players[p].routes:
 			var r: Dictionary = g.players[p].routes[to]
 			var path := Curve2D.new()
-			for q in s.extras.lanes.line(r.home_v, r.far_v):
+			for q in await s.extras.lanes.line(r.home_v, r.far_v):
 				path.add_point(q)
 			for i in int(path.get_baked_length() / 0.3):
 				var dot := CSGSphere3D.new()
