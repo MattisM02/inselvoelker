@@ -182,8 +182,9 @@ func _table(game, winner: int, breakdown: Callable) -> Control:
 		for k in keys:
 			var v := int(b[k])
 			var total: bool = str(k) == "total"
-			var l := UITheme.label(str(v) if v > 0 or total else "–", "body",
-				(UITheme.FOCUS_TEXT if p.index == winner else UITheme.GOLD) if total else (UITheme.PARCHMENT if v > 0 else UITheme.PARCHMENT_DIM))
+			# Nichts gewonnen: Das Feld bleibt leer (wie in der Statistik).
+			var l := UITheme.label(str(v) if v > 0 or total else "", "body",
+				(UITheme.FOCUS_TEXT if p.index == winner else UITheme.GOLD) if total else UITheme.PARCHMENT)
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			if total:
@@ -214,7 +215,7 @@ func show_points(at: float) -> void:
 			var part := clampf(at - i, 0.0, 1.0)
 			var shown := ceili(v * part - 0.001)
 			sum += shown
-			row.labels[i].text = "" if part <= 0.0 else (str(shown) if v > 0 else "–")
+			row.labels[i].text = str(shown) if part > 0.0 and v > 0 else ""
 		row.labels[last].text = str(row.values[last] if at >= last else sum)
 	if int(at) > _counted:
 		_counted = int(at)
