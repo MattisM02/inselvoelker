@@ -46,7 +46,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_raid_walls", "_test_wall_corner", "_test_sight", "_test_balance", "_test_troops", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props", "_test_field_bonus", "_test_stock_cap", "_test_map_kinds", "_test_chat",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_raid_walls", "_test_wall_corner", "_test_sight", "_test_balance", "_test_troops", "_test_biome_grid", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props", "_test_field_bonus", "_test_stock_cap", "_test_map_kinds", "_test_chat",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1828,6 +1828,30 @@ func _troop(g: DGame, p: int, kind: String, at: Vector2) -> Dictionary:
 	isl.x = at.x
 	isl.z = at.y
 	return isl
+
+
+## Das Raster in biome_at findet dieselbe Landschaft wie das Durchgehen aller Flecken, auch nach einem neuen Fleck.
+func _test_biome_grid() -> void:
+	for karte in ["lichtung", "seen", "insel"]:
+		var g := DGame.new()
+		g.setup(DGame.load_config(), ["waldlaeufer", "bergvolk"], 11, "mittel", "frei", 0, "alle", true, karte)
+		for runde in 2:
+			var falsch := 0
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 5
+			for n in 3000:
+				var x := rng.randf_range(-g.half, g.half)
+				var z := rng.randf_range(-g.half, g.half)
+				var at := Vector2(x, z)
+				var wobble := 0.82 + 0.36 * g._noise(x * 0.11 + 31.0, z * 0.11 + 17.0)
+				var soll := "wiese" if g._near_start(at) < float(g.cfg.map.clearing) * wobble else "wald"
+				for pt in g.patches:
+					if not str(pt.kind) in DGame.RELIEF and at.distance_to(Vector2(pt.x, pt.z)) < float(pt.r) * wobble:
+						soll = str(pt.kind)
+						break
+				falsch += int(g._hex_r <= 0.0 and g.biome_at(x, z) != soll)
+			check(falsch == 0, "%s: Landschaft wie beim Durchgehen (%d falsch, Runde %d)" % [karte, falsch, runde])
+			g.patches.append({"kind": "fels", "x": 0.0, "z": 0.0, "r": 9.0})
 
 
 ## Neue Truppen (Runde 3): Bogenschütze (Fernkampf, schwach im Nahkampf), Speerträger (zäh, gut gegen Übermacht,
