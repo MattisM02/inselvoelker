@@ -28,6 +28,7 @@ static func clear() -> void:
 	_UiTheme._textures.clear()
 	_UiTheme.KtBox._paths.clear()
 	_UiTheme.KtBox._tex.clear()
+	_UiTheme.KtBox._netze.clear()
 	_KtArt._cache.clear()
 	_ButtonGlyph._caps.clear()
 	_UiTheme._boxes.clear()
