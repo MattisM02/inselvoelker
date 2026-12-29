@@ -46,7 +46,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_raid_walls", "_test_wall_corner", "_test_sight", "_test_balance", "_test_troops", "_test_biome_grid", "_test_step_shortcuts", "_test_route_shortcuts", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props", "_test_field_bonus", "_test_stock_cap", "_test_map_kinds", "_test_chat",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_raid_walls", "_test_wall_corner", "_test_sight", "_test_balance", "_test_troops", "_test_biome_grid", "_test_step_shortcuts", "_test_route_shortcuts", "_test_node_grid", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props", "_test_field_bonus", "_test_stock_cap", "_test_map_kinds", "_test_chat",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1828,6 +1828,59 @@ func _troop(g: DGame, p: int, kind: String, at: Vector2) -> Dictionary:
 	isl.x = at.x
 	isl.z = at.y
 	return isl
+
+
+## Platzprüfung: Das Raster über die Quellen findet dieselben Bäume und Felsen im Weg wie das Durchgehen aller, auch nach
+## dem Erschöpfen und mit einer neuen Quelle; ein Sammler ohne Quelle nimmt weiter die nächste freie.
+func _test_node_grid() -> void:
+	var g := DGame.new()
+	g.setup(DGame.load_config(), ["waldlaeufer", "bergvolk"], 11, "aus", "frei", 0, "alle", true, "lichtung")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 6
+	var falsch := 0
+	var im_weg := 0
+	for n in 900:
+		if n == 300:
+			for k in range(0, g.nodes.size(), 2):
+				g.nodes[k].left = 0
+		if n == 600:
+			var mehr: Dictionary = g.nodes[1].duplicate()
+			mehr.id = g.nodes.size()
+			mehr.x = 0.0
+			mehr.z = 0.0
+			mehr.left = 5
+			g.nodes.append(mehr)
+		var type: String = ["huette", "palisade", "kaserne"][n % 3]
+		var x := rng.randf_range(-40.0, 40.0) if n != 600 else 0.5
+		var z := rng.randf_range(-40.0, 40.0) if n != 600 else 0.5
+		var rot := rng.randi_range(0, 7)
+		var wall: bool = g.is_wall(type)
+		var body: float = g.wall_thick(type) * 0.5 if wall else float(g.cfg.buildings[type].radius)
+		var box := Rect2(Vector2(x, z), Vector2.ZERO)
+		if wall:
+			var e: Array = g.wall_ends(type, x, z, rot)
+			box = box.expand(e[0]).expand(e[1])
+		var soll := false
+		for nd in g.nodes:
+			if int(nd.left) > 0 and g._gap_to(type, x, z, rot, Vector2(nd.x, nd.z)) < body + float(g.cfg.nodes[nd.kind].radius) * 0.6:
+				soll = true
+				break
+		im_weg += int(soll)
+		falsch += int(g._node_in_way(type, x, z, rot, body, box) != soll)
+	check(falsch == 0 and im_weg > 50 and im_weg < 850, "Quellen im Weg wie beim Durchgehen (%d falsch, %d im Weg)" % [falsch, im_weg])
+	var alt: Dictionary = g.nodes.filter(func(nd): return str(nd.kind) == "tree" and int(nd.left) > 0)[0]
+	var isl: Dictionary = g.islanders[0]
+	isl.merge({"task": "gather", "tk": "n", "t": int(alt.id), "n": 0, "quit": false}, true)
+	alt.left = 0
+	var best := -1
+	var best_d := float(g.cfg.islander.seek)
+	for nd in g.nodes:
+		var d := Vector2(alt.x, alt.z).distance_to(Vector2(nd.x, nd.z))
+		if str(nd.kind) == "tree" and int(nd.left) > 0 and d < best_d and g.workers_at("n", int(nd.id)) < g.slots_at("n", int(nd.id)):
+			best_d = d
+			best = int(nd.id)
+	g._retarget(isl)
+	check(best >= 0 and int(isl.t) == best, "erschöpft: weiter zur nächsten freien Quelle (%d, erwartet %d)" % [int(isl.t), best])
 
 
 ## Wegsuche um Mauern: Ob es einen Weg gibt, sagt die Ausbreitung (_route_exists) wie die ganze Suche, ihre gemerkten

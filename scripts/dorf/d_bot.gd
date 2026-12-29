@@ -417,10 +417,11 @@ func _spot(type: String) -> Vector2:
 				# Abwechselnd rechts und links herum, damit das Dorf nicht nur in eine Richtung wächst.
 				var a := TAU * (k * 5 % 16) / 16.0 + ring * 0.39
 				var at := center + Vector2.from_angle(a) * r
-				if meadow_only and game.biome_at(at.x, at.y) != "wiese":
+				# Zuerst nur Wiese, dann der Rest: Was auf der Wiese nicht ging, geht auch im zweiten Durchgang nicht.
+				if (game.biome_at(at.x, at.y) == "wiese") != meadow_only:
 					continue
 				# Nur auf schon gesehenem Land (wie für Menschen: Unerkundetes ist unbebaubar).
-				if game.explored(player, at.x, at.y) and game.why_not_place(player, type, at.x, at.y, false) == "" and _roomy(type, at):
+				if game.explored(player, at.x, at.y) and _roomy(type, at) and game.why_not_place(player, type, at.x, at.y, false) == "":
 					return at
 	return Vector2(1e6, 1e6)
 
