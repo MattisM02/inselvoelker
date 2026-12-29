@@ -99,11 +99,12 @@ func set_counts(res: Array) -> void:
 					_was_empty[r] = int(counts[r]) <= 0
 				changed = true
 			counts[r] = n
+			# Nur dann neu zeichnen: Die Leiste setzt bei jedem Abgleich alle Streifen, meist ohne Änderung.
+			queue_redraw()
 	_known = true
 	if changed:
 		_set_frame = Engine.get_process_frames()
 		set_process(true)
-	queue_redraw()
 
 
 func flashing(r: int) -> bool:
