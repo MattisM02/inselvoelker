@@ -82,6 +82,30 @@ Python spricht mit ihm über JSON-Zeilen.
 - Einrichtung: Python 3.12, venv in `tools/ml/.venv`, nur CPU (`tools/ml/requirements.txt`). Das
   Training läuft speicherschonend mit 1 Umgebung und 1 Rechen-Thread.
 
+### Ergebnis (Stand 16.12.)
+
+Gemessen gegen drei Heuristik-Bots auf zurückgehaltenen Seeds:
+
+| Netz | Siege | Ø Siegpunkte |
+|---|---|---|
+| nur PPO, 1,85 Mio. Schritte (liga1/liga2) | 0,0 % (0/200) | 2,75 |
+| Nachahmung allein (500 Bot-Partien, trifft 71 % der Bot-Züge) | 2,0 % (6/300) | 5,5 |
+| Nachahmung + PPO, 800 000 Schritte (80 % Bot-Gegner, Lernrate 1e-4) | 0,7 % (2/300) | – |
+
+Mit dem Rechner, den wir haben, schlägt das Netz die Heuristik-Bots noch nicht. Fair wären 25 %.
+Die Nachahmung hilft deutlich, aber PPO verbessert sie danach nicht. Das liegt an der dünnen
+Belohnung bei rund 70 Zügen je Partie und an den wenigen Millionen Schritten, die auf der CPU
+möglich sind.
+
+Für Stufe 3 heißt das: Als Gegner und für die Balance-Messung bleiben die Heuristik-Bots mit den
+Gewichten aus Stufe 1. Das RL-Netz ist kein Prüfstein für die Balance.
+
+Mögliche nächste Schritte, nicht umgesetzt:
+- deutlich mehr Rechenzeit, z. B. eine GPU oder viele Umgebungen parallel
+- DAgger statt einfacher Nachahmung
+- ein größeres Netz
+- Belohnung in Bezug auf den Abstand zum Führenden
+
 ## Stufe 3: Werte-Optimierer für die Völker
 
 - Ein Optimierer (z. B. CMA-ES) sucht Werte für `data/balance.json` → `peoples`.
