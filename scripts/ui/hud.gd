@@ -128,6 +128,9 @@ var _log: VBoxContainer
 ## ganze Verlauf (für die aufklappbare Liste, gruppiert nach Zug).
 var _log_lines: Array = []
 var _log_pending: Array = []
+## Gemessene Zeilen zu _log_lines ({e, need, row}) und wofür gemessen (Sprache, Breite, Schrift), siehe _render_log().
+var _log_rows: Array = []
+var _log_made_for: Array = []
 var history: Array = []
 var _log_panel: PanelContainer
 var _history: CanvasLayer = null
@@ -1398,42 +1401,64 @@ func _short_log_text(text: String) -> String:
 
 ## Das Band ist LOG_LINES Zeilen hoch und bleibt so groß. Eine Meldung, die nicht in eine Zeile passt, bekommt
 ## zwei statt „…“; gezeigt werden die neuesten Meldungen, die zusammen hineinpassen.
+## Stehende Zeilen bleiben, wie sie sind: Bei jeder Meldung alle neu zu bauen kostete im Browser fast 2 ms.
 func _render_log() -> void:
-	for c in _log.get_children():
-		_log.remove_child(c)
-		c.queue_free()
 	var box := _log_panel.get_theme_stylebox("panel")
 	var width := LOG_SIZE.x - box.get_margin(SIDE_LEFT) - box.get_margin(SIDE_RIGHT) - LOG_CREST - 5.0
 	var font := UITheme.font_body()
-	var need: Array = []
+	# Andere Sprache, Breite oder Schrift: alles neu ausmessen.
+	var made_for := [TranslationServer.get_locale(), width, font]
+	var old := _log_rows
+	var fresh := made_for != _log_made_for
+	_log_made_for = made_for
+	_log_rows = []
 	for e in _log_lines:
-		if e.has("tally"):
-			var probe := _tally(e, width)
-			need.append(probe.lines)
-			probe.free()
-			continue
-		# So viele Zeilen, wie der Text umbrochen braucht (nie „…“); passt er selbst so nicht, wird die Schrift kleiner.
-		var t := tr(str(e.get("short", e.text)))
-		e.erase("fs")
-		var fs := LOG_FONT
-		var n := _text_lines(font, t, width, fs)
-		while n > LOG_LINES and fs > 10:
-			fs -= 1
-			n = _text_lines(font, t, width, fs)
-		if fs != LOG_FONT:
-			e.fs = fs
-		need.append(mini(n, LOG_LINES))
-	var first := _log_lines.size()
+		var known := old.filter(func(r): return not fresh and is_same(r.e, e))
+		_log_rows.append(known[0] if not known.is_empty() else _log_measure(e, width, font))
+	var first := _log_rows.size()
 	var used := 0
-	while first > 0 and used + int(need[first - 1]) <= LOG_LINES:
+	while first > 0 and used + int(_log_rows[first - 1].need) <= LOG_LINES:
 		first -= 1
-		used += int(need[first])
-	for i in range(first, _log_lines.size()):
-		var row := _log_row(_log_lines[i], int(_log_lines[i].get("fs", LOG_FONT)), true, int(need[i]))
-		row.modulate.a = 0.6 + 0.4 * float(i - first + 1) / (_log_lines.size() - first)
-		_log.add_child(row)
+		used += int(_log_rows[first].need)
+	for r in old:
+		var at := _log_rows.find_custom(func(n): return is_same(n, r))
+		if at < first and r.row != null:
+			_log.remove_child(r.row)
+			r.row.queue_free()
+			r.row = null
+	for i in _log_rows.size():
+		var r: Dictionary = _log_rows[i]
+		if i < first:
+			# Zu lang, um noch hineinzupassen: Die gemessene Bildzeile kommt nie ins Band.
+			if r.get("tally") != null:
+				r.tally.free()
+				r.tally = null
+			continue
+		if r.row == null:
+			r.row = _log_row(r.e, int(r.e.get("fs", LOG_FONT)), true, int(r.need), r.get("tally"))
+			r.tally = null
+			_log.add_child(r.row)
+		r.row.modulate.a = 0.6 + 0.4 * float(i - first + 1) / (_log_rows.size() - first)
 	# Vor dem ersten Eintrag kein leerer Kasten; nur unsichtbar, damit Platz und Ausweichen der Tafeln gleich bleiben.
 	_log_panel.self_modulate.a = 0.0 if _log_lines.is_empty() else 1.0
+
+
+## Wie viele Zeilen des Bands eine Meldung braucht: {e, need, row (noch keine)}.
+func _log_measure(e: Dictionary, width: float, font: Font) -> Dictionary:
+	if e.has("tally"):
+		var tally := _tally(e, width)
+		return {"e": e, "need": tally.lines, "row": null, "tally": tally}
+	# So viele Zeilen, wie der Text umbrochen braucht (nie „…“); passt er selbst so nicht, wird die Schrift kleiner.
+	var t := tr(str(e.get("short", e.text)))
+	e.erase("fs")
+	var fs := LOG_FONT
+	var n := _text_lines(font, t, width, fs)
+	while n > LOG_LINES and fs > 10:
+		fs -= 1
+		n = _text_lines(font, t, width, fs)
+	if fs != LOG_FONT:
+		e.fs = fs
+	return {"e": e, "need": mini(n, LOG_LINES), "row": null}
 
 
 func _text_lines(font: Font, t: String, width: float, fs: int) -> int:
@@ -1466,14 +1491,17 @@ func _tally(e: Dictionary, width: float) -> LogTally:
 
 
 ## Eine Zeile: Wappen (oder Leerraum) und Text. clip: Band (umbrochen auf lines Zeilen), sonst Verlauf.
-func _log_row(e: Dictionary, font: int, clip: bool, lines := 1) -> Control:
+## tally: schon gemessene Bildzeile, sonst entsteht sie hier.
+func _log_row(e: Dictionary, font: int, clip: bool, lines := 1, tally: LogTally = null) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 5 if clip else 6)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.custom_minimum_size.y = LOG_ROW_H * lines if clip else 0.0
 	if clip and e.has("tally"):
-		var box := _log_panel.get_theme_stylebox("panel")
-		row.add_child(_tally(e, LOG_SIZE.x - box.get_margin(SIDE_LEFT) - box.get_margin(SIDE_RIGHT) - LOG_CREST - 5.0))
+		if tally == null:
+			var box := _log_panel.get_theme_stylebox("panel")
+			tally = _tally(e, LOG_SIZE.x - box.get_margin(SIDE_LEFT) - box.get_margin(SIDE_RIGHT) - LOG_CREST - 5.0)
+		row.add_child(tally)
 		return row
 	var crest := TextureRect.new()
 	crest.custom_minimum_size = Vector2(LOG_CREST, LOG_CREST) if clip else Vector2(20, 20)

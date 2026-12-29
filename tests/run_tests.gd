@@ -114,7 +114,7 @@ func _initialize() -> void:
 		"test_board_topology", "test_board_numbers_and_config_errors", "test_board_resource_fairness", "test_setup_snake_order", "test_start_roll", "test_setup_rules",
 		"test_recap_sums", "test_recap_board", "test_gains_classic", "test_gains_archipel", "test_production", "test_storm_blocks_and_waldlaeufer", "test_production_shortage",
 		"test_seven_discard_storm_steal", "test_storm_must_move", "test_steal_pick", "test_steal_random", "test_steal_fan", "test_seven_single_victim_and_no_cards",
-		"test_seven_discard_long_sim", "test_seven_log_lines", "test_discard_suggestion", "test_road_start_spot",
+		"test_seven_discard_long_sim", "test_seven_log_lines", "test_log_keeps_rows", "test_discard_suggestion", "test_road_start_spot",
 		"test_distance_rule_and_road_connectivity", "test_road_blocked_by_opponent",
 		"test_building_costs", "test_piece_limits", "test_trade_rates", "test_bank_trade", "test_debug_helpers",
 		"test_player_trade", "test_trade_edge_cases", "test_trade_counter", "test_dev_buy_and_timing", "test_dev_guard", "test_dev_road_building",
@@ -1434,6 +1434,47 @@ func test_seven_discard_long_sim() -> void:
 
 
 ## Protokoll bei der 7: je Spieler, wie viele Karten er abwirft oder ab wann er abwerfen müsste.
+## Das Protokollband lässt stehende Zeilen stehen und sieht dabei aus wie ganz neu gebaut.
+func test_log_keeps_rows() -> void:
+	var hud = load("res://scripts/ui/hud.gd").new()
+	root.add_child(hud)
+	if hud._players_row == null:
+		hud._ready()
+	var look := func() -> Array:
+		return hud._log.get_children().map(func(row):
+			var c = row.get_child(0)
+			if row.get_child_count() == 1:
+				return [row.modulate.a, row.custom_minimum_size, c._cells.duplicate(true), c.shrink, c.lines]
+			var l: Label = row.get_child(1)
+			return [row.modulate.a, row.custom_minimum_size, c.texture, c.size_flags_vertical, l.text, l.autowrap_mode,
+				l.max_lines_visible, l.custom_minimum_size, l.clip_text, l.get_theme_font_size("font_size")])
+	var many: Array = range(4).map(func(p): return {"player": p, "amounts": [3, 12, 1, 2, 4]})
+	var kept := 0
+	var same := 0
+	var steps := 0
+	for k in 60:
+		var before: Array = hud._log.get_children()
+		var tally := {}
+		match k % 7:
+			2: tally = {"head": "Ertrag: ", "gains": many.slice(0, 1)}
+			5: tally = {"head": "Ertrag: ", "gains": many}
+		hud.add_log("Meldung %d %s" % [k, "mit viel Text ".repeat([0, 6, 1, 0, 40, 2][k % 6])], -1, k, "", tally)
+		while not hud._log_pending.is_empty():
+			hud._log_lines[0].shown_at = -100000
+			hud._pump_log()
+		kept += hud._log.get_children().filter(func(r): return r in before).size()
+		var shown: Array = look.call()
+		hud._log_made_for = []
+		hud._render_log()
+		steps += 1
+		same += int(shown == look.call())
+	eq(same, steps, "Protokollband: gleich wie ganz neu gebaut")
+	check(kept > 20, "Protokollband: stehende Zeilen bleiben stehen (%d)" % kept)
+	hud.clear_log()
+	eq(hud._log.get_child_count(), 0, "Protokollband: leer nach clear_log")
+	hud.free()
+
+
 func test_seven_log_lines() -> void:
 	var GS = load("res://scripts/game/game_screen.gd")
 	var g = fresh(7)
