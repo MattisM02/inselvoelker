@@ -35,7 +35,7 @@ Die Palette der Oberfläche steht vollständig in `DESIGN.md`, Abschnitt „Colo
 | --- | --- | --- | --- |
 | Wald | `#4c6538` (Moosgrün, dunkelste Stufe) | dunkles Gras, Moosflecken | Leitmerkmal Tannen; Tanne groß/klein, Laubbaum, Holzstapel mit Stumpf und Axt |
 | Hügel | `#ad6d57` (gedämpftes Ziegelrot, mittel) | Lehm mit Rissen | Leitmerkmal rauchender Brennofen; Ziegelstapel mit Schubkarre |
-| Weide | `#90a967` (helles Wiesengrün) | helles Gras, Blumentupfer | Leitmerkmal Schafe; Zaun mit Trog; wenige facettierte Büsche |
+| Weide | `#90a967` (helles Wiesengrün) | helles Gras, kleine runde Wiesenblumen in Creme und Rosa in lockeren Gruppen (`bloom_*` in `terrain.gdshader`) | Leitmerkmal Schafe; Zaun mit Trog; wenige facettierte Büsche |
 | Acker | `#edce83` (weiches Weizengold) | Furchen in Reihen | Leitmerkmal Windmühle (Flügel im Code); Garben, Vogelscheuche |
 | Gebirge | `#908f8a` (weiches Steingrau, mittel) | Steinplatten | Leitmerkmal drei Felsmassive (im Code, `ROCK_PEAK`/`ROCK_PEAK_B`): unregelmäßige Grate und Facetten, Felsbänder in drei Grautönen, Schneereste in den Rinnen, Schneekappe mit welligem Rand (leicht bläulich); Geröll am Fuß, dunkle Nadelbäume an den unteren Hängen, zwei einfache graue Steinbrocken (keine Kristalle). Kein Stollen. |
 | Wüste | `#f8e3bc` (Sandbeige, hellste Stufe), Flanke `#6f5a3e` | kräftige Dünenwellen mit hellen Kämmen | Leitmerkmal Felsbogen; Kaktusgruppe, Oase mit Palme |
