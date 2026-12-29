@@ -1396,6 +1396,17 @@ func _short_log_text(text: String) -> String:
 	return text
 
 
+## Übersetzter Text fürs Band. Vor der Zeile steht das Wappen des Spielers, also entfällt sein Name am Anfang
+## („würfelt 1 + 5 = 6.“); mitten im Satz und in der Zugzeile („Zug 8: Anna“) bleiben Namen stehen.
+func _log_band_text(e: Dictionary) -> String:
+	var text := tr(str(e.get("short", e.text)))
+	var p := int(e.player)
+	if str(e.people) == "" or _game == null or p < 0 or p >= _game.players.size():
+		return text
+	var own := tr(_short_log_text(_game.players[p].display_name())) + " "
+	return text.substr(own.length()) if text.begins_with(own) else text
+
+
 ## Das Band ist LOG_LINES Zeilen hoch und bleibt so groß. Eine Meldung, die nicht in eine Zeile passt, bekommt
 ## zwei statt „…“; gezeigt werden die neuesten Meldungen, die zusammen hineinpassen.
 func _render_log() -> void:
@@ -1413,7 +1424,7 @@ func _render_log() -> void:
 			probe.free()
 			continue
 		# So viele Zeilen, wie der Text umbrochen braucht (nie „…“); passt er selbst so nicht, wird die Schrift kleiner.
-		var t := tr(str(e.get("short", e.text)))
+		var t := _log_band_text(e)
 		e.erase("fs")
 		var fs := LOG_FONT
 		var n := _text_lines(font, t, width, fs)
@@ -1485,7 +1496,7 @@ func _log_row(e: Dictionary, font: int, clip: bool, lines := 1) -> Control:
 		crest.texture = Crest.texture(str(e.people))
 	row.add_child(crest)
 	var l := Label.new()
-	l.text = str(e.get("short", e.text)) if clip else str(e.text)
+	l.text = _log_band_text(e) if clip else str(e.text)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if clip:
