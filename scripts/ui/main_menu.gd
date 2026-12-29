@@ -844,7 +844,7 @@ func _show_achievements() -> void:
 func _ask_delete(slot: int, back: Callable) -> void:
 	page = "delete"
 	var m = MenuList.dialog(_kind)
-	m.setup(tr("Platz %d wirklich löschen?") % slot, [{"id": "no", "text": "Nein, behalten"}, {"id": "yes", "text": "Ja, löschen", "role": "nein"}])
+	m.setup(tr("Platz %d wirklich löschen?") % slot, [{"id": "no", "text": "Behalten"}, {"id": "yes", "text": "Löschen", "role": "nein"}])
 	m.confirmed.connect(func(id):
 		if id == "yes":
 			SaveSlots.delete(slot)
@@ -860,7 +860,7 @@ func _ask_delete(slot: int, back: Callable) -> void:
 func _ask_overwrite(slot: int, on_chosen: Callable) -> void:
 	page = "overwrite_confirm"
 	var m = MenuList.dialog(_kind)
-	m.setup(tr("Platz %d wirklich überschreiben?") % slot, [{"id": "no", "text": "Nein, behalten"}, {"id": "yes", "text": "Ja, überschreiben", "role": "nein"}])
+	m.setup(tr("Platz %d wirklich überschreiben?") % slot, [{"id": "no", "text": "Behalten"}, {"id": "yes", "text": "Überschreiben", "role": "nein"}])
 	m.confirmed.connect(func(id):
 		if id == "yes":
 			on_chosen.call(slot)
@@ -876,7 +876,7 @@ func _ask_overwrite(slot: int, on_chosen: Callable) -> void:
 func _ask_key_reset() -> void:
 	page = "key_reset"
 	var m = MenuList.dialog(_kind)
-	m.setup(tr("Grundbelegung wiederherstellen?"), [{"id": "no", "text": "Nein, behalten"}, {"id": "yes", "text": "Ja, zurücksetzen", "role": "nein"}])
+	m.setup(tr("Grundbelegung wiederherstellen?"), [{"id": "no", "text": "Behalten"}, {"id": "yes", "text": "Zurücksetzen", "role": "nein"}])
 	m.confirmed.connect(func(id): _show_options("key_reset", id == "yes"))
 	m.cancelled.connect(func(): _show_options("key_reset"))
 	_set_widget(m)
@@ -887,7 +887,7 @@ func _ask_key_reset() -> void:
 func _show_quit(back_to := "quit") -> void:
 	page = "quit"
 	var m = MenuList.dialog(_kind)
-	m.setup("Spiel beenden?", [{"id": "no", "text": "Nein, weiterspielen"}, {"id": "yes", "text": "Ja, beenden"}])
+	m.setup("Spiel beenden?", [{"id": "no", "text": "Zurück"}, {"id": "yes", "text": "Beenden"}])
 	m.confirmed.connect(func(id):
 		if id == "yes":
 			quit_requested.emit()

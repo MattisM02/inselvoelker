@@ -221,7 +221,7 @@ func test_overwrite_and_broken() -> void:
 	v.index = 1
 	press(&"accept")
 	eq(menu.page, "overwrite_confirm", "Sicherheitsfrage vor dem Überschreiben")
-	eq(menu._widget.current().get("id"), "no", "„Nein, behalten“ ist vorausgewählt")
+	eq(menu._widget.current().get("id"), "no", "„Behalten“ ist vorausgewählt")
 	press(&"accept")
 	eq(menu.page, "overwrite", "schnelles A, A überschreibt nichts: zurück zu den Karten")
 	eq(menu._widget.current_slot(), 2, "Auswahl bleibt auf dem Platz")
@@ -230,7 +230,7 @@ func test_overwrite_and_broken() -> void:
 	eq(menu.page, "overwrite", "B bricht die Rückfrage ab")
 	press(&"accept")
 	press(&"down")
-	eq(menu._widget.current().get("id"), "yes", "„Ja, überschreiben“ erst nach bewusstem Wechsel")
+	eq(menu._widget.current().get("id"), "yes", "„Überschreiben“ erst nach bewusstem Wechsel")
 	press(&"accept")
 	if not check(await wait_screen("game"), "neue Partie auf überschriebenem Platz"):
 		return
@@ -257,7 +257,7 @@ func test_overwrite_and_broken() -> void:
 	press(&"x")
 	press(&"down")
 	press(&"accept")
-	eq(SaveSlots.read(3).status, "empty", "beschädigter Platz nach „Ja, löschen“ gelöscht")
+	eq(SaveSlots.read(3).status, "empty", "beschädigter Platz nach „Löschen“ gelöscht")
 	eq([menu.page, menu._widget.current_slot()], ["load", 4], "zurück zu den Karten, Auswahl auf dem nächsten Spielstand (freie Plätze sind beim Laden kein Ziel)")
 	press(&"back")
 	eq(menu.page, "main", "zurück ins Hauptmenü")
