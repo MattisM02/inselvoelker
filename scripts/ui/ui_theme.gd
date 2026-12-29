@@ -8,6 +8,7 @@ extends RefCounted
 ## WOOD = Tafel (Nachtpapier), WOOD_DARK = Tafelrand, WOOD_LIGHT = Leder (Feld, neutraler Knopf), BRASS = Rahmenlinie.
 
 const KtBox := preload("res://scripts/ui/kt_box.gd")
+const KtArt := preload("res://scripts/ui/kt_art.gd")
 
 # --- Palette Kartentisch (DESIGN.md) ---------------------------------------------------
 ## Tinte: Kopf- und Fußband, Hintergrund der Menüs.
@@ -717,6 +718,25 @@ static func fit_box(panel: Control, max_size: Vector2) -> Container:
 	box.size_flags_vertical = panel.size_flags_vertical
 	box.add_child(panel)
 	return box
+
+
+## Siegpunkte: Siegel (KtArt.seal) mit der Zahl in Goldlicht, feste Größe px. Überall dasselbe Zeichen statt „SP“.
+static func seal_badge(num: String, px: float) -> PanelContainer:
+	var pc := PanelContainer.new()
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	pc.custom_minimum_size = Vector2(px, px)
+	pc.add_child(KtArt.rect(KtArt.seal(px), Vector2(px, px)))
+	var n := Label.new()
+	n.text = num
+	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	n.add_theme_font_override("font", font_bold())
+	n.add_theme_font_size_override("font_size", FS_SMALL)
+	n.add_theme_color_override("font_color", GOLD_LIGHT)
+	n.add_theme_constant_override("line_spacing", 0)
+	pc.add_child(n)
+	return pc
 
 
 static func fit_text(l: Label, max_size: int, min_size := -1) -> void:

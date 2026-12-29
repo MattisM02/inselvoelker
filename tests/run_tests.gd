@@ -4832,6 +4832,17 @@ func test_save_slots_hints() -> void:
 	var cmds := func() -> Array: return v.key_hints().map(func(p): return p[0])
 	v._render()
 	eq(cmds.call(), [&"back"], "freier Platz: nur Zurück")
+	var texts := func(info: Dictionary) -> Array:
+		var card: Control = v._card(info, false)
+		var out: Array = card.find_children("*", "Label", true, false).map(func(l): return l.text)
+		card.free()
+		return out
+	eq(texts.call(v.infos[0]), ["Platz 1"], "Laden: Die leere Karte braucht kein Wort")
+	v.mode = "overwrite"
+	eq(texts.call(v.infos[0]), ["Platz 1", "Frei"], "Überschreiben: Der freie Platz ist ein Ziel")
+	v.mode = "load"
+	var saved := {"slot": 1, "status": "ok", "saved_at": 0, "meta": {"turn": 8, "players": [{"people": "bergvolk", "bot": true, "vp": 12}]}}
+	eq(texts.call(saved).slice(0, 3), ["Platz 1", "PC", "12"], "Siegpunkte als Zahl im Siegel, ohne „SP“")
 	v.handle(&"right")
 	eq(cmds.call(), [&"x", &"back"], "beschädigter Platz: löschen, nicht laden")
 	var asked: Array = []
@@ -8279,7 +8290,7 @@ func test_i18n() -> void:
 	eq(I18n.english("Ertrag: Spieler 1 – Bergvolk: 1 Getreide, 2 Holz; Computer – Waldläufer: 1 Erz"),
 		"Yield: Player 1 – Highlanders: 1 Grain, 2 Wood; Computer – Rangers: 1 Ore", "Ertragszeile im Protokoll")
 	# Fertige Sätze, nicht nur Einträge: Vorzeichen bleibt, wie es ist, Verben passen zu Volksnamen in der Mehrzahl.
-	for pair in [["2 SP", "2 VP"], ["+2 SP", "+2 VP"], ["-1 SP", "-1 VP"], ["Bergvolk gewinnt!", "Highlanders win!"],
+	for pair in [["2 Karten", "2 cards"], ["+2 SP", "+2 VP"], ["-1 Karten", "-1 cards"], ["Bergvolk gewinnt!", "Highlanders win!"],
 			["Handelsliga gewinnt!", "Trade League wins!"], ["Anna – Bergvolk gewinnt!", "Anna – Highlanders wins!"],
 			["Computer – Waldläufer würfelt 6 + 5 = 11.", "Computer – Rangers rolls 6 + 5 = 11."],
 			["Waldläufer überlegt …", "Rangers are thinking …"], ["Seefahrerbund hat jetzt die Stärkste Wache (3).", "Seafarers now have the Strongest Guard (3)."],
