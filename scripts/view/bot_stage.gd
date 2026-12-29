@@ -18,12 +18,6 @@ const BANNER_Y := 100.0
 ## Ring am Platz: Mindestdauer und Radius bei 720 Zeilen.
 const RING_SECONDS := 2.0
 const RING_PX := 30.0
-const ICONS := {
-	"settlement": "res://assets/ui/symbol_siedlung.png", "city": "res://assets/ui/symbol_stadt.png",
-	"road": "res://assets/ui/symbol_strasse.png", "trade": "res://assets/ui/symbol_handel.png",
-	"dev_bought": "res://assets/ui/symbol_karte_kaufen.png", "dev_played": "res://assets/ui/symbol_karte_spielen.png",
-	"vp": "res://assets/ui/symbol_stern.png",
-}
 
 var fx  # fx.gd
 var started := {}  # Zähler für Tests
@@ -59,12 +53,6 @@ func _name(p: int) -> String:
 		if n != "":
 			return n
 	return fx._name(p)
-
-
-static func icon_tex(key: String) -> Texture2D:
-	if ICONS.has(key) and ResourceLoader.exists(ICONS[key]):
-		return load(ICONS[key])
-	return null
 
 
 static func _text(t: String, px: int, col: Color, title := false) -> Label:
