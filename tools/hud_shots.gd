@@ -12,6 +12,7 @@ var _out := ""
 var _prefix := "hud"
 var _size := Vector2i.ZERO
 var _main: Node
+var _lang := ""
 
 
 func _ready() -> void:
@@ -19,6 +20,8 @@ func _ready() -> void:
 		var v := a.get_slice("=", 1)
 		if a.begins_with("--out="):
 			_out = v
+		elif a.begins_with("--lang="):
+			_lang = v
 		elif a.begins_with("--prefix="):
 			_prefix = v
 		elif a.begins_with("--size="):
@@ -37,6 +40,8 @@ func _run() -> void:
 	_main.game_seed = 7
 	_main.settings_path = ""
 	add_child(_main)
+	if _lang != "":
+		preload("res://scripts/core/i18n.gd").apply(_lang)
 	_apply_size()
 	await _frames(30)
 	_main.start_test_game(InputRouter.KEYBOARD, {"mode": "bots", "opponents": 3, "speed": "fast"})

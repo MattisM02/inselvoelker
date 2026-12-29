@@ -239,7 +239,7 @@ func _render() -> void:
 		keys = "Hoch/Runter: ändern · A: bestätigen"
 	else:
 		_need.get_parent().visible = false
-		keys = "A: bestätigen"
+		keys = "A: auswählen"
 	if cancellable:
 		keys += " · B: zurück"
 	_status.text = ControllerType.hint_text(kind, keys)

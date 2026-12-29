@@ -428,7 +428,7 @@ func _bar(target: String, text: String, on_pick: Callable) -> void:
 	hud.set_action(bar, true)
 	_refresh()
 	_say(text, _at_bar.bind(target), true)
-	_keys("Links/Rechts: wählen · A: bestätigen · +: Pause")
+	_keys("A: auswählen · +: Pause")
 
 
 # --- Stellen für die Hinweistafel -------------------------------------------------------
