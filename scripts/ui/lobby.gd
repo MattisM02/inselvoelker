@@ -23,7 +23,7 @@ extends Control
 ## Platz wechseln (K-02/K-03, Mattis 22.12.): ⯆ wechselt am eigenen Gerät reihum zwischen seinen Plätzen und
 ## einem freien Platz; dort fügt A einen weiteren Spieler an diesem Gerät hinzu, B kehrt zurück. Teilen sich
 ## mehrere Spieler ein Gerät, trägt der Platz, den es gerade einstellt, einen pulsierenden Goldrahmen und
-## „wählt gerade“; seine anderen, noch offenen Plätze sind gedimmt.
+## die goldene Gerätezeile; seine anderen, noch offenen Plätze sind gedimmt.
 ## Völker-Infos (Mattis 18.12.): Y (Tastatur I/F1/Y, Maus: i-Symbol) legt über die eigene Karte eine Tafel mit
 ## Porträt, Spielweise, Passiv, Aktiv mit Abklingzeit und Schwäche (aus balance.json); ⯇ ⯈ blättert durch alle
 ## Völker, A wählt das gezeigte (wenn frei), Zurück schließt. Jeder Platz für sich, niemand wird blockiert.
@@ -2136,8 +2136,6 @@ func _refresh_card(i: int) -> void:
 	c.panel.add_theme_stylebox_override("panel", _card_style("kartewahl" if choosing else "karte"))
 	_set_cone(c, choosing)
 	c.panel.modulate = Color(1, 1, 1, 0.62) if shown and not current and not locked else Color.WHITE
-	if current and not is_bot:
-		c.device.text = "%s · %s" % [c.device.text, "wählt gerade"]
 	c.device.add_theme_color_override("font_color", UITheme.GOLD if current else UITheme.PARCHMENT_DIM)
 	c.kind = kind
 	c.device_icon.queue_redraw()
