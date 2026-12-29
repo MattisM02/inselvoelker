@@ -57,7 +57,12 @@ const FRAME_INNER := 15.3
 ## So weit reicht der Verlauf in Tinte hinter dem Menü (Pixel der Oberfläche, wie die Menüspalte).
 const SIDE_SHADE_W := 717.0
 
+## Bildgröße, solange der Hintergrund geparkt ist: So hält er keine Zeichenpuffer in voller Auflösung (mit
+## Kantenglättung rund 50 MB bei 1280 × 720, mehr bei größeren Bildern).
+const PARKED_SIZE := Vector2i(2, 2)
+
 var _viewport: SubViewport
+var _parked := false
 var _view: Node3D
 var _camera: Camera3D
 var _image: TextureRect
@@ -126,6 +131,9 @@ func _notification(what: int) -> void:
 func _resize() -> void:
 	if _viewport == null:
 		return
+	if _parked:
+		_viewport.size = PARKED_SIZE
+		return
 	var s := size if size.x > 0 and size.y > 0 else Vector2(1280, 720)
 	# Gestreckte Oberfläche (canvas_items): scharf in echten Bildpunkten rendern, nicht in 1280 × 720.
 	var px := s * (get_viewport_transform().get_scale() if is_inside_tree() else Vector2.ONE)
@@ -163,10 +171,12 @@ func _apply_soft() -> void:
 		_place_camera()
 
 
-## Während einer Partie geparkt: kein Rendern im SubViewport, kein Kreisen. Zurück im Menü sofort wieder da,
+## Während einer Partie geparkt: kein Rendern im SubViewport, keine großen Zeichenpuffer, kein Kreisen. Zurück im Menü sofort wieder da,
 ## ohne das Brett neu zu bauen (das kostete beim Wechsel Sieg -> Auswahl rund 50 ms).
 func set_active(on: bool) -> void:
 	visible = on
+	_parked = not on
+	_resize()
 	if _viewport != null:
 		_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 
