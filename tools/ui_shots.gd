@@ -320,13 +320,13 @@ func _run() -> void:
 	g = full[0]
 	opts.humans = [g.winner]
 	gs.hud.show_victory(g, g.winner, "", full[1], opts)
-	gs.hud.overlay_keys(gs._kind_for(), "Links/Rechts: wählen · A: bestätigen")
+	gs.hud.overlay_keys(gs._kind_for(), "A: auswählen")
 	await _frames(30)
 	await _shot("sieg")
 	opts.unlocked = []
 	opts.humans = [(g.winner + 1) % 4]
 	gs.hud.show_victory(g, g.winner, "", full[1], opts)
-	gs.hud.overlay_keys(gs._kind_for(), "Links/Rechts: wählen · A: bestätigen")
+	gs.hud.overlay_keys(gs._kind_for(), "A: auswählen")
 	await _frames(30)
 	await _shot("niederlage")
 	# Partie gespeichert verlassen: Hauptmenü mit „Fortsetzen“, „Spiel laden“, Zuordnung beim Laden.

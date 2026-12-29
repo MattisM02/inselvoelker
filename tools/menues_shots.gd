@@ -147,7 +147,7 @@ func _run() -> void:
 	var full := _simulate(gs.game)
 	var opts := {"humans": [full[0].winner], "choices": ["rematch", "lobby", "menu"], "unlocked": []}
 	gs.hud.show_victory(full[0], full[0].winner, "", full[1], opts)
-	gs.hud.overlay_keys(gs._kind_for(), "Links/Rechts: wählen · A: bestätigen")
+	gs.hud.overlay_keys(gs._kind_for(), "A: auswählen")
 	await _frames(60)
 	await _shot("15_sieg")
 	print("menues_shots: speichern ", gs.save_now())

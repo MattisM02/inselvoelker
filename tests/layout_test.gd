@@ -542,7 +542,7 @@ func test_ui_scales_fit() -> void:
 		var stats := {"rolls": range(13).map(func(i): return 7 - absi(7 - i)), "gained": [40, 30, 20, 10],
 			"vp": [[1, 2, 2, 2, 2], [10, 6, 8, 9, 7], [20, 10, 9, 9, 8]]}
 		gs.hud.show_victory(g, 0, "", stats, {"humans": [0], "choices": ["rematch", "lobby", "menu"], "unlocked": ["FIRST_WIN", "FINISH_GAME", "FAST_WIN"]})
-		gs.hud.overlay_keys("keyboard", "Links/Rechts: wählen · A: bestätigen")
+		gs.hud.overlay_keys("keyboard", "A: auswählen")
 		await _fits(vp, gs, tag + " Siegtafel")
 		vp.queue_free()
 		await frames(2)

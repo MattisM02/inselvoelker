@@ -346,7 +346,7 @@ func _classic() -> void:
 	var full := _simulate(g)
 	var opts := {"humans": [full[0].winner], "choices": ["rematch", "lobby", "menu"], "unlocked": ["FIRST_WIN", "FINISH_GAME"]}
 	gs.hud.show_victory(full[0], full[0].winner, "", full[1], opts)
-	gs.hud.overlay_keys(gs._kind_for(), "Links/Rechts: wählen · A: bestätigen")
+	gs.hud.overlay_keys(gs._kind_for(), "A: auswählen")
 	await _frames(40)
 	await _shot("sieg")
 	print("bilder_tour: speichern ", gs.save_now())
