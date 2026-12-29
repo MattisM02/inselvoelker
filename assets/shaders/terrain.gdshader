@@ -16,6 +16,13 @@ uniform float snow_h = 99.0;
 // Requisiten des Felds in Feldkoordinaten: (x, z, Radius); gleiche Lage in jedem Feld dieser Landschaft.
 uniform vec3 ao_spots[16];
 uniform int ao_count = 0;
+// Wiesenblumen (Weide): kleine Blüten in lockeren Gruppen, höchstens eine je Zelle des Blumenrasters.
+uniform vec3 bloom_a : source_color = vec3(0.98, 0.95, 0.86);  // Cremeweiß
+uniform vec3 bloom_b : source_color = vec3(0.95, 0.77, 0.76);  // zartes Rosa
+uniform vec3 bloom_heart : source_color = vec3(0.93, 0.76, 0.36);
+uniform float bloom_grid = 9.0;  // Zellen je Längeneinheit
+uniform float bloom_r = 0.024;  // Halbmesser einer Blüte
+uniform float bloom_share = 0.5;  // Anteil belegter Zellen in einer Gruppe
 
 varying vec3 world_pos;
 varying vec3 world_normal;
@@ -67,6 +74,22 @@ float cell_edge(vec2 p) {
 	return d2 - d1;
 }
 
+// Farbe und Deckkraft (a) der Wiesenblume an der Stelle p. Weiche Kante über die Größe eines Bildpunkts; ist die
+// Blüte kleiner als dieser, wird sie blasser statt zu flimmern.
+vec4 bloom(vec2 p) {
+	vec2 cell = floor(p * bloom_grid);
+	float here = step(1.0 - bloom_share, hash(cell + 3.0)) * step(0.52, vnoise(cell * 0.31 + 11.0));
+	vec2 seed = vec2(hash(cell + 5.0), hash(cell + 9.0));
+	vec2 d = p - (cell + 0.28 + 0.44 * seed) / bloom_grid;
+	float px = max(fwidth(p.x), fwidth(p.y));
+	float r = bloom_r * (0.8 + 0.4 * seed.y);
+	float petals = r * (0.8 + 0.2 * cos(5.0 * atan(d.y, d.x) + 6.28 * seed.x));
+	float l = length(d);
+	vec3 col = mix(bloom_a, bloom_b, step(0.62, seed.x));
+	col = mix(col, bloom_heart, clamp((r * 0.36 - l) / px + 0.5, 0.0, 1.0));
+	return vec4(col, here * clamp((petals - l) / px + 0.5, 0.0, 1.0) * min(1.0, 2.0 * r / px));
+}
+
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -84,10 +107,8 @@ void fragment() {
 	} else if (terrain == 1) {  // Hügel: Lehm mit Rissen
 		c *= 0.88 + 0.25 * n;
 		c = mix(c * 0.6, c, smoothstep(0.02, 0.08, cell_edge(p * 4.0)));
-	} else if (terrain == 2) {  // Weide: helles Gras, Blumentupfer
+	} else if (terrain == 2) {  // Weide: helles Gras (Blumen weiter unten)
 		c *= 0.85 + 0.3 * n;
-		float dots = step(0.985, hash(floor(p * 28.0)));
-		c = mix(c, vec3(0.98, 0.95, 0.8), dots * 0.8);
 	} else if (terrain == 3) {  // Acker: Furchen in Reihen
 		float rows = sin((p.x * 0.5 + p.y * 0.87) * 40.0 + n * 2.0) * 0.5 + 0.5;
 		c *= 0.78 + 0.3 * rows + 0.1 * n;
@@ -127,6 +148,10 @@ void fragment() {
 		// Ruhigere, malerische Fläche: Muster halb zurück zur Grundfarbe, große weiche Farbwolken.
 		vec3 calm = base_color * (0.92 + 0.16 * fbm(p * 0.9 + 3.0));
 		c = mix(c, mix(calm, c, 0.45), (1.0 - side) * (1.0 - snow));
+		if (terrain == 2) {
+			vec4 b = bloom(p);
+			c = mix(c, b.rgb, b.a * (1.0 - side));
+		}
 		// Umgebungsverdeckung: Kontaktschatten unter Requisiten, leicht dunklere Fugen.
 		float ao = 0.0;
 		for (int i = 0; i < 16; i++) {
