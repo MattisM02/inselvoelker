@@ -1839,6 +1839,8 @@ func _test_node_grid() -> void:
 	rng.seed = 6
 	var falsch := 0
 	var im_weg := 0
+	var nah_falsch := 0
+	var nah := 0
 	for n in 900:
 		if n == 300:
 			for k in range(0, g.nodes.size(), 2):
@@ -1867,7 +1869,15 @@ func _test_node_grid() -> void:
 				break
 		im_weg += int(soll)
 		falsch += int(g._node_in_way(type, x, z, rot, body, box) != soll)
+		# Schmuck und Wege fragen nach einem Punkt mit Umkreis.
+		var q := Vector2(x, z)
+		var um := rng.randf_range(0.2, 2.0)
+		var nah_soll: bool = g.nodes.any(func(nd): return int(nd.left) > 0 \
+			and q.distance_to(Vector2(nd.x, nd.z)) < float(g.cfg.nodes[nd.kind].radius) * 0.6 + um)
+		nah += int(nah_soll)
+		nah_falsch += int(g._node_near(q, um) != nah_soll)
 	check(falsch == 0 and im_weg > 50 and im_weg < 850, "Quellen im Weg wie beim Durchgehen (%d falsch, %d im Weg)" % [falsch, im_weg])
+	check(nah_falsch == 0 and nah > 20, "Quellen nahe am Punkt wie beim Durchgehen (%d falsch, %d nah)" % [nah_falsch, nah])
 	var alt: Dictionary = g.nodes.filter(func(nd): return str(nd.kind) == "tree" and int(nd.left) > 0)[0]
 	var isl: Dictionary = g.islanders[0]
 	isl.merge({"task": "gather", "tk": "n", "t": int(alt.id), "n": 0, "quit": false}, true)
