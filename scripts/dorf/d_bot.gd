@@ -692,23 +692,11 @@ func _source(r: int) -> Dictionary:
 		for b in game.buildings:
 			if int(b.p) == player and str(b.type) == str(FARM[r]) and bool(b.done) and game.workers_at("b", int(b.id)) < game.slots_at("b", int(b.id)):
 				return {"tk": "b", "t": int(b.id)}
-	var stores: Array = []
+	var stores := PackedVector2Array()
 	for b in game.buildings:
 		if int(b.p) == player and bool(b.done) and bool(game.btype(b).get("store", false)):
 			stores.append(Vector2(b.x, b.z))
-	var reach := _opt("reach", 70.0)
-	var best := -1
-	var best_d := reach
-	for nd in game.nodes:
-		if str(nd.kind) != str(WILD[r]) or int(nd.left) <= 0:
-			continue
-		var at := Vector2(nd.x, nd.z)
-		var d := 1e9
-		for s in stores:
-			d = minf(d, at.distance_to(s))
-		if d < best_d and game.workers_at("n", int(nd.id)) < game.slots_at("n", int(nd.id)):
-			best_d = d
-			best = int(nd.id)
+	var best := game.nearest_source(str(WILD[r]), stores, _opt("reach", 70.0))
 	return {} if best < 0 else {"tk": "n", "t": best}
 
 

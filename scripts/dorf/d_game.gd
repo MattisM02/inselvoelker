@@ -445,6 +445,8 @@ func setup(config: Dictionary, people_ids: Array, world_seed: int, wild_level :=
 	_place_patches(rng)
 	_build_ground()
 	_scatter(rng)
+	# Gleich beim Anlegen, nicht erst mitten in der Partie (rund 10 ms).
+	_node_sync()
 	_place_camps()
 	_set_goal(goal_name, goal_value)
 	sky0 = _sky_seconds_of(float(cfg.get("sky", {}).get("start_hour", 9.0)))
@@ -2027,6 +2029,9 @@ var _node_of: Array = []
 var _node_n := -1
 var _node_cfg := {}
 var _node_reach := 0.0
+## Dasselbe je Quellenart (Art -> Zelle -> Nummern) und die belegten Zellen, für nearest_source.
+var _kind_grid := {}
+var _kind_cells := {}
 
 
 func _node_sync() -> void:
@@ -2036,6 +2041,8 @@ func _node_sync() -> void:
 	_node_of = nodes
 	_node_cfg = cfg.nodes
 	_node_grid = {}
+	_kind_grid = {}
+	_kind_cells = {}
 	_node_reach = 0.0
 	for kind in _node_cfg:
 		_node_reach = maxf(_node_reach, float(_node_cfg[kind].radius) * 0.6)
@@ -2044,6 +2051,14 @@ func _node_sync() -> void:
 		if not _node_grid.has(c):
 			_node_grid[c] = PackedInt32Array()
 		_node_grid[c].append(k)
+		var kind := str(nodes[k].kind)
+		if not _kind_grid.has(kind):
+			_kind_grid[kind] = {}
+			_kind_cells[kind] = Rect2i(c, Vector2i.ZERO)
+		if not _kind_grid[kind].has(c):
+			_kind_grid[kind][c] = PackedInt32Array()
+		_kind_grid[kind][c].append(k)
+		_kind_cells[kind] = (_kind_cells[kind] as Rect2i).expand(c)
 
 
 ## Steht dem Bau eine Quelle im Weg, die noch etwas hergibt? box umschließt seine Mittellinie, body ist die halbe Breite.
@@ -2070,6 +2085,39 @@ func _node_near(q: Vector2, body: float) -> bool:
 				if int(nd.left) > 0 and q.distance_to(Vector2(nd.x, nd.z)) < float(cfg.nodes[nd.kind].radius) * 0.6 + body:
 					return true
 	return false
+
+
+## Quelle dieser Art mit freiem Platz, die einem der Punkte am nächsten liegt (näher als reach), sonst -1. Bei gleicher
+## Entfernung gewinnt die kleinere Nummer. Sucht um jeden Punkt Ring für Ring im Raster, bis nichts Näheres mehr kommt.
+func nearest_source(kind: String, points: PackedVector2Array, reach: float) -> int:
+	_node_sync()
+	var best := -1
+	if not _kind_grid.has(kind):
+		return best
+	var grid: Dictionary = _kind_grid[kind]
+	var cells: Rect2i = _kind_cells[kind]
+	var best_d := reach
+	for at in points:
+		var c := Vector2i(floori(at.x / NODE_CELL), floori(at.y / NODE_CELL))
+		var ring := 0
+		# Weiter draußen gibt es keine Quellen dieser Art mehr.
+		var last := maxi(maxi(absi(cells.position.x - c.x), absi(cells.end.x - c.x)), maxi(absi(cells.position.y - c.y), absi(cells.end.y - c.y)))
+		# Alles im Ring liegt mindestens ring - 1 Zellen weit weg (0.01: Rundung).
+		while ring <= last and (ring - 1) * NODE_CELL <= best_d + 0.01:
+			for dz in range(-ring, ring + 1):
+				# Obere und untere Kante ganz, dazwischen nur die beiden Enden.
+				for dx in range(-ring, ring + 1, 1 if absi(dz) == ring else 2 * ring):
+					for k in grid.get(Vector2i(c.x + dx, c.y + dz), NEAR_NONE):
+						var nd: Dictionary = nodes[k]
+						if int(nd.left) <= 0:
+							continue
+						# Erst die Entfernung, dann zählen, wer dort arbeitet: Das Zählen geht alle Figuren durch.
+						var d := at.distance_to(Vector2(nd.x, nd.z))
+						if (d < best_d or (d == best_d and k < best)) and workers_at("n", k) < slots_at("n", k):
+							best_d = d
+							best = k
+			ring += 1
+	return best
 
 
 ## Warum ein Gebäude hier nicht stehen kann: "" = geht, sonst "cost", "edge", "steep", "blocked" (Gebäude),
@@ -3472,15 +3520,7 @@ func _retarget(isl: Dictionary) -> void:
 	if str(isl.tk) == "n" and int(isl.t) >= 0:
 		var old: Dictionary = nodes[int(isl.t)]
 		var at := Vector2(old.x, old.z)
-		var best_d := float(cfg.islander.seek)
-		for nd in nodes:
-			if str(nd.kind) != str(old.kind) or int(nd.left) <= 0:
-				continue
-			# Erst die Entfernung, dann zählen, wer dort arbeitet: Das Zählen geht alle Figuren durch.
-			var d := at.distance_to(Vector2(nd.x, nd.z))
-			if d < best_d and workers_at("n", int(nd.id)) < slots_at("n", int(nd.id)):
-				best_d = d
-				found = int(nd.id)
+		found = nearest_source(str(old.kind), PackedVector2Array([at]), float(cfg.islander.seek))
 	if found >= 0:
 		isl.t = found
 		isl.w = 0
@@ -4953,6 +4993,7 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 		node_map[n_old - 1] = nodes.size()
 		nodes.append({"id": nodes.size(), "kind": str(nd.kind), "x": float(nd.x), "z": float(nd.z), "left": int(nd.left), "var": int(nd["var"]),
 			"dry": int(nd.get("dry", -1))})
+	_node_sync()
 	buildings = []
 	var gone_b := {}
 	for b in d.buildings:
