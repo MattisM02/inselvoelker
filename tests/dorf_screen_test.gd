@@ -3025,6 +3025,25 @@ func _way_night() -> void:
 	for m in w.get_children():
 		if m is MeshInstance3D and str(m.name).begins_with("Teich"):
 			check((m.material_override as Material).render_priority < w._fog_mat.render_priority, "Teich vor dem Nebel gezeichnet")
+			# Das Wasser kennt seine Tiefe: am Rand flach, in der Mitte tief; alle Dreiecke zeigen nach oben.
+			var teile: Array = (m.mesh as ArrayMesh).surface_get_arrays(0)
+			var orte: PackedVector3Array = teile[Mesh.ARRAY_VERTEX]
+			var tiefen: PackedVector2Array = teile[Mesh.ARRAY_TEX_UV]
+			var weit := 0.0
+			for o in orte:
+				weit = maxf(weit, o.length())
+			var mitte := 0.0
+			var rand := 0.0
+			var verkehrt := 0
+			for k in orte.size():
+				if orte[k].length() < weit * 0.4:
+					mitte = maxf(mitte, tiefen[k].x)
+				elif orte[k].length() > weit * 0.99:
+					rand = maxf(rand, tiefen[k].x)
+				if k % 3 == 0:
+					verkehrt += int((orte[k + 1] - orte[k]).cross(orte[k + 2] - orte[k]).y > 0.0)
+			check(mitte > rand + 0.2, "Teich: in der Mitte tiefer als am Rand (%.2f, %.2f)" % [mitte, rand])
+			eq(verkehrt, 0, "Teich: alle Dreiecke zeigen nach oben")
 			break
 	# Baumspitzen, die aus dem Nebelnetz ragen, tönen sich mit derselben Karte und derselben Höhe wie das Netz.
 	var laub := BiMesh.material()

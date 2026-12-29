@@ -345,6 +345,7 @@ func _build_environment() -> void:
 	wetter.tageslaenge = 0.0
 	wetter.setze_zeit(hour)
 	wetter.melde_windmaterial(BiMesh.material())
+	wetter.melde_windmaterial(water_material())
 	wetter.sofort()
 
 
@@ -3142,14 +3143,53 @@ func trail_count() -> int:
 	return _trail_n
 
 
-## Teiche: eine flache Wasserfläche (pastellblau, leicht durchscheinend) knapp unter dem niedrigsten Ufer, dazu
+## Kantenlänge der Dreiecke im Wasser: Anteil am Halbmesser, dazu kleinster und größter Wert (m).
+const WATER_STEP_SHARE := 0.2
+const WATER_STEP := Vector2(1.1, 2.4)
+static var _water_mat: ShaderMaterial = null
+
+
+static func water_material() -> ShaderMaterial:
+	if _water_mat == null:
+		_water_mat = ShaderMaterial.new()
+		_water_mat.shader = preload("res://scripts/dorf/look_wasser.gdshader")
+	return _water_mat
+
+
+## Runde Wasserfläche um c mit `ecken` Kanten, innen ein unregelmäßiges Dreiecksnetz. Jede Ecke trägt ihre Wassertiefe
+## (UV.x), jedes Dreieck eine Zufallszahl (UV.y), siehe look_wasser.gdshader.
+func _water_mesh(c: Vector2, radius: float, level: float, ecken: int) -> ArrayMesh:
+	var zufall := RandomNumberGenerator.new()
+	zufall.seed = hash(c)
+	var schritt := clampf(radius * WATER_STEP_SHARE, WATER_STEP.x, WATER_STEP.y)
+	var punkte := PackedVector2Array()
+	for k in ecken:
+		punkte.append(Vector2.from_angle(TAU * k / ecken) * radius)
+	var n := ceili(radius / schritt) + 1
+	for j in range(-n, n + 1):
+		for i in range(-n, n + 1):
+			var p := Vector2(i + 0.5 * absi(j % 2), j * 0.866) * schritt
+			p += Vector2.from_angle(zufall.randf() * TAU) * schritt * 0.28
+			if p.length() < radius - schritt * 0.6:
+				punkte.append(p)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var netz := Geometry2D.triangulate_delaunay(punkte)
+	for k in range(0, netz.size(), 3):
+		var drei: Array[Vector2] = [punkte[netz[k]], punkte[netz[k + 1]], punkte[netz[k + 2]]]
+		if (drei[1] - drei[0]).cross(drei[2] - drei[0]) < 0.0:
+			drei.reverse()
+		var ton := zufall.randf()
+		for p in drei:
+			st.set_normal(Vector3.UP)
+			st.set_uv(Vector2(level - game.height(c.x + p.x, c.y + p.y), ton))
+			st.add_vertex(Vector3(p.x, 0.0, p.y))
+	return st.commit()
+
+
+## Teiche: eine flache Wasserfläche (Farben in look_wasser.gdshader) knapp unter dem niedrigsten Ufer, dazu
 ## ein paar Schilfhalme am Rand. Das Gelände darunter ist zur Mulde abgesenkt (d_game.gd _gen_height).
 func _build_ponds() -> void:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("#8fc3cf", 0.86)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.25
-	mat.metallic_specular = 0.6
 	if game._coast > 0.0:
 		# Meer rings um die Insel: eine Fläche auf Meereshöhe bis weit über den Rand der Welt (Horizont).
 		var sea := MeshInstance3D.new()
@@ -3157,7 +3197,10 @@ func _build_ponds() -> void:
 		var plane := PlaneMesh.new()
 		plane.size = Vector2.ONE * game.half * 6.0
 		sea.mesh = plane
-		var sm := mat.duplicate() as StandardMaterial3D
+		var sm := StandardMaterial3D.new()
+		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sm.roughness = 0.25
+		sm.metallic_specular = 0.6
 		sm.albedo_color = Color("#6eadc2", 0.93)
 		sea.material_override = sm
 		sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -3177,18 +3220,12 @@ func _build_ponds() -> void:
 		if not is_nan(lake):
 			level = lake + 0.08
 			wr = float(pt.r) * 1.02
-		var disc := CylinderMesh.new()
-		disc.top_radius = wr * 1.04
-		disc.bottom_radius = wr * 1.04
-		disc.height = 0.04
-		disc.radial_segments = 14 if is_nan(lake) else 48
-		disc.rings = 1
 		var water := MeshInstance3D.new()
 		water.name = "Teich"  # i18n: aus
-		water.mesh = disc
-		water.material_override = mat
+		water.mesh = _water_mesh(c, wr * 1.04, level - 0.06, 14 if is_nan(lake) else 48)
+		water.material_override = water_material()
 		water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		water.position = Vector3(c.x, level - 0.08, c.y)
+		water.position = Vector3(c.x, level - 0.06, c.y)
 		add_child(water)
 
 
@@ -3441,6 +3478,11 @@ func _prewarm_shaders() -> void:
 	rain.material_override = wetter.regen.material
 	rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	warm.add_child(rain)
+	var pond := MeshInstance3D.new()
+	pond.mesh = BoxMesh.new()
+	pond.material_override = water_material()
+	pond.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	warm.add_child(pond)
 	var wet := MeshInstance3D.new()
 	wet.mesh = BoxMesh.new()
 	var wet_many := MultiMeshInstance3D.new()
