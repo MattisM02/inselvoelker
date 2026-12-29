@@ -540,7 +540,6 @@ Laden,Load
 Löschen,Delete
 Überschreiben,Overwrite
 Ändern / Starten,Change / Start
-Speichern und zurück,Save and back
 Blättern,Scroll
 Spiel beenden?,Quit game?
 "Nein, weiterspielen","No, keep playing"
@@ -554,7 +553,8 @@ Fertig,Done
 Spieler 1,Player 1
 Dieser Name ist für Computergegner reserviert.,This name is reserved for computer opponents.
 Rohstoffe offen,Open resources
-Entwicklungskarten nur beim Halten zeigen,Show development cards only while holding
+Karten verdeckt,Hide cards
+Entwicklungskarten nur beim Halten sichtbar,Development cards visible only while holding
 Spielgeschwindigkeit,Game speed
 Links/Rechts: langsamer / schneller,Left/Right: slower / faster
 Fenstermodus,Window mode

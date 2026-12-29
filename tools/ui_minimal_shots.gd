@@ -37,7 +37,7 @@ func _run() -> void:
 	# Optionen: eine Zeile mit Wert, eine mit der längsten Erklärung, die Tastenbelegung.
 	pm.settings_path = ""
 	pm.show_options()
-	for row in ["music", "yield_table", "quality"]:
+	for row in ["music", "hold_to_show", "yield_table", "quality"]:
 		pm._widget._index = pm._widget.rows.find(row)
 		pm._widget._render()
 		await _shot("optionen_" + row, pm)

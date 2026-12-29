@@ -30,7 +30,7 @@ static func make(text: String, font_size: int, color: Color, selected: bool, wid
 	var cell := HBoxContainer.new()
 	cell.set_meta("value_arrows", true)
 	# Nicht mit der Schriftgröße breiter: Die Tafel bleibt gleich breit, der Name links braucht den Platz
-	# (bei 130 % wurde „Entwicklungskarten nur beim Halten zeigen“ sonst abgeschnitten). Der Wert passt sich ein.
+	# (bei 130 % wurde ein langer Name sonst abgeschnitten). Der Wert passt sich ein.
 	cell.custom_minimum_size.x = width
 	cell.add_theme_constant_override("separation", 0)
 	cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
