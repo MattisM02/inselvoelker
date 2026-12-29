@@ -346,6 +346,7 @@ func _build_environment() -> void:
 	wetter.setze_zeit(hour)
 	wetter.melde_windmaterial(BiMesh.material())
 	wetter.melde_windmaterial(water_material())
+	wetter.melde_windmaterial(sea_material())
 	wetter.sofort()
 
 
@@ -3156,6 +3157,99 @@ static func water_material() -> ShaderMaterial:
 	return _water_mat
 
 
+## Wie das Teichwasser, dazu eine Brandung: heller Schaum mit fester Kante, der am Strand auf und ab läuft.
+const SURF := {"saum": Color("#f3f3e4"), "saum_staerke": 0.8, "saum_tiefe": 0.13, "saum_hub": 0.06, "saum_kante": 0.75,
+	"saum_versatz": 0.35, "satt_ab": 0.8}
+static var _sea_mat: ShaderMaterial = null
+
+
+static func sea_material() -> ShaderMaterial:
+	if _sea_mat == null:
+		_sea_mat = ShaderMaterial.new()
+		_sea_mat.shader = water_material().shader
+		for k: String in SURF:
+			_sea_mat.set_shader_parameter(k, SURF[k])
+	return _sea_mat
+
+
+## Meer: so viele Strahlen rings um die Insel, erste Ringbreite (m) und um wie viel jeder Ring nach außen breiter wird.
+const SEA_RAYS := 180
+const SEA_RING := 2.5
+const SEA_RING_GROW := 1.25
+## Schrittweite (m) bei der Suche nach dem Ufer, danach meterweise genau.
+const SEA_SEEK := 5.0
+## Ab diesem Unterschied (m) zwischen zwei Strahlen gilt das Ufer als Sprung.
+const SEA_JUMP := 5.0
+## So weit (m) reicht das Wasser unter den Strand, und so viel Tiefe zeigt es je Meter Abstand zum Ufer.
+const SEA_UNDER := 4.0
+const SEA_DEPTH := 0.12
+
+
+## Meer als Ringe, die der Küste folgen: am Ufer kleine Dreiecke, zum Horizont große. Unter der Insel liegt kein Wasser.
+func _sea_mesh() -> ArrayMesh:
+	var zufall := RandomNumberGenerator.new()
+	zufall.seed = 1
+	var ufer := PackedFloat32Array()
+	for k in SEA_RAYS:
+		var strahl := Vector2.from_angle(TAU * k / SEA_RAYS)
+		var ab := 0.0
+		while ab < game.half and not game.at_sea(strahl.x * ab, strahl.y * ab):
+			ab += SEA_SEEK
+		while ab > 0.0 and game.at_sea(strahl.x * (ab - 1.0), strahl.y * (ab - 1.0)):
+			ab -= 1.0
+		ufer.append(ab)
+	# Seitlich verschoben wird nur, wo die Küste ruhig verläuft: An Sprüngen würden sich die Dreiecke sonst überschlagen.
+	var seitlich := PackedFloat32Array()
+	for k in SEA_RAYS:
+		var sprung := maxf(absf(ufer[k] - ufer[k - 1]), absf(ufer[k] - ufer[(k + 1) % SEA_RAYS]))
+		seitlich.append(0.3 * clampf(1.0 - sprung / SEA_JUMP, 0.0, 1.0))
+	var ringe: Array[PackedVector2Array] = []
+	var tiefen: Array[PackedFloat32Array] = []
+	var draussen := -SEA_UNDER
+	var breite := SEA_RING
+	while true:
+		var ring := PackedVector2Array()
+		var tief := PackedFloat32Array()
+		var letzter := draussen > game.half * 3.0
+		for k in SEA_RAYS:
+			var winkel := k + (0.0 if letzter or ringe.is_empty() else zufall.randf_range(-1.0, 1.0) * seitlich[k])
+			var ab := ufer[k] + draussen + (0.0 if ringe.is_empty() else zufall.randf_range(-0.3, 0.3) * breite)
+			var p := Vector2.from_angle(TAU * winkel / SEA_RAYS) * maxf(ab, 0.0)
+			ring.append(p)
+			tief.append(-game.shore(p.x, p.y) * SEA_DEPTH)
+		ringe.append(ring)
+		tiefen.append(tief)
+		if letzter:
+			break
+		draussen += breite
+		breite *= SEA_RING_GROW
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for r in ringe.size() - 1:
+		for k in SEA_RAYS:
+			var n := (k + 1) % SEA_RAYS
+			# Ecken als [Ring, Strahl]; die Schräge wechselt, damit kein Streifenmuster entsteht. Wo die Küste stark
+			# springt, klappt mit einer der beiden Schrägen ein Dreieck um: dann gilt die andere.
+			var a := ringe[r][k]
+			var b := ringe[r + 1][k]
+			var c := ringe[r + 1][n]
+			var d := ringe[r][n]
+			var erste_geht := (b - a).cross(c - a) > 0.0 and (c - a).cross(d - a) > 0.0
+			var zweite_geht := (b - a).cross(d - a) > 0.0 and (b - d).cross(c - d) > 0.0
+			var viereck := [[r, k], [r + 1, k], [r + 1, n], [r, k], [r + 1, n], [r, n]]
+			if zweite_geht and ((r + k) % 2 == 1 or not erste_geht):
+				viereck = [[r, k], [r + 1, k], [r, n], [r, n], [r + 1, k], [r + 1, n]]
+			var ton := 0.0
+			for e in 6:
+				if e % 3 == 0:
+					ton = zufall.randf()
+				var p: Vector2 = ringe[viereck[e][0]][viereck[e][1]]
+				st.set_normal(Vector3.UP)
+				st.set_uv(Vector2(tiefen[viereck[e][0]][viereck[e][1]], ton))
+				st.add_vertex(Vector3(p.x, 0.0, p.y))
+	return st.commit()
+
+
 ## Runde Wasserfläche um c mit `ecken` Kanten, innen ein unregelmäßiges Dreiecksnetz. Jede Ecke trägt ihre Wassertiefe
 ## (UV.x), jedes Dreieck eine Zufallszahl (UV.y), siehe look_wasser.gdshader.
 func _water_mesh(c: Vector2, radius: float, level: float, ecken: int) -> ArrayMesh:
@@ -3194,15 +3288,8 @@ func _build_ponds() -> void:
 		# Meer rings um die Insel: eine Fläche auf Meereshöhe bis weit über den Rand der Welt (Horizont).
 		var sea := MeshInstance3D.new()
 		sea.name = "Meer"  # i18n: aus
-		var plane := PlaneMesh.new()
-		plane.size = Vector2.ONE * game.half * 6.0
-		sea.mesh = plane
-		var sm := StandardMaterial3D.new()
-		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		sm.roughness = 0.25
-		sm.metallic_specular = 0.6
-		sm.albedo_color = Color("#6eadc2", 0.93)
-		sea.material_override = sm
+		sea.mesh = _sea_mesh()
+		sea.material_override = sea_material()
 		sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		sea.position = Vector3(0.0, DGame.SEA_LEVEL, 0.0)
 		add_child(sea)

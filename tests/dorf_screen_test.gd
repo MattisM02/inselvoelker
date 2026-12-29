@@ -1595,6 +1595,25 @@ func _sea_sound() -> void:
 	look_at(coast)
 	scr._sea_tick(1.0)
 	eq(Audio.sea_level, 1.0, "Blick auf den Strand: Meeresrauschen an")
+	# Das Meer folgt der Küste: Wasser liegt überall draußen, aber nicht unter der Insel, und zeigt nach oben.
+	var meer := (scr.world.find_child("Meer", true, false) as MeshInstance3D).mesh as ArrayMesh
+	var orte: PackedVector3Array = meer.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var im_land := 0
+	var verkehrt := 0
+	for k in orte.size():
+		im_land += int(g.shore(orte[k].x, orte[k].z) > 12.0)
+		if k % 3 == 0:
+			verkehrt += int((orte[k + 1] - orte[k]).cross(orte[k + 2] - orte[k]).y > 0.0)
+	eq(im_land, 0, "Meer: kein Wasser mitten unter der Insel")
+	eq(verkehrt, 0, "Meer: alle Dreiecke zeigen nach oben")
+	var netz := meer.generate_triangle_mesh()
+	var trocken := 0
+	for k in 72:
+		var strahl := Vector2.from_angle(TAU * (k + 0.37) / 72.0)
+		for weit: float in [1.0, 6.0, 30.0, g.half]:
+			var ort := strahl * (g.coast_at(strahl.x, strahl.y) + weit)
+			trocken += int(netz.intersect_ray(Vector3(ort.x, 5.0, ort.y), Vector3.DOWN).is_empty())
+	eq(trocken, 0, "Meer: draußen überall Wasser")
 	scr.queue_free()
 	scr = null
 	await frames(2)
