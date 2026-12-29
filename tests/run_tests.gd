@@ -5446,6 +5446,7 @@ func test_ability_showcase() -> void:
 	fx.showcase(0, "card", "Wächter", "Wirkung", "guard")
 	_fx_run(fx, 0.05)
 	eq(fx._show.text, "Wirkung", "Karte: Text bleibt")
+	eq(fx._show.kicker, fx._name(0), "Kopfzeile: nur der Name")
 	fx.clear_showcase()
 	audio.attach(null)
 	fx.free()
