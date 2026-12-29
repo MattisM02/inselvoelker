@@ -649,6 +649,7 @@ func clear_focus(p: int, c: Vector3, zoom_to := TURN_ZOOM) -> Vector3:
 	var best_nr := 0
 	# Weg von c kostet wenig (bis zum Rasterrand 0,9), jedes halb verdeckte Feld 1, ein Heimatfeld am Bildrand 100.
 	var per_step := 0.9 / (FOCUS_REACH * sqrt(2.0))
+	var fields := _foreign_fields(p)
 	# Von innen nach außen: Sobald der Weg allein mehr kostet als die beste Lage, ist Schluss.
 	for spot in _focus_grid():
 		var score := float(spot[0]) * per_step
@@ -659,7 +660,7 @@ func clear_focus(p: int, c: Vector3, zoom_to := TURN_ZOOM) -> Vector3:
 		if goal.is_empty():
 			return c
 		# Etwas Luft am Limit, damit ein Gleichstand genau gezählt wird; dann gewinnt die kleinere Rasternummer.
-		score += focus_trouble(p, goal, best_score - score + 0.5)
+		score += focus_trouble(p, goal, best_score - score + 0.5, fields)
 		if score < best_score or (score == best_score and int(spot[1]) < best_nr):
 			best_score = score
 			best_nr = spot[1]
@@ -682,8 +683,8 @@ static func _focus_grid() -> Array:
 
 ## Wie unruhig die Kamera goal zu Zugbeginn von p ist: 100 je Heimatfeld, das nicht ganz im freien Bereich liegt
 ## oder unter den schwebenden Würfeln, 1 je fremdem Feld halb unter den Tafeln (panel_straddles). Hört auf, sobald
-## limit erreicht ist.
-func focus_trouble(p: int, goal: Dictionary, limit := INF) -> float:
+## limit erreicht ist. fields: _foreign_fields(p), wenn schon bekannt.
+func focus_trouble(p: int, goal: Dictionary, limit := INF, fields: Variant = null) -> float:
 	var size := view.view_size()
 	var m: Array = view.fit_margins
 	var free := Rect2(m[0], m[1], size.x - m[0] - m[2], size.y - m[1] - m[3])
@@ -698,23 +699,31 @@ func focus_trouble(p: int, goal: Dictionary, limit := INF) -> float:
 			trouble += 100.0
 		if trouble >= limit:
 			return trouble
-	return trouble + panel_straddles(p, goal, limit - trouble).size()
+	return trouble + panel_straddles(p, goal, limit - trouble, fields).size()
+
+
+## Felder, die unter den Tafeln stören können: sichtbares Land fremder Inseln. Felder im Nebel sieht man nicht, sie
+## dürfen halb unter den Tafeln liegen.
+func _foreign_fields(p: int) -> PackedInt32Array:
+	var mine: Array = game.board.islands[int(game.players[p].home)].hexes
+	var out := PackedInt32Array()
+	for hi in game.board.hexes.size():
+		if bool(game.board.hexes[hi].land) and game.visible.has(hi) and not mine.has(hi):
+			out.append(hi)
+	return out
 
 
 ## Sichtbare Landfelder fremder Inseln (nicht die von p), die im Bild liegen und die Tafeln, um TOUCH_GAP vergrößert, nur zum
 ## Teil überdecken: Sie schauen halb hervor oder stoßen mit einer Kante an die Tafelunterkante.
-func panel_straddles(p: int, goal: Dictionary, limit := INF) -> Array:
+func panel_straddles(p: int, goal: Dictionary, limit := INF, fields: Variant = null) -> Array:
 	var panels := panels_rect().grow(TOUCH_GAP)
 	var screen := Rect2(Vector2.ZERO, view.view_size())
-	var mine: Array = game.board.islands[int(game.players[p].home)].hexes
 	var out: Array = []
 	# Nur Felder, deren Mitte höchstens einen Eckradius neben dem Boden unter den Tafeln liegt, können hineinragen.
 	var zone := view.ground_under(panels, goal).grow(SHORE_R + 0.01)
-	for hi in game.board.hexes.size():
-		if not zone.has_point(game.board.hexes[hi].pos):
-			continue
-		# Felder im Nebel sieht man nicht: Sie dürfen halb unter den Tafeln liegen.
-		if not bool(game.board.hexes[hi].land) or mine.has(hi) or not game.visible.has(hi):
+	for hi in (_foreign_fields(p) if fields == null else fields):
+		var pos: Vector2 = game.board.hexes[hi].pos
+		if not zone.has_point(pos) or view.clear_of_edge(Vector3(pos.x, 0.0, pos.y), SHORE_R, panels, goal):
 			continue
 		var inside := 0
 		var seen := false
