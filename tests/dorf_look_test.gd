@@ -432,6 +432,16 @@ func _hoefe(world: Node3D, look) -> void:
 	print("  Höfe von 60 Gebäuden zeichnen: %.1f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
 	look.hof_setze([[ort, Vector2(2.5, 2.0), 0.0]])
 	check(wert.call(ort) == 255 and wert.call(ort + Vector2(7.0, 0.0)) == 0, "die Wiese daneben bleibt Wiese")
+	# Haus für Haus ergänzt, eines abgerissen, derselbe Stand noch einmal: immer dasselbe Bild wie von vorn gemalt.
+	var gleich := 0
+	for k in 14:
+		var stand: Array = viele.slice(0, k + 1) if k < 12 else viele.slice(1, 12)
+		look.hof_setze(stand)
+		var nach_und_nach: PackedByteArray = look.hof_bild.get_data()
+		look._hof_lage = Rect2()
+		look.hof_setze(stand)
+		gleich += int(nach_und_nach == look.hof_bild.get_data())
+	check(gleich == 14, "Höfe nach und nach wie von vorn gemalt (%d von 14)" % gleich)
 	look.hof_setze([])
 	check(wert.call(ort) == 0, "ohne Gebäude wächst der Hof zu")
 	world._hof_update()

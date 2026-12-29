@@ -2379,6 +2379,9 @@ func _sync_paths(budget := 0) -> void:
 		_trail_n = n1
 		if not _trail_todo.is_empty():
 			return
+		# Hat schon der letzte Pfad das Budget verbraucht, baut sich das Netz erst im nächsten Bild.
+		if budget > 0 and Time.get_ticks_usec() - _trail_t0 >= budget:
+			return
 	_trail_todo = []
 	_path_key = key
 	_trail_budget = budget
