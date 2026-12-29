@@ -574,6 +574,15 @@ func test_debug_win_and_hotseat() -> void:
 	gs.fx._update_show(0.1)
 	eq(int(audio.played.get(snd, 0)) - before, 1, "Ton der Volksfähigkeit läuft im Spiel genau einmal")
 	check(gs.hud.log_texts().size() <= Hud.LOG_LINES, "höchstens %d Zeilen sichtbar" % Hud.LOG_LINES)
+	# Das Wappen nennt den Spieler: Sein Name am Zeilenanfang entfällt im Band, der Verlauf behält ihn.
+	var anna = gs.game.players[0]
+	var line := {"text": "%s würfelt 1 + 5 = 6." % anna.display_name(), "player": 0, "people": anna.people_id}
+	line.short = gs.hud._short_log_text(line.text)
+	eq(gs.hud._log_band_text(line), "würfelt 1 + 5 = 6.", "Band: ohne den eigenen Namen am Anfang")
+	line.short = "Zug 8: %s" % anna.short_name()
+	eq(gs.hud._log_band_text(line), line.short, "Band: Zugzeile behält den Namen")
+	line.short = "%s zieht 1 Karte von %s." % [gs.game.players[1].people_name(), anna.short_name()]
+	eq(gs.hud._log_band_text(line), line.short, "Band: Name eines anderen bleibt stehen")
 	for i in 8:
 		gs.hud.add_log("Zeile %d" % i, 0, 1)
 	eq(gs.hud.log_texts().size(), Hud.LOG_LINES, "Band voll")
