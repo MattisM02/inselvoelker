@@ -1482,11 +1482,53 @@ func _test_save_edges() -> void:
 		breaks[i].call(doc)
 		_put(p, JSON.stringify(doc))
 		_ok(ASave.info().status == "broken", "Datei: verändert (%d) → beschädigt" % i)
+	DirAccess.remove_absolute(p + ".broken")
+	_check_save_later(state_a, state_b, seats, p)
 	ASave.delete()
 	_ok(not ASave.exists() and FileAccess.file_exists(p + ".broken"), "Datei: Partie zu Ende löscht den Stand, die beiseitegelegte Datei bleibt")
 	DirAccess.remove_absolute(p + ".broken")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(ASave.dir))
 	ASave.dir = old_dir
+
+
+## Speichern über mehrere Bilder: Geschrieben wird der Augenblick des Aufrufs, mit denselben Regeln wie sofort.
+func _check_save_later(state_a: Dictionary, state_b: Dictionary, seats: Array, p: String) -> void:
+	var plain := func(file: String) -> Dictionary:
+		var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(file))
+		d.erase("saved_at")
+		return d
+	var options := {"speed": "fast"}
+	var stats := {"rolls": [1, 2], "gained": [3]}
+	ASave.delete()
+	ASave.write(state_b, seats, options, 5, stats, false, "9")
+	var want: Dictionary = plain.call(p)
+	ASave.delete()
+	ASave.write(state_a, seats, options, 5)
+	var before: Dictionary = plain.call(p)
+	ASave.write_later(state_b, seats, options, 5, stats, false, "9")
+	options.speed = "slow"
+	stats.rolls[0] = 99
+	_ok(ASave.busy() and plain.call(p) == before, "Später speichern: der Aufruf selbst schreibt noch nichts")
+	var frames := 0
+	while ASave.busy() and frames < 50:
+		ASave.advance()
+		frames += 1
+	_ok(frames > 1 and plain.call(p) == want, "Später speichern: gleiche Datei wie sofort, Stand des Aufrufs")
+	_ok(plain.call(p + ".bak") == before, "Später speichern: der vorige Stand ist die Sicherung")
+	_put(p, "{ kaputt")
+	ASave.write_later(state_b, seats, {}, 5)
+	_ok(ASave.read().get("options", {"x": 1}) == {}, "Später speichern: Lesen wartet darauf")
+	_ok(FileAccess.file_exists(p + ".broken") and plain.call(p + ".bak") == before,
+		"Später speichern: Beschädigtes liegt beiseite, die Sicherung bleibt")
+	ASave.write_later(state_a, seats, {}, 5)
+	ASave.write_later(state_b, seats, {}, 6)
+	ASave.finish()
+	_ok(int(plain.call(p).bot_seed) == 6 and int(plain.call(p + ".bak").bot_seed) == 5, "Später speichern: Reihenfolge bleibt")
+	ASave.write_later(state_a, seats, {}, 5)
+	ASave.delete()
+	_ok(not ASave.busy() and not FileAccess.file_exists(p), "Später speichern: Löschen gilt auch dafür")
+	ASave.write_later(state_a, seats, {}, 5)
+	_ok(ASave.exists(), "Später speichern: der erste Stand zählt sofort als vorhanden")
 
 
 func _put(file: String, text: String) -> void:
