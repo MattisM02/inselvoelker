@@ -124,7 +124,7 @@ func _initialize() -> void:
 		"test_ability_pathfinder", "test_ability_privateer", "test_ability_levels", "test_people_tuning", "test_actions_need_main_phase",
 		"test_audio_sounds", "test_bot_weights", "test_bot_levels", "test_bot_fair_trade", "test_rl_codec", "test_save_roundtrip", "test_save_slots", "test_save_recovery", "test_safe_file", "test_save_versions", "test_save_old_builds", "test_user_files", "test_player_names", "test_name_entry", "test_bc_recorder", "test_balance_optimizer", "test_smoke_sim", "test_settings", "test_window_options", "test_hint_language", "test_value_cell_fixed", "test_tempo", "test_options_list", "test_pause_menu",
 		"test_card_count_text", "test_hud_kit", "test_ability_mark", "test_tile_shield_above_ring", "test_hud_cleanup", "test_offer_view", "test_board_fits_free_area", "test_harbor_signs_apart", "test_board_centered", "test_large_board_readable", "test_easter_egg_one_forest", "test_bauwagen_smoke_hides",
-		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_extend_camera_ahead", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_terrain_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_camera_home_hold", "test_piece_color_balance",
+		"test_theme_fonts_and_panels", "test_design_tokens", "test_board_sync_incremental", "test_board_extend_matches_build", "test_board_extend_camera_ahead", "test_board_view_rim", "test_board_batch_keeps_pieces", "test_board_hills", "test_mountain_peaks_no_symbols", "test_palette_contrast", "test_people_colors_cvd", "test_terrain_colors_cvd", "test_die_rounded", "test_res_icons", "test_master_limiter", "test_save_slots_hints", "test_stil_lowpoly", "test_settlement_start_spot", "test_board_nav_reachable", "test_board_nav_input", "test_camera_home_hold", "test_piece_color_balance",
 		"test_dice_draw", "test_dice_throw", "test_dice_input",
 		"test_bot_targeted_offers", "test_bot_planner_guard", "test_bot_feinschliff", "test_bot_thinker_same_moves",
 		"test_controller_type", "test_apple_keyboard", "test_music_moods", "test_crest_cut_out", "test_fx", "test_coin_flight", "test_coin_stack_cover", "test_ability_showcase", "test_yield_display", "test_yield_signs_stay", "test_stolen_toast", "test_hint_text", "test_coach_place", "test_open_resources", "test_card_images", "test_dev_cards_view", "test_coins", "test_qa2_readability",
@@ -4299,6 +4299,30 @@ func test_bauwagen_smoke_hides() -> void:
 		if e[0].has_meta("smoke"):
 			eq(float(e[0].get_meta("smoke").get_meta("hidden")), 1.0, "Neuaufbau: verdeckter Bauwagen raucht nicht")
 	v.free()
+
+
+## Die Kamerasuche rechnet den Umriss nur aus den Randpunkten (view_rim): dieselbe Lage wie mit allen Punkten.
+func test_board_view_rim() -> void:
+	var size := Vector2(1280, 720)
+	for sd in 4:
+		var g := AGame.new()
+		g.setup(AGame.load_config(), P4.slice(0, 2 + sd % 3), 100 + sd * 7)
+		for hi in g.board.hexes.size():
+			if hi % 4 < sd:
+				g.visible[hi] = true
+		var vm := AViewModel.new()
+		vm.setup(g)
+		var v := _archipel_view()
+		v.build(vm)
+		var points: PackedVector3Array = v.fit_shape(false).points
+		var rim := BoardView.view_rim(points, BoardView.CAMERA_DIR)
+		check(rim.size() < points.size(), "Brett %d: weniger Punkte (%d von %d)" % [sd, rim.size(), points.size()])
+		for rect in [Rect2(300, 56, 900, 500), Rect2(500, 200, 400, 200), Rect2(20, 20, 300, 640)]:
+			var all: Dictionary = BoardView.fit_view(points, BoardView.CAMERA_DIR, BoardView.CAMERA_FOV, size, rect)
+			var few: Dictionary = BoardView.fit_view(points, BoardView.CAMERA_DIR, BoardView.CAMERA_FOV, size, rect,
+				PackedVector3Array(), Vector2.ZERO, rim)
+			check(all.position.distance_to(few.position) < 0.001, "Brett %d: gleiche Kamera in %s" % [sd, rect])
+		v.free()
 
 
 ## Archipel: Beim gestuften Ergänzen sucht die Kamera im Nebenfaden. Sie steht danach genau dort, wo sie ohne ihn

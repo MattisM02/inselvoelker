@@ -3775,6 +3775,13 @@ static func project(p: Vector3, pos: Vector3, target: Vector3, fov_deg: float, v
 static func projected_bounds(points: PackedVector3Array, pos: Vector3, target: Vector3, fov_deg: float, view: Vector2,
 		signs := PackedVector3Array(), sign_px := Vector2.ZERO) -> Rect2:
 	var lens := _lens(pos, target, fov_deg)
+	var r := _bounds(points, pos, lens, view)
+	for s in signs:
+		r = r.merge(Rect2(_project(s, pos, lens, view) - sign_px * 0.5, sign_px))
+	return r
+
+
+static func _bounds(points: PackedVector3Array, pos: Vector3, lens: Array, view: Vector2) -> Rect2:
 	var r := Rect2(_project(points[0], pos, lens, view), Vector2.ZERO)
 	# Dieselbe Rechnung wie _project(), ohne Funktionsaufruf je Punkt (läuft beim Einpassen zehntausendfach).
 	var inv: Basis = lens[0]
@@ -3784,16 +3791,14 @@ static func projected_bounds(points: PackedVector3Array, pos: Vector3, target: V
 		var local := inv * (p - pos)
 		var depth := maxf(-local.z, 0.001)
 		r = r.expand(Vector2((local.x / depth * fy / aspect + 1.0) * 0.5 * view.x, (1.0 - local.y / depth * fy) * 0.5 * view.y))
-	for s in signs:
-		r = r.merge(Rect2(_project(s, pos, lens, view) - sign_px * 0.5, sign_px))
 	return r
 
 
 ## [projected_bounds ohne Schilder, projected_bounds mit Schildern]: die Punkte nur einmal projiziert.
 static func _bounds_pair(points: PackedVector3Array, pos: Vector3, target: Vector3, fov_deg: float, view: Vector2,
 		signs: PackedVector3Array, sign_px: Vector2) -> Array:
-	var bare := projected_bounds(points, pos, target, fov_deg, view)
 	var lens := _lens(pos, target, fov_deg)
+	var bare := _bounds(points, pos, lens, view)
 	var r := bare
 	for s in signs:
 		r = r.merge(Rect2(_project(s, pos, lens, view) - sign_px * 0.5, sign_px))
@@ -3814,15 +3819,40 @@ static func _project(p: Vector3, pos: Vector3, lens: Array, view: Vector2) -> Ve
 	return Vector2((nx + 1.0) * 0.5 * view.x, (1.0 - ny) * 0.5 * view.y)
 
 
+## Die Punkte, die bei Blickrichtung dir überhaupt den Umriss im Bild bestimmen können, gleich wo die Kamera steht:
+## Seitlich zählt je Punkt nur Breite durch Tiefe, senkrecht nur Höhe durch Tiefe; beides ist am größten und kleinsten
+## auf der Hülle der Punkte in dieser Ebene. Für fit_view(), das den Umriss hundertfach rechnet.
+static func view_rim(points: PackedVector3Array, dir: Vector3) -> PackedVector3Array:
+	var inv := Basis.looking_at(-dir, Vector3.UP).inverse()
+	var keep := {}
+	for axis in 2:
+		var at := {}
+		var flat := PackedVector2Array()
+		for i in points.size():
+			var local := inv * points[i]
+			var q := Vector2(local[axis], local.z)
+			at[q] = i
+			flat.append(q)
+		for q in Geometry2D.convex_hull(flat):
+			keep[at[q]] = true
+	var out := PackedVector3Array()
+	for i in points.size():
+		if keep.has(i):
+			out.append(points[i])
+	return out
+
+
 ## Kamera (Blickrichtung dir bleibt) so verschieben und annähern, dass die Punkte (und Schilder, siehe
 ## projected_bounds) das Rechteck rect möglichst ausfüllen, ohne herauszuragen. Liefert {position, target}.
 static func fit_view(points: PackedVector3Array, dir: Vector3, fov_deg: float, view: Vector2, rect: Rect2,
-		signs := PackedVector3Array(), sign_px := Vector2.ZERO) -> Dictionary:
+		signs := PackedVector3Array(), sign_px := Vector2.ZERO, rim := PackedVector3Array()) -> Dictionary:
 	var d := dir.normalized()
 	var target := Vector3.ZERO
 	for p in points:
 		target += Vector3(p.x, 0, p.z)
 	target /= maxf(1.0, float(points.size()))
+	if not rim.is_empty():
+		points = rim
 	var dist := dir.length()
 	var sin_elev := maxf(d.y, 0.1)
 	# Schilder haben eine feste Größe im Bild: das Brett selbst muss in den Rest passen.
@@ -3992,7 +4022,8 @@ const FREE_SHRINK := 0.96
 
 static func fit_view_free(shape: Dictionary, dir: Vector3, fov_deg: float, view: Vector2, rect: Rect2, blocks: Array) -> Dictionary:
 	var sign_px := sign_pixels(fov_deg, view, float(shape.get("sign_k", 1.0)))
-	var full := fit_view(shape.points, dir, fov_deg, view, rect, shape.signs, sign_px)
+	var rim: PackedVector3Array = shape.get("rim", PackedVector3Array())
+	var full := fit_view(shape.points, dir, fov_deg, view, rect, shape.signs, sign_px, rim)
 	var inside := []
 	for b in blocks:
 		var c: Rect2 = (b as Rect2).intersection(rect)
@@ -4019,7 +4050,7 @@ static func fit_view_free(shape: Dictionary, dir: Vector3, fov_deg: float, view:
 			best = fit
 			lo = s
 	if best.is_empty():
-		return fit_view(shape.points, dir, fov_deg, view, Rect2(rect.position, rect.size * 0.3), shape.signs, sign_px)
+		return fit_view(shape.points, dir, fov_deg, view, Rect2(rect.position, rect.size * 0.3), shape.signs, sign_px, rim)
 	# Lieber etwas kleiner und mittig als ganz groß am Rand (sonst lag die Insel bei manchen Brettern 150 px
 	# links neben der Mitte, rechts nur Wasser): bei FREE_SHRINK der größten Größe nur so weit von der Mitte weg
 	# wie nötig.
@@ -4046,7 +4077,8 @@ static func _place_free(shape: Dictionary, dir: Vector3, fov_deg: float, view: V
 	var c := rect.position + slack * 0.5
 	var moved := rect.position + Vector2(slack.x * (0.5 + 0.5 * sx * t), slack.y * (0.5 + 0.5 * sy * t))
 	for pos in [c, Vector2(c.x, moved.y), Vector2(moved.x, c.y), moved]:
-		var fit := fit_view(shape.points, dir, fov_deg, view, Rect2(pos, size), shape.signs, sign_px)
+		var fit := fit_view(shape.points, dir, fov_deg, view, Rect2(pos, size), shape.signs, sign_px,
+			shape.get("rim", PackedVector3Array()))
 		if not shape_hits(shape, fit, fov_deg, view, blocks):
 			return fit
 	return {}
@@ -4143,6 +4175,8 @@ static func push_signs(base: PackedVector3Array, outs: PackedVector3Array, coast
 ## einpassen (die Insel wird dabei etwas kleiner, die Schilder relativ größer, darum mehrere Runden).
 ## Liefert {fit, offsets} (offsets je Hafen, siehe spread_signs).
 static func fit_spread(shape: Dictionary, dir: Vector3, fov_deg: float, view: Vector2, rect: Rect2, blocks: Array) -> Dictionary:
+	shape = shape.duplicate()
+	shape["rim"] = view_rim(shape.points, dir)
 	var base: PackedVector3Array = shape.signs
 	var k := float(shape.get("sign_k", 1.0))
 	var outs: PackedVector3Array = shape.get("outs", PackedVector3Array())
