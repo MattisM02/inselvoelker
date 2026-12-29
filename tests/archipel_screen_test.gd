@@ -456,6 +456,44 @@ func _dice_free() -> void:
 	await get_tree().process_frame
 
 
+## Ohne Nebenfäden (Browser) sucht die Flotte ihre Wege in Stücken über mehrere Bilder: dieselben Linien.
+func _test_fleet_sliced() -> void:
+	const Fleet = preload("res://scripts/archipel/a_fleet.gd")
+	var g := AGame.new()
+	g.setup(AGame.load_config(), ["handelsliga", "bergvolk", "waldlaeufer"], 11)
+	var shore := func(island: int) -> Array: return range(g.board.vertices.size()).filter(func(v):
+		return g.board.vertices[v].coastal and g.board.vertices[v].hexes.any(func(h):
+			return g.board.hexes[h].land and int(g.board.hexes[h].island) == island))
+	var fleets: Array = []
+	for i in 2:
+		var f := Fleet.new()
+		f.threaded = false if i == 0 else true
+		f.sliced = true
+		f.setup(g, [Color.RED, Color.GREEN, Color.BLUE])
+		add_child(f)
+		f.sync()
+		fleets.append(f)
+	var home: int = g.players[0].home
+	var far: int = g.players[1].home
+	var ends := [shore.call(home)[0], shore.call(far)[0]]
+	for v in ends:
+		g.harbor[v] = true
+		g.village[v] = 0
+	g.players[0].routes[far] = {"home_v": ends[0], "far_v": ends[1]}
+	for f in fleets:
+		f.sync()
+	ok(fleets[1]._slicing and fleets[1].drawn.is_empty(), "Flotte: Suche ist nach dem ersten Bild noch unterwegs")
+	var frames := 0
+	while fleets[1]._slicing and frames < 600:
+		await get_tree().process_frame
+		fleets[1].advance(0.0)
+		frames += 1
+	ok(not fleets[1]._slicing and frames > 0, "Flotte: Suche in Stücken wird fertig (%d Bilder)" % frames)
+	ok(fleets[0].drawn.size() == 1 and str(fleets[0].drawn) == str(fleets[1].drawn), "Flotte: gleiche Linie wie am Stück")
+	for f in fleets:
+		f.queue_free()
+
+
 ## Zugbeginn: kein sichtbares fremdes Feld schaut halb unter den Spielertafeln hervor oder stößt an ihre Unterkante,
 ## die Heimatinsel liegt ganz frei (nicht unter den Würfeln). Schultertasten suchen den Ruhepunkt neu.
 func _test_clear_focus() -> void:
@@ -1297,6 +1335,7 @@ func _run() -> void:
 	await _test_explain()
 	await _dice_free()
 	await _test_clear_focus()
+	await _test_fleet_sliced()
 	await _test_turn_change()
 	await _test_signs_true()
 	await _test_since()

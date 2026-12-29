@@ -15,6 +15,9 @@ const LANE := 1.4
 const WISH := 2.1  # bis hierhin kostet Küstennähe extra
 ## Weite Bögen (_sweep): so viele Durchgänge weg vom Ufer, Breiten der Rundung (weiteste zuerst), gewünschter Abstand zum Land.
 const SWEEP := 30
+const MIDDLE := 20  # Durchgänge zur Mitte
+const BREATH := 10  # so viele grobe Durchgänge zwischen zwei Haltepunkten (_breathe) …
+const BREATH_FINE := 2  # … und so viele feine
 const SWEEP_SIGMA: Array[float] = [1.0, 0.7, 0.45, 0.25]
 const SEA := 1.75
 const BOW := 0.05
@@ -70,6 +73,17 @@ var _drawn := {}  # Linien ohne Rücksicht auf Schiffe: "a_b" -> Punkte
 ## Seewege in der Reihenfolge, in der sie gelegt wurden: [Spieler, Insel, Ecke daheim, Ecke drüben] ->
 ## {ends: beide Liegeplätze, pts, tracks: [heim, hinaus], seen: bekannte Hindernisse}
 var _laid := {}
+
+
+## Die Suche in Stücken (Browser, dort gibt es keine Nebenfäden): Ist until (Mikrosekunden wie Time.get_ticks_usec())
+## vorbei, hält lay() zwischen zwei Durchgängen an, bis go kommt. 0: in einem Zug.
+signal go
+var until := 0
+
+
+func _breathe() -> void:
+	if until > 0 and Time.get_ticks_usec() >= until:
+		await go
 
 
 func setup(board) -> void:
@@ -332,7 +346,7 @@ func lay(routes: Array, guests: Array = []) -> Dictionary:
 			var ships: Array = taken.filter(func(t): return not way.ends.has(t))
 			if way.seen == null or fresh.has(home) or _crossed(way.pts, way.seen, ships):
 				fresh[home] = true
-				_draw(r, way, ships)
+				await _draw(r, way, ships)
 	return _laid
 
 
@@ -345,9 +359,11 @@ func _draw(r: Array, way: Dictionary, ships: Array) -> void:
 			break
 		if o[0] == r[0] and o[2] == r[2] and not _laid[o].pts.is_empty():
 			trunks.append(_laid[o].trunk)
-	var trunk: PackedVector2Array = _around(ships, PASS, func(): return _join(trunks, _line(way.ends[0], way.ends[1], r[2], r[3])))
+	var shut := _shut(ships, PASS)
+	var trunk := _join(trunks, await _line(way.ends[0], way.ends[1], r[2], r[3]))
+	_reopen(shut)
 	if trunk.is_empty():
-		trunk = _line(way.ends[0], way.ends[1], r[2], r[3])
+		trunk = await _line(way.ends[0], way.ends[1], r[2], r[3])
 	way.trunk = trunk
 	way.pts = PackedVector2Array()
 	way.extra = []
@@ -358,8 +374,10 @@ func _draw(r: Array, way: Dictionary, ships: Array) -> void:
 	var even := _even(trunk, 0.1)
 	var back := even.duplicate()
 	back.reverse()
-	var a: Dictionary = _around(ships, PASS, func(): return _moor(way.ends[0], r[2], even))
-	var b: Dictionary = _around(ships, PASS, func(): return _moor(way.ends[1], r[3], back))
+	shut = _shut(ships, PASS)
+	var a := await _moor(way.ends[0], r[2], even)
+	var b := await _moor(way.ends[1], r[3], back)
+	_reopen(shut)
 	# Wo kein Platz für den Bogen ist, bleibt es dort beim geraden Weg an den Steg.
 	var none := {"cut": 0, "away": PackedVector2Array(), "into": PackedVector2Array()}
 	if a.is_empty():
@@ -474,6 +492,7 @@ func _moor(at: Vector2, vi: int, line: PackedVector2Array) -> Dictionary:
 				i.cost += _moor_cost(i.line, at, pier, sea, line, cut)
 				if into.is_empty() or (into.cost >= 100.0 and i.cost < into.cost):
 					into = i
+				await _breathe()
 			var cost: float = away.cost + into.cost
 			if best.is_empty() or cost < best.cost:
 				best = {"cost": cost, "head": head, "away": away.line, "into": into.line, "cut": cut}
@@ -496,6 +515,14 @@ func _crossed(pts: PackedVector2Array, seen: Array, ships: Array) -> bool:
 
 ## Führt job aus, während um jedes Schiff in ships ein Kreis gesperrt ist.
 func _around(ships: Array, wide: float, job: Callable) -> Variant:
+	var shut := _shut(ships, wide)
+	var out = job.call()
+	_reopen(shut)
+	return out
+
+
+## Sperrt um jedes Schiff in ships einen Kreis; _reopen() mit dem Ergebnis stellt den Stand davor wieder her.
+func _shut(ships: Array, wide: float) -> Array:
 	var known := _piers
 	var room := _room.duplicate()
 	_piers = known.duplicate()
@@ -507,19 +534,21 @@ func _around(ships: Array, wide: float, job: Callable) -> Variant:
 			if not _grid.is_point_solid(c):
 				_grid.set_point_solid(c)
 				shut.append(c)
-	var out = job.call()
-	for c in shut:
+	return [known, room, shut]
+
+
+func _reopen(before: Array) -> void:
+	for c: Vector2i in before[2]:
 		_grid.set_point_solid(c, false)
-	_piers = known
-	_room = room
-	return out
+	_piers = before[0]
+	_room = before[1]
 
 
 ## Linie zwischen den Liegeplätzen an zwei Ecken, ohne Rücksicht auf Schiffe (Seekarte), Punkte alle 0,1. Leer ohne Weg.
 func line(a: int, b: int) -> PackedVector2Array:
 	var key := "%d_%d" % [a, b]
 	if not _drawn.has(key):
-		_drawn[key] = _line(berth(a), berth(b), a, b)
+		_drawn[key] = await _line(berth(a), berth(b), a, b)
 	return _drawn[key]
 
 
@@ -532,12 +561,20 @@ func _line(p: Vector2, q: Vector2, a: int, b: int) -> PackedVector2Array:
 		if not known.any(func(k): return k[2] == vi):
 			_piers.append([berth(vi, PIER_MID), PIER_R, vi])
 			_crowd(_piers[-1])
-	var pts := _middle(p, q)
+	var pts := _raw(p, q)
 	if not pts.is_empty():
+		for pass_no in MIDDLE:
+			pts = _to_middle(pts)
+			await _breathe()
 		# Erst grob, dann fein: das spart den größten Teil der Rechenzeit.
-		pts = _calm(pts, 1, 1 << 30, 150, 0, 2)
-		pts = _calm(_even(pts, 0.1), 1, 1 << 30, 10, 24)
-		pts = _sweep(pts)
+		for pass_no in range(0, 150, BREATH):
+			pts = _calm(pts, 1, 1 << 30, 150, 0, 2, pass_no, pass_no + BREATH)
+			await _breathe()
+		pts = _even(pts, 0.1)
+		for pass_no in range(0, 10 + 24, BREATH_FINE):
+			pts = _calm(pts, 1, 1 << 30, 10, 24, 5, pass_no, pass_no + BREATH_FINE)
+			await _breathe()
+		pts = await _sweep(pts)
 	_piers = known
 	return pts
 
@@ -562,6 +599,7 @@ func _sweep(pts: PackedVector2Array) -> PackedVector2Array:
 						shove += (p - q) / maxf(d, 0.001) * (SEA - d)
 				p += shove * 0.3 * wide
 			pts[i] = _push(p, LANE, LANE_W)
+		await _breathe()
 	# Je Stelle der weiteste Bogen, der dort und ringsum frei bleibt; dazwischen weich übergeblendet.
 	var levels: Array[PackedVector2Array] = []
 	for sigma: float in SWEEP_SIGMA:
@@ -722,11 +760,13 @@ func _closest(pts: PackedVector2Array, p: Vector2) -> int:
 
 
 ## Glättet die Punkte first bis last einer offenen Linie; sie bleibt dabei auf dem Wasser.
-func _calm(pts: PackedVector2Array, first: int, last: int, passes: int, after: int, wide := 5) -> PackedVector2Array:
+## Von den passes und danach after Durchgängen laufen nur die Nummern from bis vor to.
+func _calm(pts: PackedVector2Array, first: int, last: int, passes: int, after: int, wide := 5,
+		from := 0, to := 1 << 30) -> PackedVector2Array:
 	var n := pts.size() - 1
 	first = maxi(1, first)
 	last = mini(last, n - 1)
-	for pass_no in passes:
+	for pass_no in range(from, mini(to, passes)):
 		for reach in [wide, 1]:
 			for i in range(first, last + 1):
 				var r := mini(reach, mini(i, n - i))
@@ -734,7 +774,7 @@ func _calm(pts: PackedVector2Array, first: int, last: int, passes: int, after: i
 				if pass_no % 4 == 0 or pass_no == passes - 1:
 					pts[i] = _push(pts[i], LANE + 0.08, 0.12)
 	# Nachgezogen mit weniger Abstand zum Ufer: Aus den Ecken entlang der Küste werden weite Bögen.
-	for pass_no in after:
+	for pass_no in range(maxi(0, from - passes), mini(to - passes, after)):
 		for i in range(first, last + 1):
 			pts[i] = pts[i].lerp((pts[i - 1] + pts[i + 1]) * 0.5, 0.6)
 			if pass_no < after - 4:
@@ -904,18 +944,30 @@ func detour(p: Vector2, q: Vector2, along: Vector2, ships: PackedVector2Array, h
 
 ## Geglättete Mittellinie von p nach q, Punkte alle 0,2; leer ohne Weg.
 func _middle(p: Vector2, q: Vector2) -> PackedVector2Array:
+	var pts := _raw(p, q)
+	if not pts.is_empty():
+		for pass_no in MIDDLE:
+			pts = _to_middle(pts)
+	return pts
+
+
+## Der rohe Weg über das Raster, Punkte alle 0,2.
+func _raw(p: Vector2, q: Vector2) -> PackedVector2Array:
 	var raw := _grid.get_point_path(_open_cell(p), _open_cell(q))
 	if raw.is_empty():
 		return raw
 	raw.insert(0, p)
 	raw.append(q)
-	var pts := _even(raw, 0.2)
+	return _even(raw, 0.2)
+
+
+## Ein Durchgang: glätten und in engen Durchfahrten zur Mitte rücken.
+func _to_middle(pts: PackedVector2Array) -> PackedVector2Array:
 	var n := pts.size() - 1
-	for pass_no in 20:
-		for reach in [4, 1]:
-			for i in range(1, n):
-				var r := mini(reach, mini(i, n - i))
-				pts[i] = _centre(pts[i].lerp((pts[i - r] + pts[i + r]) * 0.5, 0.6))
+	for reach in [4, 1]:
+		for i in range(1, n):
+			var r := mini(reach, mini(i, n - i))
+			pts[i] = _centre(pts[i].lerp((pts[i - r] + pts[i + r]) * 0.5, 0.6))
 	return pts
 
 

@@ -27,7 +27,7 @@ func _initialize() -> void:
 	ErrorGuard.install()
 	# Die langsamen zuerst, abwechselnd: so teilen sich --teil=0/2 und 1/2 die Zeit etwa hälftig.
 	var tests: Array[String] = [
-		"_test_sealanes_a", "_test_sealanes_b", "_test_fleet", "_test_bots",
+		"_test_sealanes_a", "_test_sealanes_b", "_test_sealanes_sliced", "_test_fleet", "_test_bots",
 		"_test_map", "_test_start", "_test_yield_and_fleiss", "_test_build_rules",
 		"_test_workshops", "_test_sea", "_test_monument_site",
 		"_test_ship_lines", "_test_merchant_ship", "_test_storm",
@@ -123,6 +123,37 @@ func _test_sealanes_b() -> void:
 	_test_sealanes([2, 7, 42])
 
 
+## Im Browser läuft die Wegsuche in Stücken (Sealanes.until): dieselben Seewege wie am Stück.
+func _test_sealanes_sliced() -> void:
+	const Sealanes = preload("res://scripts/archipel/a_sealanes.gd")
+	var g := _game(11)
+	var coast := _coast(g)
+	var isles: Array = coast.keys()
+	var routes: Array = []
+	for i in 3:
+		routes.append([i % 2, isles[i + 1], coast[isles[0]][i], coast[isles[i + 1]][i]])
+	var piers: Array = routes.map(func(r): return r[2]) + routes.map(func(r): return r[3])
+	var whole := Sealanes.new()
+	var parts := Sealanes.new()
+	for l in [whole, parts]:
+		l.setup(g.board)
+		l.set_piers(piers, true)
+	var want: Dictionary = await whole.lay(routes)
+	var got := [null]
+	var run := func(): got[0] = await parts.lay(routes)
+	parts.until = 1  # hält an jeder Stelle an
+	run.call()
+	_ok(got[0] == null, "Suche in Stücken hält an")
+	var steps := 0
+	while got[0] == null and steps < 5000:
+		parts.go.emit()
+		steps += 1
+	_ok(got[0] != null and steps > 100, "Suche in Stücken kommt an (%d Stücke)" % steps)
+	for r in want:
+		_ok(got[0][r].pts == want[r].pts and got[0][r].ends == want[r].ends and got[0][r].extra == want[r].extra,
+			"Seeweg %s: in Stücken wie am Stück" % str(r))
+
+
 func _test_sealanes(seeds: Array) -> void:
 	const Sealanes = preload("res://scripts/archipel/a_sealanes.gd")
 	var count := 0
@@ -162,7 +193,7 @@ func _test_sealanes(seeds: Array) -> void:
 							same = same and fresh._grid.is_point_solid(at) == lanes._grid.is_point_solid(at) \
 								and fresh._grid.get_point_weight_scale(at) == lanes._grid.get_point_weight_scale(at)
 					_ok(same, "Seed %d: Raster nach neuen Stegen wie frisch gerechnet" % sd)
-				var laid: Dictionary = lanes.lay(routes)
+				var laid: Dictionary = await lanes.lay(routes)
 				var ends: Array = []
 				for r in routes:
 					ends.append_array(laid[r].ends)
@@ -203,7 +234,7 @@ func _test_sealanes(seeds: Array) -> void:
 					_ok(low >= 1.3, name + " bleibt auf dem Wasser (%.2f)" % low)
 					_ok(bend < 8.0, name + " ohne Knick (Halbmesser %.2f)" % (1.0 / bend))
 					_ok(hit == 0, name + ": Rumpf frei (%d)" % hit)
-				_ok(lanes.lay(routes)[routes[0]].tracks[0] == laid[routes[0]].tracks[0], "Seeweg ist zwischengespeichert")
+				_ok((await lanes.lay(routes))[routes[0]].tracks[0] == laid[routes[0]].tracks[0], "Seeweg ist zwischengespeichert")
 				g.harbor = built
 	print("Seewege geprüft: %d" % count)
 
