@@ -2059,6 +2059,19 @@ func _node_in_way(type: String, x: float, z: float, rot: int, body: float, box: 
 	return false
 
 
+## Wie _node_in_way, aber für einen Punkt q mit Umkreis body (Schmuck, Wege).
+func _node_near(q: Vector2, body: float) -> bool:
+	_node_sync()
+	var far := body + _node_reach + 0.01
+	for cz in range(floori((q.y - far) / NODE_CELL), floori((q.y + far) / NODE_CELL) + 1):
+		for cx in range(floori((q.x - far) / NODE_CELL), floori((q.x + far) / NODE_CELL) + 1):
+			for k in _node_grid.get(Vector2i(cx, cz), NEAR_NONE):
+				var nd: Dictionary = nodes[k]
+				if int(nd.left) > 0 and q.distance_to(Vector2(nd.x, nd.z)) < float(cfg.nodes[nd.kind].radius) * 0.6 + body:
+					return true
+	return false
+
+
 ## Warum ein Gebäude hier nicht stehen kann: "" = geht, sonst "cost", "edge", "steep", "blocked" (Gebäude),
 ## "tree" (Baum, Fels, Grube im Weg), "one" (das Wahrzeichen gibt es je Dorf nur einmal).
 func why_not_place(p: int, type: String, x: float, z: float, check_cost := true, rot := 0) -> String:
@@ -2218,9 +2231,8 @@ func why_not_decor(p: int, type: String, x: float, z: float, rot: int, check_cos
 		for b in buildings:
 			if (pt as Vector2).distance_to(Vector2(b.x, b.z)) < float(btype(b).radius) * 0.9 + body:
 				return "blocked"
-		for nd in nodes:
-			if int(nd.left) > 0 and (pt as Vector2).distance_to(Vector2(nd.x, nd.z)) < float(cfg.nodes[nd.kind].radius) * 0.6 + body:
-				return "tree"
+		if _node_near(pt, body):
+			return "tree"
 	# Nicht mitten auf einen gelegten Weg (Mattis 25.12.2026: Fässer mitten auf dem Weg); am Rand darf es stehen, ein
 	# Tor („way“) gehört quer auf den Weg.
 	if not bool(spec.get("way", false)) and not floor:
@@ -2375,11 +2387,14 @@ func why_not_path(p: int, art: String, cx: int, cz: int, check_cost := true) -> 
 	return _why_not_ground(p, art, mid, check_cost)
 
 
+## So weit (m) bleibt die Mitte einer Kachel vom Rand einer Quelle weg.
+const PATH_NODE_GAP := 1.2
+
+
 ## Gemeinsamer Rest für Wege und Belag: Bäume und Felsen, Hang, Preis.
 func _why_not_ground(p: int, art: String, mid: Vector2, check_cost: bool) -> String:
-	for nd in nodes:
-		if int(nd.left) > 0 and mid.distance_to(Vector2(nd.x, nd.z)) < float(cfg.nodes[nd.kind].radius) * 0.6 + 1.2:
-			return "tree"
+	if _node_near(mid, PATH_NODE_GAP):
+		return "tree"
 	var lo := 1e9
 	var hi := -1e9
 	var e := PATH_CELL * 0.5
