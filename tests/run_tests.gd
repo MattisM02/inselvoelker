@@ -2871,7 +2871,7 @@ func test_key_bindings() -> void:
 	eq(o.current_row(), "keys", "Auswahl steht auf Tastenbelegung")
 	router.set_key_bindings({})
 	o.free()
-	# Pause (wie Hauptmenü): Sicherheitsfrage mit „Nein, behalten“ vorgewählt; Nein, B und Ja führen zur Tastenbelegung.
+	# Pause (wie Hauptmenü): Sicherheitsfrage mit „Behalten“ vorgewählt; Nein, B und Ja führen zur Tastenbelegung.
 	var pm = PauseMenu.new()
 	pm.settings_path = ""
 	pm.settings = Settings.sanitize({"keys": {"accept": KEY_J}})
@@ -2880,7 +2880,7 @@ func test_key_bindings() -> void:
 	eq([pm._widget.page, pm._widget.current_row()], ["keys", "key_reset"], "Tastenbelegung, Auswahl auf Zurücksetzen")
 	pm.handle(&"accept")
 	eq(pm.page, "key_reset", "Pause: Sicherheitsfrage vor dem Zurücksetzen")
-	eq(pm._widget.current().get("id"), "no", "„Nein, behalten“ vorgewählt")
+	eq(pm._widget.current().get("id"), "no", "„Behalten“ vorgewählt")
 	pm.handle(&"accept")
 	eq([pm.page, pm._widget.page, pm._widget.current_row(), pm.settings.keys], ["options", "keys", "key_reset", {"accept": KEY_J}],
 		"Nein: zurück zur Tastenbelegung, nichts zurückgesetzt")
@@ -2891,7 +2891,7 @@ func test_key_bindings() -> void:
 	pm.handle(&"down")
 	pm.handle(&"accept")
 	eq([pm.page, pm._widget.current_row(), pm._widget.values.keys, pm.settings.keys], ["options", "key_reset", {}, {}],
-		"Ja, zurücksetzen: Grundbelegung, Auswahl bleibt")
+		"Zurücksetzen: Grundbelegung, Auswahl bleibt")
 	router.set_key_bindings({})
 	pm.free()
 

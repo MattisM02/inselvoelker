@@ -311,8 +311,8 @@ func show_resign_confirm(seat: int) -> void:
 		_show_leave_choice(seat, who)
 		return
 	var m = _menu("%s gibt auf?\n%s" % [who, tr(resign_note)], [
-		{"id": "no", "text": "Nein, weiterspielen"},
-		{"id": "yes", "text": "Ja, aufgeben", "role": "nein"},
+		{"id": "no", "text": "Weiterspielen"},
+		{"id": "yes", "text": "Aufgeben", "role": "nein"},
 	])
 	m.confirmed.connect(func(id):
 		if id == "yes":
@@ -409,8 +409,8 @@ func show_options(keys_page := false, reset_keys := false) -> void:
 func show_key_reset_confirm() -> void:
 	page = "key_reset"
 	var m = _menu("Grundbelegung wiederherstellen?", [
-		{"id": "no", "text": "Nein, behalten"},
-		{"id": "yes", "text": "Ja, zurücksetzen", "role": "nein"},
+		{"id": "no", "text": "Behalten"},
+		{"id": "yes", "text": "Zurücksetzen", "role": "nein"},
 	])
 	m.confirmed.connect(func(id): show_options(true, id == "yes"))
 	m.cancelled.connect(func(): show_options(true))
@@ -424,8 +424,8 @@ func _leave_role() -> String:
 func show_confirm() -> void:
 	page = "confirm"
 	var m = _menu(quit_question, [
-		{"id": "no", "text": "Nein, weiterspielen"},
-		{"id": "yes", "text": "Ja, zum Hauptmenü", "role": _leave_role()},
+		{"id": "no", "text": "Weiterspielen"},
+		{"id": "yes", "text": "Hauptmenü", "role": _leave_role()},
 	])
 	m.confirmed.connect(func(id):
 		if id == "yes":
@@ -439,8 +439,8 @@ func show_confirm() -> void:
 func show_restart_confirm() -> void:
 	page = "restart"
 	var m = _menu("Partie neu starten? Der jetzige Stand geht verloren.", [
-		{"id": "no", "text": "Nein, weiterspielen"},
-		{"id": "yes", "text": "Ja, neu starten", "role": "nein"},
+		{"id": "no", "text": "Weiterspielen"},
+		{"id": "yes", "text": "Neu starten", "role": "nein"},
 	])
 	m.confirmed.connect(func(id):
 		if id == "yes":
@@ -454,8 +454,8 @@ func show_restart_confirm() -> void:
 func show_exit_confirm() -> void:
 	page = "exit"
 	var m = _menu(exit_question, [
-		{"id": "no", "text": "Nein, weiterspielen"},
-		{"id": "yes", "text": "Ja, beenden", "role": _leave_role()},
+		{"id": "no", "text": "Weiterspielen"},
+		{"id": "yes", "text": "Beenden", "role": _leave_role()},
 	])
 	m.confirmed.connect(func(id):
 		if id == "yes":

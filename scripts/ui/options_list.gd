@@ -402,7 +402,7 @@ func show_keys() -> void:
 	_render()
 
 
-## „Ja, zurücksetzen“: alle Tasten wie beim ersten Start, sofort angewendet und gespeichert.
+## „Zurücksetzen“: alle Tasten wie beim ersten Start, sofort angewendet und gespeichert.
 func reset_keys() -> void:
 	values.keys = {}
 	_apply_keys()

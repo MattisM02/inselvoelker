@@ -1933,7 +1933,7 @@ func test_restart() -> void:
 		if gs2 != gs and is_instance_valid(gs2) and gs2.game != null:
 			break
 		await frames(1)
-	if not check(gs2 != gs and is_instance_valid(gs2) and gs2.game != null, "„Ja, neu starten“ startet eine neue Partie"):
+	if not check(gs2 != gs and is_instance_valid(gs2) and gs2.game != null, "„Neu starten“ startet eine neue Partie"):
 		return
 	eq(gs2.seats.map(func(st): return [str(st.people), bool(st.get("bot", false))]), plan, "dieselben Plätze und Völker")
 	check(gs2.game.phase == Game.Phase.START_ROLL or gs2.game.is_setup(), "die neue Partie beginnt von vorn")
