@@ -1878,6 +1878,29 @@ func _test_node_grid() -> void:
 		nah_falsch += int(g._node_near(q, um) != nah_soll)
 	check(falsch == 0 and im_weg > 50 and im_weg < 850, "Quellen im Weg wie beim Durchgehen (%d falsch, %d im Weg)" % [falsch, im_weg])
 	check(nah_falsch == 0 and nah > 20, "Quellen nahe am Punkt wie beim Durchgehen (%d falsch, %d nah)" % [nah_falsch, nah])
+	# Nächste freie Quelle zu mehreren Punkten: wie beim Durchgehen aller Quellen, bei Gleichstand die kleinere Nummer.
+	var fern := 0
+	var ohne := 0
+	for n in 200:
+		var kind := str(g.nodes[rng.randi_range(0, g.nodes.size() - 1)].kind)
+		var punkte := PackedVector2Array()
+		for k in n % 4:
+			punkte.append(Vector2(rng.randf_range(-60.0, 60.0), rng.randf_range(-60.0, 60.0)))
+		var weit: float = [70.0, 14.0, 3.0][n % 3]
+		var soll := -1
+		var soll_d := weit
+		for nd in g.nodes:
+			if str(nd.kind) != kind or int(nd.left) <= 0:
+				continue
+			var d := 1e9
+			for q in punkte:
+				d = minf(d, q.distance_to(Vector2(nd.x, nd.z)))
+			if d < soll_d and g.workers_at("n", int(nd.id)) < g.slots_at("n", int(nd.id)):
+				soll_d = d
+				soll = int(nd.id)
+		ohne += int(soll < 0)
+		fern += int(g.nearest_source(kind, punkte, weit) != soll)
+	check(fern == 0 and ohne > 10 and ohne < 190, "Nächste Quelle wie beim Durchgehen (%d falsch, %d ohne Fund)" % [fern, ohne])
 	var alt: Dictionary = g.nodes.filter(func(nd): return str(nd.kind) == "tree" and int(nd.left) > 0)[0]
 	var isl: Dictionary = g.islanders[0]
 	isl.merge({"task": "gather", "tk": "n", "t": int(alt.id), "n": 0, "quit": false}, true)
