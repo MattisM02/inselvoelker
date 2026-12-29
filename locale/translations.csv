@@ -768,10 +768,11 @@ Volkssymbole auf Figuren,People symbols on pieces
 Bewegung reduzieren,Reduce motion
 Grundbelegung wiederherstellen,Restore default keys
 Bestätigen,Confirm
-Zurück / Abbrechen,Back / cancel
-Taste X (z. B. + Computer),X key (e.g. + computer)
-Taste Y (z. B. Karten zeigen),Y key (e.g. show cards)
-Pause / Start,Pause / start
+Nächster Platz,Next spot
+Karten zeigen,Show cards
+In der Lobby: Computer dazu,In the lobby: add a computer
+In der Lobby: Spiel starten,In the lobby: start the game
+Gehalten: ganze Insel,Hold: whole island
 Nach oben,Up
 Nach unten,Down
 "Sprache, UI-Größe, Schriftgröße und Hilfen bei Farbsehschwäche.","Language, UI size, text size and color-blindness aids."
@@ -1286,7 +1287,7 @@ Wartet auf den Host · LB/RB: Zoom · +: Pause,Waiting for the host · LB/RB: Zo
 Keine Punkte mehr zu holen: %s gewinnt mit %d Siegpunkten.,No points left to gain: %s {wins|win} with %d victory points.
 Grundbelegung wiederherstellen?,Restore default keys?
 "Ja, zurücksetzen","Yes, reset"
-Zoom weg (halten: Gesamtansicht),Zoom out (hold: whole board)
+Zoom weg,Zoom out
 Zoom heran,Zoom in
 Beenden,Quit
 Angenommen – warte auf den Start …,Accepted – waiting for the start …

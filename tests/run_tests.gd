@@ -2851,10 +2851,14 @@ func test_key_bindings() -> void:
 	eq(o.values.keys, {"accept": KEY_J}, "gedrückte Taste wird Haupttaste")
 	check(not router.is_capturing(), "danach keine Abfrage mehr")
 	var rows_seen := 1
+	var notes := {}
 	while o.current_row() != "key_reset" and rows_seen < 30:
+		notes[o.current_row()] = o._hint.text
 		o.handle(&"down")
 		rows_seen += 1
 	check(o._first > 0, "lange Seite blättert mit der Auswahl")
+	eq([notes.key_x, notes.key_lb], [OptionsList.HINTS.key_x, OptionsList.HINTS.key_lb], "zweite Aufgabe der Taste steht bei ihrer Zeile")
+	eq([notes.key_back, notes.key_rb], [OptionsList.HINTS.key, OptionsList.HINTS.key], "sonst der allgemeine Zusatz")
 	var asked := [0]
 	o.key_reset_requested.connect(func(_v): asked[0] += 1)
 	o.handle(&"accept")
