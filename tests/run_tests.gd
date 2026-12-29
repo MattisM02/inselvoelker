@@ -134,7 +134,7 @@ func _initialize() -> void:
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
 		"test_kritik_reste", "test_regel_grenzen", "test_online_resume_seats", "test_regel_luecken", "test_invarianten_kurz",
 		"test_one_coin_source", "test_coin_becomes_symbol",
-		"test_small_boards", "test_victory_empty_columns", "test_discard_numbers",
+		"test_small_boards", "test_victory_empty_columns", "test_discard_numbers", "test_stats_page_calm",
 	]
 	# Ein Test, der oben fehlt, liefe still nie: lieber gleich ein Fehler.
 	for m in get_method_list():
@@ -8419,6 +8419,35 @@ func test_victory_wide_camera() -> void:
 	check(far.position.distance_to(far.target) <= VFx.BOARD_NEAR + 0.001, "große Karte: höchstens BOARD_NEAR entfernt")
 	check(far.target.is_equal_approx(Vector3(10, 0, 3)), "Archipel: genau aufs Monument")
 	eq(VFx.wide_camera({}, Vector3.ZERO, []), {}, "ohne Spielkamera keine Fahrt")
+
+
+## Statistik: Was es noch nicht gibt, bleibt leer; Völker ohne Partie treten zurück.
+func test_stats_page_calm() -> void:
+	var PS = load("res://scripts/core/player_stats.gd")
+	var old_path: String = PS.path
+	PS.path = ""
+	PS.reset()
+	PS.record(["bergvolk"], "bergvolk", 14)
+	PS.record(["waldlaeufer"], "", 19)
+	var view = load("res://scripts/ui/achievements_view.gd").new()
+	var page: Control = view._stats_page()
+	var grid: GridContainer = page.find_child("Tabelle", true, false)
+	var row_of := func(people: String) -> Array:
+		for r in range(1, grid.get_child_count() / 5):
+			var who := grid.get_child(r * 5)
+			if who.get_child(1).text == people:
+				var out: Array = [is_equal_approx(who.modulate.a, 1.0)]
+				for c in range(1, 5):
+					out.append(grid.get_child(r * 5 + c).text)
+				return out
+		return []
+	eq(row_of.call("Bergvolk"), [true, "1", "1", "100 %", "14 Runden"], "mit Sieg: alles da")
+	eq(row_of.call("Waldläufer"), [true, "1", "0", "0 %", ""], "ohne Sieg: kein schnellster Sieg")
+	eq(row_of.call("Seefahrerbund"), [false, "0", "", "", ""], "nie gespielt: blass, nur die 0")
+	page.free()
+	view.free()
+	PS.reset()
+	PS.path = old_path
 
 
 ## Abwerfen: Unter jeder Karte steht wie im Handel, was man hat und was bleibt; beim Wählen rückt nichts.

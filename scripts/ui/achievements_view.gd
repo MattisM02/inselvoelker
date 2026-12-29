@@ -20,6 +20,8 @@ const BODY := Vector2(1020, 461)
 const CELL := Vector2(500, 66)
 const STEP := 72
 const COL_W := 170.0
+## Statistik: Deckkraft der Zeile eines Volks, mit dem noch keine Partie gespielt ist.
+const UNPLAYED_ALPHA := 0.45
 
 var page := 0
 var _tabs: Array = []
@@ -91,7 +93,7 @@ func _achievements_page() -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	var done: int = Achievements.ids().filter(func(id): return SteamLayer.is_unlocked(id)).size()
-	var head := UITheme.label("%d von %d Erfolgen freigeschaltet" % [done, Achievements.LIST.size()], "body", UITheme.PARCHMENT_DIM)
+	var head := UITheme.label("%d / %d" % [done, Achievements.LIST.size()], "body", UITheme.PARCHMENT_DIM)
 	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(head)
 	_scroll = ScrollContainer.new()
@@ -169,6 +171,7 @@ func _stats_page() -> Control:
 	return center
 
 
+## Was es noch nicht gibt (Siegquote ohne Partie, schnellster Sieg ohne Sieg), bleibt leer.
 func _row(grid: GridContainer, picture: Control, title: String, s: Dictionary, color: Color) -> void:
 	var who := HBoxContainer.new()
 	who.add_theme_constant_override("separation", 12)
@@ -177,11 +180,14 @@ func _row(grid: GridContainer, picture: Control, title: String, s: Dictionary, c
 	n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	n.custom_minimum_size.x = 170
 	who.add_child(n)
+	if s.games == 0:
+		who.modulate.a = UNPLAYED_ALPHA
+		color.a *= UNPLAYED_ALPHA
 	grid.add_child(who)
 	_number(grid, str(s.games), "body", color)
-	_number(grid, str(s.wins), "body", color)
-	_number(grid, ("%d %%" % roundi(100.0 * s.wins / s.games)) if s.games > 0 else "–", "body", color)
-	_number(grid, "–" if s.fastest == 0 else ("1 Runde" if s.fastest == 1 else "%d Runden" % s.fastest), "body", color)
+	_number(grid, str(s.wins) if s.games > 0 else "", "body", color)
+	_number(grid, ("%d %%" % roundi(100.0 * s.wins / s.games)) if s.games > 0 else "", "body", color)
+	_number(grid, "" if s.fastest == 0 else ("1 Runde" if s.fastest == 1 else "%d Runden" % s.fastest), "body", color)
 
 
 func _number(grid: GridContainer, text: String, kind: String, color: Color) -> void:
