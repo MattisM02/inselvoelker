@@ -106,6 +106,7 @@ const MAX_SMOKE := 8
 const SMOKE_PUFFS := 7  # Ballen je Rauchfahne
 
 const TERRAIN_SHADER := preload("res://assets/shaders/terrain.gdshader")
+const STRAND_SHADER := preload("res://assets/shaders/strand.gdshader")
 const TOON_SHADER := preload("res://assets/shaders/toon.gdshader")
 const PROP_TOON_SHADER := preload("res://assets/shaders/prop_toon.gdshader")
 const SMOKE_SHADER := preload("res://assets/shaders/smoke.gdshader")
@@ -2226,7 +2227,11 @@ func _build_base() -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "Beach"
 	mi.mesh = _beach_mesh()
-	mi.material_override = _matte(BOARD_SAND, 0.95)
+	var m := ShaderMaterial.new()
+	m.shader = STRAND_SHADER
+	m.set_shader_parameter("sand", BEACH_COLOR)
+	m.set_shader_parameter("wasser_h", SEA_H)
+	mi.material_override = m
 	_static.add_child(mi)
 
 
