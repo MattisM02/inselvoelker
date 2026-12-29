@@ -3347,6 +3347,18 @@ func test_pause_menu() -> void:
 	pm.show_main("exit")
 	pm.handle(&"accept")
 	eq(pm._widget._title.text, "Spiel beenden?", "Kopf: nur die Frage")
+	# Rot warnt nur, wenn etwas verloren geht.
+	var roles: Array = []
+	for v in [[false, false], [true, false], [true, true]]:
+		pm.can_save = v[0]
+		pm.leaving_loses = v[1]
+		for ask in [pm.show_confirm, pm.show_exit_confirm]:
+			ask.call()
+			roles.append(str(pm._widget._items[1].role))
+	eq(roles, ["nein", "nein", "neutral", "neutral", "nein", "nein"], "Ja ist rot ohne Speichern oder mit Verlust")
+	pm.can_save = false
+	pm.leaving_loses = false
+	pm.show_exit_confirm()
 	eq(pm._widget._note.text, "Die Partie wird gespeichert (Platz 2).", "darunter die Folge: Speichern")
 	var loc := TranslationServer.get_locale()
 	load("res://scripts/core/i18n.gd").apply("en")
