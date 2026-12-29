@@ -555,8 +555,8 @@ func _animations() -> void:
 	tree.left = 0
 	w.sync()
 	eq(int(w._stage[int(tree.id)]), BiProps.LEER, "leer: nur der Stumpf")
-	var slot: Array = w._node_slot[int(tree.id)]
-	eq((w._node_mm[slot[0]] as Array).size(), BiProps.STUFEN, "je Stufe ein eigenes Modell")
+	var slot: String = w._node_slot[int(tree.id)]
+	eq((w._node_mm[slot] as Array).size(), BiProps.STUFEN, "je Stufe ein eigenes Modell")
 	# Leere Stufen-Gruppen ruhen (kein Zeichenaufruf); belegte sind sichtbar.
 	var ruhend := 0
 	for key in w._node_mm:
@@ -565,8 +565,17 @@ func _animations() -> void:
 			ruhend += int(frei)
 			if (mm.get_meta("node") as Node3D).visible == frei:
 				check(false, "Gruppe %s: sichtbar genau dann, wenn belegt" % key)
+			# Gezeichnet werden genau die belegten Plätze, jede Quelle auf ihrem.
+			var row: Array = w._node_row[mm]
+			var falsch := int(row.size() != (w._node_used[mm] as Dictionary).size()) + int(mm.visible_instance_count != row.size())
+			for k in row.size():
+				var nd: Dictionary = g.nodes[int(row[k][0])]
+				var at: Vector3 = (row[k][1] as Transform3D).origin
+				falsch += int(int(w._node_used[mm][row[k][0]]) != k or Vector2(at.x, at.z).distance_to(Vector2(nd.x, nd.z)) > 0.01)
+			if falsch > 0:
+				check(false, "Gruppe %s: %d Plätze passen nicht" % [key, falsch])
 	check(ruhend > 0, "leere Stufen ruhen (%d Gruppen)" % ruhend)
-	check((w._node_mm[slot[0]][BiProps.LEER].get_meta("node") as Node3D).visible, "der Stumpf ist zu sehen")
+	check((w._node_mm[slot][BiProps.LEER].get_meta("node") as Node3D).visible, "der Stumpf ist zu sehen")
 	for kind in ["tree", "rock", "clay", "grain", "schaf"]:
 		check(BiProps.mesh(kind, BiProps.VOLL, w.node_variant(nearest(kind))) != null, "%s kommt aus der Biom-Bibliothek" % kind)
 	w.reduced = false

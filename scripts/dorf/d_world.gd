@@ -229,9 +229,14 @@ var _bodies: Array = []
 var _loads: Array = []
 ## Je Art der Quelle: {"mm": MultiMesh, "ids": [Knoten-Nummer je Instanz]}; Bäume in zwei Formen.
 var _node_mm := {}
-## MultiMesh einer Quellen-Stufe -> die Plätze, an denen gerade etwas steht. Ist keiner belegt (etwa der Stumpf einer
+## MultiMesh einer Quellen-Stufe -> {Quelle: ihr Platz darin}. Belegt sind immer die vordersten Plätze, nur sie werden
+## gezeichnet: Abgebautes und Unentdecktes kostet keine Dreiecke. Ist keiner belegt (etwa der Stumpf einer
 ## Art, von der noch kein Baum gefällt ist), ruht die ganze Gruppe: kein Zeichenaufruf, keine Dreiecke.
 var _node_used := {}
+## MultiMesh einer Quellen-Stufe -> [Quelle, Lage] je belegtem Platz (Gegenrichtung zu _node_used). Die Lage steht hier,
+## weil Zurücklesen aus dem MultiMesh auf die Grafikkarte warten kann.
+var _node_row := {}
+## Quelle -> ihre Gruppe in _node_mm.
 var _node_slot := {}
 var _built := {}
 var _prev := {}
@@ -524,15 +529,15 @@ func node_stage(nd: Dictionary) -> int:
 const HIDDEN := Transform3D(Basis(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO), Vector3(0, -50, 0))
 
 
-## Je Art, Variante und Stufe ein MultiMesh; jede Quelle hat in allen drei Stufen denselben Platz und ist in genau
-## einer sichtbar.
+## Je Art, Variante und Stufe ein MultiMesh mit Platz für alle Quellen der Gruppe; jede Quelle steht in höchstens
+## einer Stufe.
 func _build_nodes() -> void:
 	var lists := {}
 	for nd in game.nodes:
 		var key := "%s|%d" % [nd.kind, node_variant(nd)]
 		if not lists.has(key):
 			lists[key] = []
-		_node_slot[int(nd.id)] = [key, (lists[key] as Array).size()]
+		_node_slot[int(nd.id)] = key
 		lists[key].append(int(nd.id))
 		if str(nd.kind) == "schaf":
 			_sheep.append(int(nd.id))
@@ -542,10 +547,9 @@ func _build_nodes() -> void:
 		var stages: Array = []
 		for stage in BiProps.STUFEN:
 			var mm := _mm(BiProps.mesh(parts[0], stage, int(parts[1])), count, false, false, BiMesh.material())
-			mm.visible_instance_count = count
-			for k in count:
-				mm.set_instance_transform(k, HIDDEN)
+			mm.set_meta(&"plaetze", count)
 			_node_used[mm] = {}
+			_node_row[mm] = []
 			_node_rest(mm, true)
 			stages.append(mm)
 		_node_mm[key] = stages
@@ -553,17 +557,30 @@ func _build_nodes() -> void:
 
 
 func _node_set(id: int, stage: int, xf: Transform3D) -> void:
-	var slot: Array = _node_slot[id]
-	var mm: MultiMesh = _node_mm[slot[0]][stage]
-	mm.set_instance_transform(slot[1], xf)
+	var mm: MultiMesh = _node_mm[_node_slot[id]][stage]
 	var used: Dictionary = _node_used[mm]
-	var before := used.is_empty()
-	if xf == HIDDEN:
-		used.erase(slot[1])
-	else:
-		used[slot[1]] = true
-	if used.is_empty() != before:
-		_node_rest(mm, not before)
+	var row: Array = _node_row[mm]
+	if xf != HIDDEN:
+		if not used.has(id):
+			used[id] = row.size()
+			row.append([id, xf])
+			mm.visible_instance_count = row.size()
+			if row.size() == 1:
+				_node_rest(mm, false)
+		row[used[id]][1] = xf
+		mm.set_instance_transform(used[id], xf)
+	elif used.has(id):
+		# Die Lücke füllt die Quelle vom letzten Platz.
+		var k: int = used[id]
+		var last: Array = row.pop_back()
+		if k < row.size():
+			mm.set_instance_transform(k, last[1])
+			row[k] = last
+			used[last[0]] = k
+		used.erase(id)
+		mm.visible_instance_count = row.size()
+		if row.is_empty():
+			_node_rest(mm, true)
 
 
 ## Eine leere Gruppe ruht. Das Zeichen „ruht“ sagt dem Look-Modul, dass sich am Bestand der Welt nichts geändert hat
