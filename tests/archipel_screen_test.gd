@@ -324,6 +324,12 @@ func _test_sea_island() -> void:
 	s.bot_delay = 0.0
 	add_child(s)
 	s.start(_seats(1), {"mode": "archipel"}, 5)
+	# Schiff, Händler, Stand und Kielwasser zeichnet der Start einmal vor, danach räumt sich das selbst weg.
+	var warm = s.view.get_node_or_null("Warmup")
+	ok(warm != null and warm.get_child_count() == 4, "Vorwärmen läuft beim Start")
+	for _i in 8:
+		await get_tree().process_frame
+	ok(not is_instance_valid(warm), "Vorwärmen räumt sich nach wenigen Bildern weg")
 	await get_tree().process_frame
 	var g: AGame = s.game
 	var me: int = g.current
