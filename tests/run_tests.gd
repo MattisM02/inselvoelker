@@ -8626,6 +8626,10 @@ func test_victory_headline() -> void:
 	var won: Dictionary = VB.headline(g, 1, [1])
 	check(not won.lost and won.text == "", "Sieg: kein Untertitel, die Tabelle zeigt den Vorsprung")
 	eq(VB.headline(g, 1, []).text, "", "nur Computer: kein Untertitel")
+	g.players[1].player_name = "Computer"
+	eq(VB.headline(g, 1, []).title, "%s gewinnt!" % g.players[1].people_name(), "Computer: nur das Volk")
+	g.players[1].player_name = "Anna"
+	eq(VB.headline(g, 1, [1]).title, "Anna – %s gewinnt!" % g.players[1].people_name(), "Mensch: Name und Volk")
 	for t in [lost.title, lost.text, won.title]:
 		check(I18n.english(t) not in ["", t], "übersetzt: %s" % t)
 
