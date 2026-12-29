@@ -215,8 +215,8 @@ func picture_key(id: String) -> String:
 	return id
 
 
-## Kurzer Grund, warum id gerade nicht geht. Was am Platz oder an einer Bedingung hängt, kommt vor „zu teuer“:
-## Fehlende Rohstoffe zeigt die Kachel schon rot an den Kosten.
+## Kurzer Grund, warum id gerade nicht geht. "" = nur zu teuer: Fehlende Rohstoffe zeigt die Kachel schon rot an den
+## Kosten, dafür braucht es keine Worte.
 func reason(id: String) -> String:
 	var g: AGame = s.game
 	var p := _p()
@@ -224,8 +224,7 @@ func reason(id: String) -> String:
 		return "Monument vollendet"
 	if g.builds_left <= 0:
 		return "keine Bauaktion"
-	var why := _blocked(id)
-	return why if why != "" else "zu teuer"
+	return _blocked(id)
 
 
 ## Was id unabhängig von Kosten und Bauaktionen verhindert ("" = nichts).
