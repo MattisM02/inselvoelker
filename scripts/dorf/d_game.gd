@@ -2019,6 +2019,46 @@ func slots_at(tk: String, t: int) -> int:
 	return 3 if not bool(b.done) else int(btype(b).get("slots", 0)) + (level_bonus(b, "slots") if int(btype(b).get("slots", 0)) > 0 else 0)
 
 
+## Raster über die Quellen (nodes) für die Platzprüfung: je Zelle (m) die Nummern. Quellen wandern nie, es kommen nur
+## welche dazu; eine neue Liste (Laden) oder ihre Länge baut es neu.
+const NODE_CELL := 6.0
+var _node_grid := {}
+var _node_of: Array = []
+var _node_n := -1
+var _node_cfg := {}
+var _node_reach := 0.0
+
+
+func _node_sync() -> void:
+	if _node_n == nodes.size() and is_same(_node_of, nodes) and is_same(_node_cfg, cfg.nodes):
+		return
+	_node_n = nodes.size()
+	_node_of = nodes
+	_node_cfg = cfg.nodes
+	_node_grid = {}
+	_node_reach = 0.0
+	for kind in _node_cfg:
+		_node_reach = maxf(_node_reach, float(_node_cfg[kind].radius) * 0.6)
+	for k in nodes.size():
+		var c := Vector2i(floori(float(nodes[k].x) / NODE_CELL), floori(float(nodes[k].z) / NODE_CELL))
+		if not _node_grid.has(c):
+			_node_grid[c] = PackedInt32Array()
+		_node_grid[c].append(k)
+
+
+## Steht dem Bau eine Quelle im Weg, die noch etwas hergibt? box umschließt seine Mittellinie, body ist die halbe Breite.
+func _node_in_way(type: String, x: float, z: float, rot: int, body: float, box: Rect2) -> bool:
+	_node_sync()
+	box = box.grow(body + _node_reach + 0.01)
+	for cz in range(floori(box.position.y / NODE_CELL), floori(box.end.y / NODE_CELL) + 1):
+		for cx in range(floori(box.position.x / NODE_CELL), floori(box.end.x / NODE_CELL) + 1):
+			for k in _node_grid.get(Vector2i(cx, cz), NEAR_NONE):
+				var nd: Dictionary = nodes[k]
+				if int(nd.left) > 0 and _gap_to(type, x, z, rot, Vector2(nd.x, nd.z)) < body + float(cfg.nodes[nd.kind].radius) * 0.6:
+					return true
+	return false
+
+
 ## Warum ein Gebäude hier nicht stehen kann: "" = geht, sonst "cost", "edge", "steep", "blocked" (Gebäude),
 ## "tree" (Baum, Fels, Grube im Weg), "one" (das Wahrzeichen gibt es je Dorf nur einmal).
 func why_not_place(p: int, type: String, x: float, z: float, check_cost := true, rot := 0) -> String:
@@ -2043,9 +2083,11 @@ func why_not_place(p: int, type: String, x: float, z: float, check_cost := true,
 	for b in buildings:
 		if not _room_for(type, x, z, rot, b):
 			return "blocked"
-	for nd in nodes:
-		if int(nd.left) > 0 and _gap_to(type, x, z, rot, Vector2(nd.x, nd.z)) < body + float(cfg.nodes[nd.kind].radius) * 0.6:
-			return "tree"
+	var box := Rect2(pts[0], Vector2.ZERO)
+	for pt in pts:
+		box = box.expand(pt)
+	if _node_in_way(type, x, z, rot, body, box):
+		return "tree"
 	for d in decor:
 		if is_floor(str(d.type)):
 			continue
@@ -3417,11 +3459,13 @@ func _retarget(isl: Dictionary) -> void:
 		var at := Vector2(old.x, old.z)
 		var best_d := float(cfg.islander.seek)
 		for nd in nodes:
-			if str(nd.kind) == str(old.kind) and int(nd.left) > 0 and workers_at("n", int(nd.id)) < slots_at("n", int(nd.id)):
-				var d := at.distance_to(Vector2(nd.x, nd.z))
-				if d < best_d:
-					best_d = d
-					found = int(nd.id)
+			if str(nd.kind) != str(old.kind) or int(nd.left) <= 0:
+				continue
+			# Erst die Entfernung, dann zählen, wer dort arbeitet: Das Zählen geht alle Figuren durch.
+			var d := at.distance_to(Vector2(nd.x, nd.z))
+			if d < best_d and workers_at("n", int(nd.id)) < slots_at("n", int(nd.id)):
+				best_d = d
+				found = int(nd.id)
 	if found >= 0:
 		isl.t = found
 		isl.w = 0
