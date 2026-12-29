@@ -20,6 +20,9 @@ uniform float ball = 1.9;  // Abstand der Ballen in der Welt
 uniform float hoch = 0.5;  // Höhe der größten Ballen über der Unterkante
 uniform float gitter = 0.3;  // Weite einer Gitterzelle; die Ecken rücken davon ein Stück aus der Reihe
 uniform float woelbung = 1.3;  // so viel stärker als gebaut wölbt sich das Licht über die Ballen
+uniform float verlauf = 0.22;  // so weich gehen benachbarte Ballen ineinander über (Höhenanteil)
+uniform float facetten = 0.5;  // wie stark die einzelnen Flächen das Licht brechen
+uniform float bruch = 0.16;  // höchstens so weit weicht eine Fläche vom Licht ihrer Umgebung ab
 uniform vec3 sonne = vec3(-0.5, 0.72, -0.48);  // tief von links hinten (wie board_view.gd)
 
 varying float puff;
@@ -31,7 +34,8 @@ vec2 hash2(vec2 p) {
 	return fract((q.xx + q.yz) * q.zy);
 }
 
-// Höhe 0..1 der Ballen: je Feld eine Kuppel, leicht wandernd; die höchste gewinnt.
+// Höhe 0..1 der Ballen: je Feld eine Kuppel, leicht wandernd; die höchste gewinnt, mit weichem Übergang.
+// Die Kuppeln laufen flach aus: Senkrechte Ränder ergäben steile, grell beleuchtete Splitter.
 float ballen(vec2 p) {
 	vec2 q = p / ball + vec2(clock * 0.028, clock * 0.01) + 40.0;
 	vec2 i = floor(q);
@@ -40,9 +44,11 @@ float ballen(vec2 p) {
 		for (int x = -1; x <= 1; x++) {
 			vec2 feld = i + vec2(float(x), float(y));
 			vec2 z = hash2(feld);
-			float r = 0.6 + 0.36 * z.y;
+			float r = 0.72 + 0.36 * z.y;
 			vec2 d = (feld + 0.2 + 0.6 * z - q) / r;
-			h = max(h, sqrt(max(0.0, 1.0 - dot(d, d))) * r);
+			float k = max(0.0, 1.0 - dot(d, d)) * r;
+			float e = max(verlauf - abs(h - k), 0.0) / verlauf * step(0.001, min(h, k));
+			h = max(h, k) + e * e * verlauf * 0.25;
 		}
 	}
 	return clamp(h, 0.0, 1.0);
@@ -73,7 +79,7 @@ void fragment() {
 	vec3 n = normalize(cross(dFdx(w), dFdy(w)));
 	n *= sign(n.y);
 	// Hell sind die Kuppen, kühl die Fugen zwischen den Ballen; die Facetten brechen das Licht nur leicht.
-	float lit = smoothstep(0.42, 0.98, puff * 0.85 + (dot(n, normalize(sonne)) - 0.72) * 0.75 + 0.08);
+	float lit = smoothstep(0.42, 0.98, puff * 0.85 + clamp(dot(n, normalize(sonne)) - 0.72, -bruch, bruch) * facetten + 0.08);
 	ALBEDO = mix(water_shade, mix(shade_tone, light_tone, lit) * 1.25, wolke);
 	ALPHA = max(wolke * 0.96, smoothstep(0.0, 0.45, c) * water_shade_alpha);
 }
