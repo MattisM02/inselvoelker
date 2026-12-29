@@ -105,6 +105,8 @@ func _run() -> void:
 		await get_tree().process_frame
 	await _shot("faehigkeit")
 	await _frames(150)
+	g.players[1].res = [3, 2, 1, 2, 1]
+	g.players[2].res = [2, 3, 2, 2, 2]
 	gs.fx.stage.show_storm_table({1: 4, 2: 5}, "keyboard", -1.0)
 	await _frames(40)
 	await _shot("sturm_tafel")

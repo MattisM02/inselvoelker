@@ -6409,6 +6409,16 @@ func test_fx() -> void:
 	check(seq._wants_table(), "Kurz: Mensch wirft ab, Tafel kommt")
 	seq.table_mode = "never"
 	check(not seq._wants_table(), "Nie: keine Tafel")
+	# Sturm-Tafel: Karten vorher und nachher, die Regel in einem kurzen Satz.
+	var texts := func() -> Array:
+		return stg._table.find_children("*", "Label", true, false).map(func(l): return l.text)
+	g.players[3].res = [9, 0, 0, 0, 0]
+	stg.show_storm_table({3: 4}, "", -1.0)
+	check(texts.call().has("9 → 5"), "Sturm-Tafel: 9 → 5 (%s)" % str(texts.call()))
+	check(texts.call().has("Ab 8 Karten die Hälfte abwerfen"), "Sturm-Tafel: Regel")
+	stg.show_storm_table({}, "", -1.0)
+	check(texts.call().has("Niemand muss abwerfen."), "Sturm-Tafel: niemand betroffen")
+	stg.hide_table()
 	seq.table_mode = "storm"
 	seq._discards = {}
 	seq.watchers = [1]

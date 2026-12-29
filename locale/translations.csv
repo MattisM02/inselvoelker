@@ -664,9 +664,6 @@ würfelt um die Reihenfolge,rolls for turn order
 würfelt,rolls
 Computer ,Computer 
 Ertrag dieser Runde,Yield this round
-wirft %d Karten ab (hat %d),discards %d cards (has %d)
-"Wer mehr als 7 Karten hat, wirft die Hälfte ab. Danach wird der Sturm versetzt.",Anyone with more than 7 cards discards half. Then the storm is moved.
-Niemand hat mehr als 7 Karten – keiner wirft ab. Danach wird der Sturm versetzt.,Nobody has more than 7 cards – nobody discards. Then the storm is moved.
 Weiter in %d s,Continue in %d s
 Gleichstand – noch einmal!,Tie – once more!
 Reihenfolge,Turn order
