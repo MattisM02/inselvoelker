@@ -5286,6 +5286,11 @@ func test_audio_mix() -> void:
 		au.play("ui_move")
 	eq(au._pool.size(), AudioScript.POOL_SIZE, "Pool bleibt gleich groß")
 	check(au._music_spare != null and au._music_spare.bus == AudioScript.PIECES_BUS, "dritter Musik-Abspieler auf dem Stücke-Bus")
+	# Browser: Musik als Strom (Sample hieße rund 200 ms Halt), Klänge als Sample (sonst kämen sie um den Puffer später).
+	check([au._music, au._music_old, au._music_spare].all(func(m): return m.playback_type == AudioServer.PLAYBACK_TYPE_STREAM),
+		"Musik wird laufend entpackt")
+	check(au._pool.all(func(m): return m.playback_type == AudioServer.PLAYBACK_TYPE_DEFAULT), "Klänge bleiben bei der Vorgabe")
+	check(int(ProjectSettings.get_setting("audio/driver/output_latency.web")) >= 250, "Tonpuffer im Browser trägt lange Bilder")
 	au.free()
 
 
