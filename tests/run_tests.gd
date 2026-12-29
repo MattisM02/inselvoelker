@@ -8608,6 +8608,14 @@ func test_discard_numbers() -> void:
 	eq(under.call(), ["12 → 10", "3 → 2", "0", "1 → 0", "2"], "gewählt: vorher → nachher")
 	eq(picker._need.text, "4 / 4", "Plakette zählt mit")
 	eq(widths.call(), before, "Karten bleiben gleich breit")
+	# Aus der Bank (Fund): Unter der Karte steht nur etwas, wenn die Bank weniger hat, als man nehmen darf.
+	picker.from_hand = false
+	picker.setup_counts("Fund: 2 Rohstoffe aus der Bank", [2, 1, 0, 2, 2], 2)
+	eq(under.call(), ["", "0 / 1", "", "", ""], "Fund: nur der knappe Rohstoff nennt seine Grenze")
+	before = widths.call()
+	picker.restore([1, 1, 0, 0, 0], 0)
+	eq(under.call(), ["", "1 / 1", "", "", ""], "Fund: gewählt steht auf der Karte")
+	eq(widths.call(), before, "Fund: Karten bleiben gleich breit")
 	picker.free()
 
 

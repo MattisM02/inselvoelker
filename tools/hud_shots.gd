@@ -115,6 +115,12 @@ func _run() -> void:
 	gs._ability_flow(0)
 	await _frames(40)
 	await _shot("faehigkeit_menue")
+	# Karte „Fund“: ein Rohstoff gewählt, einer in der Bank knapp.
+	g.bank[4] = 1
+	gs._on_dev_chosen("discovery")
+	gs._widget.restore([1, 0, 0, 0, 0], 0)
+	await _frames(40)
+	await _shot("fund")
 	get_tree().quit()
 
 
