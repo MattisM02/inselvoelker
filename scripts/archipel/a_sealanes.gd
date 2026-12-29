@@ -56,6 +56,9 @@ var _near_land := {}
 var _grid: AStarGrid2D
 ## Je Gitterpunkt: so weit ist das nächste Hindernis (Land mit MID, Stege) entfernt; offenes Meer = groß.
 var _room := PackedFloat32Array()
+## _room ohne Stege, und die Gewichte der Zellen unter den Stegen ohne sie (set_piers).
+var _land_room := PackedFloat32Array()
+var _pier_cells := {}
 var _origin := Vector2.ZERO
 var _size := Vector2i.ZERO
 var _key := ""
@@ -79,6 +82,8 @@ func setup(board) -> void:
 	box = box.grow(1.0)
 	_origin = box.position
 	_size = Vector2i((box.size / STEP).ceil())
+	_grid = null
+	_pier_cells.clear()
 
 
 ## Stege (Ecken mit Hafen) und Handelshafen (nur wenn aufgedeckt).
@@ -95,6 +100,23 @@ func set_piers(harbors: Array, port_seen: bool) -> void:
 		var mid: Vector2 = (_board.vertices[tp.vertices[0]].pos + _board.vertices[tp.vertices[1]].pos) * 0.5
 		_piers.append([mid + (_board.hexes[tp.sea_hex].pos - mid).normalized() * 0.6, 0.75, -1])
 	_drawn.clear()
+	if _grid == null:
+		_lay_land()
+	# Das Land bleibt, nur die Stege wechseln: die alten zurücknehmen, dann die neuen setzen.
+	for c in _pier_cells:
+		_grid.set_point_weight_scale(c, _pier_cells[c])
+	_pier_cells.clear()
+	_room = _land_room.duplicate()
+	for pier in _piers:
+		for c in _cells(pier[0], pier[1]):
+			if not _pier_cells.has(c):
+				_pier_cells[c] = _grid.get_point_weight_scale(c)
+			_grid.set_point_weight_scale(c, 25.0)
+		_crowd(pier)
+
+
+## Raster mit dem Abstand zum Land, einmal je Brett: Das Land ändert sich in der Partie nicht.
+func _lay_land() -> void:
 	_grid = AStarGrid2D.new()
 	_grid.region = Rect2i(Vector2i.ZERO, _size)
 	_grid.cell_size = Vector2.ONE * STEP
@@ -111,10 +133,7 @@ func set_piers(harbors: Array, port_seen: bool) -> void:
 				_grid.set_point_solid(c)
 			else:
 				_grid.set_point_weight_scale(c, maxf(_grid.get_point_weight_scale(c), 1.0 + 3.0 * (WISH - d) / (WISH - KEEP)))
-	for pier in _piers:
-		for c in _cells(pier[0], pier[1]):
-			_grid.set_point_weight_scale(c, 25.0)
-		_crowd(pier)
+	_land_room = _room
 
 
 static func pier_key(harbors: Array, port_seen: bool) -> String:

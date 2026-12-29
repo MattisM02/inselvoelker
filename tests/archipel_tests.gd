@@ -149,6 +149,19 @@ func _test_sealanes(seeds: Array) -> void:
 					g.harbor[vi] = true
 					_ok(lanes.land_dist(lanes.berth(vi)) >= 1.4, "Seed %d: Liegeplatz an Ecke %d frei" % [sd, vi])
 				lanes.set_piers(piers, true)
+				# Nur die Stege wechseln: Das Raster ist dasselbe wie frisch gerechnet.
+				if turn == 0:
+					var fresh := Sealanes.new()
+					fresh.setup(g.board)
+					fresh.blocks = lanes.blocks
+					fresh.set_piers(piers, true)
+					var same: bool = fresh._room == lanes._room
+					for y in lanes._size.y:
+						for x in lanes._size.x:
+							var at := Vector2i(x, y)
+							same = same and fresh._grid.is_point_solid(at) == lanes._grid.is_point_solid(at) \
+								and fresh._grid.get_point_weight_scale(at) == lanes._grid.get_point_weight_scale(at)
+					_ok(same, "Seed %d: Raster nach neuen Stegen wie frisch gerechnet" % sd)
 				var laid: Dictionary = lanes.lay(routes)
 				var ends: Array = []
 				for r in routes:
