@@ -46,7 +46,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_raid_walls", "_test_wall_corner", "_test_sight", "_test_balance", "_test_troops", "_test_biome_grid", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props", "_test_field_bonus", "_test_stock_cap", "_test_map_kinds", "_test_chat",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_raid_walls", "_test_wall_corner", "_test_sight", "_test_balance", "_test_troops", "_test_biome_grid", "_test_step_shortcuts", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props", "_test_field_bonus", "_test_stock_cap", "_test_map_kinds", "_test_chat",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1828,6 +1828,42 @@ func _troop(g: DGame, p: int, kind: String, at: Vector2) -> Dictionary:
 	isl.x = at.x
 	isl.z = at.y
 	return isl
+
+
+## Abkürzungen im Spielschritt rechnen dasselbe wie der volle Weg: Wetterart je Schritt, Tempo je Truppe, Brunnen.
+func _test_step_shortcuts() -> void:
+	var g := DGame.new()
+	g.setup(DGame.load_config(), ["waldlaeufer", "bergvolk"], 7, "aus", "frei", 0, "alle", true, "lichtung")
+	var arten := {}
+	var falsch := 0
+	for n in 3000:
+		g.tick += 7
+		if n == 1500:
+			g.wx0 += 100.0
+		if n == 2000:
+			g.seed_value += 1
+		if n == 2500:
+			g.wx_seeded = not g.wx_seeded
+		var art := g.weather_art()
+		arten[art] = true
+		falsch += int(art != str(g.weather_now()[0]) or art != g.weather_art())
+	check(falsch == 0 and arten.size() > 1, "Wetterart je Schritt gemerkt (%d falsch, %d Arten)" % [falsch, arten.size()])
+	for kind in g.troop_kinds() + ["", "gibtsnicht"]:
+		check(g.unit_speed({"kind": kind}) == float(g.unit_spec(kind).speed), "Tempo der Truppe %s" % kind)
+	var soll: Array = g.buildings.filter(func(b): return g.btype(b).has("near"))
+	g._near_sync()
+	check(g._boost_list == soll, "Gebäude mit Umkreis vollständig (Anfang)")
+	var typ := ""
+	for k in g.cfg.buildings:
+		if (g.cfg.buildings[k] as Dictionary).has("near"):
+			typ = str(k)
+	var neu: Dictionary = (g.buildings[0] as Dictionary).duplicate(true)
+	neu.type = typ
+	neu.id = g._next_b
+	g._next_b += 1
+	g.buildings.append(neu)
+	g._near_sync()
+	check(typ != "" and g._boost_list.any(func(b): return is_same(b, neu)), "neues Gebäude mit Umkreis zählt sofort")
 
 
 ## Das Raster in biome_at findet dieselbe Landschaft wie das Durchgehen aller Flecken, auch nach einem neuen Fleck.
