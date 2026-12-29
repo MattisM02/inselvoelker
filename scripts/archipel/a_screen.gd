@@ -814,7 +814,7 @@ func _cover() -> void:
 	var p := game.current
 	hud.set_info("")
 	hud.set_hints(_kind(), "")
-	hud.base.show_overlay("%s ist am Zug" % player_name(p), "", "", color_of(p), str(vm.players[p].people_id))
+	hud.base.show_overlay(player_name(p), "ist am Zug", "", color_of(p), str(vm.players[p].people_id))
 	hud.base.overlay_keys(_kind(), "A: weiter")
 
 

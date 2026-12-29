@@ -474,6 +474,8 @@ func _ready() -> void:
 	_overlay_text.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_BODY))
 	_overlay_text.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM)
 	ob.add_child(_overlay_text)
+	# Gehört zur Überschrift: direkt darunter, vor weiterem Inhalt.
+	ob.move_child(_overlay_text, _overlay_title.get_index() + 1)
 	_overlay_keys = HBoxContainer.new()
 	_overlay_keys.name = "Tasten"
 	_overlay_keys.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -2039,7 +2041,7 @@ func is_detached(widget: Control) -> bool:
 
 # --- Überblendungen ---------------------------------------------------------------
 
-## Vollbild-Abdeckung, z. B. "Handelsliga ist am Zug – A drücken". people_id: Porträt-Medaillon des Volks
+## Vollbild-Abdeckung, z. B. groß „Handelsliga“ (title), klein darunter „ist am Zug“ (text). people_id: Porträt-Medaillon des Volks
 ## (sonst die Volksform). Weitere Inhalte (Angebot, Rangliste) kommen über show_offer/show_victory.
 ## band = false (Angebot, Sieg): ohne das Zugwechsel-Band der Effekte, ein altes Band wird ausgeblendet.
 func show_overlay(title: String, text: String, symbol_shape := "", symbol_color := Color.WHITE, people_id := "", band := true) -> void:
@@ -2089,9 +2091,10 @@ func overlay_add(c: Control) -> void:
 
 
 ## Tafel „Seit deinem Zug“ im Abdeckbild: fill(einhängen, Platz) baut sie ein. Das Porträt steht
-## schon in der Tafel, das große darüber entfällt.
+## schon in der Tafel, das große darüber entfällt, ebenso die Zeile unter dem Namen.
 func overlay_summary(fill: Callable) -> void:
 	_overlay_medallion.visible = false
+	_overlay_text.visible = false
 	# Titel einzeilig: auch bei großer Schrift bleibt der Platz für die Tafel.
 	var font: Font = UITheme.font_title()
 	var px := UITheme.fs(UITheme.FS_HEADING)
@@ -2217,8 +2220,6 @@ func hide_overlay() -> void:
 
 ## Tastenhinweis der Überblendung als Tastenbild statt Text (base in Grundschreibweise, z. B. „A: weiter“).
 func overlay_keys(kind: String, base: String) -> void:
-	_overlay_text.text = ControllerType.hint_text(kind, base)
-	_overlay_text.visible = false
 	for c in _overlay_keys.get_children():
 		_overlay_keys.remove_child(c)
 		c.queue_free()
