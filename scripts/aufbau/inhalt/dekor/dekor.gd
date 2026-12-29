@@ -122,11 +122,17 @@ const WEG_MUSTER := {
 
 const ABEND_SHADER := """
 shader_type spatial;
-render_mode diffuse_lambert, specular_disabled;
-// 0 = Tag, 1 = Nacht: Ecken mit Alpha unter 0,75 (Flamme, Laternenglas, Glut) leuchten.
+render_mode diffuse_burley, specular_disabled;  // Streulicht wie im StandardMaterial der übrigen Häuser
+// 0 = Tag, 1 = Nacht: Ecken mit Alpha unter 0,55 (Flamme, Laternenglas, Glut) leuchten immer und abends mehr, solche
+// mit 0,55 bis 0,75 (Fensterscheiben) nur abends. Sie folgen „fensterlicht“ (0 aus, 1 überall an), das schon in der
+// Dämmerung steigt; jedes Haus macht zu seiner Zeit Licht.
 uniform float abend = 0.0;
+uniform float fensterlicht = 0.0;
+uniform float fenster_hell = 1.7;
+uniform vec3 fenster_ton : source_color = vec3(1.0, 0.68, 0.32);
 varying vec3 tint;
 varying float glut;
+varying float fenster;
 void vertex() {
 	vec3 c = COLOR.rgb;
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
@@ -135,12 +141,14 @@ void vertex() {
 #else
 	tint = mix(pow((c + vec3(0.055)) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045)));
 #endif
-	glut = COLOR.a < 0.75 ? 1.0 : 0.0;
+	glut = COLOR.a < 0.55 ? 1.0 : 0.0;
+	float dran = fract(dot(MODEL_MATRIX[3].xz, vec2(0.37, 0.71))) * 0.6;
+	fenster = COLOR.a >= 0.55 && COLOR.a < 0.75 ? smoothstep(dran, dran + 0.25, fensterlicht) : 0.0;
 }
 void fragment() {
 	ALBEDO = tint;
 	ROUGHNESS = 1.0;
-	EMISSION = tint * glut * (0.5 + 2.5 * abend);
+	EMISSION = tint * (glut * (0.5 + 2.5 * abend) + fenster_ton * fenster * fenster_hell);
 }
 """
 

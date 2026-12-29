@@ -74,6 +74,8 @@ var look: Node
 var _tree_low: bool = Look._selbst() != "high"
 ## Vorräte am Dorfplatz und Trampelpfade kommen aus der Dekor-Bibliothek (scripts/aufbau/inhalt/dekor).
 const Dekor = preload("res://scripts/aufbau/inhalt/dekor/dekor.gd")
+## Sonnenhöhe (Grad), bei der in allen Häusern Licht brennt und bei der noch keines brennt.
+const FENSTER_AN := Vector2(-4.0, 16.0)
 ## Reihenfolge wie Res (Holz, Lehm, Wolle, Getreide, Erz).
 const STOCK_WARES: Array = ["holz", "lehm", "wolle", "getreide", "erz"]
 ## Ab so viel von einer Ware ist ihr Stapel am Dorfplatz voll.
@@ -3276,7 +3278,7 @@ func _sync_buildings() -> void:
 			root.add_child(base)
 			var body := MeshInstance3D.new()
 			body.mesh = building_mesh(str(b.type), _colors[int(b.p)])
-			body.material_override = _plain
+			body.material_override = Dekor.material_abend()
 			if not bool(b.done):
 				# Im Bau wächst das Haus von unten nach oben: Alles über der Bauhöhe bleibt unsichtbar.
 				var rising := ShaderMaterial.new()
@@ -3316,10 +3318,10 @@ func _sync_buildings() -> void:
 		var body_mi := e.body as MeshInstance3D
 		if done and not bool(e.done):
 			e.done = true
-			e.pop = 0.0 if body_mi.material_override != _plain else 1.0
+			e.pop = 0.0 if body_mi.material_override != Dekor.material_abend() else 1.0
 			if float(e.pop) == 0.0:
 				puff((e.root as Node3D).position + Vector3(0, 0.6, 0), Color("#d8c9a6"), 14)
-			body_mi.material_override = _plain
+			body_mi.material_override = Dekor.material_abend()
 			wetter.belege(body_mi)
 			_place_smoke(e, str(b.type) if has_ausbau(str(b.type)) else level_look(b), game.level(b))
 			# Fackeln am Dorfplatz und an den großen Häusern: Sie brennen von selbst, wenn es dunkel wird.
@@ -3973,6 +3975,8 @@ func update(alpha: float, delta: float, running: bool) -> void:
 	_sync_paths(TRAIL_BUDGET_USEC)
 	_sync_decor()
 	Dekor.material_abend().set_shader_parameter("abend", wetter.nacht())
+	Dekor.material_abend().set_shader_parameter("fensterlicht",
+		1.0 - smoothstep(FENSTER_AN.x, FENSTER_AN.y, wetter.himmel.sonnenhoehe()))
 	way_material().albedo_color = Color.WHITE.lerp(WAY_NIGHT, wetter.nacht())
 	_trail_look(delta)
 	_alpha = alpha
