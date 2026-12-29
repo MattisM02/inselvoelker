@@ -11,6 +11,7 @@ const Models = preload("res://scripts/archipel/a_models.gd")
 const ShipModels = preload("res://scripts/archipel/a_ship_models.gd")
 const Track = preload("res://scripts/archipel/a_track.gd")
 const TraderSign = preload("res://scripts/ui/trader_sign.gd")
+const MonumentSite = preload("res://scripts/archipel/a_monument_site.gd")
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
 
 ## So viele Sekunden bleibt sein Stand mindestens stehen (auch bei schnellen Computern).
@@ -251,8 +252,41 @@ func _place() -> void:
 
 # ---------------------------------------------------------------- Formen
 
+## Schiff und Stand bestehen aus 48 Teilen. Zusammengefasst zu wenigen Netzen und aufgehoben, denn der Händler kommt
+## alle paar Runden wieder; sonst entstehen sie bei jedem Besuch neu, und jedes Teil ist ein eigener Zeichenaufruf.
+static var _compacted := {}  # Name -> [[Netz, Material, Lage], …]
+
+
+static func _compact(key: String, build: Callable) -> Node3D:
+	if not _compacted.has(key):
+		var raw: Node3D = build.call()
+		var parts: Array = []
+		# Teile mit eigenen Eckfarben (Rumpf) behalten ihr Material.
+		for mi: MeshInstance3D in raw.find_children("*", "MeshInstance3D", true, false):
+			if (mi.material_override as BaseMaterial3D).vertex_color_use_as_albedo:
+				parts.append([mi.mesh, mi.material_override, mi.transform])
+				mi.get_parent().remove_child(mi)
+				mi.free()
+		for baked in MonumentSite.bake(raw):
+			parts.append([baked[0], baked[1], Transform3D.IDENTITY])
+		raw.free()
+		_compacted[key] = parts
+	var n := Node3D.new()
+	for part in _compacted[key]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = part[0]
+		mi.material_override = part[1]
+		mi.transform = part[2]
+		n.add_child(mi)
+	return n
+
+
 ## Handelsschiff: breiter Rumpf mit Zierstreifen, gestreiftes Segel, Wimpelkette, Laterne, Kisten. Bug nach +z.
 static func ship() -> Node3D:
+	return _compact("ship", _build_ship)
+
+
+static func _build_ship() -> Node3D:
 	var n := Node3D.new()
 	var hull := Color("#9c4f35")
 	ShipModels.hull(n, 0.44, 0.17, 0.06, hull, TraderSign.CREAM, Models.WOOD)
@@ -302,6 +336,10 @@ static func sign_label() -> Label3D:
 
 ## Marktstand mit gestreiftem Dach, Auslage und Laterne.
 static func stall() -> Node3D:
+	return _compact("stall", _build_stall)
+
+
+static func _build_stall() -> Node3D:
 	var n := Node3D.new()
 	Models.cyl(n, 0.17, 0.18, 0.012, 8, Color("#e6dcc0"))
 	Models.box(n, Vector3(0.2, 0.06, 0.08), Models.WOOD, Vector3(0, 0.012, 0.03))
