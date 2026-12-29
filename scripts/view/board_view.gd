@@ -1115,6 +1115,23 @@ func project_goal_all(points: PackedVector3Array, goal: Dictionary) -> PackedVec
 	return out
 
 
+## Liegt alles, was höchstens radius von p entfernt ist, für die Kamera goal sicher ganz innerhalb oder ganz außerhalb
+## des Bildrechtecks r? false heißt: genau nachsehen.
+func clear_of_edge(p: Vector3, radius: float, r: Rect2, goal: Dictionary) -> bool:
+	var lens := _goal_lens(goal)
+	var local: Vector3 = (lens[0] as Basis) * (p - (goal.position as Vector3))
+	var depth := -local.z
+	if depth < radius * 2.0:
+		return false
+	# So weit (Bildpunkte, 1 dazu für die Rundung) kann ein Punkt im Umkreis höchstens vom Bildpunkt der Mitte weg sein.
+	var side := maxf(absf(local.x), absf(local.y)) / depth
+	var reach := float(lens[1]) * 0.5 * _view_size.y * radius * (1.0 + side) / (depth - radius) + 1.0
+	var at := _project(p, goal.position, lens, _view_size)
+	if not r.grow(reach).has_point(at):
+		return true
+	return minf(r.size.x, r.size.y) > 2.0 * reach and r.grow(-reach).has_point(at)
+
+
 func _goal_lens(goal: Dictionary) -> Array:
 	if not goal.has("lens"):
 		goal["lens"] = _lens(goal.position, goal.target, CAMERA_FOV)

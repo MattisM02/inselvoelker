@@ -453,6 +453,7 @@ func _dice_free() -> void:
 ## Zugbeginn: kein sichtbares fremdes Feld schaut halb unter den Spielertafeln hervor oder stößt an ihre Unterkante,
 ## die Heimatinsel liegt ganz frei (nicht unter den Würfeln). Schultertasten suchen den Ruhepunkt neu.
 func _test_clear_focus() -> void:
+	var found := 0
 	for players in [2, 3, 4]:
 		var s = AScreen.new()
 		s.bot_delay = 0.0
@@ -467,6 +468,21 @@ func _test_clear_focus() -> void:
 			var half: Array = s.panel_straddles(p, goal)
 			ok(half.is_empty(), "%d Spieler, Platz %d: kein Feld halb unter den Tafeln %s" % [players, p, half])
 			ok(s.focus_trouble(p, goal) < 1.0, "%d Spieler, Platz %d: Heimatinsel ganz frei" % [players, p])
+		# Die Abkürzung über die Feldmitte (clear_of_edge) übersieht kein Feld: wie Ecke für Ecke nachgesehen.
+		for hi in s.game.board.hexes.size():
+			s.game.visible[hi] = true
+		var panels: Rect2 = s.panels_rect().grow(s.TOUCH_GAP)
+		var screen := Rect2(Vector2.ZERO, s.view.view_size())
+		for k in 12:
+			var goal: Dictionary = s.view.goal_for(s.home_center(0) + Vector3(k % 5 - 2, 0.0, k % 3 - 1), 0.4 + 0.05 * k)
+			var want: Array = []
+			for hi in s._foreign_fields(0):
+				var pts: PackedVector2Array = s._hex_on_screen(hi, goal)
+				var inside := Array(pts).filter(func(q): return panels.has_point(q)).size()
+				if inside > 0 and inside < 6 and Array(pts).any(func(q): return screen.has_point(q)):
+					want.append(hi)
+			found += want.size()
+			ok(s.panel_straddles(0, goal) == want, "%d Spieler, Lage %d: halb verdeckte Felder %s" % [players, k, want])
 		s._turn_home = s.home_center(s.game.current)
 		s._turn_focus = s.clear_focus(s.game.current, s._turn_home)
 		s.view.glide_to(s._turn_focus, s.TURN_ZOOM, 0.0)
@@ -475,6 +491,7 @@ func _test_clear_focus() -> void:
 		ok(s.view.home_focus == s.clear_focus(s.game.current, s._turn_home, s.view.zoom()), "Schultertaste: Ruhepunkt für die neue Zoomstufe")
 		s.queue_free()
 		await get_tree().process_frame
+	ok(found > 0, "In den geprüften Lagen gibt es halb verdeckte Felder (%d)" % found)
 
 
 ## Zugwechsel wie im klassischen Spiel: Abdeckbild zwischen Menschen, Farbband vor dem Zug eines Computers.
