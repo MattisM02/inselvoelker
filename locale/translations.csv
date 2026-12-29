@@ -153,7 +153,7 @@ A: weiter · +: Pause,A: continue · +: Pause
 Der Computer spielt … · +: Pause,The computer is playing … · +: Pause
 X / F8: Testhilfen,X / F8: Test tools
 Stick/Kreuz: Platz wählen · X: nächster Platz · A: setzen · LB/RB: Zoom · +: Pause,Stick/D-pad: choose spot · X: next spot · A: place · LB/RB: Zoom · +: Pause
-Hoch/Runter: wählen · A: bestätigen · B: zurück · +: Pause,Up/Down: choose · A: confirm · B: back · +: Pause
+A: auswählen · B: zurück · +: Pause,A: select · B: back · +: Pause
 Links/Rechts: Aktion wählen · A: ausführen · LT: Handeln · RT: Zugende · LB/RB: Zoom · +: Pause,Left/Right: choose action · A: do it · LT: Trade · RT: End turn · LB/RB: Zoom · +: Pause
 Links/Rechts: wählen · A: ausführen · B: zurück · LT: Handeln · RT: Zugende · LB/RB: Zoom · +: Pause,Left/Right: choose · A: do it · B: back · LT: Trade · RT: End turn · LB/RB: Zoom · +: Pause
 Links/Rechts: Aktion wählen · A: ausführen · LB/RB: Zoom · +: Pause,Left/Right: choose action · A: do it · LB/RB: Zoom · +: Pause
@@ -232,7 +232,7 @@ A: überspringen,A: skip
 Hier zu teuer%s: %s,Too expensive here%s: %s
  · B: zurück, · B: back
 Kein gültiger Platz.,No valid spot.
-Hoch/Runter: wählen · A: bestätigen · +: Pause,Up/Down: choose · A: confirm · +: Pause
+A: auswählen · +: Pause,A: select · +: Pause
 keine Straßen mehr übrig,no roads left
 alle gebaut,all built
 kein freier Platz,no free spot
@@ -297,7 +297,7 @@ Nächster Wurf: %s,Next roll: %s
 Zufall,Random
 Sieg für %s auslösen,Trigger victory for %s
 Schließen,Close
-Hoch/Runter: wählen · A: bestätigen · B: schließen,Up/Down: choose · A: confirm · B: close
+A: auswählen · B: schließen,A: select · B: close
 Nächster Wurf,Next roll
 %s beginnt mit dem Aufbau.,%s {starts|start} the setup.
 Zug %d: %s,Turn %d: %s

@@ -111,6 +111,10 @@ func _run() -> void:
 	await _frames(40)
 	await _shot("sturm_tafel")
 	gs.fx.stage.hide_table()
+	# Auswahlliste in der Partie (Fähigkeit nutzen oder Stufe kaufen).
+	gs._ability_flow(0)
+	await _frames(40)
+	await _shot("faehigkeit_menue")
 	get_tree().quit()
 
 
