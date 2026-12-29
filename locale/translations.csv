@@ -1256,9 +1256,8 @@ Erst nach dem Abwerfen möglich.,Only possible after discarding.
 Erst nach dem Handelsangebot möglich.,Only possible after the trade offer.
 Spieler verlässt,Player leaves
 Wer verlässt die Partie?,Who is leaving the game?
-"Pausieren, kommt gleich wieder","Pause, back in a moment"
-Computer übernimmt den Platz,Computer takes over the seat
-Ohne ihn weiterspielen,Continue without them
+Pausieren,Pause
+Platz bleibt leer,Seat stays empty
 %s verlässt die Partie?,%s {is|are} leaving the game?
 "Figuren bleiben, Karten zurück in den Vorrat.","Pieces stay, cards go back to the supply."
 %s verlässt die Partie – es geht ohne ihn weiter.,%s {leaves|leave} the game – play continues without them.
