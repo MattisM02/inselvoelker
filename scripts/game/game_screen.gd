@@ -1801,14 +1801,13 @@ func _bot_show_done() -> void:
 
 
 ## Welche Aktion ein Bot-Schritt war (aus seinen Spielereignissen): {actor, items, target, pace} oder {}.
-## items: Text und Symbole fürs Banner; target: Platz für den Ring; pace: Schlüssel in bot_pace.
+## items: Aktion in Worten, seit dem Wegfall des Banners nicht mehr angezeigt (hier also keine Bilder laden: Bei
+## belegter Platte stand das Spiel dafür bis zu 90 ms); target: Platz für den Ring; pace: Schlüssel in bot_pace.
 func bot_stage_info(events: Array) -> Dictionary:
 	var by := {}
 	for e in events:
 		if not by.has(e[0]):
 			by[e[0]] = e[1]
-	var Stage = fx.bot_stage if fx != null else null
-	var icon := func(key: String) -> Texture2D: return Stage.icon_tex(key) if Stage != null else null
 	var res_items := func(counts: Array) -> Array:
 		var out: Array = []
 		for r in Res.COUNT:
@@ -1817,7 +1816,7 @@ func bot_stage_info(events: Array) -> Dictionary:
 		return out
 	if by.has("dev_played"):
 		var d: Dictionary = by.dev_played
-		return {"actor": int(d.player), "items": ["spielt", icon.call("dev_played"), str(Res.DEV_NAMES.get(int(d.type), "eine Karte"))],
+		return {"actor": int(d.player), "items": ["spielt", str(Res.DEV_NAMES.get(int(d.type), "eine Karte"))],
 			"target": {"kind": "player", "id": int(d.player)}, "pace": "dev"}
 	if by.has("ability"):
 		var d: Dictionary = by.ability
@@ -1840,10 +1839,10 @@ func bot_stage_info(events: Array) -> Dictionary:
 		var kind := str(d.kind)
 		var what: String = {"road": "baut eine Straße", "settlement": "baut eine Siedlung", "city": "baut eine Stadt"}[kind]
 		var tg := {"kind": "edge", "id": int(d.edge)} if kind == "road" else {"kind": "vertex", "id": int(d.vertex)}
-		return {"actor": int(d.player), "items": [what, icon.call(kind)], "target": tg, "pace": "road" if kind == "road" else "build"}
+		return {"actor": int(d.player), "items": [what], "target": tg, "pace": "road" if kind == "road" else "build"}
 	if by.has("trade_done"):
 		var d: Dictionary = by.trade_done
-		var items: Array = ["handelt mit", _short(int(d.from)) + ":", icon.call("trade")]
+		var items: Array = ["handelt mit", _short(int(d.from)) + ":"]
 		items.append_array(res_items.call(d.want))
 		items.append("gegen")
 		items.append_array(res_items.call(d.give))
@@ -1866,7 +1865,7 @@ func bot_stage_info(events: Array) -> Dictionary:
 			"target": {}, "pace": "bank"}
 	if by.has("dev_bought"):
 		var d: Dictionary = by.dev_bought
-		return {"actor": int(d.player), "items": ["kauft eine Entwicklungskarte", icon.call("dev_bought")],
+		return {"actor": int(d.player), "items": ["kauft eine Entwicklungskarte"],
 			"target": {"kind": "player", "id": int(d.player)}, "pace": "dev"}
 	if by.has("discarded"):
 		var d: Dictionary = by.discarded
