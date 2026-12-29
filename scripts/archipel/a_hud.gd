@@ -581,7 +581,7 @@ func show_help(columns: Array, kind: String) -> void:
 	box.add_theme_constant_override("separation", HELP_GAP)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(box)
-	var title := UITheme.title_label("Regeln kurz", UITheme.FS_HEADING)
+	var title := UITheme.title_label("Regeln", UITheme.FS_HEADING)
 	title.draw.connect(UITheme.draw_head_divider.bind(title))
 	box.add_child(title)
 	var board := RulesBoard.new()
