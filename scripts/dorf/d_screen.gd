@@ -209,8 +209,8 @@ func saves() -> bool:
 	return DSave.enabled() and game != null and not online()
 
 
-## Schreibt den Spielstand; "" oder eine Fehlermeldung.
-func save_now() -> String:
+## Schreibt den Spielstand; "" oder eine Fehlermeldung. later: nebenher, ohne das Spiel anzuhalten.
+func save_now(later := false) -> String:
 	if not saves():
 		return "Speichern ist abgeschaltet"
 	var plain: Array = []
@@ -221,6 +221,9 @@ func save_now() -> String:
 	var view := {"x": world.cam_at.x, "z": world.cam_at.y, "yaw": world.cam_yaw, "pitch": world.cam_pitch, "dist": world.cam_dist,
 		"weather": world.weather_state()}
 	_saved_tick = game.tick
+	if later:
+		DSave.write_later(game, plain, keep, view)
+		return ""
 	return DSave.write(game, plain, keep, view)
 
 
@@ -422,6 +425,7 @@ func _join(device: int, cmd: StringName) -> bool:
 
 func _exit_tree() -> void:
 	if host == null:
+		DSave.finish()
 		Audio.sea_level = 1.0
 	if game != null and game.event.is_connected(_on_game_event):
 		game.event.disconnect(_on_game_event)
@@ -487,6 +491,7 @@ func _process(delta: float) -> void:
 		if _aim_due(delta):
 			_aim()
 		return
+	DSave.advance()
 	var running := online() or not is_paused()
 	if net_client != null:
 		_guest_time(delta)
@@ -502,7 +507,7 @@ func _process(delta: float) -> void:
 				bots[p].tick()
 		_acc = minf(_acc, STEP)
 		if game.tick - _saved_tick >= AUTOSAVE_TICKS and saves():
-			save_now()
+			save_now(true)
 	if not is_paused():
 		_camera_input(delta)
 	else:

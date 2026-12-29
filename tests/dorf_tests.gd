@@ -45,7 +45,7 @@ func _initialize() -> void:
 		(_cfg.buildings[t] as Dictionary).erase("stufe")
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
-		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
+		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_save_later", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
 		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_raid_walls", "_test_wall_corner", "_test_sight", "_test_balance", "_test_troops", "_test_biome_grid", "_test_step_shortcuts", "_test_route_shortcuts", "_test_node_grid", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props", "_test_field_bonus", "_test_stock_cap", "_test_map_kinds", "_test_chat",
 	]
 	for arg in OS.get_cmdline_user_args():
@@ -548,6 +548,48 @@ func _test_same_seed() -> void:
 
 
 ## Stand sichern und laden (Spielstand, Anfangsstand der Gäste): danach läuft die Partie genauso weiter.
+## Automatisches Speichern nebenher (Nebenfaden, im Browser in Schritten): In der Datei steht der Augenblick des Aufrufs,
+## auch wenn das Dorf weiterläuft; die Sicherung ist der vorige Stand, ein beschädigter verdrängt sie nie.
+func _test_save_later() -> void:
+	const DSave = preload("res://scripts/dorf/d_save.gd")
+	var before := [DSave.dir, DSave.threaded]
+	DSave.dir = "user://dorf_save_later_%d" % OS.get_process_id()
+	var seats: Array = [{"people": "x"}, {"people": "y"}]
+	var state_in := func(file: String) -> String: return JSON.stringify(JSON.parse_string(FileAccess.get_file_as_string(file)).game)
+	var state_of := func(g: DGame) -> String: return JSON.stringify(JSON.parse_string(JSON.stringify(g.to_dict())))
+	for threads in [true, false]:
+		DSave.threaded = threads
+		DSave.delete()
+		var g := _new(2, 5)
+		_play(g, 20.0)
+		eq(DSave.write(g, seats, {}, {}), "", "sofort gespeichert")
+		var first: String = state_of.call(g)
+		_play(g, 5.0)
+		var second: String = state_of.call(g)
+		DSave.write_later(g, seats, {}, {})
+		check(DSave.busy(), "Speichern läuft nebenher")
+		for i in 40:
+			g.step()
+			DSave.advance()
+		DSave.finish()
+		check(not DSave.busy() and state_in.call(DSave.path()) == second, "gespeichert ist der Augenblick des Aufrufs")
+		check(state_in.call(DSave.path() + ".bak") == first, "der vorige Stand ist die Sicherung")
+		var f := FileAccess.open(DSave.path(), FileAccess.WRITE)
+		f.store_string("{ kaputt")
+		f.close()
+		DSave.write_later(g, seats, {}, {})
+		check(not DSave.read().is_empty(), "Lesen wartet auf das laufende Speichern")
+		check(FileAccess.file_exists(DSave.path() + ".broken") and state_in.call(DSave.path() + ".bak") == first,
+			"beschädigter Stand liegt beiseite, die Sicherung bleibt")
+		DSave.write_later(g, seats, {}, {})
+		DSave.delete()
+		check(not DSave.exists(), "Löschen gilt auch für das laufende Speichern")
+		DirAccess.remove_absolute(DSave.path() + ".broken")
+	DirAccess.remove_absolute(DSave.dir)
+	DSave.dir = before[0]
+	DSave.threaded = before[1]
+
+
 func _test_snapshot() -> void:
 	var a := _new(2, 5)
 	_play(a, 60.0)

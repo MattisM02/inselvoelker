@@ -4957,6 +4957,7 @@ func from_dict(config: Dictionary, d: Dictionary) -> bool:
 	if not read_state(config, d):
 		return false
 	d = _migrate(d.duplicate())
+	_node_sync()
 	_build_ground()
 	# Nebel (fehlt in älteren Ständen: dann vom Dorfplatz und vom heutigen Stand aus neu erkundet).
 	_reset_fog()
@@ -5043,7 +5044,6 @@ func read_state(config: Dictionary, d: Dictionary) -> bool:
 		node_map[n_old - 1] = nodes.size()
 		nodes.append({"id": nodes.size(), "kind": str(nd.kind), "x": float(nd.x), "z": float(nd.z), "left": int(nd.left), "var": int(nd["var"]),
 			"dry": int(nd.get("dry", -1))})
-	_node_sync()
 	buildings = []
 	var gone_b := {}
 	for b in d.buildings:
