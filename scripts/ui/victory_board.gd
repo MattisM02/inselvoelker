@@ -40,7 +40,7 @@ var _counted := 0
 ## mindestens einen Menschen, ist es eine Niederlage (mit fehlenden Punkten des besten Menschen). Beim Sieg steht
 ## nichts darunter: Den Vorsprung zeigt die Tabelle.
 static func headline(game, winner: int, humans: Array) -> Dictionary:
-	var who: String = game.players[winner].display_name()
+	var who: String = game.players[winner].table_name()
 	if humans.is_empty() or winner in humans:
 		return {"title": "%s gewinnt!" % who, "text": "", "lost": false}
 	var best: int = humans[0]
@@ -52,7 +52,7 @@ static func headline(game, winner: int, humans: Array) -> Dictionary:
 	if missing > 0 and humans.size() == 1:
 		t = ("%s gewinnt. Dir fehlte 1 Punkt." % who) if missing == 1 else ("%s gewinnt. Dir fehlten %d Punkte." % [who, missing])
 	elif missing > 0:
-		var n: String = game.players[best].display_name()
+		var n: String = game.players[best].table_name()
 		t = ("%s gewinnt. Am nächsten dran: %s, es fehlte 1 Punkt." % [who, n]) if missing == 1 \
 			else ("%s gewinnt. Am nächsten dran: %s, es fehlten %d Punkte." % [who, n, missing])
 	return {"title": "Niederlage", "text": t, "lost": true}
@@ -167,10 +167,10 @@ func _table(game, winner: int, breakdown: Callable) -> Control:
 		who.add_theme_constant_override("separation", 8)
 		who.add_child(_shield(p, 34))
 		# Der Sieger ist die am besten lesbare Zeile: helles Gold und fett (mattes Gold war dunkler als die anderen).
-		var n := UITheme.label(p.display_name(), "body", UITheme.FOCUS_TEXT if p.index == winner else UITheme.PARCHMENT)
+		var n := UITheme.label(p.table_name(), "body", UITheme.FOCUS_TEXT if p.index == winner else UITheme.PARCHMENT)
 		if p.index == winner:
 			n.add_theme_font_override("font", UITheme.font_bold())
-		# Wächst mit der Schriftgröße, damit auch „Computer – Seefahrerbund“ in voller Größe dasteht (keine kleinere Zeile).
+		# Wächst mit der Schriftgröße, damit auch „Spieler 1 – Seefahrerbund“ in voller Größe dasteht (keine kleinere Zeile).
 		n.custom_minimum_size = Vector2(262 * UITheme.text_scale, 0)
 		UITheme.fit_text(n, n.get_theme_font_size("font_size"))
 		n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

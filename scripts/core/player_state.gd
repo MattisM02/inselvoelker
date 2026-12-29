@@ -48,6 +48,11 @@ func short_name() -> String:
 	return player_name
 
 
+## Name auf Tafeln (Sieg, Sturm): Computer nur mit ihrem Volk („Seefahrerbund“), Menschen mit Name und Volk.
+func table_name() -> String:
+	return people_name() if is_computer() else display_name()
+
+
 func is_computer() -> bool:
 	return player_name == BOT_NAME
 
