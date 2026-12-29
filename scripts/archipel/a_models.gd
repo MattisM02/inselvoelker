@@ -24,6 +24,7 @@ const GOODS_COLORS: Array[Color] = [
 
 static var _mats := {}
 static var _meshes := {}
+static var _arrays := {}  # Netz -> seine Ecken, siehe arrays()
 
 
 static func mat(color: Color, emission := 0.0) -> StandardMaterial3D:
@@ -54,7 +55,16 @@ static func _flat(key: String, source: Mesh) -> Mesh:
 	st.generate_normals()
 	var out := st.commit()
 	_meshes[key] = out
+	_arrays[out] = st.commit_to_arrays()
 	return out
+
+
+## Ecken einer gemeinsamen Grundform (nur lesen). Mesh.surface_get_arrays holt sie von der Grafikkarte und wartet
+## dafür rund 1 ms auf sie; ein Monument besteht aus bis zu 50 Teilen. Darum wird jede Form nur einmal gelesen.
+static func arrays(mesh: Mesh) -> Array:
+	if not _arrays.has(mesh):
+		_arrays[mesh] = mesh.surface_get_arrays(0)
+	return _arrays[mesh]
 
 
 static func _inst(mesh: Mesh, color: Color, pos: Vector3, parent: Node3D, emission := 0.0) -> MeshInstance3D:

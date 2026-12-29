@@ -288,7 +288,7 @@ static func _bake(root: Node3D) -> Array:
 		while up != root:
 			t = (up as Node3D).transform * t
 			up = up.get_parent()
-		var arr: Array = mi.mesh.surface_get_arrays(0)
+		var arr: Array = Models.arrays(mi.mesh)
 		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var nn: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
 		var idx = arr[Mesh.ARRAY_INDEX]
