@@ -53,8 +53,11 @@ func _flock(n: String, mesh: Mesh, count: int, mat: Material) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
+	mm.use_colors = true  # Web-Renderer: ohne Farbspalte malt er die Farben je Ecke mal 0, alles wird schwarz
 	mm.mesh = mesh
 	mm.instance_count = count
+	for k in count:
+		mm.set_instance_color(k, Color.WHITE)
 	var r := _shore + 4.0
 	mm.custom_aabb = AABB(Vector3(-r, -2, -r), Vector3(2 * r, 6, 2 * r))
 	var mmi := MultiMeshInstance3D.new()
