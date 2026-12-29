@@ -249,6 +249,7 @@ func build(game) -> void:
 	_ext_stage = ""
 	_ext_hexes.clear()
 	_ext_harbors = false
+	_fit_drop()
 	_egg_hex = -2  # neues Brett, Bauwagen-Feld neu bestimmen
 	_sails.clear()
 	_hex_props.clear()
@@ -370,6 +371,7 @@ func extend(game, staged := false) -> void:
 		return
 	# Steht von der letzten Entdeckung noch etwas aus, kommt das Neue dazu: Die Schritte beginnen von vorn.
 	extended += 1
+	_fit_drop()
 	_game = game
 	_board = nb
 	_egg_hex = -2
@@ -434,6 +436,9 @@ func extending() -> bool:
 func _extend_step(budget: int) -> void:
 	match _ext_stage:
 		"camera":
+			# Die Kamera sucht im Nebenfaden, solange das alte Brett noch steht; übernommen wird sie unten.
+			if budget >= 0 and is_inside_tree() and not _fit_ready():
+				return
 			# Häfen: Steg und Schild; die Kamera rückt die Schilder danach zurecht.
 			if _ext_harbors:
 				for i in _sign_nodes:
@@ -3612,20 +3617,77 @@ func fit_pad() -> float:
 	return FIT_PAD
 
 
-## Setzt die Kamera so, dass alle Felder in den freien Bereich passen (siehe fit_margins).
-func fit_camera() -> void:
+## Nebenfaden der Kamerasuche: fit_spread() dauert auf großem Land über 10 ms. Vorausgerechnet gilt nur, wenn die
+## Eingaben in fit_camera() noch dieselben sind; sonst wird dort sofort gerechnet.
+var _fit_task := -1
+var _fit_ahead := {}  # in: Eingaben von fit_spread(), out: sein Ergebnis
+
+
+## Startet die Suche oder sagt, dass sie fertig ist. Ohne Fäden (Browser) rechnet fit_camera() selbst.
+func _fit_ready() -> bool:
+	if _fit_task >= 0:
+		return WorkerThreadPool.is_task_completed(_fit_task)
+	if not _fit_ahead.is_empty() or not OS.has_feature("threads"):
+		return true
+	var input := _fit_input()
+	if input.is_empty():
+		return true
+	var ahead := {"in": input}
+	_fit_ahead = ahead
+	_fit_task = WorkerThreadPool.add_task(func(): ahead["out"] = _fit_search(input))
+	return false
+
+
+static func _fit_search(input: Array) -> Dictionary:
+	return fit_spread(input[0], input[1], input[2], input[3], input[4], input[5])
+
+
+## Ergebnis der Kamerasuche: das vorausgerechnete, wenn es zu diesen Eingaben gehört.
+func _fit_take(input: Array) -> Dictionary:
+	if _fit_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_fit_task)
+		_fit_task = -1
+	var ahead := _fit_ahead
+	_fit_ahead = {}
+	return ahead.out if ahead.get("in", []) == input else _fit_search(input)
+
+
+func _fit_drop() -> void:
+	if _fit_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_fit_task)
+		_fit_task = -1
+	_fit_ahead = {}
+
+
+func _exit_tree() -> void:
+	_fit_drop()
+
+
+## Eingaben von fit_spread() für das jetzige Brett und Fenster; leer, wenn es nichts einzupassen gibt.
+func _fit_input() -> Array:
 	if _camera == null or _board == null or fit_margins.size() != 4:
-		return
+		return []
 	var size := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280, 720)
 	# Über 16:9 steht die Oberfläche mittig eingerückt (UITheme.hud_inset): die Ränder wandern mit.
 	var inset := UiTheme.hud_inset(size)
 	var rect := Rect2(fit_margins[0] + inset, fit_margins[1],
 		size.x - fit_margins[0] - fit_margins[2] - 2.0 * inset, size.y - fit_margins[1] - fit_margins[3])
 	if rect.size.x <= 0 or rect.size.y <= 0:
-		return
+		return []
 	# Etwas Luft zum Rand (FIT_PAD der Bildhöhe).
 	rect = rect.grow(-FIT_PAD * size.y)
-	var res := fit_spread(fit_shape(false), CAMERA_DIR, CAMERA_FOV, size, rect, block_rects(fit_blocks, size))
+	return [fit_shape(false), CAMERA_DIR, CAMERA_FOV, size, rect, block_rects(fit_blocks, size)]
+
+
+## Setzt die Kamera so, dass alle Felder in den freien Bereich passen (siehe fit_margins).
+func fit_camera() -> void:
+	var input := _fit_input()
+	if input.is_empty():
+		return
+	var size: Vector2 = input[3]
+	var rect: Rect2 = input[4]
+	var inset := UiTheme.hud_inset(size)
+	var res := _fit_take(input)
 	var fit: Dictionary = res.fit
 	_fit = fit
 	var free_c := unproject_to_plane(rect.get_center(), fit.position, fit.target, CAMERA_FOV, size, (fit.target as Vector3).y)
