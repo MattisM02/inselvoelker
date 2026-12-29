@@ -1366,6 +1366,7 @@ func _veil_buildings() -> void:
 			var open := building_open(b)
 			if (root as Node3D).visible != open:
 				(root as Node3D).visible = open
+				_base_show(id)
 				_smoke_dirty = true
 
 
@@ -2348,6 +2349,27 @@ func _stone() -> StandardMaterial3D:
 	return _stone_mat
 
 
+## Fundamente aller Gebäude (Einheitswürfel, je Haus auf sein Maß gestreckt) in einem MultiMesh: zwei Zeichenaufrufe
+## für das ganze Dorf statt zwei je Haus.
+var _bases: MultiMesh
+const BASES_START := 64
+
+
+## Zeigt das Fundament eines Gebäudes, solange das Gebäude zu sehen ist.
+func _base_show(id: int) -> void:
+	if _bases == null:
+		_bases = _mm(BoxMesh.new(), BASES_START, false, false, _stone())
+		_dense_init(_bases)
+	var row: Array = _node_row[_bases]
+	if row.size() == _bases.instance_count:
+		# Voll: Mehr Platz leert das MultiMesh, also alle neu setzen.
+		_bases.instance_count *= 2
+		for k in row.size():
+			_bases.set_instance_transform(k, row[k][1])
+	var e: Dictionary = _built[id]
+	_dense_set(_bases, id, e.base if (e.root as Node3D).visible else HIDDEN)
+
+
 ## Der Vorrat liegt sichtbar hinter dem Dorfplatz: je Ware ein Stapel, der mit dem Bestand wächst.
 func _sync_stock() -> void:
 	for p in game.players.size():
@@ -3268,14 +3290,8 @@ func _sync_buildings() -> void:
 			root.visible = building_open(b)
 			add_child(root)
 			var fp := footprint(str(b.type))
-			var slab := BoxMesh.new()
-			slab.size = Vector3(fp.x, span.y - span.x + 0.7, fp.y)
-			var base := MeshInstance3D.new()
-			base.name = "Fundament"  # i18n: aus
-			base.mesh = slab
-			base.material_override = _stone()
-			base.position.y = -slab.size.y * 0.5 + 0.06
-			root.add_child(base)
+			var slab := Vector3(fp.x, span.y - span.x + 0.7, fp.y)
+			var base := root.transform * Transform3D(Basis.from_scale(slab), Vector3(0, -slab.y * 0.5 + 0.06, 0))
 			var body := MeshInstance3D.new()
 			body.mesh = building_mesh(str(b.type), _colors[int(b.p)])
 			body.material_override = Dekor.material_abend()
@@ -3289,8 +3305,9 @@ func _sync_buildings() -> void:
 			scaf.mesh = DMesh.scaffold(float(game.btype(b).radius))
 			scaf.material_override = _plain
 			root.add_child(scaf)
-			e = {"root": root, "body": body, "scaf": scaf, "done": false, "pop": 1.0}
+			e = {"root": root, "body": body, "scaf": scaf, "base": base, "done": false, "pop": 1.0}
 			_built[id] = e
+			_base_show(id)
 		var done := bool(b.done)
 		if done and int(e.get("lvl", 1)) != game.level(b):
 			# Ausgebaut: das Modell der Stufe (Hütte → Wohnhaus), so verkleinert, dass es auf demselben Platz bleibt.
@@ -3344,6 +3361,7 @@ func _sync_buildings() -> void:
 	for id in _built.keys():
 		if not seen.has(id):
 			(_built[id].root as Node3D).queue_free()
+			_dense_set(_bases, id, HIDDEN)
 			_built.erase(id)
 			_smoke_dirty = true
 	_sync_smoke()

@@ -1238,6 +1238,17 @@ func _neighbours() -> void:
 		g.seen_rev[1] = int(g.seen_rev[1]) + 1
 		scr.world._veil_update()
 		check(scr.world._built[int(far.id)].root.visible, "erkundet: das fremde Gebäude erscheint")
+	# Fundamente stehen in einem MultiMesh: genau eines je sichtbarem Gebäude, und beim Abriss geht es mit.
+	var w2 = scr.world
+	var offen: int = w2._built.values().filter(func(x): return (x.root as Node3D).visible).size()
+	eq(w2._bases.visible_instance_count, offen, "ein Fundament je sichtbarem Gebäude")
+	var weg: Dictionary = g.buildings.pop_back()
+	var war: bool = w2._built[int(weg.id)].root.visible
+	w2._sync_buildings()
+	eq(w2._bases.visible_instance_count, offen - int(war), "ohne Gebäude kein Fundament")
+	g.buildings.append(weg)
+	w2._sync_buildings()
+	eq(w2._bases.visible_instance_count, offen, "wieder gebaut: das Fundament ist zurück")
 	await _trade_screen()
 	await _peoples()
 
