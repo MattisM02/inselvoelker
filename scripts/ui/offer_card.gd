@@ -124,6 +124,7 @@ func _hand(have: Array, give: Array, want: Array) -> Control:
 		stack.custom_minimum_size = Vector2(40, 54)
 		stack.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		var card = GameCard.res_card(r, before, Vector2(40, 54))
+		card.caption = "-"  # die Zahl steht darunter, wie im Handel
 		card.dim = after < 0 or (before == 0 and after == 0)
 		stack.add_child(card)
 		if after < 0:
