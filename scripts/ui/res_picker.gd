@@ -144,6 +144,11 @@ func setup_single(title: String, enabled: Array, info: Array, cancel := true) ->
 	_render()
 
 
+## Mengen kommen aus der eigenen Hand (Abwerfen): Unter jeder Karte steht wie im Handel, was man hat („3“) und was bleibt
+## („3 → 2“). Sonst „gewählt / höchstens“. Vor setup_counts setzen.
+var from_hand := false
+
+
 ## max_each: Höchstmenge je Rohstoff. required: genaue Gesamtzahl oder -1 (mindestens 1).
 func setup_counts(title: String, max_each: Array, required := -1, cancel := true) -> void:
 	mode = "counts"
@@ -175,6 +180,10 @@ func _valid() -> bool:
 	return t == _required if _required >= 0 else t >= 1
 
 
+static func _hand_text(before: int, after: int) -> String:
+	return str(before) if before == after else "%d → %d" % [before, after]
+
+
 func _render() -> void:
 	for c in _row.get_children():
 		c.queue_free()
@@ -202,10 +211,18 @@ func _render() -> void:
 		var val := Label.new()
 		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		val.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
-		# Mengen: „gewählt / vorhanden“ als ganze Angabe; hell ist nur, wovon schon etwas gewählt ist.
+		# Hell ist nur, wovon schon etwas gewählt ist.
 		var chosen: bool = mode == "counts" and int(_counts[i]) > 0
 		val.add_theme_color_override("font_color", UITheme.PARCHMENT_DIM if muted or (mode == "counts" and not chosen) else UITheme.PARCHMENT)
-		val.text = ("%d / %d" % [int(_counts[i]), int(_max[i])]) if mode == "counts" else str(_info[i])
+		if mode != "counts":
+			val.text = str(_info[i])
+		elif not from_hand:
+			val.text = "%d / %d" % [int(_counts[i]), int(_max[i])]
+		else:
+			val.text = _hand_text(int(_max[i]), int(_max[i]) - int(_counts[i]))
+			# Platz für den längsten Text: Die Karten rücken beim Wählen nicht.
+			val.custom_minimum_size.x = ceilf(val.get_theme_font("font").get_string_size("%d → %d" % [int(_max[i]), int(_max[i])],
+				HORIZONTAL_ALIGNMENT_LEFT, -1, UITheme.fs(UITheme.FS_SMALL)).x) + 2.0
 		v.add_child(val)
 		if finger:
 			v.add_child(_minus_chip(i))
