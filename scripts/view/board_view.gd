@@ -1109,6 +1109,12 @@ func goal_for(f: Vector3, zoom_to: float) -> Dictionary:
 	return g
 
 
+## Alles, wovon goal_for (bei gleichem Punkt und Zoom), fit_margins und dice_hover_rect abhängen: Ist es gleich, sind
+## auch die Kamera und der freie Bereich gleich. Neue Einflüsse auf camera_goal gehören hierher.
+func goal_key() -> Array:
+	return [_fit.duplicate(), _free_off, _yaw, _pan_radius(), _view_size, Array(fit_margins).duplicate(), dice_hover_rect()]
+
+
 ## Bildpunkt von p für eine Kamera aus goal_for.
 func project_goal(p: Vector3, goal: Dictionary) -> Vector2:
 	return project(p, goal.position, goal.target, CAMERA_FOV, _view_size)

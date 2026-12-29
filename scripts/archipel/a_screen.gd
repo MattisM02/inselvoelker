@@ -612,8 +612,23 @@ func _turn_camera() -> void:
 		return
 	_zoom_before = -1.0
 	_turn_home = c
-	_turn_focus = clear_focus(game.current, c)
+	_turn_focus = _turn_rest(game.current, c)
 	view.glide_to(_turn_focus, TURN_ZOOM, 0.0 if bool(settings.get("reduce_motion", false)) else 1.6)
+
+
+## clear_focus für den Zugbeginn, je Spieler gemerkt: Solange sich weder Bild noch entdecktes Land ändern, kommt
+## jede Runde derselbe Punkt heraus, und die Suche kostet im Browser mehrere ms genau im Bild des Zugwechsels.
+func _turn_rest(p: int, c: Vector3) -> Vector3:
+	var key := [c, game.board, int(game.players[p].home), panels_rect(), view.goal_key(), _foreign_fields(p)]
+	var known: Array = _rest_known.get(p, [])
+	if known.is_empty() or known[0] != key:
+		known = [key, clear_focus(p, c)]
+		_rest_known[p] = known
+	return known[1]
+
+
+## Spieler -> [Schlüssel, Punkt], siehe _turn_rest().
+var _rest_known := {}
 
 
 ## Mitte der Heimatinsel und Ruhepunkt der Kamera seit dem letzten Zugbeginn (INF = keiner).
