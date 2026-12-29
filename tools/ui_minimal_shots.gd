@@ -62,6 +62,15 @@ func _run() -> void:
 	ng._index = 0
 	ng.handle(&"right")
 	await _shot("neues_spiel_archipel", mid)
+	ng.queue_free()
+	# Entwicklungskarten: spielbar, dann eine neue und der Siegpunkt („ausspielen“ blass).
+	var cards = load("res://scripts/ui/dev_cards_view.gd").new()
+	mid.add_child(cards)
+	cards.kind = "keyboard"
+	cards.setup([{"type": "guard", "turn": 2}, {"type": "monopoly", "turn": 5}, {"type": "victory_point", "turn": 1}], 5, ["guard"])
+	for id in ["spielbar", "neu", "siegpunkt"]:
+		await _shot("karte_" + id, mid)
+		cards.handle(&"right")
 	mid.queue_free()
 	if _args.has("kurz"):
 		get_tree().quit()

@@ -91,6 +91,8 @@ const OFF_TINT := Color(0.5, 0.47, 0.44)
 const COIN_EMPTY := Color("#5c544c")
 ## Deckkraft einer leeren Münze (Anzahl 0).
 const COIN_EMPTY_ALPHA := 0.5
+## Tastenhinweis, der gerade nichts bewirkt (Kartenansicht: Karte nicht spielbar)
+const KEY_IDLE_ALPHA := 0.35
 ## Schrift einer gesperrten Zeile auf Holz.
 const TEXT_OFF := ASH_TEXT
 ## Stoff der Meldungs-Bänder: gedämpftes Ziegelrot für Fehler („✗ …“), Holzbraun sonst.

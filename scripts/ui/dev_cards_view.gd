@@ -156,6 +156,7 @@ func _render() -> void:
 	if hints != _hints:
 		_hints = hints
 		KeyHints.fill(_keys, kind, hints)
+	KeyHints.set_usable(_keys, &"accept", can_play(_index))
 	_stage.queue_redraw()
 
 

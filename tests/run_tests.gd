@@ -6938,6 +6938,11 @@ func test_dev_cards_view() -> void:
 	eq(v._name.text, Res.DEV_NAMES["guard"], "Name der Karte")
 	var got := []
 	v.confirmed.connect(func(t): got.append(t))
+	# Deckkraft der Teile, die zu „ausspielen“ gehören (Tastenbild und Text).
+	var play_alpha := func() -> Array:
+		return v._keys.get_children().filter(func(c): return c.has_meta("cmd") and c.get_meta("cmd") == &"accept").map(
+			func(c): return snappedf(c.modulate.a, 0.01))
+	eq(play_alpha.call(), [1.0, 1.0], "spielbar: „ausspielen“ voll sichtbar")
 	v.handle(&"accept")
 	eq(got, ["guard"], "A spielt die gezeigte Karte aus")
 	v.handle(&"right")
@@ -6948,6 +6953,7 @@ func test_dev_cards_view() -> void:
 	eq(got.size(), 1, "nicht spielbar: A tut nichts")
 	v.handle(&"right")
 	eq(v.current().type, "victory_point", "Siegpunkt am Ende")
+	eq(play_alpha.call(), [snappedf(UiThemeScript.KEY_IDLE_ALPHA, 0.01), snappedf(UiThemeScript.KEY_IDLE_ALPHA, 0.01)], "Siegpunkt: „ausspielen“ bleibt stehen, aber blass")
 	v.handle(&"right")
 	eq(v.current().type, "victory_point", "am Ende bleibt es stehen")
 	var gone := [0]
