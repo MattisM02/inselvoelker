@@ -4050,6 +4050,26 @@ func test_theme_fonts_and_panels() -> void:
 	check(UiThemeScript.wood_panel(UiThemeScript.GOLD) == wp, "Tafel wird wiederverwendet")
 	check(UiThemeScript.parchment_panel().bg_color.get_luminance() > 0.7, "Pergament ist hell")
 	check(UiThemeScript.contrast(UiThemeScript.INK, UiThemeScript.parchment_panel()._edge()) >= 4.5 and UiThemeScript.contrast(UiThemeScript.SEPIA, UiThemeScript.parchment_panel()._edge()) >= 4.5, "Tusche und Sepia auf Pergament lesbar")
+	# Fertige Netze werden je Aussehen wiederverwendet: Jede Eigenschaft, die man sieht, gehört in den Schlüssel.
+	var kt = UiThemeScript.KtBox.new()
+	var kt_ci := RenderingServer.canvas_item_create()
+	UiThemeScript.KtBox._netze.clear()
+	kt.draw(kt_ci, Rect2(0, 0, 100, 60))
+	kt.draw(kt_ci, Rect2(30, 10, 100, 60))
+	eq(UiThemeScript.KtBox._netze.size(), 1, "Rahmen: gleiche Größe an anderer Stelle nutzt dasselbe Netz")
+	for prop in kt.get_script().get_script_property_list():
+		if not prop.usage & PROPERTY_USAGE_EDITOR or prop.name == "anti_aliasing":
+			continue
+		var before: int = UiThemeScript.KtBox._netze.size()
+		var was: Variant = kt.get(prop.name)
+		match prop.type:
+			TYPE_BOOL: kt.set(prop.name, not was)
+			TYPE_FLOAT: kt.set(prop.name, was + 0.5)
+			TYPE_COLOR: kt.set(prop.name, Color(0.1, 0.9, 0.3, 0.7))
+			TYPE_VECTOR2: kt.set(prop.name, was + Vector2.ONE)
+		kt.draw(kt_ci, Rect2(0, 0, 100, 60))
+		eq(UiThemeScript.KtBox._netze.size(), before + 1, "Rahmen: %s ändert das Bild" % prop.name)
+	RenderingServer.free_rid(kt_ci)
 	# Umriss: geschlossen, die Ecke ist nach innen gezogen (der Eckpunkt selbst liegt außerhalb der Fläche).
 	var kt_path: PackedVector2Array = UiThemeScript.KtBox.path(Vector2(100, 60), 10.0, 0.0, 0.0)
 	eq(kt_path[0], kt_path[kt_path.size() - 1], "Umriss geschlossen")
