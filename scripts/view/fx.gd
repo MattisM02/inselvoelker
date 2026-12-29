@@ -1792,7 +1792,7 @@ func _next_show() -> void:
 	var e: Dictionary = _show_queue.pop_front()
 	_count("showcase")
 	var col := _color(int(e.p))
-	# Ereignis-Band statt Kasten: Volksfarbe, oben „Name spielt aus“, links die Karte bzw. das Wappen im Medaillon.
+	# Ereignis-Band statt Kasten: Volksfarbe, oben der Name, links die Karte bzw. das Wappen im Medaillon.
 	var panel := EventRibbon.new()
 	panel.name = "ShowcaseRibbon"
 	panel.set_meta("title", e.title)
@@ -1804,7 +1804,8 @@ func _next_show() -> void:
 		panel.picture = card
 	elif game != null:
 		panel.emblem = Crest.texture(game.players[int(e.p)].people_id)
-	panel.kicker = ("%s spielt aus" if e.kind == "card" else "%s nutzt die Volksfähigkeit") % _name(int(e.p))
+	# Nur der Name: Was geschieht, zeigen Karte bzw. Wappen und der Titel.
+	panel.kicker = _name(int(e.p))
 	panel.title = str(e.title)
 	panel.text = str(e.text)
 	_root.add_child(panel)

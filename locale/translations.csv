@@ -660,8 +660,6 @@ Edge,Edge
 Sturm! Eine 7,Storm! A 7
 Niemand muss abwerfen.,Nobody has to discard.
 +%d SP,+%d VP
-%s spielt aus,%s {plays|play}
-%s nutzt die Volksfähigkeit,%s {uses|use} the people's ability
 würfelt um die Reihenfolge,rolls for turn order
 würfelt,rolls
 Computer ,Computer 

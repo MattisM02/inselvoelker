@@ -98,7 +98,11 @@ func _run() -> void:
 	await _shot("banner_handelsweg")
 	await _frames(150)
 	gs.fx.showcase(0, "ability", str(g.players[0].ability().get("name", "")), "", str(g.players[0].ability().get("id", "")))
-	await _frames(50)
+	# Nach Zeit statt nach Bildern: Bei schneller Anzeige wartet die Einblendung sonst noch hinter der vorigen.
+	for i in 600:
+		if gs.fx.showcase_title() != "" and gs.fx._show_t > 0.8:
+			break
+		await get_tree().process_frame
 	await _shot("faehigkeit")
 	await _frames(150)
 	gs.fx.stage.show_storm_table({1: 4, 2: 5}, "keyboard", -1.0)

@@ -2,7 +2,7 @@ extends Control
 ## Ereignis-Band (Mattis 18.12.: „keine Box mehr, sondern ein Design wie ein poliertes Indie-Game“):
 ## ein Stoffband im Low-Poly-Stil (zwei Facetten, Schwalbenschwanz-Enden mit Falte, Ziernaht) mit rundem
 ## Medaillon (Wappen oder Symbol) am linken Ende, großer Titelschrift und darunter einer schmalen Holzleiste
-## mit dem Kurztext. Darüber optional eine kleine Zeile (kicker, z. B. „Anna spielt aus“) und links ein Bild
+## mit dem Kurztext. Darüber optional eine kleine Zeile (kicker, z. B. „Anna“) und links ein Bild
 ## (picture, z. B. die ausgespielte Karte). Keine schwarzen Konturen: Tiefe nur durch Facetten und weiche braune
 ## Schatten (docs/stil.md).
 ## Bewegung: Band entrollt sich mit leichtem Überschwingen, Medaillon ploppt auf, ein Glanz läuft darüber,
