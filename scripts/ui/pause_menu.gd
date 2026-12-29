@@ -321,15 +321,15 @@ func show_resign_confirm(seat: int) -> void:
 
 
 ## Spieler verlässt (lokal, weitere Menschen am Tisch): Pausieren steht vorn, damit ein schneller Druck nichts
-## auslöst. Geht „ohne ihn weiter“ gerade nicht, steht der Grund in der Frage.
+## auslöst. Geht „Platz bleibt leer“ gerade nicht, steht der Grund in der Frage.
 func _show_leave_choice(seat: int, who: String) -> void:
 	var why: String = leave_block.call(seat) if leave_block.is_valid() else "–"
 	var items: Array = [
-		{"id": "no", "text": "Pausieren, kommt gleich wieder"},
-		{"id": "yes", "text": "Computer übernimmt den Platz", "hint": "Der Computer spielt den Platz weiter."},
+		{"id": "no", "text": "Pausieren"},
+		{"id": "yes", "text": "Computer übernimmt"},
 	]
 	if why != "–":
-		items.append({"id": "drop", "text": "Ohne ihn weiterspielen", "enabled": why == "",
+		items.append({"id": "drop", "text": "Platz bleibt leer", "enabled": why == "",
 			"hint": "Figuren bleiben, Karten zurück in den Vorrat." if why == "" else why})
 	var title: String = tr("%s verlässt die Partie?") % who
 	var m = _menu(title, items)
