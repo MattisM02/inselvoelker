@@ -12,8 +12,10 @@ const ERDE := Color("#8b6a49")
 const STROH := Color("#cfa860")
 const HOLZ_HELL := Color("#a47a50")
 const STAMM := Color("#8a5d3a")
-const FENSTER := Color("#f3d79a")
-const GLUT := Color("#f0a24e")
+## Fensterscheiben und Glut leuchten im Abend-Material (dekor.gd, material_abend); der Alpha-Wert ist das Zeichen dafür.
+## Das normale Material ist deckend und beachtet ihn nicht.
+const FENSTER := Color(0.953, 0.843, 0.604, 0.65)
+const GLUT := Color(0.941, 0.635, 0.306, 0.5)
 const EISEN := Color("#757a80")
 const LEHM := Color("#b9785c")
 const ZIEGEL := Color("#b9684d")

@@ -2090,6 +2090,13 @@ func _stones_under_paths() -> void:
 	check(not hit.is_empty(), "ein Stück Bewuchs auf erkundetem, bepflasterbarem Boden")
 	if hit.is_empty():
 		return
+	# Fensterscheiben tragen das Zeichen für Licht am Abend (Alpha 0,55 bis 0,75), das Haus das Material dazu.
+	var saal: MeshInstance3D = w._built[int(g.buildings[0].id)].body
+	check(saal.material_override == w.Dekor.material_abend(), "fertige Häuser tragen das Abend-Material")
+	var scheiben := 0
+	for c in (saal.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR] as PackedColorArray):
+		scheiben += int(c.a > 0.55 and c.a < 0.75)
+	check(scheiben > 0, "das Haupthaus hat Fenster, die abends leuchten (%d Ecken)" % scheiben)
 	g.cmd(0, "path", ["pflaster", hit.c.x, hit.c.y])
 	w.sync()
 	eq(int(hit.e.cov[hit.k]), 1, "unter dem Weg verborgen")
