@@ -32,9 +32,7 @@ uniform float gloss_rough = 0.16;  // Rauheit des Wassers: höher = weicherer Gl
 
 varying vec3 world_pos;
 
-float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
+#include "res://assets/shaders/zufall.gdshaderinc"
 
 float vnoise(vec2 p) {
 	vec2 i = floor(p);
@@ -99,8 +97,8 @@ float crests(vec2 p, float t) {
 	float h = hash(cell);
 	float life = t * 0.16 + h * 7.0;
 	float turn = floor(life);
-	float h1 = hash(cell + turn * 3.7);
-	float h2 = hash(cell.yx + turn * 5.3 + 11.0);
+	float h1 = hash(cell + turn * vec2(37.0, 5.0));
+	float h2 = hash(cell.yx + turn * vec2(7.0, 53.0) + 11.0);
 	vec2 l = (fract(q) - vec2(0.3 + 0.4 * h1, 0.35 + 0.3 * h2)) * vec2(1.25, 1.7);
 	float len = 0.1 + 0.14 * h2;
 	float along = l.y / len;

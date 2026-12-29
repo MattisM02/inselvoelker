@@ -35,9 +35,7 @@ vec3 flat_normal(vec3 v) {
 	return n.z < 0.0 ? -n : n;
 }
 
-float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
+#include "res://assets/shaders/zufall.gdshaderinc"
 
 float vnoise(vec2 p) {
 	vec2 i = floor(p);
