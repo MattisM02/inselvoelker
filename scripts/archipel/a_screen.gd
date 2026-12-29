@@ -273,8 +273,8 @@ func start_loaded(doc: Dictionary, device: int, online := false, assigned: Array
 		_restore_stats({"rolls": st.rolls.map(func(v): return int(v)), "gained": st.gained.map(func(v): return int(v))})
 
 
-## Speichert die Partie; liefert "" oder eine Fehlermeldung.
-func save_now() -> String:
+## Speichert die Partie; liefert "" oder eine Fehlermeldung. later: über die nächsten Bilder verteilt, ohne Meldung.
+func save_now(later := false) -> String:
 	if game == null or game.phase == AGame.Phase.GAME_OVER:
 		return "Partie ist beendet"
 	if net_client != null:
@@ -290,7 +290,11 @@ func save_now() -> String:
 		for key in ["net", "gid", "away"]:
 			c.erase(key)
 		plain.append(c)
-	return ASave.write(game.to_dict(), plain, options, _bot_seed, _stats, online_save, str(bot.rng.state) if bot != null else "")
+	var luck := str(bot.rng.state) if bot != null else ""
+	if later:
+		ASave.write_later(game.to_dict(), plain, options, _bot_seed, _stats, online_save, luck)
+		return ""
+	return ASave.write(game.to_dict(), plain, options, _bot_seed, _stats, online_save, luck)
 
 
 ## Speichert diese Partie an diesem Gerät? Am Tisch immer, online nur beim Host.
@@ -419,6 +423,7 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
 	_thinker.cancel()
+	ASave.finish()
 	ControllerType.on_board = false
 	ControllerType.split_start = false
 	if net != null:
@@ -566,7 +571,7 @@ func _advance() -> void:
 	if net != null and game.phase != AGame.Phase.GAME_OVER and net.watching(game.current):
 		# Online: Ein Mitspieler an einem anderen Gerät ist dran. Der Host speichert auch zu Beginn seines Zugs.
 		if game.phase == AGame.Phase.ROLL and saves():
-			save_now()
+			save_now(true)
 		net.watch()
 		return
 	match game.phase:
@@ -760,7 +765,7 @@ func _start_roll() -> void:
 	_turn_camera()
 	# Zu Beginn jedes Zugs von selbst speichern.
 	if saves():
-		save_now()
+		save_now(true)
 	# Zugwechsel wie im klassischen Spiel: Computer mit kurzem Farbband und leisem Klacken, Menschen mit Glocke.
 	# Sitzen mehrere Menschen am Tisch, wartet das Abdeckbild auf A des Spielers, der dran ist.
 	var p := game.current
@@ -1466,6 +1471,7 @@ func _leave_field() -> void:
 
 
 func _process(delta: float) -> void:
+	ASave.advance()
 	if _thinker.busy():
 		_bot_think_poll()
 	if net != null and game != null and hud != null:

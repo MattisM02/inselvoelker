@@ -27,6 +27,8 @@ const MSG := {
 static var dir := ""
 ## Ergebnis von info() je Datei, solange sie sich nicht ändert (die Moduswahl fragt bei jeder Eingabe).
 static var _cache := {}
+## Restliche Schritte eines laufenden Speicherns (write_later).
+static var _steps: Array[Callable] = []
 ## Probelauf-Partie der letzten Karte und woraus sie gebaut ist (AGame.map_of), siehe _trial_error().
 static var _trial: AGame
 static var _trial_map: Array = []
@@ -44,6 +46,7 @@ static func path(online := false) -> String:
 static func exists(online := false) -> bool:
 	if not enabled():
 		return false
+	finish()
 	for suffix in ["", ".tmp", ".bak"]:
 		if FileAccess.file_exists(path(online) + suffix):
 			return true
@@ -56,24 +59,75 @@ static func write(state: Dictionary, seats: Array, options: Dictionary, bot_seed
 		bot_state := "") -> String:
 	if not enabled():
 		return "Speichern ist abgeschaltet"
-	DirAccess.make_dir_recursive_absolute(dir)
+	finish()
+	var job := _job(state, seats, options, bot_seed, stats, online, bot_state)
+	for step: Callable in _steps_of(job):
+		step.call()
+	return job.err
+
+
+## Wie write(), aber ohne das Bild aufzuhalten: Sofort entsteht nur die Kopie, dann läuft je advance() ein Schritt.
+## Fehler zeigt es nicht (wie bisher beim Speichern zu Zugbeginn). Ein noch laufendes wird vorher beendet.
+static func write_later(state: Dictionary, seats: Array, options: Dictionary, bot_seed: int, stats := {}, online := false,
+		bot_state := "") -> void:
+	if not enabled():
+		return
+	finish()
+	# state und seats baut der Aufrufer frisch; Optionen und Statistik gehören dem laufenden Spiel.
+	_steps = _steps_of(_job(state, seats, options.duplicate(true), bot_seed, stats.duplicate(true), online, bot_state))
+
+
+static func busy() -> bool:
+	return not _steps.is_empty()
+
+
+## Einmal je Bild.
+static func advance() -> void:
+	if not _steps.is_empty():
+		(_steps.pop_front() as Callable).call()
+
+
+## Bringt ein laufendes Speichern zu Ende: vor jedem anderen Zugriff auf die Datei und beim Verlassen.
+static func finish() -> void:
+	while not _steps.is_empty():
+		advance()
+
+
+static func _job(state: Dictionary, seats: Array, options: Dictionary, bot_seed: int, stats: Dictionary, online: bool,
+		bot_state: String) -> Dictionary:
 	var doc := {"format": FORMAT, "version": VERSION, "saved_at": int(Time.get_unix_time_from_system()),
 		"state": state, "seats": seats, "options": options, "bot_seed": bot_seed, "stats": stats}
 	if bot_state != "":
 		doc["bot_state"] = bot_state
-	var p := path(online)
-	var tmp := p + ".tmp"
-	var err := SafeFile.write_tmp(tmp, JSON.stringify(doc).to_utf8_buffer())
-	if err == ERR_CANT_OPEN:
-		return "Datei lässt sich nicht schreiben"
-	if err != OK:
-		return "Datei unvollständig geschrieben. Ist der Datenträger voll?"
-	# Gut: wird zur Sicherung. Unlesbar: beiseitelegen statt überschreiben, die Sicherung bleibt.
-	var old_ok: bool = FileAccess.file_exists(p) and _read_file(p).status in ["ok", "outdated"]
-	if SafeFile.commit(tmp, p, old_ok) != OK:
-		return "Datei lässt sich nicht umbenennen"
-	_cache.clear()
-	return ""
+	return {"path": path(online), "doc": doc, "err": ""}
+
+
+## Nach einem Fehler tun die übrigen Schritte nichts; der bisherige Stand bleibt.
+static func _steps_of(job: Dictionary) -> Array[Callable]:
+	var p: String = job.path
+	return [
+		func(): job.text = JSON.stringify(job.doc),
+		func():
+			DirAccess.make_dir_recursive_absolute(p.get_base_dir())
+			var err := SafeFile.write_tmp(p + ".tmp", (job.text as String).to_utf8_buffer())
+			if err == ERR_CANT_OPEN:
+				job.err = "Datei lässt sich nicht schreiben"
+			elif err != OK:
+				job.err = "Datei unvollständig geschrieben. Ist der Datenträger voll?",
+		func():
+			if job.err == "":
+				job.old = _read_shape(p),
+		func():
+			# Gut: wird zur Sicherung. Unlesbar: beiseitelegen statt überschreiben, die Sicherung bleibt.
+			if job.err == "":
+				job.old_ok = _checked(job.old).status in ["ok", "outdated"],
+		func():
+			if job.err == "":
+				if SafeFile.commit(p + ".tmp", p, job.old_ok) != OK:
+					job.err = "Datei lässt sich nicht umbenennen"
+				else:
+					_cache.clear(),
+	]
 
 
 ## Liest den Spielstand: {} wenn keiner da ist oder er nicht ladbar ist.
@@ -88,6 +142,7 @@ static func info(online := false) -> Dictionary:
 	var out := _result("empty")
 	if not enabled():
 		return out
+	finish()
 	var p := path(online)
 	var key := "%s|%s|%s|%s" % [p, _stamp(p), _stamp(p + ".tmp"), _stamp(p + ".bak")]
 	if _cache.has(key):
@@ -124,6 +179,7 @@ static func outdated(online := false) -> bool:
 static func delete(online := false) -> void:
 	if not enabled():
 		return
+	finish()
 	for suffix in [".tmp", ".bak", ""]:
 		if FileAccess.file_exists(path(online) + suffix):
 			DirAccess.remove_absolute(path(online) + suffix)
@@ -157,6 +213,11 @@ static func _trial_error(state: Dictionary) -> String:
 
 
 static func _read_file(file: String) -> Dictionary:
+	return _checked(_read_shape(file))
+
+
+## Datei gelesen und die Hülle geprüft, noch ohne Probelauf.
+static func _read_shape(file: String) -> Dictionary:
 	if not FileAccess.file_exists(file):
 		return _result("empty")
 	var json := JSON.new()
@@ -177,12 +238,19 @@ static func _read_file(file: String) -> Dictionary:
 		return _result("newer", "Neuere Spielversion")
 	if sv != AGame.SAVE_VERSION:
 		return _result("outdated", AGame.OLD_SAVE)
-	# Probelauf: baut die Partie einmal auf; was hier scheitert, scheitert sonst erst beim Fortsetzen.
+	var out := _result("ok")
+	out.doc = doc
+	return out
+
+
+## Probelauf: baut die Partie einmal auf; was hier scheitert, scheitert sonst erst beim Fortsetzen.
+static func _checked(shape: Dictionary) -> Dictionary:
+	if shape.status != "ok":
+		return shape
+	var doc: Dictionary = shape.doc
 	var err := _trial_error(doc.state)
 	if err != "":
 		return _result("broken", err)
 	if (doc.seats as Array).size() != (doc.state.get("players", []) as Array).size():
 		return _result("broken", "Plätze passen nicht")
-	var out := _result("ok")
-	out.doc = doc
-	return out
+	return shape
