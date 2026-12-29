@@ -229,11 +229,11 @@ var _bodies: Array = []
 var _loads: Array = []
 ## Je Art der Quelle: {"mm": MultiMesh, "ids": [Knoten-Nummer je Instanz]}; Bäume in zwei Formen.
 var _node_mm := {}
-## MultiMesh einer Quellen-Stufe -> {Quelle: ihr Platz darin}. Belegt sind immer die vordersten Plätze, nur sie werden
+## MultiMesh einer Quellen-Stufe oder Kulissen-Art -> {Nummer des Teils: sein Platz darin}. Belegt sind immer die vordersten Plätze, nur sie werden
 ## gezeichnet: Abgebautes und Unentdecktes kostet keine Dreiecke. Ist keiner belegt (etwa der Stumpf einer
 ## Art, von der noch kein Baum gefällt ist), ruht die ganze Gruppe: kein Zeichenaufruf, keine Dreiecke.
 var _node_used := {}
-## MultiMesh einer Quellen-Stufe -> [Quelle, Lage] je belegtem Platz (Gegenrichtung zu _node_used). Die Lage steht hier,
+## MultiMesh -> [Nummer, Lage] je belegtem Platz (Gegenrichtung zu _node_used). Die Lage steht hier,
 ## weil Zurücklesen aus dem MultiMesh auf die Grafikkarte warten kann.
 var _node_row := {}
 ## Quelle -> ihre Gruppe in _node_mm.
@@ -547,16 +547,27 @@ func _build_nodes() -> void:
 		var stages: Array = []
 		for stage in BiProps.STUFEN:
 			var mm := _mm(BiProps.mesh(parts[0], stage, int(parts[1])), count, false, false, BiMesh.material())
-			_node_used[mm] = {}
-			_node_row[mm] = []
-			_node_rest(mm, true)
+			_dense_init(mm)
 			stages.append(mm)
 		_node_mm[key] = stages
 	_refresh_nodes()
 
 
 func _node_set(id: int, stage: int, xf: Transform3D) -> void:
-	var mm: MultiMesh = _node_mm[_node_slot[id]][stage]
+	_dense_set(_node_mm[_node_slot[id]][stage], id, xf)
+
+
+## Richtet ein MultiMesh für _dense_set ein: noch leer, also ruhend.
+func _dense_init(mm: MultiMesh) -> void:
+	mm.visible_instance_count = 0
+	_node_used[mm] = {}
+	_node_row[mm] = []
+	_node_rest(mm, true)
+
+
+## Stellt ein Teil (Quelle oder Kulisse, id ist seine Nummer) an seine Lage oder nimmt es mit HIDDEN heraus. Die
+## belegten Plätze bleiben dabei lückenlos vorn.
+func _dense_set(mm: MultiMesh, id: int, xf: Transform3D) -> void:
 	var used: Dictionary = _node_used[mm]
 	var row: Array = _node_row[mm]
 	if xf != HIDDEN:
@@ -569,7 +580,7 @@ func _node_set(id: int, stage: int, xf: Transform3D) -> void:
 		row[used[id]][1] = xf
 		mm.set_instance_transform(used[id], xf)
 	elif used.has(id):
-		# Die Lücke füllt die Quelle vom letzten Platz.
+		# Die Lücke füllt das Teil vom letzten Platz.
 		var k: int = used[id]
 		var last: Array = row.pop_back()
 		if k < row.size():
@@ -1164,8 +1175,11 @@ func _veil_collect() -> void:
 			wait.append(k)
 		var cov := PackedByteArray()
 		cov.resize(xfs.size())
+		if not wait.is_empty():
+			_dense_init(mm)
 		_veil.append({"mm": mm, "xf": xfs, "cell": cells, "wait": wait, "cov": cov})
 	_veil_xf = {}
+	_veil_seen = [-2]  # die Kulisse ist noch leer: beim nächsten _veil_update in jedem Fall aufdecken
 
 
 ## Bewuchs und Steine unter Wegen und Häusern verschwinden und kommen zurück, wenn Weg oder Haus weichen. Geprüft wird
@@ -1227,7 +1241,7 @@ func _cover_update() -> void:
 						if cv != cov[k]:
 							cov[k] = cv
 							if not waiting.has(k):
-								mm.set_instance_transform(k, HIDDEN if cv != 0 else xfs[k])
+								_dense_set(mm, k, HIDDEN if cv != 0 else xfs[k])
 		e.cov = cov
 
 
@@ -1303,9 +1317,8 @@ func _veil_update() -> void:
 		var cov: PackedByteArray = e.cov
 		for k in (e.wait as PackedInt32Array):
 			if _cell_open(cells[k]):
-				mm.set_instance_transform(k, HIDDEN if cov[k] != 0 else e.xf[k])
+				_dense_set(mm, k, HIDDEN if cov[k] != 0 else e.xf[k])
 			else:
-				mm.set_instance_transform(k, HIDDEN)
 				still.append(k)
 		e.wait = still
 		if e.has("waiting"):

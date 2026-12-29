@@ -2047,7 +2047,8 @@ func _ghost_over_fog() -> void:
 				continue
 			var o: Vector3 = (e.xf[k] as Transform3D).origin
 			var shown: bool = not wait.has(k)
-			if g.explored(0, o.x, o.z) != shown:
+			# Gezeichnet wird genau, was erkundet und nicht zugebaut ist.
+			if g.explored(0, o.x, o.z) != shown or (w._node_used[e.mm] as Dictionary).has(k) != (shown and int(e.cov[k]) == 0):
 				wrong += 1
 			if not shown:
 				hidden += 1
@@ -2092,9 +2093,11 @@ func _stones_under_paths() -> void:
 	g.cmd(0, "path", ["pflaster", hit.c.x, hit.c.y])
 	w.sync()
 	eq(int(hit.e.cov[hit.k]), 1, "unter dem Weg verborgen")
+	check(not (w._node_used[hit.e.mm] as Dictionary).has(hit.k), "und nicht mehr gezeichnet")
 	g.cmd(0, "raze", ["w", hit.c.x, hit.c.y])
 	w.sync()
 	eq(int(hit.e.cov[hit.k]), 0, "Weg weg: wieder da")
+	check((w._node_used[hit.e.mm] as Dictionary).has(hit.k), "und wieder gezeichnet")
 	for e in w.RARE.fels:
 		check(not (str(e[0]) in w.DECO_TALL), "im Felsland keine Zier-Findlinge, nur Flaches (große Brocken sind abbaubar): %s" % e[0])
 
