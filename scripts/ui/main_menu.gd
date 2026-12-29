@@ -620,7 +620,7 @@ func _show_new() -> void:
 		_keep_last_game(t)
 		new_game_requested.emit(_last_device, values))
 	_set_widget(t)
-	_set_hints([[&"accept", "Ändern / Weiter"], [&"back", "Zurück"]])
+	_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
 
 
 ## Wahl aus „Neues Spiel“ / „Online hosten“ dauerhaft merken: Beim nächsten Start steht die Tafel wieder so.
@@ -723,7 +723,7 @@ func _show_host() -> void:
 		_keep_last_game(t)
 		online_host_requested.emit(_last_device, values))
 	_set_widget(t)
-	_set_hints([[&"accept", "Ändern / Weiter"], [&"back", "Zurück"]])
+	_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
 
 
 ## Code-Eingabe für „Online beitreten“; note = Meldung (z. B. warum der letzte Versuch scheiterte).
@@ -773,7 +773,7 @@ func _show_dorf() -> void:
 		values["name"] = str(test_values.get("name", ""))
 		test_requested.emit(_last_device, values))
 	_set_widget(t)
-	_set_hints([[&"accept", "Ändern / Starten"], [&"back", "Zurück"]])
+	_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
 
 
 ## Testpartie-Tafel (nur mit --dev).
@@ -786,7 +786,7 @@ func _show_test() -> void:
 		test_values = values
 		test_requested.emit(_last_device, values))
 	_set_widget(t)
-	_set_hints([[&"accept", "Ändern / Starten"], [&"back", "Zurück"]])
+	_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
 
 
 func _show_options(select := "", reset_keys := false) -> void:

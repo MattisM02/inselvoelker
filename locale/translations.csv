@@ -539,7 +539,6 @@ Auswählen,Select
 Laden,Load
 Löschen,Delete
 Überschreiben,Overwrite
-Ändern / Starten,Change / Start
 Blättern,Scroll
 Spiel beenden?,Quit game?
 "Nein, weiterspielen","No, keep playing"
@@ -786,7 +785,6 @@ Tastenbelegung,Key bindings
 Schultertaste links (Zoom),Left shoulder (zoom)
 Schultertaste rechts (Zoom),Right shoulder (zoom)
 Neues Spiel,New game
-Ändern / Weiter,Change / Continue
 Spieler,Players
 "Eine 7! Wer zu viele Karten hat, wirft die Hälfte ab.",A 7! Anyone with too many cards discards half.
 "%s: %s, wirft %d ab.","%s: %s, discards %d."
