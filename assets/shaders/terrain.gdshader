@@ -72,6 +72,26 @@ float cell_edge(vec2 p) {
 	return d2 - d1;
 }
 
+// Rippeln im Sand und Furchen im Acker: helle Kämme, warme Schattenseiten. wellen = Wellen je Längeneinheit.
+uniform float sand_wellen = 8.0;
+uniform float sand_tiefe = 0.24;  // Helligkeitsunterschied zwischen Kamm und Tal
+uniform float acker_wellen = 6.4;
+uniform float acker_tiefe = 0.12;
+uniform vec3 mulde_ton : source_color = vec3(0.93, 0.84, 0.72);  // Farbstich in den Tälern
+
+// Wellen in Richtung dir, verbogen um bogen: 0 im Tal, 1 auf dem Kamm; steile Lee-, flache Luvseite.
+float rippeln(vec2 p, vec2 dir, float dichte, float bogen) {
+	float ph = (dot(p, dir) * dichte + bogen) * 6.2831853;
+	return 0.5 + 0.5 * sin(ph + 0.55 * sin(ph));
+}
+
+// Mulden abdunkeln und wärmen. Werden die Wellen feiner als ein paar Bildpunkte, laufen sie aus statt zu flimmern.
+vec3 mulden(vec3 c, float kamm, float tiefe, float dichte, vec2 p) {
+	float px = max(fwidth(p.x), fwidth(p.y)) * dichte;
+	float k = (1.0 - kamm) * (1.0 - smoothstep(0.2, 0.45, px));
+	return c * (1.0 + tiefe * 0.35 - tiefe * k) * mix(vec3(1.0), mulde_ton, k * tiefe * 4.0);
+}
+
 // Farbe und Deckkraft (a) der Wiesenblume an der Stelle p. Weiche Kante über die Größe eines Bildpunkts; ist die
 // Blüte kleiner als dieser, wird sie blasser statt zu flimmern.
 vec4 bloom(vec2 p) {
@@ -107,18 +127,14 @@ void fragment() {
 		c = mix(c * 0.6, c, smoothstep(0.02, 0.08, cell_edge(p * 4.0)));
 	} else if (terrain == 2) {  // Weide: helles Gras (Blumen weiter unten)
 		c *= 0.85 + 0.3 * n;
-	} else if (terrain == 3) {  // Acker: Furchen in Reihen
-		float rows = sin((p.x * 0.5 + p.y * 0.87) * 40.0 + n * 2.0) * 0.5 + 0.5;
-		c *= 0.78 + 0.3 * rows + 0.1 * n;
+	} else if (terrain == 3) {  // Acker (Furchen weiter unten)
+		c *= 0.93 + 0.1 * n;
 	} else if (terrain == 4) {  // Gebirge: Steinplatten
 		float e = cell_edge(p * 3.0 + n);
 		c *= 0.82 + 0.3 * vnoise(p * 9.0);
 		c = mix(c * 0.55, c, smoothstep(0.03, 0.12, e));
-	} else if (terrain == 5) {  // Wüste: Dünenwellen
-		float dunes = sin((p.x * 0.8 - p.y * 0.6) * 9.0 + n * 5.0) * 0.5 + 0.5;
-		// Kräftige Dünenwellen mit hellen Kämmen: gleicher Sand wie Fugen und Rand, trotzdem als Feld erkennbar.
-		c *= 0.8 + 0.3 * dunes + 0.08 * n;
-		c = mix(c, c * 1.25, smoothstep(0.82, 0.97, dunes) * 0.6);
+	} else if (terrain == 5) {  // Wüste: Sand (Rippeln weiter unten)
+		c *= 0.95 + 0.08 * n;
 	} else {  // Meer: bewegte Wellen mit hellen Kämmen
 		vec2 q = p * 2.2 + vec2(TIME * 0.06, TIME * 0.04);
 		float w = fbm(q + fbm(q * 1.7 - TIME * 0.05));
@@ -149,6 +165,14 @@ void fragment() {
 		if (terrain == 2) {
 			vec4 b = bloom(p);
 			c = mix(c, b.rgb, b.a * (1.0 - side));
+		} else if (terrain == 5) {
+			// Rippeln in weichen Feldern: mal deutlich, mal fast verweht.
+			float feld = 0.35 + 0.65 * smoothstep(0.35, 0.65, vnoise(p * 1.7 + 31.0));
+			float kamm = rippeln(p, vec2(0.8, -0.6), sand_wellen, 1.1 * vnoise(p * 1.3 + 5.0) + 0.25 * vnoise(p * 4.0));
+			c = mix(c, mulden(c, kamm, sand_tiefe * feld, sand_wellen, p), 1.0 - side);
+		} else if (terrain == 3) {
+			float kamm = rippeln(p, vec2(0.5, 0.87), acker_wellen, 0.12 * vnoise(p * 3.0));
+			c = mix(c, mulden(c, kamm, acker_tiefe, acker_wellen, p), 1.0 - side);
 		}
 		// Umgebungsverdeckung: Kontaktschatten unter Requisiten, leicht dunklere Fugen.
 		float ao = 0.0;
