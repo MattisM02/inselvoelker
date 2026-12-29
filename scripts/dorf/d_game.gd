@@ -107,7 +107,14 @@ var wx_seeded := true
 const WX_LEN_JITTER := 0.3
 const WX_STRENGTH_JITTER := 0.15
 var _wx_plan: Array = []
-var _wx_key := ""
+## Wofür _wx_plan gilt: [seed_value, wx_seeded, Zahl der Einträge in cfg.sky.weather].
+var _wx_seed := 0
+var _wx_mix := false
+var _wx_n := -1
+## Die Wetterart gilt einen ganzen Schritt lang; jede Figur fragt sie (weather_art).
+var _wx_art := ""
+var _wx_art_tick := -1
+var _wx_art_wx0 := 0.0
 var goal_n := 0
 var winner := -1
 ## Nebel: je Spieler ein Raster (FOG_CELL Meter) mit 1 = erkundet. Was einmal gesehen ist, bleibt offen.
@@ -890,6 +897,8 @@ var _near_grid := {}
 var _wall_grid := {}
 ## Je Mauer: [Gebäude, Tor?, Ende, Ende, Ende − Ende, Kappe].
 var _wall_list: Array = []
+## Gebäude, die auf ihre Umgebung wirken (near: Brunnen, Heilerhaus …), in der Reihenfolge von buildings.
+var _boost_list: Array = []
 var _near_of: Array = []
 var _near_cfg: Dictionary = {}
 var _near_n := -1
@@ -910,8 +919,11 @@ func _near_sync() -> void:
 	_near_grid = {}
 	_wall_grid = {}
 	_wall_list = []
+	_boost_list = []
 	for k in buildings.size():
 		var b: Dictionary = buildings[k]
+		if btype(b).has("near"):
+			_boost_list.append(b)
 		var at := Vector2(b.x, b.z)
 		var sh := _shape(b.type)
 		if sh[1]:
@@ -3418,7 +3430,7 @@ func _move(isl: Dictionary, to: Vector2, skip: int) -> float:
 		return d
 	var pace := float(cfg.islander.speed) / TICKS_PER_SECOND
 	if str(isl.get("task", "")) == "guard":
-		pace *= float(people_trait(int(isl.p), "guard_speed", 1.0)) * float(unit_of(isl).speed)
+		pace *= float(people_trait(int(isl.p), "guard_speed", 1.0)) * unit_speed(isl)
 	if bool(isl.get("hero", false)) and str(hero_power(int(isl.p)).get("art", "")) == "tempo_sicht":
 		pace *= 1.0 + float(hero_power(int(isl.p)).wert)
 	if weather_art() in ["regen", "sturm"]:
@@ -3574,10 +3586,12 @@ func is_night() -> bool:
 ## beginnt bei gutem Wetter); die übrigen werden gemischt.
 func weather_plan() -> Array:
 	var base: Array = _sky().get("weather", [])
-	var key := "%d:%s:%d" % [seed_value, wx_seeded, base.size()]
-	if key == _wx_key:
+	if _wx_n == base.size() and _wx_seed == seed_value and _wx_mix == wx_seeded:
 		return _wx_plan
-	_wx_key = key
+	_wx_n = base.size()
+	_wx_seed = seed_value
+	_wx_mix = wx_seeded
+	_wx_art_tick = -1
 	_wx_plan = []
 	for w in base:
 		_wx_plan.append([str(w[0]), float(w[1]), float(w[2])])
@@ -3627,7 +3641,11 @@ func weather_now() -> Array:
 func weather_art() -> String:
 	if weather_plan().is_empty():
 		return "klar"
-	return str(weather_now()[0])
+	if _wx_art_tick != tick or _wx_art_wx0 != wx0:
+		_wx_art = str(weather_now()[0])
+		_wx_art_tick = tick
+		_wx_art_wx0 = wx0
+	return _wx_art
 
 
 ## Wetter stellen: Abschnitt k der Folge, noch left Sekunden.
@@ -3664,8 +3682,9 @@ func work_ticks(p: int, spec: Dictionary, at := Vector2.INF) -> int:
 	# Ein Brunnen in der Nähe: Es geht leichter von der Hand.
 	var well := 1.0
 	if at != Vector2.INF:
-		for b in buildings:
-			if int(b.p) == p and bool(b.done) and btype(b).has("near") and at.distance_to(Vector2(b.x, b.z)) <= float(btype(b).near):
+		_near_sync()
+		for b in _boost_list:
+			if int(b.p) == p and bool(b.done) and at.distance_to(Vector2(b.x, b.z)) <= float(btype(b).near):
 				var bo: Dictionary = btype(b).get("boost", {})
 				well = minf(well, float(bo.get("work", 1.0)) * float(bo.get(str(spec.get("res", "")), 1.0)))
 	# Jägerhütte: Mit genug Wald in der Nähe geht die Jagd schneller.
@@ -4042,6 +4061,11 @@ func unit_of(isl: Dictionary) -> Dictionary:
 	return unit_spec(str(isl.get("kind", "")))
 
 
+## Nur das Tempo aus unit_of, ohne die ganze Tabelle zu bauen: Jede Wache fragt es in jedem Schritt.
+func unit_speed(isl: Dictionary) -> float:
+	return float(((cfg.get("units", {}) as Dictionary).get(str(isl.get("kind", "")), {}) as Dictionary).get("speed", 1.0))
+
+
 ## Räuber, die noch kämpfen: Ein angeschlagenes Lager schlägt schwächer zurück.
 func camp_fighters(c: Dictionary) -> int:
 	var per := maxi(1, int(cfg.bandits.hp_per_man))
@@ -4075,7 +4099,7 @@ func _strike_back(c: Dictionary, p: int, squad: Array, fighters := -1) -> void:
 ## Wächter außerhalb des Kampfs kommen langsam wieder zu Kräften.
 func _heal(isl: Dictionary) -> void:
 	var cb := _combat()
-	if int(isl.hp) >= max_hp(isl) or tick % maxi(1, int(cb.get("heal_every", 20))) != 0:
+	if tick % maxi(1, int(cb.get("heal_every", 20))) != 0 or int(isl.hp) >= max_hp(isl):
 		return
 	for c in camps:
 		if not bool(c.gone) and Vector2(isl.x, isl.z).distance_to(Vector2(c.x, c.z)) <= float(cfg.bandits.siege_r) + float(cfg.guard.ring) + 3.0:
