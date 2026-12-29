@@ -309,6 +309,11 @@ func _setup() -> void:
 	_music_spare = AudioStreamPlayer.new()
 	_music_spare.bus = PIECES_BUS
 	add_child(_music_spare)
+	# Der Browser spielt sonst alles als „Sample“ und entpackt dafür das ganze Stück am Anfang: rund 200 ms Halt und
+	# bis 58 MB je Stück. Als Strom entpackt er laufend; damit lange Bilder nicht zu hören sind, ist der Tonpuffer
+	# dort größer (project.godot, audio/driver/output_latency.web). Klänge bleiben Samples und kommen sofort.
+	for p in [_music, _music_old, _music_spare]:
+		p.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	_sting = AudioStreamPlayer.new()
 	_sting.bus = MUSIC_BUS
 	add_child(_sting)
