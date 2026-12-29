@@ -730,6 +730,33 @@ func _patch_fits(at: Vector2, r: float, own: Vector2) -> bool:
 	return true
 
 
+## Raster der Landschaftsflecken für biome_at: je Zelle (m) die Flecken, die sie erreichen können, in der Reihenfolge
+## von patches (der erste gewinnt). Entsteht neu, sobald patches eine andere Liste ist oder wächst.
+const BIOME_CELL := 8.0
+## So weit reicht ein Fleck höchstens über seinen Halbmesser hinaus (größtes Ausfransen in biome_at: 0,82 + 0,36).
+const BIOME_REACH := 1.18
+var _biome_grid := {}
+var _biome_of: Array = []
+var _biome_n := -1
+
+
+func _biome_index() -> void:
+	_biome_grid = {}
+	_biome_of = patches
+	_biome_n = patches.size()
+	for pt in patches:
+		if str(pt.kind) in RELIEF:
+			continue
+		var at := Vector2(pt.x, pt.z)
+		var weit := float(pt.r) * BIOME_REACH + 0.1
+		for j in range(floori((at.y - weit) / BIOME_CELL), floori((at.y + weit) / BIOME_CELL) + 1):
+			for i in range(floori((at.x - weit) / BIOME_CELL), floori((at.x + weit) / BIOME_CELL) + 1):
+				var c := Vector2i(i, j)
+				if not _biome_grid.has(c):
+					_biome_grid[c] = []
+				(_biome_grid[c] as Array).append([at, float(pt.r), str(pt.kind)])
+
+
 ## Landschaft an einer Stelle: "wiese" (um die Dorfplätze), "fels", "lehm", "korn", "heide", sonst "wald".
 ## Die Ränder sind unregelmäßig (Rauschen), nicht kreisrund.
 func biome_at(x: float, z: float) -> String:
@@ -741,11 +768,11 @@ func biome_at(x: float, z: float) -> String:
 			return "wiese"
 		var h := hex_of(x + (_noise(x * 0.3 + 3.0, z * 0.3) - 0.5) * 1.6, z + (_noise(x * 0.3, z * 0.3 + 5.0) - 0.5) * 1.6)
 		return str(_hexes[h].kind) if h >= 0 else "wald"
-	for pt in patches:
-		if str(pt.kind) in RELIEF:
-			continue
-		if at.distance_to(Vector2(pt.x, pt.z)) < float(pt.r) * wobble:
-			return str(pt.kind)
+	if _biome_n != patches.size() or not is_same(_biome_of, patches):
+		_biome_index()
+	for pt in _biome_grid.get(Vector2i(floori(x / BIOME_CELL), floori(z / BIOME_CELL)), []):
+		if at.distance_to(pt[0]) < float(pt[1]) * wobble:
+			return pt[2]
 	if _near_start(at) < float(cfg.map.clearing) * wobble:
 		return "wiese"
 	return "wald"
