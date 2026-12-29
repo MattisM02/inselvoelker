@@ -1781,7 +1781,7 @@ func _show_over_panel() -> void:
 	_victory = hud.base.show_victory_archipel(game.winner, humans, _stats, choices,
 		achievements.unlocked_now if achievements != null else [])
 	_victory.chosen.connect(_over_choose)
-	hud.base.overlay_keys(_kind(), "Links/Rechts: wählen · A: bestätigen")
+	hud.base.overlay_keys(_kind(), "A: auswählen")
 
 
 func _over_choose(id: String) -> void:

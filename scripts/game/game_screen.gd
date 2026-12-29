@@ -2645,7 +2645,7 @@ func _show_victory_board() -> void:
 	_victory.chosen.connect(_on_victory_choice)
 	# Wer in der Siegpause gerade A drückt, soll nicht aus Versehen die Revanche starten.
 	_victory_from = Time.get_ticks_msec() + VICTORY_LOCK_MS
-	hud.overlay_keys(_kind_for(), "Links/Rechts: wählen · A: bestätigen")
+	hud.overlay_keys(_kind_for(), "A: auswählen")
 
 
 func _on_victory_choice(id: String) -> void:
