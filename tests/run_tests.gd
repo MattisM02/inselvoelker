@@ -8495,6 +8495,9 @@ func test_victory_empty_columns() -> void:
 	eq(b.columns, ["Siedlungen", "Wache", "SP-Karten", "Summe"], "nur Spalten mit Punkten")
 	eq(b.keys, ["settlements", "army", "cards", "total"], "Schlüssel passen zu den Spalten")
 	eq(b._rows.map(func(r): return r.values), [[2, 2, 0, 4], [0, 0, 1, 1]], "Werte je Spieler")
+	b.show_points(9.0)
+	eq(b._rows.map(func(r): return r.labels.map(func(l): return l.text)), [["2", "2", "", "4"], ["", "", "1", "1"]],
+		"ohne Punkte bleibt das Feld leer, auch nach dem Hochzählen")
 	b.free()
 	var none = VB.new()
 	none.setup(g, 0, func(_p): return {"settlements": 0, "cities": 0, "road": 0, "army": 0, "cards": 0, "total": 0}, {}, {})
