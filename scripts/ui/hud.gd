@@ -1122,20 +1122,8 @@ func _plaque(sym: String, num: String, px: float, big := false, border: Color = 
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if big and sym == "stern":
 		# Siegpunkte: Siegel mit der Zahl in Goldlicht (KtArt.seal), feste Größe.
-		pc.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-		pc.custom_minimum_size = Vector2(SEAL_PX, SEAL_PX)
-		var seal := KtArt.rect(KtArt.seal(SEAL_PX), Vector2(SEAL_PX, SEAL_PX))
-		pc.add_child(seal)
-		var n := Label.new()
-		n.text = num
-		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		n.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		n.add_theme_font_override("font", UITheme.font_bold())
-		n.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
-		n.add_theme_color_override("font_color", UITheme.GOLD_LIGHT)
-		n.add_theme_constant_override("line_spacing", 0)
-		pc.add_child(n)
-		return pc
+		pc.free()
+		return UITheme.seal_badge(num, SEAL_PX)
 	# Zähler: Linien-Symbol und Zahl ohne Kasten; ein Titel (eigene Randfarbe) bleibt eine kleine Plakette.
 	var plain := not big and border == UITheme.BRASS
 	if plain:

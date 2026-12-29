@@ -23,6 +23,8 @@ const HexBoard = preload("res://scripts/core/hex_board.gd")
 
 ## Deckkraft eines freien Platzes beim Laden (nicht wählbar).
 const FREE_ALPHA := 0.55
+## Größe des Siegpunkt-Siegels unter jedem Wappen (wie auf der Spielertafel).
+const SEAL_PX := 30.0
 
 ## "load" oder "overwrite"
 var mode := "load"
@@ -218,7 +220,9 @@ func _card(info: Dictionary, selected: bool) -> Control:
 	box.add_child(head)
 	match str(info.status):
 		"empty":
-			box.add_child(_center_label("Frei", UITheme.PARCHMENT_DIM))
+			# Beim Laden sagt die leere Karte es selbst; beim Überschreiben ist der freie Platz ein Ziel.
+			if mode != "load":
+				box.add_child(_center_label("Frei", UITheme.PARCHMENT_DIM))
 			# Beim Laden treten freie Plätze zurück: Die Spielstände sind das Hellste auf der Tafel.
 			if mode == "load" and not selected:
 				card.modulate.a = FREE_ALPHA
@@ -259,11 +263,8 @@ func _card(info: Dictionary, selected: bool) -> Control:
 		who.add_theme_color_override("font_color", UITheme.GOLD if not bot else UITheme.PARCHMENT_DIM)
 		cell.add_child(who)
 		names.append(who)
-		var vp := Label.new()
-		vp.text = "%d SP" % int(p.get("vp", 0))
-		vp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vp.add_theme_font_size_override("font_size", UITheme.fs(UITheme.FS_SMALL))
-		vp.add_theme_color_override("font_color", UITheme.PARCHMENT)
+		var vp := UITheme.seal_badge(str(int(p.get("vp", 0))), SEAL_PX)
+		vp.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		cell.add_child(vp)
 		crests.add_child(cell)
 	_fit_names(names)
