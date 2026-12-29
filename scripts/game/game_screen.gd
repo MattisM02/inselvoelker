@@ -2470,7 +2470,7 @@ func _ability_flow(p: int) -> void:
 	var buy_why: String = game.ability_level_block_reason(p)
 	var name := str(pl.ability().get("name", ""))
 	var items: Array = [
-		{"id": "use", "text": "%s nutzen" % name, "enabled": use_why == "",
+		{"id": "use", "text": "Nutzen", "enabled": use_why == "",
 			"hint": str(pl.ability().get("text", "")) if use_why == "" else use_why},
 		{"id": "level", "text": "Stufe %d kaufen" % (pl.ability_level() + 1), "enabled": buy_why == "",
 			"hint": "Kostet %s" % Res.describe(cost) if buy_why == "" else CostChip.missing_text(pl.res, cost)},

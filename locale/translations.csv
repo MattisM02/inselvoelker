@@ -1132,7 +1132,7 @@ Sturm: ,Storm:
 "2 Erz aus der Bank, wenn ein eigenes Gebäude an einem Gebirge liegt",2 Ore from the bank if one of your buildings is next to mountains
 2 Straßen kostenlos bauen,Build 2 roads for free
 Einem Spieler mit mehr Siegpunkten 2 zufällige Rohstoffkarten ziehen,Draw 2 random resource cards from a player with more victory points
-%s nutzen,Use %s
+Nutzen,Use
 Stufe %d kaufen,Buy level %d
 Kostet %s,Costs %s
 %s bringt %s auf Stufe %d.,%s {raises|raise} %s to level %d.
