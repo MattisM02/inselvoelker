@@ -223,7 +223,8 @@ Wurf,Roll
 %s verloren,%s lost
 Handel,Trade
 %s ist am Zug,Turn: %s
-%s muss %d Karten abwerfen,%s must discard %d cards
+muss %d Karten abwerfen,must discard %d cards
+bekommt ein Angebot,gets an offer
 Angebot an %s,Offer to %s
 A: weiter,A: continue
 A: überspringen,A: skip

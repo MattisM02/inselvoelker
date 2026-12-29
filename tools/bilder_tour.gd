@@ -333,7 +333,7 @@ func _classic() -> void:
 	var p0 = g.players[0]
 	var p1 = g.players[1]
 	gs._clear_interaction()
-	gs.hud.show_overlay("%s ist am Zug" % p1.display_name(), "", "", p1.color(), p1.people_id)
+	gs.hud.show_overlay(p1.display_name(), "ist am Zug", "", p1.color(), p1.people_id)
 	gs.hud.overlay_keys(gs._kind_for(), "A: weiter")
 	await _frames(30)
 	await _shot("spiel_zugwechsel")

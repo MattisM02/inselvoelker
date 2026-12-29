@@ -1994,22 +1994,23 @@ func _cover(p: int) -> void:
 	mode_player = p
 	_refresh()
 	var pl = game.players[p]
-	var title := "%s ist am Zug" % _name(p)
+	# Groß der Name, klein darunter, was ansteht.
+	var what := "ist am Zug"
 	if game.phase == P.DISCARD:
-		title = "%s muss %d Karten abwerfen" % [_name(p), game.discard_needed[p]]
+		what = "muss %d Karten abwerfen" % game.discard_needed[p]
 	elif game.phase == P.TRADE_PENDING:
-		title = "Angebot an %s" % _name(p)
+		what = "bekommt ein Angebot"
 	elif game.phase in [P.MOVE_STORM, P.STEAL] and p == int(game.active):
 		# Nach dem Abwerfen zurück zum Werfer der 7: derselbe Zug, kein Zugwechsel (K-01).
-		title = "%s versetzt den Sturm" % _name(p)
-	hud.show_overlay(title, "", str(pl.people.get("symbol", "")), pl.color(), pl.people_id)
+		what = "versetzt den Sturm"
+	hud.show_overlay(_name(p), what, str(pl.people.get("symbol", "")), pl.color(), pl.people_id)
 	# Vor dem Wurf steht „Seit deinem Zug“ gleich im Abdeckbild: eine Bestätigung statt zwei. Nur bei offenen
 	# Rohstoffen: Sonst sähen die anderen die eigene Hand, dann kommt die Tafel erst nach dem Bestätigen.
 	var since := since_board(p) if game.phase == P.ROLL and int(game.active) == p and _res_open() else {}
 	if not since.is_empty():
 		hud.overlay_summary(func(add, room): fx.bot_stage.cover_summary(since, add, room))
 	hud.overlay_keys(_kind_for(p), "A: weiter")
-	hud.set_prompt(title)
+	hud.set_prompt("%s %s" % [_name(p), what])
 	hud.set_hint("")
 	_cover_then = func():
 		revealed_for = p

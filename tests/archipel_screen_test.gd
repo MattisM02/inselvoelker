@@ -513,7 +513,7 @@ func _test_turn_change() -> void:
 	s.start(_seats(2), {"mode": "archipel", "test": true}, 5)
 	ok(not s.instant(), "Partie läuft nicht im Sofort-Modus")
 	ok(s.mode == "cover" and s.hud.base.overlay_visible(), "Zwei Menschen: Abdeckbild vor dem Zug (Modus %s)" % s.mode)
-	ok(s.hud.base._overlay_title.text == "%s ist am Zug" % s.player_name(0), "Abdeckbild nennt den Spieler: " + s.hud.base._overlay_title.text)
+	ok([s.hud.base._overlay_title.text, s.hud.base._overlay_text.text, s.hud.base._overlay_text.visible] == [s.player_name(0), "ist am Zug", true], "Abdeckbild nennt den Spieler: " + s.hud.base._overlay_title.text)
 	_press(&"accept")
 	ok(s.mode == "roll" and not s.hud.base.overlay_visible(), "A deckt auf, dann wird gewürfelt (Modus %s)" % s.mode)
 	ok(s.hud.base.dice_call_text() != "", "Aufforderung zum Würfeln steht an den Würfeln")
