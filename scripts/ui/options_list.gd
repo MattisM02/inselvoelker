@@ -64,7 +64,7 @@ const LABELS := {
 	"ambient": "Umgebung",
 	"vibration": "Vibration",
 	"open_res": "Rohstoffe offen",
-	"hold_to_show": "Entwicklungskarten nur beim Halten zeigen",
+	"hold_to_show": "Karten verdeckt",
 	"bot_speed": "Spielgeschwindigkeit",
 	"yield_table": "Ertragstafel",
 	"language": "Sprache / Language",
@@ -102,6 +102,7 @@ const LABELS := {
 const HINTS := {
 	"ambient": "Meer, Wind und Möwen",
 	"open_res": "Die Karten aller Spieler liegen offen",
+	"hold_to_show": "Entwicklungskarten nur beim Halten sichtbar",
 	"yield_table": "Übersicht nach dem Würfeln",
 	"keys": "Nur für die Tastatur",
 	"text_size": "Gilt ab dem nächsten Bildschirm",

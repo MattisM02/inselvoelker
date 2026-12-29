@@ -212,7 +212,7 @@ func _set_widget(w: Control) -> void:
 	elif page == "rules":
 		_set_hints([[&"back", "Zurück"]])
 	elif page == "options":
-		_set_hints([[&"accept", "Ändern"], [&"back", "Speichern und zurück"]])
+		_set_hints([[&"accept", "Ändern"], [&"back", "Zurück"]])
 	else:
 		_set_hints([[&"accept", "Auswählen"], [&"back", "Zurück"]])
 	# Mit Finger ist die Zeile auf der Hauptseite doppelt („Weiter“ ist die erste Zeile der Liste, ausgewählt wird
