@@ -4250,31 +4250,104 @@ func _make_building(p: int, city: bool) -> Node3D:
 	return node
 
 
-## Flacher, halbtransparenter dunkler Kreis unter einer Figur (Radius in Figur-Einheiten).
-## Flacher heller Steinsockel unter Gebäuden (Kontrast zum Brett, statt Kontur).
+## Gepflasterter heller Platz unter Gebäuden (Kontrast zum Brett, statt Kontur): Randsteine mit schräger Kante,
+## innen Platten, dazwischen Fugen. Maße in Figur-Einheiten, Ringe als Anteil des Halbmessers.
+const BASE_H := 0.035
+const BASE_STONE := Color("#f2ead6")
+const BASE_JOINT := Color("#cbb78f")
+const BASE_STONE_LEN := 0.062  # ungefähre Länge eines Randsteins
+const BASE_JOINT_W := 0.006
+const BASE_RINGS := [[0.74, 1.0], [0.4, 0.71], [0.0, 0.37]]  # innen, außen
+
+
 func _piece_base(r: float) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = "PieceBase"
-	mi.mesh = _shared("base_%.2f" % r, _cyl_mesh.bind(r, 0.035, 20))
-	mi.position.y = 0.0175
-	mi.material_override = _matte(Color("#f2ead6"))
+	mi.mesh = _shared("base_%.2f" % r, _paved_mesh.bind(r))
+	mi.material_override = _toon_mat(null, 0.0)
 	return mi
 
 
+static func _paved_mesh(r: float) -> ArrayMesh:
+	const EDGE := 0.045  # Schräge am Rand, Anteil des Halbmessers
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var at := func(a: float, d: float, y: float) -> Vector3: return Vector3(cos(a) * d * r, y, -sin(a) * d * r)
+	var rim := maxi(8, roundi(TAU * r / BASE_STONE_LEN))
+	# Fugengrund: eine Fläche knapp unter den Steinen, außen bis zum Boden.
+	for k in rim:
+		var a0 := TAU * k / rim
+		var a1 := TAU * (k + 1) / rim
+		var y := BASE_H * 0.94
+		_tri_into(st, at.call(a1, 0.97, y), at.call(a0, 0.97, y), Vector3(0, y, 0), BASE_JOINT)
+		_tri_into(st, at.call(a0, 0.97, 0.0), at.call(a0, 0.97, y), at.call(a1, 0.97, y), BASE_JOINT)
+		_tri_into(st, at.call(a0, 0.97, 0.0), at.call(a1, 0.97, y), at.call(a1, 0.97, 0.0), BASE_JOINT)
+	for ring in BASE_RINGS.size():
+		var d0: float = BASE_RINGS[ring][0]
+		var d1: float = BASE_RINGS[ring][1]
+		var n := rim if ring == 0 else (maxi(5, roundi(rim * 0.55)) if ring == 1 else 6)
+		for k in n:
+			# Kleine, feste Unterschiede in Ton und Breite, damit es gelegt aussieht und nicht gestanzt.
+			var tone := 0.5 + 0.5 * sin(k * 2.4 + ring * 1.7)
+			var col := BASE_STONE.darkened(0.04 + 0.09 * tone)
+			var a0 := TAU * (k + 0.12 * sin(k * 1.9)) / n + ring * 0.3
+			var a1 := TAU * (k + 1 + 0.12 * sin(((k + 1) % n) * 1.9)) / n + ring * 0.3
+			var g0 := BASE_JOINT_W * 0.5 / (r * maxf(d0, 0.05)) if d0 > 0.0 else 0.0
+			var g1 := BASE_JOINT_W * 0.5 / (r * d1) if d0 > 0.0 else 0.0
+			var top := d1 - (EDGE if ring == 0 else 0.0)
+			var p00: Vector3 = at.call(a0 + g0, d0, BASE_H)
+			var p01: Vector3 = at.call(a1 - g0, d0, BASE_H)
+			var p10: Vector3 = at.call(a0 + g1, top, BASE_H)
+			var p11: Vector3 = at.call(a1 - g1, top, BASE_H)
+			_tri_into(st, p11, p10, p00, col)
+			if d0 > 0.0:
+				_tri_into(st, p11, p00, p01, col)
+			if ring == 0:
+				var m0: Vector3 = at.call(a0 + g1, d1, BASE_H * 0.7)
+				var m1: Vector3 = at.call(a1 - g1, d1, BASE_H * 0.7)
+				var b0: Vector3 = at.call(a0 + g1, d1, 0.0)
+				var b1: Vector3 = at.call(a1 - g1, d1, 0.0)
+				_tri_into(st, m1, m0, p10, col)
+				_tri_into(st, m1, p10, p11, col)
+				_tri_into(st, b1, b0, m0, col)
+				_tri_into(st, b1, m0, m1, col)
+	st.generate_normals()
+	return st.commit()
+
+
+## Weicher dunkler Fleck unter einer Figur: innen satt, läuft nach außen aus (Radius in Figur-Einheiten).
+const SHADOW_SOFT := 1.3  # so weit reicht der Auslauf, Vielfaches des Halbmessers
 func _ground_shadow(r: float) -> MeshInstance3D:
 	if not _mat_cache.has("ground_shadow"):
 		var m := StandardMaterial3D.new()
+		var ramp := Gradient.new()
+		ramp.offsets = PackedFloat32Array([0.0, 0.7, 0.85, 1.0])
+		ramp.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 1), Color(1, 1, 1, 0.45), Color(1, 1, 1, 0)])
+		var tex := GradientTexture2D.new()
+		tex.gradient = ramp
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(1.0, 0.5)
+		tex.width = 64
+		tex.height = 64
+		m.albedo_texture = tex
 		m.albedo_color = Color(0.08, 0.05, 0.03, 0.5)
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_mat_cache["ground_shadow"] = m
 	var mi := MeshInstance3D.new()
 	mi.name = "GroundShadow"
-	mi.mesh = _shared("shadow_%.2f" % r, _cyl_mesh.bind(r, 0.002, 20))
-	mi.position.y = 0.003
+	mi.mesh = _shared("shadow_%.2f" % r, _shadow_mesh.bind(r * SHADOW_SOFT))
+	mi.position.y = 0.004
 	mi.material_override = _mat_cache["ground_shadow"]
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
+
+
+static func _shadow_mesh(r: float) -> PlaneMesh:
+	var m := PlaneMesh.new()
+	m.size = Vector2(r, r) * 2.0
+	return m
 
 
 func _make_settlement_mesh(col: Color) -> Node3D:
