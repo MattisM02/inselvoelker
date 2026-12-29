@@ -90,7 +90,9 @@ static func _parse(text: String) -> Dictionary:
 		return {}
 	if not (doc.get("seats") is Array) or not (doc.get("options", {}) is Dictionary) or not (doc.get("view", {}) is Dictionary):
 		return {}
-	var g := build(doc)
-	if g == null or g.phase != "run":
+	# Nur lesen und prüfen: Das Dorf ganz aufzubauen hielt das Spiel bei jedem automatischen Speichern rund 0,6 s an.
+	var cfg := DGame.load_config()
+	var g := DGame.new()
+	if not (doc.get("game") is Dictionary) or cfg.is_empty() or not g.read_state(cfg, doc.game) or g.phase != "run":
 		return {}
 	return doc
