@@ -303,14 +303,16 @@ func show_resign_choice() -> void:
 ## Sicherheitsfrage vor dem Aufgeben; „Nein“ steht vorn, damit ein schneller Druck nichts auslöst.
 func show_resign_confirm(seat: int) -> void:
 	page = "resign_confirm"
+	# Nur ein Platz an diesem Gerät: Um wen es geht, ist klar. Sonst der kurze Name (short, wenn vorhanden).
 	var who := ""
 	for e in resign_seats:
-		if int(e.seat) == seat:
-			who = str(e.name)
+		if int(e.seat) == seat and resign_seats.size() > 1:
+			who = str(e.get("short", e.name))
 	if leave_choice:
 		_show_leave_choice(seat, who)
 		return
-	var m = _menu("%s gibt auf?\n%s" % [who, tr(resign_note)], [
+	var head: String = tr("Aufgeben?") if who == "" else tr("%s gibt auf?") % who
+	var m = _menu(head + "\n" + tr(resign_note), [
 		{"id": "no", "text": "Weiterspielen"},
 		{"id": "yes", "text": "Aufgeben", "role": "nein"},
 	])
@@ -333,7 +335,7 @@ func _show_leave_choice(seat: int, who: String) -> void:
 	if why != "–":
 		items.append({"id": "drop", "text": "Platz bleibt leer", "enabled": why == "",
 			"hint": "Figuren bleiben, Karten zurück in den Vorrat." if why == "" else why})
-	var title: String = tr("%s verlässt die Partie?") % who
+	var title: String = tr("Partie verlassen?") if who == "" else tr("%s verlässt die Partie?") % who
 	var m = _menu(title, items)
 	m.confirmed.connect(func(id):
 		if id == "yes":
