@@ -487,8 +487,8 @@ func _show_welcome() -> void:
 	page = "welcome"
 	var m = MenuList.dialog()
 	m.setup("Zum ersten Mal hier?", [
-		{"id": "tutorial", "text": "Anleitung", "hint": "Eine Runde zum Ausprobieren, Schritt für Schritt."},
-		{"id": "new", "text": "Losspielen", "hint": "Die Anleitung findest du später im Hauptmenü."}])
+		{"id": "tutorial", "text": "Anleitung"},
+		{"id": "new", "text": "Losspielen"}])
 	m.confirmed.connect(func(id):
 		_welcome_done()
 		_show_main(id)
