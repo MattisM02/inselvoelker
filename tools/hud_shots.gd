@@ -121,6 +121,19 @@ func _run() -> void:
 	gs._widget.restore([1, 0, 0, 0, 0], 0)
 	await _frames(40)
 	await _shot("fund")
+	# Fähigkeit „Markttag“: abgeben, dann nehmen (ein Rohstoff in der Bank leer).
+	g.bank[4] = 0
+	var people: Dictionary = g.players[0].people
+	for q in g.players:
+		if str(q.ability().get("id", "")) == "market_day":
+			g.players[0].people = q.people
+	gs._use_ability_flow(0)
+	await _frames(40)
+	await _shot("markttag_geben")
+	gs._on_market_give(2)
+	await _frames(40)
+	await _shot("markttag_nehmen")
+	g.players[0].people = people
 	get_tree().quit()
 
 

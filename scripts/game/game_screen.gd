@@ -2492,7 +2492,7 @@ func _use_ability_flow(p: int) -> void:
 			var info: Array = []
 			for r in Res.COUNT:
 				en.append(pl.res[r] >= n)
-				info.append("hast %d" % pl.res[r])
+				info.append(str(pl.res[r]))
 			var give_pk = _picker()
 			give_pk.setup_single("Markttag: 1 Rohstoff abgeben" if n == 1 else "Markttag: %d gleiche Rohstoffe abgeben" % n, en, info)
 			_mark_private(give_pk)
@@ -2515,7 +2515,8 @@ func _on_market_give(give: int) -> void:
 	var info2: Array = []
 	for r in Res.COUNT:
 		en2.append(r != give and game.bank[r] >= n)
-		info2.append("Bank %d" % game.bank[r])
+		# Der Vorrat der Bank steht nur da, wenn er nicht reicht.
+		info2.append("Bank %d" % game.bank[r] if game.bank[r] < n else "")
 	var get_pk = _picker()
 	get_pk.setup_single("Markttag: %d %s gegen\u00a0…" % [n, Res.NAMES[give]], en2, info2)
 	get_pk.confirmed.connect(func(get_res: int): _do(game.use_ability({"give": give, "get": get_res})))
