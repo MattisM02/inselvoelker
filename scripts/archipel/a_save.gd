@@ -27,6 +27,9 @@ const MSG := {
 static var dir := ""
 ## Ergebnis von info() je Datei, solange sie sich nicht ändert (die Moduswahl fragt bei jeder Eingabe).
 static var _cache := {}
+## Probelauf-Partie der letzten Karte und woraus sie gebaut ist (AGame.map_of), siehe _trial_error().
+static var _trial: AGame
+static var _trial_map: Array = []
 
 
 static func enabled() -> bool:
@@ -125,6 +128,7 @@ static func delete(online := false) -> void:
 		if FileAccess.file_exists(path(online) + suffix):
 			DirAccess.remove_absolute(path(online) + suffix)
 	_cache.clear()
+	_trial = null
 
 
 static func _result(status: String, err := "") -> Dictionary:
@@ -134,6 +138,22 @@ static func _result(status: String, err := "") -> Dictionary:
 ## Fingerabdruck des Inhalts (Änderungszeit allein reicht nicht: Sekundentakt).
 static func _stamp(file: String) -> String:
 	return FileAccess.get_md5(file) if FileAccess.file_exists(file) else "-"
+
+
+## Lässt sich der Stand aufbauen? "" oder eine Fehlermeldung. Beim Speichern läuft das jeden Zug mit derselben Karte;
+## sie neu zu bauen war fast die ganze Rechenzeit. Der Spielstand selbst wird jedes Mal ganz eingesetzt.
+static func _trial_error(state: Dictionary) -> String:
+	var err := AGame.fault_of(state)
+	if err != "":
+		return err
+	var map := AGame.map_of(state)
+	if _trial != null and map == _trial_map:
+		return _trial.restore(state)
+	var g := AGame.new()
+	err = g.from_dict(AGame.load_config(), state)
+	_trial = g if err == "" else null
+	_trial_map = map
+	return err
 
 
 static func _read_file(file: String) -> Dictionary:
@@ -158,7 +178,7 @@ static func _read_file(file: String) -> Dictionary:
 	if sv != AGame.SAVE_VERSION:
 		return _result("outdated", AGame.OLD_SAVE)
 	# Probelauf: baut die Partie einmal auf; was hier scheitert, scheitert sonst erst beim Fortsetzen.
-	var err := AGame.new().from_dict(AGame.load_config(), doc.state)
+	var err := _trial_error(doc.state)
 	if err != "":
 		return _result("broken", err)
 	if (doc.seats as Array).size() != (doc.state.get("players", []) as Array).size():
