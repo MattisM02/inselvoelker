@@ -1426,6 +1426,18 @@ func test_lobby_seat_switch() -> void:
 			if cards[i].focused:
 				out.append(i)
 		return out
+	# Tempo: Der Pfeil steht erst da, wenn Platz 1 bereit ist, und verschiebt nichts.
+	var places := func() -> Array: return [lobby._option_label, lobby._speed_arrow, lobby._goal_label].map(func(l): return l.get_global_rect())
+	var at: Array = places.call()
+	eq(lobby._speed_arrow.modulate.a, 0.0, "Platz 1 wählt noch: kein Pfeil am Tempo")
+	lobby._seats[0].locked = true
+	lobby._refresh()
+	await frames(2)
+	eq(lobby._speed_arrow.modulate.a, 1.0, "Platz 1 bereit: Pfeil am Tempo")
+	eq([places.call(), lobby._who_label.text], [at, ""], "nichts rückt, kein Satz daneben")
+	lobby._seats[0].locked = false
+	lobby._refresh()
+	await frames(2)
 	eq(lobby.editing_seat(0), 0, "zuerst stellt Platz 1 ein")
 	eq(framed.call(), [0], "Platz 1 eingerahmt")
 	eq(cards[0].device.get_theme_color("font_color"), UITheme.GOLD, "Platz 1: Gerätezeile in Gold")

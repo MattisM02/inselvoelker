@@ -1174,8 +1174,6 @@ Hafen zum Start,Harbor at start
 Felder weit fahren,Tiles of sailing range
 Rohstoffe Laderaum,Resources of cargo
 Platz wechseln,Switch seat
-"Spieler 1: %s %s Modus, %s Tempo","Player 1: %s %s mode, %s speed"
-"Spieler 1: %s %s Brett, %s Tempo","Player 1: %s %s board, %s speed"
 Spieler hinzufügen,Add player
 Hinzufügen,Add
 Mehr %s hat die Bank nicht.,The bank has no more %s.
@@ -1243,7 +1241,6 @@ Links/Rechts: Karte wählen · Hoch/Runter: Gegner · A: ziehen,Left/Right: choo
 Gezogen: %s,Drawn: %s
 Den Strich setzt das Spiel von selbst.,The game adds the dash by itself.
 Strg+V,Ctrl+V
-Spieler 1: %s Tempo,Player 1: %s speed
 Inselwelt,Island world
 Siegpunkte,Victory points
 Controller von %s getrennt,%s's controller disconnected
