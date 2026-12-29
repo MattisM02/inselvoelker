@@ -46,7 +46,7 @@ func _initialize() -> void:
 	var tests: Array[String] = [
 		"_test_world", "_test_gather", "_test_slots_and_recall", "_test_exhaust", "_test_place", "_test_build",
 		"_test_farm", "_test_train", "_test_bad_commands", "_test_same_seed", "_test_snapshot", "_test_long_run", "_test_smithy", "_test_guards", "_test_decor", "_test_peoples", "_test_trade", "_test_online", "_test_online_start",
-		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_raid_walls", "_test_wall_corner", "_test_sight", "_test_balance", "_test_troops", "_test_biome_grid", "_test_step_shortcuts", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props", "_test_field_bonus", "_test_stock_cap", "_test_map_kinds", "_test_chat",
+		"_test_bandits", "_test_fog", "_test_goal", "_test_traits", "_test_sky", "_test_fight", "_test_upgrade", "_test_units", "_test_walls", "_test_raid_walls", "_test_wall_corner", "_test_sight", "_test_balance", "_test_troops", "_test_biome_grid", "_test_step_shortcuts", "_test_route_shortcuts", "_test_new_buildings", "_test_village_clear", "_test_training_bar", "_test_no_jitter", "_test_build_fog", "_test_bad_save", "_test_raid_intercept", "_test_decor_close", "_test_sheep_spread", "_test_regrow_village", "_test_towers", "_test_wall_line", "_test_chimney_smoke", "_test_regrow", "_test_gate_line", "_test_roam", "_test_save_versions", "_test_weather_seed", "_test_gate_stuck", "_test_hall", "_test_plates", "_test_way_decor", "_test_way_pull", "_test_floor", "_test_content", "_test_saw_grow", "_test_lasting", "_test_maps", "_test_map_save", "_test_map_bots", "_test_water", "_test_board", "_test_clear_props", "_test_field_bonus", "_test_stock_cap", "_test_map_kinds", "_test_chat",
 	]
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--only="):
@@ -1828,6 +1828,50 @@ func _troop(g: DGame, p: int, kind: String, at: Vector2) -> Dictionary:
 	isl.x = at.x
 	isl.z = at.y
 	return isl
+
+
+## Wegsuche um Mauern: Ob es einen Weg gibt, sagt die Ausbreitung (_route_exists) wie die ganze Suche, ihre gemerkten
+## Sichtlinien stimmen, und der Wegegraph entsteht nur neu, wenn sich Mauern ändern, nicht bei einem neuen Haus.
+func _test_route_shortcuts() -> void:
+	var g := DGame.new()
+	g.setup(DGame.load_config(), ["waldlaeufer", "bergvolk"], 7, "aus", "frei", 0, "alle", true, "lichtung")
+	var c: Vector2 = g.players[0].start
+	for k in 7:
+		var o := -12.0 + k * 4.0
+		g._add_building("palisadentor" if k == 3 else "palisade", 0, c.x + o, c.y + 14.0, 0, true)
+		g._add_building("palisade", 0, c.x + o, c.y - 14.0, 0, true)
+		g._add_building("palisade", 0, c.x + 14.0, c.y + o, 2, true)
+		g._add_building("palisade", 0, c.x - 14.0, c.y + o, 2, true)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var falsch := 0
+	var zu := 0
+	for n in 40:
+		var p := 0 if n % 2 == 0 else -1
+		var at := c + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(22.0, 30.0)
+		var to := c + Vector2(rng.randf_range(-9.0, 9.0), rng.randf_range(-9.0, 9.0))
+		var gr := g._route_nodes(p)
+		gr.see.fill(0)
+		gr.shut.clear()
+		var weg: bool = g._route_plan(p, at, to)[1] != INF
+		gr.see.fill(0)
+		gr.shut.clear()
+		var a := PackedByteArray()
+		a.resize(gr.pts.size())
+		falsch += int(weg != g._route_exists(gr, p, at, to, a, a.duplicate()))
+		zu += int(not weg)
+		var m: int = gr.pts.size()
+		for i in m:
+			for j in range(i + 1, m):
+				if gr.see[i * m + j] != 0:
+					falsch += int((gr.see[i * m + j] == 2) != g._wall_between(p, gr.pts[i], gr.pts[j]))
+	check(falsch == 0, "Ausbreitung und Suche sind sich einig, Sichtlinien stimmen (%d falsch)" % falsch)
+	check(zu > 0 and zu < 40, "mit und ohne Weg geprüft (%d von 40 zu)" % zu)
+	var vorher := g._route_nodes(-1)
+	g._add_building("huette", 0, c.x + 5.0, c.y + 5.0, 0, true)
+	check(is_same(g._route_nodes(-1), vorher), "ein neues Haus lässt den Wegegraphen stehen")
+	g._add_building("palisade", 0, c.x + 30.0, c.y, 0, true)
+	check(not is_same(g._route_nodes(-1), vorher), "eine neue Mauer baut ihn neu")
 
 
 ## Abkürzungen im Spielschritt rechnen dasselbe wie der volle Weg: Wetterart je Schritt, Tempo je Truppe, Brunnen.

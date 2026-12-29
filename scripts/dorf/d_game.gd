@@ -897,6 +897,7 @@ var _near_grid := {}
 var _wall_grid := {}
 ## Je Mauer: [Gebäude, Tor?, Ende, Ende, Ende − Ende, Kappe].
 var _wall_list: Array = []
+var _wall_last := -1
 ## Gebäude, die auf ihre Umgebung wirken (near: Brunnen, Heilerhaus …), in der Reihenfolge von buildings.
 var _boost_list: Array = []
 var _near_of: Array = []
@@ -904,7 +905,9 @@ var _near_cfg: Dictionary = {}
 var _near_n := -1
 var _near_next := -1
 ## Zählt jede Neuanlage des Rasters (Schlüssel für den Wegegraphen).
-var _near_rev := 0
+## Zählt weiter, wenn sich Mauern oder Tore ändern. Ein neues Haus lässt den Wegegraphen (_route_nodes) stehen.
+var _wall_rev := 0
+var _wall_sig: Array = []
 
 
 ## Raster neu anlegen, wenn Gebäude dazukamen oder wegfielen.
@@ -913,13 +916,16 @@ func _near_sync() -> void:
 		return
 	_near_n = buildings.size()
 	_near_next = _next_b
+	if not is_same(_near_of, buildings):
+		_wall_sig = []  # Geladener Stand: Andere Mauern können fertig sein, der Graph entsteht neu.
 	_near_of = buildings
 	_near_cfg = cfg.buildings
-	_near_rev += 1
 	_near_grid = {}
 	_wall_grid = {}
 	_wall_list = []
+	_wall_last = -1
 	_boost_list = []
+	var walls: Array = []
 	for k in buildings.size():
 		var b: Dictionary = buildings[k]
 		if btype(b).has("near"):
@@ -933,8 +939,12 @@ func _near_sync() -> void:
 			_near_add(_near_grid, box, k)
 			_near_add(_wall_grid, box, _wall_list.size())
 			_wall_list.append([b, is_gate(b), e[0], e[1], (e[1] as Vector2) - (e[0] as Vector2), reach])
+			walls.append([int(b.id), int(b.p), is_gate(b), e[0], e[1], int(b.rot), reach])
 		else:
 			_near_add(_near_grid, Rect2(at, Vector2.ZERO).grow(float(sh[0]) * 0.9 + OUTSIDE_GAP + NEAR_PAD), k)
+	if walls != _wall_sig:
+		_wall_sig = walls
+		_wall_rev += 1
 
 
 func _near_add(grid: Dictionary, box: Rect2, k: int) -> void:
@@ -1226,6 +1236,9 @@ func _wall_between(p: int, a: Vector2, b: Vector2) -> bool:
 	_near_sync()
 	if _wall_list.is_empty():
 		return false
+	# Zuerst die Mauer, die zuletzt im Weg stand: Bei vielen Strecken nacheinander sperrt oft dieselbe.
+	if _wall_last >= 0 and _wall_blocks(_wall_list[_wall_last], p, a, b):
+		return true
 	# Alle Rasterzellen unter der Strecke, Spalte für Spalte.
 	var lo := a if a.x <= b.x else b
 	var hi := b if a.x <= b.x else a
@@ -1237,14 +1250,19 @@ func _wall_between(p: int, a: Vector2, b: Vector2) -> bool:
 		var yb := hi.y if cx == c1 else lo.y + ((cx + 1) * NEAR_CELL - lo.x) * slope
 		for cz in range(floori((minf(ya, yb) - NEAR_PAD * 0.5) / NEAR_CELL), floori((maxf(ya, yb) + NEAR_PAD * 0.5) / NEAR_CELL) + 1):
 			for k in _wall_grid.get(Vector2i(cx, cz), NEAR_NONE):
-				var w: Array = _wall_list[k]
-				var e0: Vector2 = w[2]
-				var ab: Vector2 = w[4]
-				if signf(ab.cross(a - e0)) == signf(ab.cross(b - e0)) or not bool(w[0].done) or (w[1] and int(w[0].p) == p):
-					continue
-				if _seg_seg(a, b, e0, w[3]) < float(w[5]) - 0.05:
+				if _wall_blocks(_wall_list[k], p, a, b):
+					_wall_last = k
 					return true
 	return false
+
+
+## Sperrt die Mauer w (Eintrag aus _wall_list) die Strecke a–b für den Spieler p?
+func _wall_blocks(w: Array, p: int, a: Vector2, b: Vector2) -> bool:
+	var e0: Vector2 = w[2]
+	var ab: Vector2 = w[4]
+	if signf(ab.cross(a - e0)) == signf(ab.cross(b - e0)) or not bool(w[0].done) or (w[1] and int(w[0].p) == p):
+		return false
+	return _seg_seg(a, b, e0, w[3]) < float(w[5]) - 0.05
 
 
 ## Graph der Wegpunkte für Spieler p (zwischengespeichert, solange sich keine Mauer ändert). Welche Punkte einander
@@ -1256,7 +1274,7 @@ func _route_nodes(p: int) -> Dictionary:
 	for w in _wall_list:
 		if w[0].done:
 			ready += 1
-	var key := Vector2i(_near_rev, ready)
+	var key := Vector2i(_wall_rev, ready)
 	if _route_graph.has(p) and _route_key[p] == key:
 		return _route_graph[p]
 	var pts := PackedVector2Array()
@@ -1312,6 +1330,14 @@ func _route_open(gr: Dictionary, p: int, a: int, b: int) -> bool:
 	return gr.see[k] == 1
 
 
+## Sehen sich der Ort at und der Wegpunkt k? memo merkt sich die Antwort (0 offen, 1 ja, 2 nein) für eine Wegsuche.
+## back prüft vom Punkt zum Ort: Die Richtung bleibt fest, damit die Rundung überall dieselbe ist.
+func _route_sees(memo: PackedByteArray, p: int, at: Vector2, pts: PackedVector2Array, k: int, back := false) -> bool:
+	if memo[k] == 0:
+		memo[k] = 2 if (_wall_between(p, pts[k], at) if back else _wall_between(p, at, pts[k])) else 1
+	return memo[k] == 1
+
+
 ## Erste Station auf dem kürzesten Weg von at nach to (to selbst, wenn kein Weg bekannt ist).
 func _route_first(p: int, at: Vector2, to: Vector2) -> Vector2:
 	return _route_plan(p, at, to)[0]
@@ -1326,17 +1352,24 @@ const ROUTE_SLACK := 0.01
 func _route_plan(p: int, at: Vector2, to: Vector2) -> Array:
 	var gr := _route_nodes(p)
 	var pts: PackedVector2Array = gr.pts
-	var limit := _route_length(gr, p, at, to) + ROUTE_SLACK
+	# Sicht von at und von to auf jeden Punkt, einmal geprüft für beide Durchgänge (_route_sees).
+	var from_at := PackedByteArray()
+	from_at.resize(pts.size())
+	var from_to := from_at.duplicate()
+	var limit := _route_length(gr, p, at, to, from_at, from_to) + ROUTE_SLACK
 	if limit == INF:
 		return [to, INF]
 	# Punkte im Rennen, aufsteigend nach Nummer; alle Listen darunter zählen nach dem Platz in open.
 	var open := PackedInt32Array()
 	var key: Array = []
+	var spare := PackedFloat64Array()  # So lang darf der Weg bis zu diesem Punkt höchstens sein.
 	for k in pts.size():
 		var d := at.distance_to(pts[k])
-		if d + pts[k].distance_to(to) <= limit:
+		var rest := pts[k].distance_to(to)
+		if d + rest <= limit:
 			open.append(k)
-			key.append(d if not _wall_between(p, at, pts[k]) else INF)
+			spare.append(limit - rest)
+			key.append(d if _route_sees(from_at, p, at, pts, k) else INF)
 	var n := open.size()
 	var dist := key.duplicate()
 	var first := open.duplicate()
@@ -1350,22 +1383,79 @@ func _route_plan(p: int, at: Vector2, to: Vector2) -> Array:
 		var q := pts[open[u]]
 		key[u] = INF
 		var total := du + q.distance_to(to)
-		if total < best and not _wall_between(p, q, to):
+		if total < best and _route_sees(from_to, p, to, pts, open[u], true):
 			best = total
 			best_first = first[u]
 		for v in n:
 			var nd := du + q.distance_to(pts[open[v]])
-			if nd < float(dist[v]) - 0.0001 and _route_open(gr, p, open[u], open[v]):
+			# Über spare hinaus ist der Weg schon länger als der kürzeste: Er gewinnt nie, die Sicht muss niemand prüfen.
+			if nd < float(dist[v]) - 0.0001 and nd <= spare[v] and _route_open(gr, p, open[u], open[v]):
 				dist[v] = nd
 				key[v] = nd
 				first[v] = first[u]
 	return [to, INF] if best_first < 0 else [pts[best_first], best]
 
 
+## Nach so vielen Runden je Wegpunkt klärt _route_length zuerst, ob das Ziel überhaupt erreichbar ist.
+const ROUTE_PATIENCE := 4
+
+
+## Führt überhaupt ein Weg von at nach to? Breitet sich von at über freie Sicht von Punkt zu Punkt aus, bis ein Punkt
+## to sieht. Bleibt der Bereich zu, merkt sich ihn der Graph (shut).
+func _route_exists(gr: Dictionary, p: int, at: Vector2, to: Vector2, from_at: PackedByteArray, from_to: PackedByteArray) -> bool:
+	var pts: PackedVector2Array = gr.pts
+	var see: PackedByteArray = gr.see
+	var n := pts.size()
+	var area: Array = []
+	var left := PackedInt32Array()
+	for k in n:
+		if _route_sees(from_at, p, at, pts, k):
+			if _route_sees(from_to, p, to, pts, k, true):
+				return true
+			area.append(k)
+		else:
+			left.append(k)
+	# Je Punkt die Mittellinie der Mauer, die ihn zuletzt verdeckt hat: Vom nächsten Punkt aus ist es meist dieselbe,
+	# und schneidet die Strecke sie, ist sie gesperrt (_wall_blocks) – ein Aufruf statt der ganzen Prüfung.
+	var wa := PackedVector2Array()
+	wa.resize(n)
+	wa.fill(Vector2.INF)
+	var wb := wa.duplicate()
+	var i := 0
+	while i < area.size() and not left.is_empty():
+		var u: int = area[i]
+		var q := pts[u]
+		i += 1
+		var still := PackedInt32Array()
+		for v in left:
+			var k := u * n + v if u < v else v * n + u
+			var s := see[k]
+			if s == 0:
+				if wa[v] != Vector2.INF and Geometry2D.segment_intersects_segment(q, pts[v], wa[v], wb[v]) != null:
+					see[k] = 2
+					s = 2
+				elif _route_open(gr, p, u, v):
+					s = 1
+				else:
+					s = 2
+					wa[v] = _wall_list[_wall_last][2]
+					wb[v] = _wall_list[_wall_last][3]
+			if s == 2:
+				still.append(v)
+				continue
+			if _route_sees(from_to, p, to, pts, v, true):
+				return true
+			area.append(v)
+		left = still
+	if not area.is_empty():
+		gr.shut.append(area)
+	return false
+
+
 ## Länge des kürzesten Wegs von at über Wegpunkte nach to (INF = keiner). A* mit der Luftlinie als Schätzung; ob eine
 ## Strecke frei ist, wird erst geprüft, wenn ihr Ende an der Reihe ist. Solange der gerade Weg von at zu einem Punkt nicht
 ## als gesperrt bekannt ist, kann kein Umweg ihn schlagen: Nur gesperrte Punkte (loose) brauchen einen Vorgänger.
-func _route_length(gr: Dictionary, p: int, at: Vector2, to: Vector2) -> float:
+func _route_length(gr: Dictionary, p: int, at: Vector2, to: Vector2, from_at: PackedByteArray, from_to: PackedByteArray) -> float:
 	var pts: PackedVector2Array = gr.pts
 	var n := pts.size()
 	if n == 0:
@@ -1383,7 +1473,7 @@ func _route_length(gr: Dictionary, p: int, at: Vector2, to: Vector2) -> float:
 	for area in gr.shut:
 		var seen := false
 		for c in area:
-			if not _wall_between(p, pts[c], to):
+			if _route_sees(from_to, p, to, pts, c, true):
 				seen = true
 				break
 		if not seen:
@@ -1391,7 +1481,13 @@ func _route_length(gr: Dictionary, p: int, at: Vector2, to: Vector2) -> float:
 				key[c] = INF
 	var loose := {}
 	var done := {}
+	var rounds := 0
 	while true:
+		rounds += 1
+		if rounds == n * ROUTE_PATIENCE:
+			# Das dauert: Gibt es überhaupt einen Weg? Ohne Weg probierte die Suche sonst jedes Punktepaar einzeln.
+			if not _route_exists(gr, p, at, to, from_at, from_to):
+				return INF
 		var f: float = key.min()
 		if f == INF:
 			# Kein Weg: Alles, was von at aus erreichbar ist, wurde abgesucht und hängt mit nichts sonst zusammen.
@@ -1401,7 +1497,7 @@ func _route_length(gr: Dictionary, p: int, at: Vector2, to: Vector2) -> float:
 		var u := key.find(f)
 		var q := pts[u]
 		var rest := q.distance_to(to)
-		if _wall_between(p, at, q) if from[u] < 0 else not _route_open(gr, p, from[u], u):
+		if not _route_sees(from_at, p, at, pts, u) if from[u] < 0 else not _route_open(gr, p, from[u], u):
 			# Gesperrt: der nächstbeste Vorgänger unter den fertigen Punkten.
 			loose[u] = true
 			key[u] = INF
@@ -1411,7 +1507,7 @@ func _route_length(gr: Dictionary, p: int, at: Vector2, to: Vector2) -> float:
 					key[u] = fc
 					from[u] = c
 			continue
-		if not _wall_between(p, q, to):
+		if _route_sees(from_to, p, to, pts, u, true):
 			return f
 		key[u] = INF
 		loose.erase(u)
