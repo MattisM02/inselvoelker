@@ -1876,6 +1876,7 @@ func test_resign() -> void:
 	gs.pause_menu.handle(&"down")
 	gs.pause_menu.handle(&"accept")
 	eq(gs.pause_menu.page, "resign_confirm", "dann die Sicherheitsfrage")
+	eq(gs.pause_menu._widget._title.text, "%s verlässt die Partie?" % g.players[1].short_name(), "zwei wählbar: Die Frage nennt den kurzen Namen")
 	gs.pause_menu.handle(&"accept")
 	check(not gs.is_cpu(1) and gs.pause_menu.page == "main", "„Nein“ steht vorn: nichts passiert")
 	gs.pause_menu._on_main_choice("resign")
@@ -1899,6 +1900,9 @@ func test_resign() -> void:
 	gs.open_pause(KB)
 	eq(gs.pause_menu.resign_seats.size(), 1, "danach nur noch Spieler 1 am Gerät")
 	eq(gs.pause_menu.resign_note, "Die Partie endet.", "letzter Mensch: Partie endet")
+	gs.pause_menu._on_main_choice("resign")
+	eq([gs.pause_menu._widget._title.text, gs.pause_menu._widget._note.text], ["Aufgeben?", "Die Partie endet."], "nur einer: Frage ohne Namen")
+	gs.pause_menu.handle(&"back")
 	var quit := [false]
 	gs.quit_to_menu.connect(func(): quit[0] = true)
 	var slot: int = gs.save_slot

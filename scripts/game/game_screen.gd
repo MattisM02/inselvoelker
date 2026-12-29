@@ -2929,11 +2929,10 @@ func _offer_resign(device: int) -> void:
 	if net_client != null:
 		if not is_cpu(net_seat):
 			pause_menu.resign_seats = [{"seat": net_seat, "name": _name(net_seat)}]
-			pause_menu.resign_note = "Du verlässt die Partie, der Computer spielt deinen Platz weiter."
 		return
 	for i in seats.size():
 		if not is_bot(i) and int(seats[i].device) == device:
-			pause_menu.resign_seats.append({"seat": i, "name": _name(i)})
+			pause_menu.resign_seats.append({"seat": i, "name": _name(i), "short": game.players[i].short_name()})
 	if pause_menu.resign_seats.size() == 1 and _humans_besides(int(pause_menu.resign_seats[0].seat)) == 0:
 		pause_menu.resign_note = "Die Partie endet."
 	elif net_host == null:

@@ -1199,13 +1199,13 @@ neue Karten erst ab dem nächsten Zug,new cards only from next turn
 Links/Rechts: blättern · A: ausspielen · B: zurück,Left/Right: browse · A: play · B: back
 Links/Rechts: blättern · B: zurück,Left/Right: browse · B: back
 A: ausspielen · B: zurück,A: play · B: back
-"Du verlässt die Partie, der Computer spielt deinen Platz weiter.","You leave the game, the computer takes over your seat."
 Die Partie endet.,The game ends.
 %s gibt auf – der Computer spielt weiter.,%s {resigns|resign} – the computer plays on.
 Der Computer spielt den Platz weiter.,The computer takes over the seat.
 Aufgeben,Resign
 Wer gibt auf?,Who resigns?
-%s gibt auf?\n%s,%s {resigns|resign}?\n%s
+%s gibt auf?,%s {resigns|resign}?
+Aufgeben?,Resign?
 mehr je eigenem Feld,more per tile you own
 Seeweg kostet,Sea route costs
 Zieh eine Karte von %s.,Draw a card from %s.
@@ -1246,6 +1246,7 @@ Wer verlässt die Partie?,Who is leaving the game?
 Pausieren,Pause
 Platz bleibt leer,Seat stays empty
 %s verlässt die Partie?,%s {is|are} leaving the game?
+Partie verlassen?,Leave the game?
 "Figuren bleiben, Karten zurück in den Vorrat.","Pieces stay, cards go back to the supply."
 %s verlässt die Partie – es geht ohne ihn weiter.,%s {leaves|leave} the game – play continues without them.
 Das offene Angebot wurde beim Laden zurückgezogen.,The open offer was withdrawn when the game was loaded.

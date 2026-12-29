@@ -1938,7 +1938,6 @@ func _offer_resign(device: int) -> void:
 	if net_client != null:
 		var me := int(net_client.seat)
 		pause_menu.resign_seats = [{"seat": me, "name": shown_name(me)}]
-		pause_menu.resign_note = "Du verlässt die Partie, der Computer spielt deinen Platz weiter."
 		return
 	for i in seats.size():
 		if _is_local(i) and int(seats[i].device) == device:
