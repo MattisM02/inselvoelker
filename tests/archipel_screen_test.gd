@@ -547,6 +547,27 @@ func _test_clear_focus() -> void:
 			var half: Array = s.panel_straddles(p, goal)
 			ok(half.is_empty(), "%d Spieler, Platz %d: kein Feld halb unter den Tafeln %s" % [players, p, half])
 			ok(s.focus_trouble(p, goal) < 1.0, "%d Spieler, Platz %d: Heimatinsel ganz frei" % [players, p])
+		# Der je Spieler gemerkte Ruhepunkt gleicht der frischen Suche, auch nach allem, was ihn verschiebt.
+		var shifts: Array[Callable] = [func(): pass, func(): pass, func(): s.view._yaw += 0.7,
+			func(): s.view.fit_margins = [s.view.fit_margins[0] + 60.0] + Array(s.view.fit_margins).slice(1),
+			func(): for hi in s.game.board.hexes.size() / 2: s.game.visible[hi] = true,
+			func(): s.view._fit.position += Vector3(0.0, 1.5, 0.5), func(): s.view._free_off += Vector3(0.6, 0.0, 0.0),
+			func(): s.view._dice_center_px += Vector2(-90.0, 60.0), func(): s.view._yaw -= 0.7]
+		var keep := [s.view._yaw, s.view.fit_margins, s.game.visible.duplicate(), s.view._fit.duplicate(), s.view._free_off,
+			s.view._dice_center_px]
+		for k in shifts.size():
+			shifts[k].call()
+			for p in players:
+				var held: bool = k == 1 and s._rest_known[p][0] == [s.home_center(p), s.game.board, int(s.game.players[p].home),
+					s.panels_rect(), s.view.goal_key(), s._foreign_fields(p)]
+				ok(s._turn_rest(p, s.home_center(p)) == s.clear_focus(p, s.home_center(p)), "Ruhepunkt %d nach Änderung %d" % [p, k])
+				ok(held or k != 1, "Ohne Änderung bleibt der Ruhepunkt gemerkt")
+		s.view._yaw = keep[0]
+		s.view.fit_margins = keep[1]
+		s.game.visible = keep[2]
+		s.view._fit = keep[3]
+		s.view._free_off = keep[4]
+		s.view._dice_center_px = keep[5]
 		# Die Abkürzung über die Feldmitte (clear_of_edge) übersieht kein Feld: wie Ecke für Ecke nachgesehen.
 		for hi in s.game.board.hexes.size():
 			s.game.visible[hi] = true
