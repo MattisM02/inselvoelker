@@ -1850,6 +1850,7 @@ func open_pause(device: int) -> void:
 	add_child(_pause_layer)
 	pause_menu = PauseMenu.new()
 	pause_menu.can_save = saves()
+	pause_menu.leaving_loses = true  # gespeichert ist der Stand vom Zugbeginn
 	if pause_menu.can_save:
 		pause_menu.quit_question = "Partie wirklich verlassen? Der Stand vom Zugbeginn bleibt gespeichert."
 	pause_menu.kind = InputRouter.device_kind(device)

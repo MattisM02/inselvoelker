@@ -56,6 +56,8 @@ var cfg: Dictionary = {}
 var quit_question := "Partie wirklich verlassen? Der Spielstand geht verloren."
 ## Speichern anbieten (Partie hat einen Speicherplatz).
 var can_save := false
+## Trotz Speichern geht beim Verlassen etwas verloren (Archipel: gespeichert ist der Stand vom Zugbeginn).
+var leaving_loses := false
 ## „Neu starten“ anbieten (am eigenen Tisch; online nicht).
 var can_restart := false
 ## Text der Sicherheitsfrage vor „Spiel beenden“.
@@ -414,11 +416,16 @@ func show_key_reset_confirm() -> void:
 	m.cancelled.connect(func(): show_options(true))
 
 
+## Rot (Siegellack) warnt nur, wenn beim Verlassen etwas verloren geht.
+func _leave_role() -> String:
+	return "neutral" if can_save and not leaving_loses else "nein"
+
+
 func show_confirm() -> void:
 	page = "confirm"
 	var m = _menu(quit_question, [
 		{"id": "no", "text": "Nein, weiterspielen"},
-		{"id": "yes", "text": "Ja, zum Hauptmenü", "role": "nein"},
+		{"id": "yes", "text": "Ja, zum Hauptmenü", "role": _leave_role()},
 	])
 	m.confirmed.connect(func(id):
 		if id == "yes":
@@ -448,7 +455,7 @@ func show_exit_confirm() -> void:
 	page = "exit"
 	var m = _menu(exit_question, [
 		{"id": "no", "text": "Nein, weiterspielen"},
-		{"id": "yes", "text": "Ja, beenden", "role": "nein"},
+		{"id": "yes", "text": "Ja, beenden", "role": _leave_role()},
 	])
 	m.confirmed.connect(func(id):
 		if id == "yes":

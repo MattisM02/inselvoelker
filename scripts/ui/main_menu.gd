@@ -886,7 +886,7 @@ func _ask_key_reset() -> void:
 func _show_quit(back_to := "quit") -> void:
 	page = "quit"
 	var m = MenuList.dialog(_kind)
-	m.setup("Spiel beenden?", [{"id": "no", "text": "Nein, weiterspielen"}, {"id": "yes", "text": "Ja, beenden", "role": "nein"}])
+	m.setup("Spiel beenden?", [{"id": "no", "text": "Nein, weiterspielen"}, {"id": "yes", "text": "Ja, beenden"}])
 	m.confirmed.connect(func(id):
 		if id == "yes":
 			quit_requested.emit()
