@@ -888,7 +888,7 @@ func _menu(items: Array, on_pick: Callable, on_back := Callable()) -> Control:
 	hud.set_action(m)
 	if on_back.is_valid():
 		m.cancelled.connect(on_back)
-	_keys("Hoch/Runter: wählen · A: bestätigen · B: zurück · +: Pause" if on_back.is_valid() else "Hoch/Runter: wählen · A: bestätigen · +: Pause")
+	_keys("A: auswählen · B: zurück · +: Pause" if on_back.is_valid() else "A: auswählen · +: Pause")
 	return m
 
 

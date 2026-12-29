@@ -85,7 +85,7 @@ const HINT_DEBUG := "X / F8: Testhilfen"
 
 const P := Game.Phase
 const HINT_BOARD := "Stick/Kreuz: Platz wählen · X: nächster Platz · A: setzen · LB/RB: Zoom · +: Pause"
-const HINT_MENU := "Hoch/Runter: wählen · A: bestätigen · B: zurück · +: Pause"
+const HINT_MENU := "A: auswählen · B: zurück · +: Pause"
 ## Aktionsleiste im eigenen Zug; LT/RT sind Schnelltasten zu „Handeln“ und „Zug beenden“.
 const HINT_BAR := "Links/Rechts: Aktion wählen · A: ausführen · LT: Handeln · RT: Zugende · LB/RB: Zoom · +: Pause"
 const HINT_BAR_UNDO := "Links/Rechts: wählen · A: ausführen · B: zurück · LT: Handeln · RT: Zugende · LB/RB: Zoom · +: Pause"
@@ -2114,7 +2114,7 @@ func _menu(title: String, items: Array, cancel := true):
 	m.setup(title, items, cancel)
 	m.cancelled.connect(_advance)
 	_set_widget(m)
-	_hint(HINT_MENU if cancel else "Hoch/Runter: wählen · A: bestätigen · +: Pause")
+	_hint(HINT_MENU if cancel else "A: auswählen · +: Pause")
 	return m
 
 
@@ -3249,7 +3249,7 @@ func open_debug(device: int) -> void:
 	m.confirmed.connect(_on_debug_choice)
 	m.cancelled.connect(close_debug)
 	_set_widget(m)
-	_hint("Hoch/Runter: wählen · A: bestätigen · B: schließen")
+	_hint("A: auswählen · B: schließen")
 
 
 func _on_debug_choice(id) -> void:
