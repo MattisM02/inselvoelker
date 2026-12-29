@@ -52,6 +52,11 @@ var kameras: Array = []
 
 ## Ferne Tiere rechnen jedes FERN-te Bild.
 const FERN := 4
+## Alle wie viel Sekunden ein Tier nach Störern schaut: im Bild, und außerhalb, wo niemand die Flucht sieht.
+const PRUEF_NAH := 0.25
+const PRUEF_FERN := 1.0
+## So lange (s) ruht ein Tier in fester Pose am Stück; geweckt wird es ohnehin, sobald jemand etwas von ihm will.
+const FEST_RUHE := 1.0
 ## Ab diesem Rest (Bogenmaß, rund 0,06 Grad) gilt eine Drehung als fertig.
 const GIER_GENAU := 0.001
 ## Jede Tierart hat einen Rahmen um alle ihre Tiere: Liegt er außerhalb des Bilds, spart die Grafik die ganze Art samt
@@ -75,6 +80,7 @@ var _bild := 0
 var _uhr := 0.0
 ## Tiere nach Nummer in FERN Reihen, jedes Bild ist eine dran; daneben je Reihe, wer davon zuletzt im Blick war.
 var _reihen: Array = []
+var _stoffe := {}
 var _nahe: Array = []
 var _blicke: Array = []
 var _blick_zeit := 0.0
@@ -110,9 +116,9 @@ func tier(art: String, wo: Vector3, revier := 6.0, gruppe := 0, groesse := 1.0) 
 		"lang": float(m.laenge(art)) * groesse, "flucht": int(a.get("flucht", m.FLUCHT)), "luft": _luftart(m, a),
 		"grund": wo.y, "hoch": 0.0, "nick": 0.0, "roll": 0.0, "ab": Vector3.ZERO, "von": wo, "weg": 1.0,
 		"gipfel": 0.0, "winkel": _rng.randf() * TAU, "bahn": 0.0, "dreh": 1.0, "phase": _rng.randf() * TAU, "sitz": false,
-		# Zum sparsamen Rechnen: wann zuletzt gerechnet, wo der Boden zuletzt gemessen wurde, Platz im MultiMesh,
+		# Zum sparsamen Rechnen: wann zuletzt gerechnet, bis wann es ruht (0 = wach), im Blick?, wo der Boden zuletzt gemessen wurde, Platz im MultiMesh,
 		# Schrittlänge und Takt der laufenden Tätigkeit, zuletzt geschriebener Ort und Drehung.
-		"id": id, "seit": _uhr, "bx": INF, "bz": INF, "mm": null, "art_mm": null, "platz": 0, "c_anim": -1, "c_lang": 0.0, "c_takt": 0.0,
+		"id": id, "seit": _uhr, "weck": 0.0, "nah": true, "bx": INF, "bz": INF, "mm": null, "art_mm": null, "platz": 0, "c_anim": -1, "c_lang": 0.0, "c_takt": 0.0,
 		"l_da": Vector3.INF, "l_dreh": Vector3.ZERO,
 		"schwimmt": bool(a.get("schwimmt", false)),
 	}
@@ -260,6 +266,7 @@ func taetigkeit(id: int) -> int:
 
 func setze(id: int, wo: Vector3, gier := NAN) -> void:
 	var f: Dictionary = _tiere[id]
+	_wecke(f, _uhr)
 	f.ort = wo
 	f.heim = wo
 	f.grund = wo.y
@@ -276,6 +283,7 @@ func spiele(id: int, was: Variant, takt := NAN) -> void:
 	if nr < 0:
 		push_warning("tier_leben: %s kennt die Tätigkeit %s nicht" % [f.art, was])
 		return
+	_wecke(f, _uhr)
 	f.fest = true
 	f.ziel = null
 	f.hoch = 0.0
@@ -290,6 +298,7 @@ func spiele(id: int, was: Variant, takt := NAN) -> void:
 
 func frei(id: int) -> void:
 	var f: Dictionary = _tiere[id]
+	_wecke(f, _uhr)
 	f.fest = false
 	f.zustand = RUHE
 	f.bis = 0.0
@@ -298,6 +307,7 @@ func frei(id: int) -> void:
 ## Schickt das Tier zu einem Punkt (gehend oder, mit eilig, fliehend).
 func gehe(id: int, ziel: Vector3, eilig := false) -> void:
 	var f: Dictionary = _tiere[id]
+	_wecke(f, _uhr)
 	f.fest = false
 	f.ziel = ziel
 	f.zustand = FLUCHT if eilig else GANG
@@ -337,6 +347,10 @@ func schritt(delta: float) -> void:
 	var eben := _uhr
 	_uhr += delta
 	for f: Dictionary in (_dran() if sparen else _tiere.values()):
+		if float(f.weck) > _uhr:
+			continue
+		if f.weck > 0.0:
+			_wecke(f, eben)
 		var id: int = f.id
 		# Ohne Pause genau delta: Die Differenz der Uhr wäre um einen Rundungsrest daneben.
 		var dt: float = delta if f.seit == eben else _uhr - float(f.seit)
@@ -384,7 +398,41 @@ func schritt(delta: float) -> void:
 			if not (f.art_mm.rahmen as AABB).has_point(da):
 				_rahmen_setze(f.art_mm, (f.art_mm.rahmen as AABB).expand(da).grow(RAHMEN_LUFT))
 			mm.set_instance_transform(platz, Transform3D(Basis.from_euler(dreh).scaled(Vector3.ONE * f.mass), da))
-		mm.set_instance_custom_data(platz, Color(f.takt, f.anim, f.keim, float(f.alt) + minf(0.99, f.blende)))
+		if _steht(f):
+			# Der Shader zählt den Takt weiter, bis das Tier wieder etwas zu entscheiden hat.
+			var tempo: float = f.c_takt
+			f.weck = _uhr + (FEST_RUHE if f.fest else maxf(0.0, minf(f.pruef, f.bis)))
+			mm.set_instance_custom_data(platz, Color(fposmod(float(f.takt) - tempo * _uhr, TAU), f.anim, f.keim, -tempo))
+		else:
+			mm.set_instance_custom_data(platz, Color(f.takt, f.anim, f.keim, float(f.alt) + minf(0.99, f.blende)))
+	for stoff: ShaderMaterial in _stoffe.values():
+		stoff.set_shader_parameter("uhr", _uhr)
+
+
+## Steht das Tier ruhig da, ohne dass sich vor der nächsten Entscheidung etwas an ihm ändert? Falter und Adler nie.
+func _steht(f: Dictionary) -> bool:
+	if f.ziel != null or f.blende > 0.0 or f.c_anim != f.anim or f.schreck >= 0.0 or f.gier != f.gier_soll or f.hoch != 0.0 or f.nick != 0.0:
+		return false
+	return f.luft != "kreis" and f.luft != "falter" and (f.fest or f.zustand == RUHE or f.zustand == WACH)
+
+
+## Holt ein ruhendes Tier zurück: Seine Zeiten laufen bis zum Augenblick wann nach, ab dann rechnet es wieder selbst.
+func _wecke(f: Dictionary, wann: float) -> void:
+	if f.weck <= 0.0:
+		return
+	var zeit: float = wann - float(f.seit)
+	f.weck = 0.0
+	f.seit = wann
+	f.takt = fposmod(float(f.takt) + float(f.c_takt) * zeit, TAU)
+	f.pruef -= zeit
+	f.bis -= zeit
+
+
+## Rundet auf die Genauigkeit, mit der die Grafik den Wert speichert: Sonst liefen Shader und Rechnung auseinander.
+static func _halb(wert: float) -> float:
+	var b := PackedByteArray([0, 0])
+	b.encode_half(0, wert)
+	return b.decode_half(0)
 
 
 ## Wer in diesem Bild rechnet: die Reihe, die gerade dran ist, und aus den übrigen nur, wer zuletzt im Blick war.
@@ -395,7 +443,12 @@ func _dran() -> Array:
 	for r in FERN:
 		if r != reihe:
 			jetzt.append_array(_nahe[r])
-	_nahe[reihe] = jetzt.slice(0, (_reihen[reihe] as Array).size()).filter(func(f): return _im_blick(f.ort))
+	var nahe: Array = []
+	for f: Dictionary in _reihen[reihe]:
+		f.nah = _im_blick(f.ort)
+		if f.nah:
+			nahe.append(f)
+	_nahe[reihe] = nahe
 	return jetzt
 
 
@@ -417,6 +470,7 @@ func _ordne() -> void:
 		var e: Dictionary = _mm[key]
 		f.platz = e.n
 		_reihen[int(id) % FERN].append(f)
+		f.nah = true
 		e.n += 1
 	for key in _mm:
 		var e: Dictionary = _mm[key]
@@ -432,6 +486,7 @@ func _ordne() -> void:
 		f.mm = f.art_mm.mm
 		# Neuer Platz: Lage auf jeden Fall schreiben.
 		f.l_da = Vector3.INF
+		_wecke(f, _uhr)
 	_nahe = _reihen.map(func(r): return (r as Array).duplicate())
 
 
@@ -501,7 +556,7 @@ func _denke(id: int, f: Dictionary, delta: float) -> void:
 			_fliehe(id, f, f.vor, false)
 	f.pruef -= delta
 	if f.pruef <= 0.0:
-		f.pruef = 0.25
+		f.pruef = PRUEF_NAH if f.nah else PRUEF_FERN
 		if _gefahr(id, f):
 			var von := _gefahr_ort
 			var weit := _gefahr_weit
@@ -540,7 +595,7 @@ func _bewege(f: Dictionary, delta: float) -> void:
 		var m: GDScript = f.m
 		f.c_anim = f.anim
 		f.c_lang = m.schritt(f.art, f.anim) * f.mass
-		f.c_takt = m.tempo(f.art, f.anim) * f.tempo
+		f.c_takt = _halb(m.tempo(f.art, f.anim) * f.tempo)
 	var lang: float = f.c_lang
 	var takt: float = f.c_takt
 	if f.ziel != null and lang > 0.0:
@@ -595,6 +650,7 @@ func _gefahr(id: int, f: Dictionary) -> bool:
 
 
 func _fliehe(id: int, f: Dictionary, von: Vector3, anstecken: bool) -> void:
+	_wecke(f, _uhr)
 	var a: Dictionary = f.a
 	var weg := Vector3(f.ort.x - von.x, 0, f.ort.z - von.z)
 	if weg.length() < 0.05:
@@ -637,6 +693,7 @@ func _fliehe(id: int, f: Dictionary, von: Vector3, anstecken: bool) -> void:
 		for oid in _tiere:
 			var o: Dictionary = _tiere[oid]
 			if oid != id and o.gruppe == f.gruppe and o.zustand != FLUCHT and o.schreck < 0.0 and not o.fest:
+				_wecke(o, _uhr)
 				o.schreck = _rng.randf_range(0.08, 0.45)
 				o.vor = von
 
@@ -737,7 +794,7 @@ func _fliege(f: Dictionary, delta: float) -> void:
 			_wechsle(f, f.m.GLEITEN)
 	else:
 		f.hoch = move_toward(f.hoch, 0.0, delta * 6.0)
-		f.nick = lerpf(f.nick, 0.0, minf(1.0, delta * 8.0))
+		f.nick = lerpf(f.nick, 0.0, minf(1.0, delta * 8.0)) if absf(f.nick) > GIER_GENAU else 0.0
 
 
 ## Der Adler: zieht Kreise um seinen Platz, gleitet meist und schlägt ab und zu ein paar Mal.
@@ -837,8 +894,16 @@ func _anlegen(e: Dictionary, mesh: Mesh, platz: int) -> void:
 	e.mm = mm
 	if e.node == null:
 		var node := MultiMeshInstance3D.new()
-		node.material_override = Art.FigRig.material(e.rig)
+		node.material_override = _stoff(e.rig)
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		add_child(node)
 		e.node = node
 	(e.node as MultiMeshInstance3D).multimesh = mm
+
+
+## Eigenes Material je Gerüst: Die Uhr darin gehört diesem Leben allein.
+func _stoff(rig: Dictionary) -> ShaderMaterial:
+	var vorlage: ShaderMaterial = Art.FigRig.material(rig)
+	if not _stoffe.has(vorlage):
+		_stoffe[vorlage] = vorlage.duplicate()
+	return _stoffe[vorlage]
