@@ -1530,23 +1530,38 @@ static func _ints(a: Array) -> Array:
 
 ## Stellt eine Partie aus to_dict() wieder her. Liefert "" oder eine Fehlermeldung.
 func from_dict(config: Dictionary, d: Dictionary) -> String:
+	var err := fault_of(d)
+	if err != "":
+		return err
+	var m := map_of(d)
+	_load_map_rev = m[3]
+	err = setup(config, m[0], m[2], m[1])
+	return err if err != "" else restore(d)
+
+
+## Ist d der Form nach ein Spielstand dieser Fassung? "" oder eine Fehlermeldung.
+static func fault_of(d: Dictionary) -> String:
 	if str(d.get("mode", "")) != "archipel":
 		return "Kein Archipel-Spielstand"
 	if int(d.get("version", 1)) != SAVE_VERSION:
 		return OLD_SAVE
-	var shape := _save_shape_error(d)
-	if shape != "":
-		return shape
-	var saved: Array = d.get("players", [])
+	return _save_shape_error(d)
+
+
+## Woraus setup() Karte und Plätze eines Spielstands baut: [Völker, Namen, Seed, Kartenfassung].
+static func map_of(d: Dictionary) -> Array:
 	var peoples: Array = []
 	var names: Array = []
-	for sp in saved:
+	for sp in d.get("players", []):
 		peoples.append(str(sp.get("people", "")))
 		names.append(str(sp.get("name", "")))
-	_load_map_rev = maxi(1, int(d.get("map_rev", 1)))
-	var err := setup(config, peoples, int(d.get("seed", 0)), names)
-	if err != "":
-		return err
+	return [peoples, names, int(d.get("seed", 0)), maxi(1, int(d.get("map_rev", 1)))]
+
+
+## Zweiter Teil von from_dict(): setzt den Spielstand d ganz auf die Karte aus setup(). Vorher fault_of() prüfen;
+## map_of(d) muss zu dieser Karte passen.
+func restore(d: Dictionary) -> String:
+	var saved: Array = d.get("players", [])
 	var sv: Array = d.get("village", [])
 	var sh: Array = d.get("harbor", [])
 	var sr: Array = d.get("road", [])

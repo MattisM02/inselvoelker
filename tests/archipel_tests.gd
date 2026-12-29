@@ -32,7 +32,7 @@ func _initialize() -> void:
 		"_test_workshops", "_test_sea", "_test_monument_site",
 		"_test_ship_lines", "_test_merchant_ship", "_test_storm",
 		"_test_provision", "_test_purpose", "_test_trade", "_test_monument",
-		"_test_tuning", "_test_save", "_test_save_edges", "_test_player_trade",
+		"_test_tuning", "_test_save", "_test_save_edges", "_test_save_trial", "_test_player_trade",
 		"_test_trade_answers", "_test_bot_thinker", "_test_rand_boxed_in",
 	]
 	# Teilmenge: -- --only=_test_a,_test_b; --failfast: nach dem ersten Fehler aufhören (tools/mutation.py); --zeit: Dauer je Test.
@@ -1356,6 +1356,37 @@ func _test_trade_answers() -> void:
 
 ## Randfälle beim Speichern: gleicher Wurf nach dem Laden (auch im Flug gespeichert), Sicherung, Wiederherstellung
 ## nach Absturz, beschädigte, leere, abgeschnittene und neuere Dateien (kein Skriptfehler, Datei bleibt erhalten).
+## Der Probelauf beim Speichern behält die Karte und setzt nur den Stand neu ein: Er urteilt wie eine frisch gebaute
+## Partie, auch gleich nach einem beschädigten Stand.
+func _test_save_trial() -> void:
+	var cfg := AGame.load_config()
+	ASave._trial = null
+	var kept: AGame = null
+	for sd in [33, 34]:
+		var g := _game(sd)
+		var bot := ABot.new(6)
+		var saves := 0
+		while g.turn < 14 and g.phase != AGame.Phase.GAME_OVER:
+			var turn: int = g.turn
+			while g.turn == turn and g.phase != AGame.Phase.GAME_OVER:
+				bot.step(g)
+			var d: Dictionary = JSON.parse_string(JSON.stringify(g.to_dict()))
+			var fresh := AGame.new()
+			var err := fresh.from_dict(cfg, d)
+			_ok(ASave._trial_error(d) == err and err == "", "Probelauf: heiler Stand (Zug %d)" % g.turn)
+			_ok(JSON.stringify(ASave._trial.to_dict()) == JSON.stringify(fresh.to_dict()), "Probelauf: gleicher Stand wie frisch gebaut (Zug %d)" % g.turn)
+			_ok(saves == 0 or ASave._trial == kept, "Probelauf: dieselbe Karte wird nicht neu gebaut")
+			kept = ASave._trial
+			saves += 1
+			for bad in [["village", []], ["slots", null], ["current", 9], ["phase", -1], ["road", [1]], ["mode", "x"], ["players", [1, 2]],
+					["seed", "x"], ["version", 0]]:
+				var broken := d.duplicate(true)
+				broken[bad[0]] = bad[1]
+				var want := AGame.new().from_dict(cfg, broken)
+				_ok(want != "" and ASave._trial_error(broken) == want, "Probelauf: beschädigt (%s) fällt auf" % bad[0])
+	ASave._trial = null
+
+
 func _test_save_edges() -> void:
 	var cfg := AGame.load_config()
 	var g := _game(33)
