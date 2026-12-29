@@ -142,6 +142,7 @@ var copy_banner: Control
 var _board_label: Label
 var _who_label: Label
 var _option_label: Label
+var _speed_arrow: Label
 ## Ziel neben dem Tempo: „Ziel: N Punkte“ (nur Anzeige, feste Breite).
 var _goal_label: Label
 var _hint_label: Label
@@ -1659,7 +1660,7 @@ func _build_ui() -> void:
 	left.add_theme_constant_override("separation", 0)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(left)
-	# Eine Helligkeit je Rolle: was eingestellt ist (Brett, Tempo, Ziel) hell, der Hinweis, wer es stellt, matt.
+	# Eine Helligkeit je Rolle: was eingestellt ist (Brett, Tempo, Ziel) hell, der Hinweis auf den Modus matt.
 	var board_row := HBoxContainer.new()
 	board_row.add_theme_constant_override("separation", UITheme.GAP_XL)
 	left.add_child(board_row)
@@ -1675,11 +1676,17 @@ func _build_ui() -> void:
 	var opt_row := HBoxContainer.new()
 	opt_row.add_theme_constant_override("separation", 0)
 	left.add_child(opt_row)
+	# Tempo und dahinter die Taste, die es stellt. Der Pfeil ist ein eigenes Feld, damit die Schrift nicht rückt, wenn
+	# er erscheint; das Paar ist fest breit, damit das Ziel daneben stehen bleibt.
+	var speed_box := HBoxContainer.new()
+	speed_box.add_theme_constant_override("separation", UITheme.GAP_S)
+	opt_row.add_child(speed_box)
 	_option_label = _label("", UITheme.FS_BODY, UITheme.PARCHMENT)
-	_option_label.clip_text = true
-	_option_label.custom_minimum_size.x = _widest(_option_label, Settings.BOT_SPEEDS.map(
-		func(e): return tr("Tempo: %s") % Settings.speed_name(e[0]))) + 28.0
-	opt_row.add_child(_option_label)
+	speed_box.add_child(_option_label)
+	_speed_arrow = _label(UITheme.ARROW_U, UITheme.FS_BODY, UITheme.PARCHMENT_DIM)
+	speed_box.add_child(_speed_arrow)
+	speed_box.custom_minimum_size.x = _widest(_option_label, Settings.BOT_SPEEDS.map(
+		func(e): return tr("Tempo: %s") % Settings.speed_name(e[0]))) + _widest(_speed_arrow, [UITheme.ARROW_U]) + 28.0
 	# Ziel: „Ziel: N Punkte“ – feste Breite, damit nichts wandert.
 	_goal_label = _label("", UITheme.FS_BODY, UITheme.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
 	_goal_label.custom_minimum_size.x = _widest(_goal_label, [tr("Ziel: %d Punkte") % 88]) + 4.0
@@ -1947,6 +1954,7 @@ func _refresh() -> void:
 	_board_label.text = _board_text()
 	_who_label.text = _who_text()
 	_option_label.text = "Tempo: %s" % Settings.speed_name(speed)
+	_speed_arrow.modulate.a = 1.0 if _host_ready() else 0.0
 	# Ziel nur im klassischen Spiel. Die Pfeile gibt es nur, wenn hier jemand das Ziel stellt (Platz bleibt frei).
 	_goal_label.modulate.a = 0.0 if archipel else 1.0
 	_goal_label.text = "Ziel: %d Punkte" % win_points
@@ -2051,12 +2059,14 @@ func _board_text() -> String:
 	return tr("Brett: %s") % tr(BOARD_SIZES[_board_idx][1])
 
 
-## Wer Modus und Tempo stellt (matter Hinweis neben den Einstellungen).
+## Platz 1 ist bereit und stellt jetzt Tempo (und online den Modus).
+func _host_ready() -> bool:
+	return _host_seat() >= 0 and _seats[_host_seat()].locked
+
+
+## Online: Platz 1 wechselt bereit den Modus (matter Hinweis neben dem Brett).
 func _who_text() -> String:
-	var locked: bool = _host_seat() >= 0 and _seats[_host_seat()].locked
-	if locked:
-		return tr("Spieler 1: %s %s Modus, %s Tempo") % [UITheme.ARROW_L, UITheme.ARROW_R, UITheme.ARROW_U] if mode_choice else tr("Spieler 1: %s Tempo") % UITheme.ARROW_U
-	return ""
+	return "%s %s %s" % [UITheme.ARROW_L, UITheme.ARROW_R, tr("Modus")] if mode_choice and _host_ready() else ""
 
 
 ## Freier Platz: wie man beitritt (Finger: Tippen, sonst eine beliebige Taste).
