@@ -1247,7 +1247,8 @@ func _advance() -> void:
 			var need: int = game.discard_needed[p]
 			var picker = _picker()
 			picker.title_icon = "sturm"
-			picker.setup_counts("Wirf %d Karten ab" % need, pl.res.duplicate(), need, false)
+			picker.from_hand = true
+			picker.setup_counts("Wirf Karten ab", pl.res.duplicate(), need, false)
 			# Immer klar, wer gerade abwirft: Porträt des Volks und Name (K-08).
 			picker.set_chooser(pl.people_id, pl.color(), _name(p))
 			picker.confirmed.connect(func(counts): _do(_discard(p, counts)))

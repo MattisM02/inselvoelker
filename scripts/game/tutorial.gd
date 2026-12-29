@@ -659,7 +659,8 @@ func _seven_flow() -> void:
 			var need: int = game.discard_needed[ME]
 			var picker = ResPicker.new()
 			picker.kind = kind
-			picker.setup_counts("Wirf %d Karten ab" % need, game.players[ME].res.duplicate(), need, false)
+			picker.from_hand = true
+			picker.setup_counts("Wirf Karten ab", game.players[ME].res.duplicate(), need, false)
 			picker.confirmed.connect(func(counts):
 				if _ok(game.discard(ME, counts)):
 					_seven_flow())

@@ -134,7 +134,11 @@ func _initialize() -> void:
 		"test_rand_shortage", "test_rand_pieces_out", "test_rand_boxed_in", "test_rand_longest_road",
 		"test_kritik_reste", "test_regel_grenzen", "test_online_resume_seats", "test_regel_luecken", "test_invarianten_kurz",
 		"test_one_coin_source", "test_coin_becomes_symbol",
+		"test_small_boards", "test_victory_empty_columns", "test_discard_numbers",
 	]
+	# Ein Test, der oben fehlt, liefe still nie: lieber gleich ein Fehler.
+	for m in get_method_list():
+		check(not str(m.name).begins_with("test_") or m.name in tests, "%s steht in der Liste der Tests" % m.name)
 	# Teilmenge: -- --only=test_a,test_b (z. B. zum Eingrenzen von Lecks).
 	# --failfast: beim ersten Fehler aufhören (Mutationstests, tools/mutation.py); --zeit: Dauer je Test.
 	var failfast := false
@@ -8400,6 +8404,27 @@ func test_victory_wide_camera() -> void:
 	check(far.position.distance_to(far.target) <= VFx.BOARD_NEAR + 0.001, "große Karte: höchstens BOARD_NEAR entfernt")
 	check(far.target.is_equal_approx(Vector3(10, 0, 3)), "Archipel: genau aufs Monument")
 	eq(VFx.wide_camera({}, Vector3.ZERO, []), {}, "ohne Spielkamera keine Fahrt")
+
+
+## Abwerfen: Unter jeder Karte steht wie im Handel, was man hat und was bleibt; beim Wählen rückt nichts.
+func test_discard_numbers() -> void:
+	var picker = load("res://scripts/ui/res_picker.gd").new()
+	root.add_child(picker)
+	if picker._row == null:
+		picker._ready()
+	picker.from_hand = true
+	picker.setup_counts("Wirf Karten ab", [12, 3, 0, 1, 2], 4, false)
+	var cells := func() -> Array: return picker._row.get_children().filter(func(c): return not c.is_queued_for_deletion())
+	var under := func() -> Array: return cells.call().map(func(c): return c.get_child(0).get_child(1).text)
+	var widths := func() -> Array: return cells.call().map(func(c): return c.get_combined_minimum_size().x)
+	eq(under.call(), ["12", "3", "0", "1", "2"], "ohne Auswahl: was man hat")
+	eq(picker._need.text, "0 / 4", "wie viele noch fehlen, steht nur auf der Plakette")
+	var before: Array = widths.call()
+	picker.restore([2, 1, 0, 1, 0], 0)
+	eq(under.call(), ["12 → 10", "3 → 2", "0", "1 → 0", "2"], "gewählt: vorher → nachher")
+	eq(picker._need.text, "4 / 4", "Plakette zählt mit")
+	eq(widths.call(), before, "Karten bleiben gleich breit")
+	picker.free()
 
 
 ## Siegtafel: Spalten ohne Punkte fehlen, die Summe bleibt immer.
